@@ -69,7 +69,10 @@ STATIC VOID Stop (VOID)
 STATIC VOID EntryProbe (CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
 {
   // Each build retains only its selected marker. Packaging rejects other modes.
-  if (FeaturePcdGet (PcdNativeDisplayProbe)) {
+  if (FeaturePcdGet (PcdNativeLkMemoryProbe)) {
+    STATIC CONST volatile CHAR8 Identity[] = "OPPO_SEC_LK_MEMORY_INVENTORY_V1";
+    if (Identity[0] != 'O') Stop ();
+  } else if (FeaturePcdGet (PcdNativeDisplayProbe)) {
     STATIC CONST volatile CHAR8 Identity[] = "OPPO_SEC_DISPLAY_READ_ONLY_PROBE_V1";
     if (Identity[0] != 'O') Stop ();
   } else if (FeaturePcdGet (PcdNativeMmuProbe)) {
@@ -263,7 +266,8 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
   ARM_SMC_ARGS Args;
   UINT64 Fdt = Entry->Fdt;
   EFI_STATUS Status;
-  if (FeaturePcdGet (PcdNativeDisplayProbe) &&
+  if (FeaturePcdGet (PcdNativeLkMemoryProbe) && FeaturePcdGet (PcdNativeDisplayProbe)) Stop ();
+  if ((FeaturePcdGet (PcdNativeDisplayProbe) || FeaturePcdGet (PcdNativeLkMemoryProbe)) &&
       (FeaturePcdGet (PcdNativeEntryProbe) || FeaturePcdGet (PcdNativeMmuProbe) ||
        FeaturePcdGet (PcdNativeSdReadLab) || FeaturePcdGet (PcdNativeSdBootLab) ||
        FeaturePcdGet (PcdNativeExtraMemoryLab) || FeaturePcdGet (PcdNativeSdFastReadLab) ||
@@ -346,6 +350,21 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
           (UINT32)Entry->ExceptionLevel, Entry->CounterFrequency));
   DEBUG ((DEBUG_INFO, "SEC extra RAM: %u ranges, %Lu MiB; initial pool unchanged\n",
           (UINT32)State.Extra.Count, State.Extra.TotalBytes / (1024 * 1024)));
+  if (FeaturePcdGet (PcdNativeLkMemoryProbe)) {
+    OPPO_LK_MEMORY_INVENTORY Ram;
+    Status = OppoInspectLkMemory (&View, &State.Handoff, &State.Plan, &Ram);
+    DEBUG ((DEBUG_INFO, "LK MEMORY INVENTORY=%r DYNAMIC=%u\n", Status, State.Handoff.DynamicReservationCount));
+    if (Status == EFI_SUCCESS) {
+      DEBUG ((DEBUG_INFO, "LK RANKS=%u INSTALLED=%Lx FREE BLOCKS=%u OWNERS=%u\n",
+              Ram.RankCount, Ram.InstalledBytes, Ram.FreeCount, Ram.OwnerCount));
+      for (UINTN I = 0; I < Ram.RankCount; I++)
+        DEBUG ((DEBUG_INFO, "LK RANK %u BASE=%Lx SIZE=%Lx\n", (UINT32)I, Ram.Ranks[I].Base, Ram.Ranks[I].Length));
+      DEBUG ((DEBUG_INFO, "LK HIGH AFTER FIXED=%Lx LARGEST BASE=%Lx SIZE=%Lx\n",
+              Ram.HighBytesAfterFixed, Ram.LargestHighExtent.Base, Ram.LargestHighExtent.Length));
+    }
+    DEBUG ((DEBUG_INFO, "LK END INVENTORY. NO HIGH PAGE MAPPED OR ACCESSED\n"));
+    EntryProbe (Entry);
+  }
   if (FeaturePcdGet (PcdNativeDisplayProbe)) {
     DisplayProfile (&View);
     EntryProbe (Entry);

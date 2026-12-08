@@ -25,6 +25,7 @@ import subprocess
 import time
 
 from device_session import ReadOnlyAdb
+from inspect_native_firmware import PROBE_MARKERS
 from prepare_recovery_diagnostic import PARTITION_SIZE, STOCK_SHA256, patch_entries
 from prepare_minimal_diagnostic import minimal_entries
 from recovery_image import AndroidV2, inflate_ramdisk, parse_newc
@@ -41,7 +42,7 @@ def require_minimal_readout(manifest, explicit_minimal, direct_entry):
 def require_native_probe(manifest, explicit_native, direct_entry):
     if (manifest.get('purpose') != 'native-sec-entry-probe' or not explicit_native or
             not direct_entry or manifest.get('probe_only') is not True or
-            manifest.get('probe_stage') not in ('handoff', 'mmu', 'display') or
+            manifest.get('probe_stage') not in PROBE_MARKERS or
             manifest.get('reset_request_after_seconds') != 10):
         raise ValueError('Only the explicit short native SEC probe may use this phase')
 

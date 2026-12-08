@@ -82,6 +82,7 @@ a `docs/images/native-mmu-probe.jpg`, `docs/images/native-dxe-shell-lab-01.jpg`,
 El recorte de la prueba física PSCI del 8 de diciembre, `docs/images/native-cpu-start-timeout.jpg`,
 contiene solamente las líneas del diagnóstico. Se retiraron los metadatos de cámara y se
 verificaron el contenido visible, el tamaño y el SHA-256 del archivo publicado.
+La foto de la sonda de RAM del 8 de diciembre, `docs/images/native-lk-ram-inventory.jpg`, conserva únicamente las líneas de SEC que muestran el mapa. Se comprobó visualmente el recorte JPEG sin metadatos y se fijó su SHA-256.
 Las demás imágenes y binarios siguen
 requiriendo revisión y no se aceptan automáticamente.
 

@@ -14,7 +14,7 @@ from pathlib import Path
 import struct
 import zlib
 
-from inspect_native_firmware import FD_SIZE, require_entry_probe
+from inspect_native_firmware import FD_SIZE, PROBE_MARKERS, require_entry_probe
 from prepare_recovery_diagnostic import PARTITION_SIZE, STOCK_SHA256
 from recovery_avb import add_footer, properties
 from recovery_image import AndroidV2, align, pack_newc
@@ -89,7 +89,7 @@ def validate_candidate(stock, candidate, manifest):
     if (manifest.get('purpose') != 'native-sec-entry-probe' or
             manifest.get('probe_only') is not True or
             manifest.get('reset_request_after_seconds') != 10 or
-            manifest.get('probe_stage') not in ('handoff', 'mmu', 'display') or
+            manifest.get('probe_stage') not in PROBE_MARKERS or
             manifest.get('kernel_transport') != 'gzip' or
             manifest.get('bootshim_used') is not False):
         raise ValueError('Expected a reviewed short SEC probe manifest')
@@ -157,7 +157,7 @@ def main():
     parser.add_argument('--native-probe-fd', type=Path, required=True)
     parser.add_argument('--private-output-dir', type=Path, required=True)
     parser.add_argument('--avbtool', type=Path, required=True)
-    parser.add_argument('--probe-stage', choices=('handoff', 'mmu', 'display'), default='handoff')
+    parser.add_argument('--probe-stage', choices=tuple(PROBE_MARKERS), default='handoff')
     args = parser.parse_args()
     prepare(args.stock_recovery, args.native_probe_fd, args.private_output_dir, args.avbtool, args.probe_stage)
 

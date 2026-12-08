@@ -52,4 +52,23 @@ EFI_STATUS EFIAPI OppoPlanAdditionalMemory (
   IN OPPO_MEMORY_RANGE Window, OUT OPPO_ADDITIONAL_MEMORY_PLAN *Additional
   );
 
+typedef struct {
+  OPPO_MEMORY_RANGE Ranks[4];
+  UINT32 RankCount;
+  UINT32 FreeCount;
+  UINT32 OwnerCount;
+  UINT64 InstalledBytes;
+  UINT64 HighBytesAfterFixed;
+  OPPO_MEMORY_RANGE LargestHighExtent;
+} OPPO_LK_MEMORY_INVENTORY;
+
+/** Inspect the CPH2205 LK v2 tables from the same immutable FDT used to build
+    Handoff and Early. Count whole high pages after fixed exclusions. Dynamic
+    reservations still need placement, so these counts do not confer ownership.
+    No access to the described pages. Failure leaves Inventory unchanged. */
+EFI_STATUS EFIAPI OppoInspectLkMemory (
+  IN CONST OPPO_FDT_VIEW *View, IN CONST OPPO_BOOT_HANDOFF *Handoff,
+  IN CONST OPPO_EARLY_MEMORY_PLAN *Early, OUT OPPO_LK_MEMORY_INVENTORY *Inventory
+  );
+
 #endif

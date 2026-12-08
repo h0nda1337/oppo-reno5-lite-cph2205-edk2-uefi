@@ -11,6 +11,7 @@
 
 [Sources]
   OppoMemoryPlanLib.c
+  LkInventory.c
 
 [Packages]
   MdePkg/MdePkg.dec
@@ -18,3 +19,4 @@
 
 [LibraryClasses]
   OppoPlatformLib
+  OppoFdtLib

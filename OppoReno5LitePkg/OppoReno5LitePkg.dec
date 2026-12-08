@@ -38,6 +38,7 @@
 
 [PcdsFeatureFlag]
   gOppoNativeTokenSpaceGuid.PcdNativeCpuStartLab|FALSE|BOOLEAN|0x0000000D
+  gOppoNativeTokenSpaceGuid.PcdNativeLkMemoryProbe|FALSE|BOOLEAN|0x0000000E
   gOppoNativeTokenSpaceGuid.PcdNativeDisplayProbe|FALSE|BOOLEAN|0x0000000C
   gOppoNativeTokenSpaceGuid.PcdNativeEntryProbe|FALSE|BOOLEAN|0x00000001
   gOppoNativeTokenSpaceGuid.PcdNativeMmuProbe|FALSE|BOOLEAN|0x00000002

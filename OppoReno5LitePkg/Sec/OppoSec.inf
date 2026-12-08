@@ -50,6 +50,7 @@
   gOppoAcpiHandoffHobGuid
 
 [FeaturePcd]
+  gOppoNativeTokenSpaceGuid.PcdNativeLkMemoryProbe
   gOppoNativeTokenSpaceGuid.PcdNativeDisplayProbe
   gOppoNativeTokenSpaceGuid.PcdNativeAcpiProfileLab
   gOppoNativeTokenSpaceGuid.PcdNativeAcpiInstallLab

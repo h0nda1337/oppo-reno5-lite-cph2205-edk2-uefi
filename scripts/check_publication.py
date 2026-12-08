@@ -107,6 +107,8 @@ REVIEWED_IMAGES = {
         (1021640, '3e57b6283ab6877aba64cb78e4d6ea7a917d2584c5c42a289f9e20e59b7f07a7'),
     'docs/images/native-winpe-startnet-title-lab-41-stage3.jpg':
         (935705, 'e8744f547d094801a93ad5bac9da1f143248b7a580b6011d0f57730ab13892d3'),
+    'docs/images/native-lk-ram-inventory.jpg':
+        (143427, 'a00574602def74341fe15818766f0279efe4cfa274ae68a705084a7d9aad52e2'),
     'docs/images/native-cpu-start-timeout.jpg':
         (150896, 'dfd330b00a84163af8ae701f4a0d022e41f2ca1b094849bc21355ed19f47c521'),
     'docs/images/native-winpe-wpeinit-redirect-lab-42-stage4.jpg':

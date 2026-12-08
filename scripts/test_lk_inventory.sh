@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: BSD-2-Clause
+set -euo pipefail
+cd "$(dirname "$0")/.."
+out=.build/lk-inventory
+mkdir -p "$out"
+python3 - "$out" <<'PY'
+from pathlib import Path
+import sys
+sys.path.insert(0, "scripts")
+from test_lk_memory import fixture
+for name, data in fixture().items():
+    (Path(sys.argv[1]) / name).write_bytes(data)
+PY
+cat > "$out/synthetic.dts" <<'DTS'
+/dts-v1/;
+/ {
+  compatible = "mediatek,MT6779";
+  #address-cells = <2>;
+  #size-cells = <2>;
+  memory {
+    device_type = "memory";
+    reg = <0 0x40000000 1 0x80000000>;
+    orig_dram_info = /incbin/("orig_dram_info");
+    mblock_info = /incbin/("mblock_info");
+    tee_reserved_mem = [01 20 00 20 01 00 00 00 01 00 00 00 00 00 00 00];
+    lca_reserved_mem = /bits/ 64 <0 0>;
+  };
+  chosen { };
+  psci { compatible = "arm,psci-1.0"; method = "smc"; };
+};
+DTS
+dtc -Wno-unit_address_vs_reg -I dts -O dtb "$out/synthetic.dts" -o "$out/synthetic.dtb"
+edk2="${EDK2_HEADERS:?Set EDK2_HEADERS to reviewed EDK2 sources}"
+flags=(-std=c11 -Wall -Wextra -Werror -fshort-wchar -I"$edk2/MdePkg/Include" -IOppoReno5LitePkg/Include)
+libs=OppoReno5LitePkg/Library
+sources=("$libs/OppoMemoryPlanLib/LkInventory.c" "$libs/OppoMemoryPlanLib/OppoMemoryPlanLib.c"
+  "$libs/OppoHandoffLib/OppoHandoffLib.c" "$libs/OppoFdtLib/OppoFdtLib.c"
+  "$libs/OppoPlatformLib/OppoPlatformLib.c" scripts/test_lk_inventory.c)
+gcc "${flags[@]}" -I"$edk2/MdePkg/Include/X64" -g -O1 -fsanitize=address,undefined \
+  -fno-omit-frame-pointer "${sources[@]}" -o "$out/host"
+"$out/host" "$out/synthetic.dtb" "$@"
+aarch64-linux-gnu-gcc "${flags[@]}" -I"$edk2/MdePkg/Include/AArch64" -O2 -mstrict-align \
+  -static "${sources[@]}" -o "$out/arm64"
+qemu-aarch64 "$out/arm64" "$out/synthetic.dtb" "$@"

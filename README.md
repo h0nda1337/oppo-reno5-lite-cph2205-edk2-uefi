@@ -6,6 +6,8 @@ La fase 2 optimizará MSDC1 una vez validada la primera. Los nuevos intentos de
 WinPE y Windows 11 ARM64 quedan suspendidos hasta completar ambas fases.
 [Roadmap y criterios de aceptación](docs/ROADMAP.md)
 
+**RAM en el OPPO, 8 de diciembre de 2026.** SEC leyó los dos rangos físicos que suman 6 GiB. El inventario mostró 14 bloques libres de LK, 23 reservas de propietarios y seis solicitudes dinámicas. Los valores reproducen el análisis en PC y QEMU ARM64. La prueba de asignación de páginas altas sigue pendiente. [Mediciones y límites del inventario](docs/HARDWARE_VALIDATION.md#inventario-de-memoria-en-sec)
+
 **Resultado físico del 8 de diciembre de 2026.** El núcleo de arranque respondió.
 La prueba del primer secundario, afinidad `0x100`, agotó su plazo. Se restauró el
 recovery original y se verificó Android por ADB. [Foto y resultados](docs/HARDWARE_VALIDATION.md)
