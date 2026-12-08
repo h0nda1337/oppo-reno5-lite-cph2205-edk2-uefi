@@ -38,6 +38,17 @@ Por separado, un registro histórico del controlador `memory-ssmr` del OPPO dio 
 
 Para reproducir los casos sintéticos con ASan, UBSan y QEMU AArch64, ejecutar `EDK2_HEADERS=third_party/edk2 bash scripts/test_lk_inventory.sh`. Un argumento opcional permite contrastar localmente el FDT capturado. La sonda SEC y sus pruebas dejan la asignación de memoria alta para un ensayo posterior.
 
+### Ventanas para el diagnóstico de páginas
+
+La política de laboratorio toma dos ventanas que el mapa histórico de Linux identificó como RAM utilizable. En cada ejecución vuelve a intersectarlas con los bloques libres del LK y descuenta las reservas fijas, TEE, LCA, imagen, FDT, initrd y pool inicial. Requiere los dos rangos de DRAM del CPH2205, las cinco solicitudes dinámicas bajas con sus tamaños, alineaciones y ventanas, y el vínculo mediante `memory-region` entre el controlador SSMR y la región CMA. Conserva fuera del plan todas las ventanas bajas solicitadas, la ventana singular de SSMR y la zona reservada alta. Si los 400 MiB previstos para SSMR dejan de estar íntegramente libres en el inventario de LK después de descontar las exclusiones fijas, rechaza el plan.
+
+| Ventana candidata (fin exclusivo) | Bytes con el FDT capturado |
+| --- | ---: |
+| `[0xd0000000, 0xffff6000)` | 805 265 408 |
+| `[0x100000000, 0x1a0000000)` | 2 684 354 560 |
+
+En el PC con sanitizadores y en QEMU de espacio de usuario AArch64 se obtuvieron los mismos dos intervalos. Una reserva sintética de un byte en medio de la segunda ventana excluyó la página completa. Cambiar el límite de una solicitud, el enlace de SSMR o la cobertura de CMA hizo que el planificador rechazara el caso y preservara el resultado del llamador. La sonda SEC compilada puede mostrar el número de intervalos y la suma candidata. La validación física del asignador, la traducción y la lectura de patrones en esas páginas sigue pendiente.
+
 ### Mapa de RAM reconstruido en PC
 
 El comparador valida las dos codificaciones (LK little-endian y celdas FDT big-endian), los tamaños de tabla, la pertenencia de cada intervalo a su banco y los solapamientos. Cruza **14 extensiones libres de LK** con la RAM de nivel superior de Linux. Excluye 23 reservas de propietarios de LK, `memreserve`, reservas fijas, TEE/LCA, imagen, pool inicial, initrd y recursos hijos de `iomem`. En esta captura quedan 20 intervalos candidatos, con **5 390 696 448 bytes** en total y **2 684 633 088 bytes** por encima de 4 GiB. Hay seis solicitudes dinámicas y un nodo vacío conocido. Una prueba del planificador C conserva ambas páginas de una reserva que cruza el límite de 4 GiB, mantiene los bits altos de los intervalos y rechaza una ventana situada en un hueco entre bancos. Los candidatos sirven para comparar arranques. Publicarlos como memoria convencional requiere resolver el mapa vivo y las reservas pendientes.

@@ -362,6 +362,11 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
       DEBUG ((DEBUG_INFO, "LK HIGH AFTER FIXED=%Lx LARGEST BASE=%Lx SIZE=%Lx\n",
               Ram.HighBytesAfterFixed, Ram.LargestHighExtent.Base, Ram.LargestHighExtent.Length));
     }
+    if (Status == EFI_SUCCESS) {
+      Status = OppoPlanLkDiagnosticMemory (&View, &State.Handoff, &State.Plan, &State.Extra);
+      DEBUG ((DEBUG_INFO, "LK DIAGNOSTIC PLAN=%r EXTENTS=%u BYTES=%Lx\n",
+              Status, (UINT32)State.Extra.Count, State.Extra.TotalBytes));
+    }
     DEBUG ((DEBUG_INFO, "LK END INVENTORY. NO HIGH PAGE MAPPED OR ACCESSED\n"));
     EntryProbe (Entry);
   }

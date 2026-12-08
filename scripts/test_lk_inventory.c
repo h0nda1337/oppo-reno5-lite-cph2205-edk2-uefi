@@ -70,6 +70,70 @@ static void synthetic(UINT8 *raw, UINTN bytes, OPPO_FDT_VIEW *view,
   rejected(view, handoff, early);
 }
 
+static void write_le(UINT8 *p, UINT64 value, UINTN bytes)
+{
+  for (UINTN i = 0; i < bytes; i++) p[i] = (UINT8)(value >> (8*i));
+}
+
+static void lab_rejected(const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDOFF *handoff,
+                         const OPPO_EARLY_MEMORY_PLAN *early)
+{
+  OPPO_ADDITIONAL_MEMORY_PLAN actual, original;
+  memset(&original, 0xa5, sizeof original);
+  memcpy(&actual, &original, sizeof actual);
+  assert(OppoPlanLkDiagnosticMemory(view, handoff, early, &actual) != EFI_SUCCESS);
+  assert(memcmp(&actual, &original, sizeof actual) == 0);
+}
+
+static void lab_synthetic(UINT8 *raw, UINTN bytes, OPPO_FDT_VIEW *view)
+{
+  OPPO_BOOT_HANDOFF handoff;
+  OPPO_EARLY_MEMORY_PLAN early;
+  OPPO_ADDITIONAL_MEMORY_PLAN plan;
+  UINT8 *blocks = raw + property_offset(view, "mblock_info");
+  // Unsorted LK records. One byte of TEE memory splits the high window.
+  write_le(blocks + 8, 0x100000000ULL, 8);
+  write_le(blocks + 16, 0xc0000000, 8);
+  write_le(blocks + 24, 1, 4);
+  write_le(blocks + 32, 0xd0000000, 8);
+  write_le(blocks + 40, 0x30000000, 8);
+  write_le(blocks + 48, 1, 4);
+  write_le(blocks + 3096, 0x50000000, 8);
+  assert(OppoFdtOpen(raw, bytes, view));
+  assert(OppoInspectHandoff(raw, bytes, 0x57300000, &handoff) == EFI_SUCCESS);
+  assert(OppoPlanEarlyMemory(&handoff, image, pool, FALSE, &early) == EFI_SUCCESS);
+  assert(OppoPlanLkDiagnosticMemory(view, &handoff, &early, &plan) == EFI_SUCCESS);
+  assert(plan.Count == 3 && plan.TotalBytes == 0xcfff5000ULL);
+  assert(plan.Free[0].Base == 0xd0000000 && plan.Free[0].Length == 0x2fff6000);
+  assert(plan.Free[1].Base == 0x100000000ULL && plan.Free[1].Length == 0x20002000);
+  assert(plan.Free[2].Base == 0x120003000ULL && plan.Free[2].Length == 0x7fffd000);
+
+  // Cut one page off the coverage required for the historical CMA placement.
+  write_le(blocks + 16, 0xbefff000, 8);
+  lab_rejected(view, &handoff, &early);
+  write_le(blocks + 16, 0xc0000000, 8);
+  struct field { const char *path, *name; };
+  const struct field cases[] = {
+    {"/reserved-memory/reserve-memory-sspm_share", "status"},
+    {"/reserved-memory/consys-reserve-memory", "alloc-ranges"},
+    {"/reserved-memory/wifi-reserve-memory", "size"},
+    {"/reserved-memory/ssmr-reserved-cma_memory", "alignment"},
+    {"/reserved-memory/ssmr-reserved-cma_memory", "alloc-range"},
+    {"/ssmr", "memory-region"}
+  };
+  for (UINTN i = 0; i < ARRAY_SIZE(cases); i++) {
+    const void *value;
+    UINT32 size;
+    assert(OppoFdtProperty(view, cases[i].path, cases[i].name, &value, &size) == EFI_SUCCESS && size);
+    UINT8 *first = raw + ((const UINT8 *)value - view->Data);
+    *first ^= 1;
+    lab_rejected(view, &handoff, &early);
+    *first ^= 1;
+  }
+  handoff.DynamicReservationCount++;
+  lab_rejected(view, &handoff, &early);
+}
+
 static void run(const char *path, int capture)
 {
   FILE *f = fopen(path, "rb");
@@ -91,9 +155,16 @@ static void run(const char *path, int capture)
     assert(result.RankCount == 2 && result.FreeCount == 14 && result.OwnerCount == 23);
     assert(result.InstalledBytes == 6ULL << 30 && result.HighBytesAfterFixed == 0xbffff000);
     assert(result.LargestHighExtent.Base == 0x100000000 && result.LargestHighExtent.Length == 0xbffff000);
+    OPPO_ADDITIONAL_MEMORY_PLAN plan;
+    assert(OppoPlanLkDiagnosticMemory(&view, &handoff, &early, &plan) == EFI_SUCCESS);
+    assert(plan.Count == 2 && plan.TotalBytes == 0xcfff6000ULL);
+    assert(plan.Free[0].Base == 0xd0000000 && plan.Free[0].Length == 0x2fff6000);
+    assert(plan.Free[1].Base == 0x100000000ULL && plan.Free[1].Length == 0xa0000000);
+    puts("Captured FDT: diagnostic plan = 0x2fff6000 low bytes and 0xa0000000 high bytes.");
     puts("Captured FDT: 6 GiB installed; 14 free records, 23 owners; high bytes after fixed exclusions = 0xbffff000.");
   } else {
     synthetic(raw, (UINTN)bytes, &view, &handoff, &early);
+    lab_synthetic(raw, (UINTN)bytes, &view);
     puts("Synthetic LK v2: page boundaries, reservations, split/overlapping banks and rejected corruptions passed.");
   }
   free(raw);

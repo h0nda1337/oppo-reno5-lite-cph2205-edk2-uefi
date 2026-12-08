@@ -12,6 +12,7 @@
 [Sources]
   OppoMemoryPlanLib.c
   LkInventory.c
+  LkMemoryLab.c
 
 [Packages]
   MdePkg/MdePkg.dec

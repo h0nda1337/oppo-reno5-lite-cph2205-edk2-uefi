@@ -27,6 +27,42 @@ cat > "$out/synthetic.dts" <<'DTS'
     lca_reserved_mem = /bits/ 64 <0 0>;
   };
   chosen { };
+/* SPDX-License-Identifier: BSD-2-Clause */
+/* Synthetic DT fragment for the CPH2205 diagnostic policy tests. */
+reserved-memory {
+  #address-cells = <2>;
+  #size-cells = <2>;
+  ranges;
+  reserve-memory-sspm_share {
+    no-map; status = "okay"; size = <0 0x510000>; alignment = <0 0x10000>;
+    alloc-ranges = <0 0x40000000 0 0x60000000>;
+  };
+  consys-reserve-memory {
+    no-map; size = <0 0x400000>; alignment = <0 0x1000000>;
+    alloc-ranges = <0 0x40000000 0 0x80000000>;
+  };
+  reserve-memory-adsp_share {
+    no-map; size = <0 0x1000000>; alignment = <0 0x10000>;
+    alloc-ranges = <0 0x40000000 0 0x40000000>;
+  };
+  reserve-memory-scp_share {
+    no-map; size = <0 0x380000>; alignment = <0 0x1000000>;
+    alloc-ranges = <0 0x40000000 0 0x50000000>;
+  };
+  wifi-reserve-memory {
+    no-map; size = <0 0x600000>; alignment = <0 0x1000000>;
+    alloc-ranges = <0 0x40000000 0 0x80000000>;
+  };
+  cma: ssmr-reserved-cma_memory {
+    compatible = "shared-dma-pool"; reusable;
+    size = <0 0x19000000>; alignment = <0 0x1000000>;
+    alloc-range = <0 0xc0000000 0 0x10000000>;
+  };
+};
+ssmr {
+  compatible = "mediatek,trusted_mem";
+  memory-region = <&cma>;
+};
   psci { compatible = "arm,psci-1.0"; method = "smc"; };
 };
 DTS
@@ -34,7 +70,7 @@ dtc -Wno-unit_address_vs_reg -I dts -O dtb "$out/synthetic.dts" -o "$out/synthet
 edk2="${EDK2_HEADERS:?Set EDK2_HEADERS to reviewed EDK2 sources}"
 flags=(-std=c11 -Wall -Wextra -Werror -fshort-wchar -I"$edk2/MdePkg/Include" -IOppoReno5LitePkg/Include)
 libs=OppoReno5LitePkg/Library
-sources=("$libs/OppoMemoryPlanLib/LkInventory.c" "$libs/OppoMemoryPlanLib/OppoMemoryPlanLib.c"
+sources=("$libs/OppoMemoryPlanLib/LkMemoryLab.c" "$libs/OppoMemoryPlanLib/LkInventory.c" "$libs/OppoMemoryPlanLib/OppoMemoryPlanLib.c"
   "$libs/OppoHandoffLib/OppoHandoffLib.c" "$libs/OppoFdtLib/OppoFdtLib.c"
   "$libs/OppoPlatformLib/OppoPlatformLib.c" scripts/test_lk_inventory.c)
 gcc "${flags[@]}" -I"$edk2/MdePkg/Include/X64" -g -O1 -fsanitize=address,undefined \

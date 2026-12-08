@@ -71,4 +71,26 @@ EFI_STATUS EFIAPI OppoInspectLkMemory (
   IN CONST OPPO_EARLY_MEMORY_PLAN *Early, OUT OPPO_LK_MEMORY_INVENTORY *Inventory
   );
 
+/** Visit full pages of validated LK free records after fixed exclusions, in LK
+    order. Dynamic requests are still outstanding. The visitor must not access
+    the pages. A visitor error stops the walk and leaves Inventory unchanged. */
+typedef EFI_STATUS (EFIAPI *OPPO_LK_PAGE_VISITOR)(
+  IN OPPO_MEMORY_RANGE Range, IN OUT VOID *Context
+  );
+
+EFI_STATUS EFIAPI OppoVisitLkFreePages (
+  IN CONST OPPO_FDT_VIEW *View, IN CONST OPPO_BOOT_HANDOFF *Handoff,
+  IN CONST OPPO_EARLY_MEMORY_PLAN *Early, IN OPPO_LK_PAGE_VISITOR Visitor OPTIONAL,
+  IN OUT VOID *Context OPTIONAL, OUT OPPO_LK_MEMORY_INVENTORY *Inventory
+  );
+
+/** Compute candidates for an isolated CPH2205 diagnostic. Intersect live
+    whole free pages with reviewed board windows outside dynamic reservations.
+    No HOBs, mappings or reads/writes of candidate pages. Outputs are committed
+    only on success. View, Handoff and Early must describe the same boot. */
+EFI_STATUS EFIAPI OppoPlanLkDiagnosticMemory (
+  IN CONST OPPO_FDT_VIEW *View, IN CONST OPPO_BOOT_HANDOFF *Handoff,
+  IN CONST OPPO_EARLY_MEMORY_PLAN *Early, OUT OPPO_ADDITIONAL_MEMORY_PLAN *Plan
+  );
+
 #endif

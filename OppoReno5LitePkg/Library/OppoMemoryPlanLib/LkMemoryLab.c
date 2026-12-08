@@ -1,0 +1,162 @@
+/** @file
+  Board memory policy for an isolated CPH2205 RAM diagnostic.
+  SPDX-License-Identifier: BSD-2-Clause
+**/
+#include <Library/OppoMemoryPlanLib.h>
+
+// Both windows had uninterrupted usable pages in the captured Linux map.
+// Each byte must also pass the live LK, FDT and SEC exclusions. Keep the
+// entire low dynamic allocation area and the historical high reserved area out.
+STATIC CONST OPPO_MEMORY_RANGE mWindows[] = {
+  {0xd0000000ULL, 0x2fff6000ULL}, {0x100000000ULL, 0xa0000000ULL}
+};
+STATIC CONST OPPO_MEMORY_RANGE mSsmr = {0x1a6000000ULL, 0x19000000ULL};
+
+typedef struct {
+  OPPO_ADDITIONAL_MEMORY_PLAN Plan;
+  UINT64 SsmrFree;
+  UINT64 Bytes[ARRAY_SIZE (mWindows)];
+} LAB_PLAN;
+
+STATIC BOOLEAN Property (CONST OPPO_FDT_VIEW *View, CONST CHAR8 *Path, CONST CHAR8 *Name,
+                         UINT32 Size, CONST VOID **Data)
+{
+  UINT32 Actual;
+  return OppoFdtProperty (View, Path, Name, Data, &Actual) == EFI_SUCCESS && Actual == Size;
+}
+
+STATIC BOOLEAN Absent (CONST OPPO_FDT_VIEW *View, CONST CHAR8 *Path, CONST CHAR8 *Name)
+{
+  UINT32 Bytes;
+  CONST VOID *Data;
+  return OppoFdtProperty (View, Path, Name, &Data, &Bytes) == EFI_NOT_FOUND;
+}
+
+STATIC BOOLEAN TextIs (CONST OPPO_FDT_VIEW *View, CONST CHAR8 *Path, CONST CHAR8 *Name,
+                       CONST CHAR8 *Text)
+{
+  CONST VOID *Data;
+  UINT32 Len = 0;
+  while (Text[Len] != 0) Len++;
+  if (!Property (View, Path, Name, Len + 1, &Data)) return FALSE;
+  for (UINT32 I = 0; I <= Len; I++)
+    if (((CONST CHAR8 *)Data)[I] != Text[I]) return FALSE;
+  return TRUE;
+}
+
+STATIC UINT64 Number (CONST UINT8 *Data, UINT32 Bytes)
+{
+  UINT64 N = 0;
+  for (UINT32 I = 0; I < Bytes; I++) N = (N << 8) | Data[I];
+  return N;
+}
+
+STATIC BOOLEAN ValueIs (CONST OPPO_FDT_VIEW *View, CONST CHAR8 *Path, CONST CHAR8 *Name,
+                        UINT32 Size, UINT64 Expected)
+{
+  CONST VOID *Data;
+  return Property (View, Path, Name, Size, &Data) && Number (Data, Size) == Expected;
+}
+
+STATIC BOOLEAN WindowIs (CONST OPPO_FDT_VIEW *View, CONST CHAR8 *Path, CONST CHAR8 *Name,
+                         UINT64 Base, UINT64 Length)
+{
+  CONST VOID *Data;
+  return Property (View, Path, Name, 16, &Data) && Number (Data, 8) == Base &&
+         Number ((CONST UINT8 *)Data + 8, 8) == Length;
+}
+
+STATIC BOOLEAN ActiveRequest (CONST OPPO_FDT_VIEW *View, CONST CHAR8 *Path)
+{
+  return Absent (View, Path, "reg") &&
+         (Absent (View, Path, "status") || TextIs (View, Path, "status", "okay") ||
+          TextIs (View, Path, "status", "ok"));
+}
+
+STATIC BOOLEAN DynamicProfile (CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff)
+{
+  STATIC CONST struct {
+    CONST CHAR8 *Path;
+    UINT64 Size, Alignment, WindowLength;
+  } Low[] = {
+    {"/reserved-memory/reserve-memory-sspm_share", 0x510000, 0x10000, 0x60000000},
+    {"/reserved-memory/consys-reserve-memory",     0x400000, 0x1000000, 0x80000000},
+    {"/reserved-memory/reserve-memory-adsp_share", 0x1000000, 0x10000, 0x40000000},
+    {"/reserved-memory/reserve-memory-scp_share",  0x380000, 0x1000000, 0x50000000},
+    {"/reserved-memory/wifi-reserve-memory",       0x600000, 0x1000000, 0x80000000}
+  };
+  CONST CHAR8 *Parent = "/reserved-memory";
+  CONST CHAR8 *Cma = "/reserved-memory/ssmr-reserved-cma_memory";
+  CONST VOID *Data;
+  if (Handoff->DynamicReservationCount != ARRAY_SIZE (Low) + 1 ||
+      Handoff->UnresolvedReservationCount != 0 || !Handoff->FdtPhysicalAddressRecorded ||
+      !ValueIs (View, Parent, "#address-cells", 4, 2) ||
+      !ValueIs (View, Parent, "#size-cells", 4, 2) || !Property (View, Parent, "ranges", 0, &Data))
+    return FALSE;
+  for (UINTN I = 0; I < ARRAY_SIZE (Low); I++) {
+    CONST CHAR8 *Path = Low[I].Path;
+    if (!ActiveRequest (View, Path) || !Property (View, Path, "no-map", 0, &Data) ||
+        !ValueIs (View, Path, "size", 8, Low[I].Size) ||
+        !ValueIs (View, Path, "alignment", 8, Low[I].Alignment) ||
+        !WindowIs (View, Path, "alloc-ranges", 0x40000000, Low[I].WindowLength) ||
+        !Absent (View, Path, "alloc-range")) return FALSE;
+  }
+  // Linux ignores the singular property in its generic allocator. Withhold
+  // that window too, and explicitly set aside the observed 400 MiB at the top.
+  if (!ActiveRequest (View, Cma) || !TextIs (View, Cma, "compatible", "shared-dma-pool") ||
+      !Property (View, Cma, "reusable", 0, &Data) || !Absent (View, Cma, "alloc-ranges") ||
+      !WindowIs (View, Cma, "alloc-range", 0xc0000000, 0x10000000) ||
+      !ValueIs (View, Cma, "size", 8, mSsmr.Length) || !ValueIs (View, Cma, "alignment", 8, 0x1000000) ||
+      !TextIs (View, "/ssmr", "compatible", "mediatek,trusted_mem") ||
+      !Property (View, Cma, "phandle", 4, &Data)) return FALSE;
+  UINT64 Handle = Number (Data, 4);
+  return Handle != 0 && Handle != MAX_UINT32 && ValueIs (View, "/ssmr", "memory-region", 4, Handle);
+}
+
+STATIC OPPO_MEMORY_RANGE Intersection (OPPO_MEMORY_RANGE A, OPPO_MEMORY_RANGE B)
+{
+  UINT64 Start = MAX (A.Base, B.Base), End = MIN (A.Base + A.Length, B.Base + B.Length);
+  return (OPPO_MEMORY_RANGE){Start, End > Start ? End - Start : 0};
+}
+
+STATIC EFI_STATUS EFIAPI Collect (OPPO_MEMORY_RANGE R, VOID *Context)
+{
+  LAB_PLAN *Lab = Context;
+  OPPO_ADDITIONAL_MEMORY_PLAN *Plan = &Lab->Plan;
+  Lab->SsmrFree += Intersection (R, mSsmr).Length;
+  for (UINTN I = 0; I < ARRAY_SIZE (mWindows); I++) {
+    OPPO_MEMORY_RANGE Part = Intersection (R, mWindows[I]);
+    if (Part.Length == 0) continue;
+    if (Plan->Count == ARRAY_SIZE (Plan->Free)) return EFI_OUT_OF_RESOURCES;
+    UINTN Position = Plan->Count;
+    while (Position > 0 && Plan->Free[Position - 1].Base > Part.Base) {
+      Plan->Free[Position] = Plan->Free[Position - 1];
+      Position--;
+    }
+    Plan->Free[Position] = Part;
+    Plan->Count++;
+    Plan->TotalBytes += Part.Length;
+    Lab->Bytes[I] += Part.Length;
+  }
+  return EFI_SUCCESS;
+}
+
+EFI_STATUS EFIAPI OppoPlanLkDiagnosticMemory (
+  IN CONST OPPO_FDT_VIEW *View, IN CONST OPPO_BOOT_HANDOFF *Handoff,
+  IN CONST OPPO_EARLY_MEMORY_PLAN *Early, OUT OPPO_ADDITIONAL_MEMORY_PLAN *Plan
+  )
+{
+  OPPO_LK_MEMORY_INVENTORY Inventory;
+  LAB_PLAN Candidate = {0};
+  if (View == NULL || Handoff == NULL || Early == NULL || Plan == NULL) return EFI_INVALID_PARAMETER;
+  if (!DynamicProfile (View, Handoff)) return EFI_UNSUPPORTED;
+  EFI_STATUS Status = OppoVisitLkFreePages (View, Handoff, Early, Collect, &Candidate, &Inventory);
+  if (Status != EFI_SUCCESS) return Status;
+  if (Inventory.RankCount != 2 || Inventory.Ranks[0].Base != 0x40000000 ||
+      Inventory.Ranks[0].Length != 0x80000000 || Inventory.Ranks[1].Base != 0xc0000000 ||
+      Inventory.Ranks[1].Length != 0x100000000ULL) return EFI_UNSUPPORTED;
+  if (Candidate.SsmrFree != mSsmr.Length || Candidate.Bytes[0] == 0 || Candidate.Bytes[1] == 0)
+    return EFI_ACCESS_DENIED;
+  *Plan = Candidate.Plan;
+  return EFI_SUCCESS;
+}

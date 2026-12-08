@@ -64,10 +64,11 @@ STATIC EFI_STATUS ExactProperty (CONST OPPO_FDT_VIEW *View, CONST CHAR8 *Name,
   return EFI_SUCCESS;
 }
 
-STATIC VOID CountHighPages (OPPO_MEMORY_RANGE Block, CONST OPPO_MEMORY_RANGE *Excluded,
-                            UINTN Count, OPPO_LK_MEMORY_INVENTORY *Result)
+STATIC EFI_STATUS VisitPages (OPPO_MEMORY_RANGE Block, CONST OPPO_MEMORY_RANGE *Excluded,
+                              UINTN Count, OPPO_LK_PAGE_VISITOR Visitor, VOID *Context,
+                              OPPO_LK_MEMORY_INVENTORY *Result)
 {
-  UINT64 Cursor = MAX (Block.Base, HIGH_BASE);
+  UINT64 Cursor = Block.Base;
   UINT64 End = Block.Base + Block.Length;
   while (Cursor < End) {
     UINT64 Next = End;
@@ -84,18 +85,28 @@ STATIC VOID CountHighPages (OPPO_MEMORY_RANGE Block, CONST OPPO_MEMORY_RANGE *Ex
       UINT64 Tail = Next & ~4095ULL;
       if (Cursor < Tail) {
         UINT64 Size = (Tail - Cursor) & ~4095ULL;
-        Result->HighBytesAfterFixed += Size;
-        if (Size > Result->LargestHighExtent.Length)
-          Result->LargestHighExtent = (OPPO_MEMORY_RANGE){Tail - Size, Size};
+        UINT64 Start = Tail - Size;
+        if (Size != 0 && Visitor != NULL) {
+          EFI_STATUS Status = Visitor ((OPPO_MEMORY_RANGE){Start, Size}, Context);
+          if (Status != EFI_SUCCESS) return Status;
+        }
+        Start = MAX (Start, HIGH_BASE);
+        if (Tail > Start) {
+          Result->HighBytesAfterFixed += Tail - Start;
+          if (Tail - Start > Result->LargestHighExtent.Length)
+            Result->LargestHighExtent = (OPPO_MEMORY_RANGE){Start, Tail - Start};
+        }
       }
       Cursor = Next;
     }
   }
+  return EFI_SUCCESS;
 }
 
-EFI_STATUS EFIAPI OppoInspectLkMemory (
+EFI_STATUS EFIAPI OppoVisitLkFreePages (
   IN CONST OPPO_FDT_VIEW *View, IN CONST OPPO_BOOT_HANDOFF *Handoff,
-  IN CONST OPPO_EARLY_MEMORY_PLAN *Early, OUT OPPO_LK_MEMORY_INVENTORY *Inventory
+  IN CONST OPPO_EARLY_MEMORY_PLAN *Early, IN OPPO_LK_PAGE_VISITOR Visitor OPTIONAL,
+  IN OUT VOID *Context OPTIONAL, OUT OPPO_LK_MEMORY_INVENTORY *Inventory
   )
 {
   OPPO_LK_MEMORY_INVENTORY Result = {0};
@@ -170,8 +181,21 @@ EFI_STATUS EFIAPI OppoInspectLkMemory (
       if (Overlaps (R, LkRange (Free + J * LK_FREE_STRIDE))) return EFI_COMPROMISED_DATA;
     for (UINTN J = 0; J < Result.OwnerCount; J++)
       if (Overlaps (R, LkRange (Owners + J * LK_OWNER_STRIDE))) return EFI_COMPROMISED_DATA;
-    CountHighPages (R, Excluded, ExcludedCount, &Result);
+  }
+  // Finish validating the complete LK partition before running a visitor.
+  for (UINTN I = 0; I < Result.FreeCount; I++) {
+    OPPO_MEMORY_RANGE R = LkRange (Free + I * LK_FREE_STRIDE);
+    Status = VisitPages (R, Excluded, ExcludedCount, Visitor, Context, &Result);
+    if (Status != EFI_SUCCESS) return Status;
   }
   *Inventory = Result;
   return EFI_SUCCESS;
+}
+
+EFI_STATUS EFIAPI OppoInspectLkMemory (
+  IN CONST OPPO_FDT_VIEW *View, IN CONST OPPO_BOOT_HANDOFF *Handoff,
+  IN CONST OPPO_EARLY_MEMORY_PLAN *Early, OUT OPPO_LK_MEMORY_INVENTORY *Inventory
+  )
+{
+  return OppoVisitLkFreePages (View, Handoff, Early, NULL, NULL, Inventory);
 }
