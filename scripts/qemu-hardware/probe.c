@@ -131,28 +131,7 @@ static VOID CheckUsb (EFI_HANDLE Image)
   Report ("PASS booted ARM64 EFI from USB GPT FAT, BlockIo/DiskIo read, four USB classes\n");
 }
 
-static VOID CheckHighRam (VOID)
-{
-  UINTN Bytes = sizeof (MapStorage), Key, Stride;
-  UINT32 Version;
-  if (EFI_ERROR (Boot->GetMemoryMap (&Bytes, (VOID *)MapStorage, &Key, &Stride, &Version)) ||
-      Stride < sizeof (EFI_MEMORY_DESCRIPTOR)) Fail ("FAIL GetMemoryMap\n");
-  for (UINTN Off = 0; Off + Stride <= Bytes; Off += Stride) {
-    EFI_MEMORY_DESCRIPTOR *D = (VOID *)((UINT8 *)MapStorage + Off);
-    if (D->Type != EfiConventionalMemory || D->NumberOfPages == 0) continue;
-    EFI_PHYSICAL_ADDRESS Addr = D->PhysicalStart + EFI_PAGES_TO_SIZE (D->NumberOfPages - 1);
-    if (Addr < 0x100000000ULL ||
-        EFI_ERROR (Boot->AllocatePages (AllocateAddress, EfiLoaderData, 1, &Addr))) continue;
-    volatile UINT64 *Page = (VOID *)(UINTN)Addr;
-    for (UINTN I = 0; I < EFI_PAGE_SIZE / sizeof (*Page); I++) Page[I] = Addr ^ I;
-    for (UINTN I = 0; I < EFI_PAGE_SIZE / sizeof (*Page); I++)
-      if (Page[I] != (Addr ^ I)) Fail ("FAIL high RAM readback\n");
-    if (EFI_ERROR (Boot->FreePages (Addr, 1))) Fail ("FAIL FreePages\n");
-    Report ("PASS GetMemoryMap and allocated page readback above 4 GiB\n");
-    return;
-  }
-  Fail ("FAIL no allocatable high page\n");
-}
+VOID CheckRam (EFI_SYSTEM_TABLE *St);
 
 static VOID Delay (UINTN Us) { Boot->Stall (Us); }
 static VOID CheckCpus (VOID)
@@ -174,7 +153,7 @@ EFI_STATUS EFIAPI ProbeMain (EFI_HANDLE Image, EFI_SYSTEM_TABLE *Table)
   extern VOID CheckUfs (EFI_HANDLE, EFI_BOOT_SERVICES *);
   CheckUsb (Image);
   CheckUfs (Image, Boot);
-  CheckHighRam ();
+  CheckRam (Table);
   CheckCpus ();
   EFI_EVENT Tick;
   UINTN EventIndex;

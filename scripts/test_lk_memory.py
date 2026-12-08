@@ -2,7 +2,7 @@
 import struct
 import unittest
 
-from inspect_lk_memory import intersect, linux_ram, lk_layout, subtract
+from inspect_lk_memory import historical_ssmr, intersect, linux_ram, lk_layout, subtract
 
 
 def fixture():
@@ -35,6 +35,22 @@ class LkMemoryTests(unittest.TestCase):
                 struct.pack_into(fmt, props["mblock_info"], off, value)
                 with self.assertRaises(ValueError):
                     lk_layout(props)
+
+    def test_ssmr_requires_named_log_and_full_reserved_ram_coverage(self):
+        props = {"size": (0x2000).to_bytes(8, "big"), "alignment": (4096).to_bytes(8, "big")}
+        banks = [(0x100000000, 0x110000000)]
+        log = "[0:swapper]memory-ssmr: resource base=0x100001000, size=0x2000"
+        iomem = "100000000-10fffffff : System RAM\n  100001000-100002fff : reserved"
+        report = historical_ssmr(log, props, iomem, banks)
+        self.assertEqual(report["end_exclusive"], "0x100003000")
+        for bad_log, bad_map in ((log.replace("memory-ssmr", "other"), iomem),
+                                 (log + "\n" + log.replace("100001000", "100004000"), iomem),
+                                 (log.replace("0x2000", "0x4000"), iomem),
+                                 (log.replace("100001000", "100001001"), iomem),
+                                 (log, iomem.replace("100002fff", "100002ffe")),
+                                 (log, iomem.replace("System RAM", "reserved"))):
+            with self.assertRaises(ValueError):
+                historical_ssmr(bad_log, props, bad_map, banks)
 
     def test_rejects_inaccessible_or_damaged_map(self):
         for text in ("", "bad line", "00000000-00000000 : reserved",
