@@ -377,3 +377,11 @@ Se restauró el recovery original y se verificó Android con batería al 99 %.
 
 Véanse [la transcripción y restauración](../evidence/sd-acpi-boot-lab-32-validation.json)
 y [la revisión de ambas fotografías](../evidence/sd-acpi-boot-lab-32-photos.json).
+
+## Prueba posterior de encendido del primer secundario
+
+El diagnóstico aislado por SMC alcanzó la afinidad de arranque y agotó el plazo en
+`0x100`. Queda pendiente distinguir la ejecución del secundario, la visibilidad
+de la respuesta en el buzón y la confirmación OFF. La captura y los límites de
+interpretación están en [Validación de hardware](HARDWARE_VALIDATION.md).
+Los intentos de Windows quedan suspendidos hasta completar ambas fases del roadmap.

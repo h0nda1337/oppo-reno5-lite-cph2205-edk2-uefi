@@ -9,6 +9,7 @@ static BOOLEAN install_enabled;
 static BOOLEAN cpu_enabled;
 #define _PCD_GET_MODE_BOOL_PcdNativeAcpiProfileLab enabled
 #define _PCD_GET_MODE_BOOL_PcdNativeAcpiInstallLab install_enabled
+#define _PCD_GET_MODE_BOOL_PcdNativeCpuStartLab FALSE
 #define _PCD_GET_MODE_BOOL_PcdNativeCpuProfileLab cpu_enabled
 #include "../OppoReno5LitePkg/Drivers/OppoBdsDxe/AcpiProbe.c"
 EFI_GUID gOppoAcpiHandoffHobGuid;

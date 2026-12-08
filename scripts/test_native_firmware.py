@@ -5,7 +5,7 @@ import unittest
 from uuid import UUID
 
 from inspect_native_firmware import (FD_BASE, FD_SIZE, FV_START, REQUIRED, inspect,
-    ENTRY_PROBE_MARKER, MMU_PROBE_MARKER, NATIVE_LAB_MARKER, NATIVE_MEMORY_LAB_MARKER, ACPI_PROFILE_LAB_MARKER, ACPI_INSTALL_LAB_MARKER, CPU_PROFILE_LAB_MARKER, PCD_DRIVER_GUID,
+    ENTRY_PROBE_MARKER, MMU_PROBE_MARKER, NATIVE_LAB_MARKER, NATIVE_MEMORY_LAB_MARKER, ACPI_PROFILE_LAB_MARKER, ACPI_INSTALL_LAB_MARKER, CPU_PROFILE_LAB_MARKER, CPU_START_LAB_MARKER, PCD_DRIVER_GUID,
     require_entry_probe, require_native_lab, SD_ACPI_BOOT_LAB_MARKER, DISPLAY_PROBE_MARKER)
 
 
@@ -142,6 +142,17 @@ class NativeFirmwareTests(unittest.TestCase):
                     fixture(lab=True,lab_marker=marker+ACPI_INSTALL_LAB_MARKER),
                     fixture(lab=True,lab_marker=marker,sd=True)):
             with self.assertRaises(ValueError):require_native_lab(raw)
+
+    def test_cpu_start_is_distinct_from_observation(self):
+        marker = NATIVE_LAB_MARKER + ACPI_PROFILE_LAB_MARKER + CPU_START_LAB_MARKER
+        report = require_native_lab(fixture(lab=True, lab_marker=marker))
+        self.assertTrue(report['cpu_start_no_os_lab'])
+        self.assertFalse(report['cpu_profile_read_only_lab'] or report['acpi_profile_read_only_lab'])
+        for extra in (CPU_START_LAB_MARKER, CPU_PROFILE_LAB_MARKER, ACPI_INSTALL_LAB_MARKER):
+            with self.assertRaises(ValueError):
+                require_native_lab(fixture(lab=True, lab_marker=marker + extra))
+        with self.assertRaises(ValueError):
+            require_native_lab(fixture(lab=True, lab_marker=marker, sd=True))
 
     def test_combined_acpi_boot_requires_storage_and_long_deadline(self):
         marker=NATIVE_MEMORY_LAB_MARKER+SD_ACPI_BOOT_LAB_MARKER

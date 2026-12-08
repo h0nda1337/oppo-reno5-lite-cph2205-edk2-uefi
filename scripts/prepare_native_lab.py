@@ -16,23 +16,22 @@ from recovery_avb import add_footer
 from recovery_image import AndroidV2
 
 
+ISOLATED_MODES = ('acpi_profile_read_only_lab', 'acpi_install_no_os_lab',
+                  'cpu_profile_read_only_lab', 'cpu_start_no_os_lab')
+LAB_MODES = (*ISOLATED_MODES, 'sd_acpi_boot_lab')
+
+
 def require_lab_manifest(manifest, explicit_lab, direct_entry):
     if (not explicit_lab or not direct_entry or
             manifest.get('purpose') != 'native-dxe-shell-lab' or
             manifest.get('probe_only') is not False or
             manifest.get('reset_request_after_seconds') not in (90, 1800) or
             manifest.get('kernel_transport') != 'gzip' or
-            type(manifest.get('acpi_profile_read_only_lab', False)) is not bool or
-            (manifest.get('acpi_profile_read_only_lab', False) and manifest.get('reset_request_after_seconds') != 90) or
-            type(manifest.get('acpi_install_no_os_lab', False)) is not bool or
-            (manifest.get('acpi_install_no_os_lab', False) and (manifest.get('reset_request_after_seconds') != 90 or
-                 manifest.get('acpi_profile_read_only_lab', False))) or
-            type(manifest.get('cpu_profile_read_only_lab', False)) is not bool or
-            (manifest.get('cpu_profile_read_only_lab', False) and (manifest.get('reset_request_after_seconds') != 90 or
-                 manifest.get('acpi_profile_read_only_lab', False) or manifest.get('acpi_install_no_os_lab', False))) or
-            type(manifest.get('sd_acpi_boot_lab', False)) is not bool or
-            (manifest.get('sd_acpi_boot_lab', False) and (manifest.get('reset_request_after_seconds') != 1800 or
-                 any(manifest.get(key, False) for key in ('acpi_profile_read_only_lab', 'acpi_install_no_os_lab', 'cpu_profile_read_only_lab')))) or
+            any(type(manifest.get(mode, False)) is not bool for mode in LAB_MODES) or
+            sum(bool(manifest.get(mode)) for mode in LAB_MODES) > 1 or
+            (any(manifest.get(mode) for mode in ISOLATED_MODES) and
+             manifest['reset_request_after_seconds'] != 90) or
+            (manifest.get('sd_acpi_boot_lab') and manifest['reset_request_after_seconds'] != 1800) or
             manifest.get('bootshim_used') is not False):
         raise ValueError('Expected an explicit reviewed DXE/Shell laboratory image')
 
@@ -43,14 +42,9 @@ def validate_candidate(stock, candidate, manifest):
         report = require_native_lab(fd)
         if report['reset_request_after_seconds'] != manifest['reset_request_after_seconds']:
             raise ValueError('Laboratory deadline differs between the BDS executable and manifest')
-        if report['acpi_profile_read_only_lab'] != manifest.get('acpi_profile_read_only_lab', False):
-            raise ValueError('ACPI profile mode differs between the BDS executable and manifest')
-        if report['acpi_install_no_os_lab'] != manifest.get('acpi_install_no_os_lab', False):
-            raise ValueError('ACPI installation mode differs between the BDS executable and manifest')
-        if report['cpu_profile_read_only_lab'] != manifest.get('cpu_profile_read_only_lab', False):
-            raise ValueError('CPU observation mode differs between the BDS executable and manifest')
-        if report['sd_acpi_boot_lab'] != manifest.get('sd_acpi_boot_lab', False):
-            raise ValueError('ACPI SD boot mode differs between the BDS executable and manifest')
+        for mode in LAB_MODES:
+            if report[mode] != manifest.get(mode, False):
+                raise ValueError(f'{mode} differs between the BDS executable and manifest')
     validate_transport(stock, candidate, manifest, validate_deadline)
 
 
@@ -74,10 +68,7 @@ def prepare(stock_path, fd_path, output, avbtool):
         'compressed_kernel_sha256': digest(AndroidV2(candidate).components['kernel']),
         'reset_request_after_seconds': inspected['reset_request_after_seconds'], 'reset_return_path_verified': False,
         'reset_timer_execution_verified_on_phone': False,
-        'acpi_profile_read_only_lab': inspected['acpi_profile_read_only_lab'],
-        'acpi_install_no_os_lab': inspected['acpi_install_no_os_lab'],
-        'cpu_profile_read_only_lab': inspected['cpu_profile_read_only_lab'],
-        'sd_acpi_boot_lab': inspected['sd_acpi_boot_lab'],
+        **{mode: inspected[mode] for mode in LAB_MODES},
         'bootshim_used': False, 'linux_kernel_retained': False,
         'oem_ramdisk_retained': False, 'ramdisk_paths': [],
         'avb_algorithm': 'NONE', 'oem_signature_valid': False,

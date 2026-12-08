@@ -79,6 +79,9 @@ a `docs/images/native-mmu-probe.jpg`, `docs/images/native-dxe-shell-lab-01.jpg`,
 `docs/images/native-winpe-startnet-marker-lab-40-console.jpg`,
 `docs/images/native-winpe-startnet-title-lab-41-stage3.jpg` y
 `docs/images/native-winpe-wpeinit-redirect-lab-42-stage4.jpg`.
+El recorte de la prueba física PSCI del 8 de diciembre, `docs/images/native-cpu-start-timeout.jpg`,
+contiene solamente las líneas del diagnóstico. Se retiraron los metadatos de cámara y se
+verificaron el contenido visible, el tamaño y el SHA-256 del archivo publicado.
 Las demás imágenes y binarios siguen
 requiriendo revisión y no se aceptan automáticamente.
 

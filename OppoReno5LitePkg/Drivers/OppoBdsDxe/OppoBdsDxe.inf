@@ -10,9 +10,12 @@
   SdRead.c
   AcpiProbe.c
   CpuProbe.c
+  CpuStart.c
+  CpuStartLab.c
   AcpiBoot.c
 [Sources.AARCH64]
   AArch64/CpuRegisters.S
+  AArch64/SecondaryEntry.S
 [Packages]
   MdePkg/MdePkg.dec
   OppoReno5LitePkg/OppoReno5LitePkg.dec
@@ -50,6 +53,7 @@
   gEfiEndOfDxeEventGroupGuid
   gEfiEventReadyToBootGuid
 [FeaturePcd]
+  gOppoNativeTokenSpaceGuid.PcdNativeCpuStartLab
   gOppoNativeTokenSpaceGuid.PcdNativeAcpiProfileLab
   gOppoNativeTokenSpaceGuid.PcdNativeAcpiInstallLab
   gOppoNativeTokenSpaceGuid.PcdNativeCpuProfileLab

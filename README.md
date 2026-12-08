@@ -1,9 +1,14 @@
 # OPPO Reno5 Lite — EDK2 UEFI
 
 Port experimental de EDK2 para **OPPO Reno5 Lite CPH2205 / OP4F43L1**, proyecto
-20295, MediaTek MT6779 (Helio P95). La prioridad actual es arrancar Windows PE
-ARM64 utilizable y después Windows 11 ARM64 desde microSD mediante el port propio.
-La integración de la Shell en el menú Fastbootd queda pendiente.
+20295, MediaTek MT6779 (Helio P95). La fase 1 consolida RAM, CPU, ACPI, UFS y USB.
+La fase 2 optimizará MSDC1 una vez validada la primera. Los nuevos intentos de
+WinPE y Windows 11 ARM64 quedan suspendidos hasta completar ambas fases.
+[Roadmap y criterios de aceptación](docs/ROADMAP.md)
+
+**Resultado físico del 8 de diciembre de 2026.** El núcleo de arranque respondió.
+La prueba del primer secundario, afinidad `0x100`, agotó su plazo. Se restauró el
+recovery original y se verificó Android por ADB. [Foto y resultados](docs/HARDWARE_VALIDATION.md)
 
 **Estado, 18 de octubre de 2026: UEFI Interactive Shell v2.2 llegó al prompt
 `Shell>` en el OPPO, con entrada ARM64, SEC, GOP y BDS propios y núcleo/Shell
@@ -106,7 +111,9 @@ Véase
 | Entrada ARM64 propia | QEMU EL1/EL2; franja verde de SEC observada en el OPPO y regreso a Android; registros de entrada aún sin medir |
 | GIC, UART y watchdog | Direcciones extraídas del DTB original; GICv3 y ocho asociaciones CPU/GICR observados físicamente en el intento 28; entrega de interrupciones pendiente |
 | ACPI | Seis tablas originales instaladas y comprobadas físicamente: memoria reclaim, RSDP y lectura posterior correctos (30); uso por el OS pendiente |
-| CPU/PSCI nativo | EL1, SRE=1 y PSCI 1.0 observados (31); CPU_ON64 anunciado y CPU0 ON/CPU1–7 OFF. Ejecución secundaria pendiente |
+| CPU/PSCI nativo | EL1, SRE=1 y PSCI 1.0 observados (31); CPU_ON64 anunciado y CPU0 ON/CPU1–7 OFF. El diagnóstico posterior agotó el plazo en la afinidad 0x100 |
+| UFS | Android enumera tres LU. En QEMU, el transporte propio enumeró dos LU, rechazó escrituras y ejecutó una aplicación EFI desde GPT/FAT. Enlace de placa pendiente. |
+| USB host | En QEMU, un teclado manejó la Shell detrás de un hub, se recibió movimiento del ratón y se lanzó una aplicación desde almacenamiento USB. Rol host y VBUS del OPPO pendientes. |
 | RAM y framebuffer bajo Linux | 6 GiB; 1080 × 2400, stride 4352; captura física verificada. SEC y primer mapa MMU observados; orden nativo rojo=16/azul=0 contrastado con fotos |
 | Pantalla y entrada para la Shell | Encabezado, mapa FS0 de firmware y prompt visibles; entrada física y comandos sin validar |
 | GOP y framebuffer propios | BLT comprobados con sanitizadores; consola gráfica UEFI mostrando la Shell en el OPPO |
@@ -123,7 +130,7 @@ trabajo previo. Se mantienen fuera de este repositorio. El propietario fijó
 **20 % como batería mínima** para operar sobre el teléfono; las herramientas
 comprueban el nivel y detienen la operación si es inferior o no puede leerse.
 
-## Primer objetivo
+## Objetivo inicial de la primera implementación
 
 Identificar una entrada de arranque y un mapa de memoria válidos, producir una
 imagen de diagnóstico específica para este hardware y observar su ejecución.

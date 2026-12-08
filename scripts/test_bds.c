@@ -17,6 +17,7 @@ STATIC BOOLEAN mAcpiInstall;
 STATIC BOOLEAN mCpuLab;
 #define _PCD_GET_MODE_BOOL_PcdNativeAcpiProfileLab mAcpiLab
 #define _PCD_GET_MODE_BOOL_PcdNativeAcpiInstallLab mAcpiInstall
+#define _PCD_GET_MODE_BOOL_PcdNativeCpuStartLab FALSE
 #define _PCD_GET_MODE_BOOL_PcdNativeCpuProfileLab mCpuLab
 STATIC UINTN mAcpiCalls;
 VOID OppoAcpiProbeLab(VOID) { assert(mAcpiLab);mAcpiCalls++; }

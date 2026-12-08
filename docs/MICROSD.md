@@ -1,9 +1,13 @@
 # microSD nativa: lectura física y arranque EFI experimental
 
-Se está implementando un lector propio para MSDC1 del MT6779. La meta es abrir
-el cargador ARM64 de una tarjeta preparada por el propietario y después ejecutar
-Windows Boot Manager. La presencia de un archivo EFI no demuestra que Windows PE
-pueda arrancar: aún faltan validaciones de memoria, ACPI y otros dispositivos.
+El lector propio de MSDC1 ya abrió aplicaciones EFI desde la microSD en el OPPO.
+Durante la fase 1 se conserva el perfil de cuatro bits a 13 MHz como referencia
+de regresión. La fase 2 estudiará CMD18/CMD12, DMA, negociación y tuning una vez
+validada la plataforma. Los intentos de Windows se retoman después de ambas fases.
+[Secuencia, modos y plan de benchmarks](ROADMAP.md#fase-2-optimización-de-msdc1)
+
+El plan de optimización parte de las implementaciones de PIO, `ReadBlocks` y el perfil de pads revisado.
+[OppoMsdcLib](../OppoReno5LitePkg/Library/OppoMsdcLib/OppoMsdcLib.c) · [OppoSdDxe](../OppoReno5LitePkg/Drivers/OppoSdDxe/OppoSdDxe.c) · [Perfil de pads](../evidence/native-sd-pad-profile.json)
 
 ## Evidencia y límites actuales
 

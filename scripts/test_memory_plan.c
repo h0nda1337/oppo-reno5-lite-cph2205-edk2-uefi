@@ -120,6 +120,26 @@ static void private_capture(const char *path)
   free(raw);
 }
 
+static void high_memory_boundaries(void)
+{
+  OPPO_BOOT_HANDOFF info = fixture();
+  const OPPO_MEMORY_RANGE image = {0x40080000, 0x800000}, pool = {0x43000000, 0x4000000};
+  const OPPO_MEMORY_RANGE window = {0xff000000ULL, 0x2000000};
+  OPPO_ADDITIONAL_MEMORY_PLAN result;
+  info.RamCount = 2;
+  info.Ram[0] = (OPPO_MEMORY_RANGE){0x40000000, 0x80000000};
+  info.Ram[1] = (OPPO_MEMORY_RANGE){0xc0000000, 0x100000000ULL};
+  // A two-byte reservation straddles 4 GiB and must protect both pages.
+  info.Reserved[info.ReservedCount++] = (OPPO_MEMORY_RANGE){0xffffffffULL, 2};
+  assert(OppoPlanAdditionalMemory(&info, image, pool, window, &result) == EFI_SUCCESS);
+  assert(result.Count == 2 && result.TotalBytes == window.Length - 8192);
+  assert(result.Free[0].Base == window.Base && result.Free[0].Length == 0xfff000);
+  assert(result.Free[1].Base == 0x100001000ULL && result.Free[1].Length == 0xfff000);
+  // Move the second bank to leave a real hole containing the whole window.
+  info.Ram[1] = (OPPO_MEMORY_RANGE){0x110000000ULL, 0x10000000};
+  assert(OppoPlanAdditionalMemory(&info, image, pool, window, &result) == EFI_ACCESS_DENIED);
+}
+
 static void additional(void)
 {
   OPPO_BOOT_HANDOFF info=fixture(),changed;
@@ -198,6 +218,7 @@ int main(int argc, char **argv)
   synthetic();
   acpi_reservation_ownership();
   additional();
+  high_memory_boundaries();
   if (argc == 2) private_capture(argv[1]);
   puts("Early memory policy, page rounding, exclusions, deferred dynamic requests and unchanged failure output passed with host sanitizers.");
   return 0;

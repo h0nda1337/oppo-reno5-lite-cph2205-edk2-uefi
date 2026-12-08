@@ -1,0 +1,205 @@
+/* SPDX-License-Identifier: BSD-2-Clause */
+/* QEMU virt only. Semihosting reports results even after ExitBootServices. */
+#include <Uefi.h>
+#include <Protocol/UsbIo.h>
+#include <Protocol/BlockIo.h>
+#include <Protocol/DiskIo.h>
+#include <Protocol/LoadedImage.h>
+#include <Protocol/DevicePath.h>
+#include <Protocol/SimplePointer.h>
+#include <IndustryStandard/ArmStdSmc.h>
+
+#include "CpuStart.h"
+static EFI_BOOT_SERVICES *Boot;
+static EFI_RUNTIME_SERVICES *Runtime;
+static EFI_GUID UsbGuid = EFI_USB_IO_PROTOCOL_GUID;
+static EFI_GUID LoadedGuid = EFI_LOADED_IMAGE_PROTOCOL_GUID;
+static EFI_GUID BlockGuid = EFI_BLOCK_IO_PROTOCOL_GUID;
+static EFI_GUID DiskGuid = EFI_DISK_IO_PROTOCOL_GUID;
+static EFI_GUID PathGuid = EFI_DEVICE_PATH_PROTOCOL_GUID;
+static EFI_GUID PointerGuid = EFI_SIMPLE_POINTER_PROTOCOL_GUID;
+static UINT64 MapStorage[8192];
+
+static VOID HostCall (UINTN Op, CONST VOID *Arg)
+{
+  register UINTN X0 asm ("x0") = Op;
+  register CONST VOID *X1 asm ("x1") = Arg;
+  asm volatile ("hlt #0xf000" : "+r"(X0) : "r"(X1) : "memory");
+}
+
+VOID Report (CONST CHAR8 *Message)
+{
+  HostCall (4, Message);
+}
+
+VOID Fail (CONST CHAR8 *Message)
+{
+  CONST UINT64 Reason[] = {0x20026, 1};
+  Report (Message);
+  HostCall (0x20, Reason);
+  for (;;) {}
+}
+
+static volatile BOOLEAN MouseMoved;
+
+static EFI_STATUS EFIAPI MouseReport (VOID *Data, UINTN Length, VOID *Context, UINT32 Result)
+{
+  (VOID)Context;
+  if (!Result && Data && Length >= 3 && ((UINT8 *)Data)[1]) MouseMoved = TRUE;
+  return EFI_SUCCESS;
+}
+
+static VOID CheckUsb (EFI_HANDLE Image)
+{
+  EFI_HANDLE *Handles;
+  EFI_USB_IO_PROTOCOL *Usb;
+  EFI_USB_INTERFACE_DESCRIPTOR Interface;
+  UINTN Count, Seen = 0;
+  EFI_USB_IO_PROTOCOL *Mouse = NULL;
+  UINT8 Endpoint = 0;
+  EFI_LOADED_IMAGE_PROTOCOL *Loaded;
+  EFI_BLOCK_IO_PROTOCOL *Block;
+  EFI_DISK_IO_PROTOCOL *Disk;
+  EFI_DEVICE_PATH_PROTOCOL *Path;
+  UINT8 Signature[2];
+  BOOLEAN UsbPath = FALSE, Gpt = FALSE;
+  if (EFI_ERROR (Boot->HandleProtocol (Image, &LoadedGuid, (VOID **)&Loaded)) ||
+      EFI_ERROR (Boot->HandleProtocol (Loaded->DeviceHandle, &BlockGuid, (VOID **)&Block)) ||
+      EFI_ERROR (Boot->HandleProtocol (Loaded->DeviceHandle, &DiskGuid, (VOID **)&Disk)) ||
+      EFI_ERROR (Boot->HandleProtocol (Loaded->DeviceHandle, &PathGuid, (VOID **)&Path)))
+    Fail ("FAIL boot media protocols\n");
+  for (UINTN I = 0; I < 64 && Path->Type != END_DEVICE_PATH_TYPE; I++) {
+    UINTN Size = Path->Length[0] + (Path->Length[1] << 8);
+    if (Size < sizeof (*Path)) Fail ("FAIL device path length\n");
+    if (Path->Type == MESSAGING_DEVICE_PATH && Path->SubType == MSG_USB_DP) UsbPath = TRUE;
+    if (Path->Type == MEDIA_DEVICE_PATH && Path->SubType == MEDIA_HARDDRIVE_DP &&
+        Size == sizeof (HARDDRIVE_DEVICE_PATH))
+      Gpt = ((HARDDRIVE_DEVICE_PATH *)Path)->MBRType == MBR_TYPE_EFI_PARTITION_TABLE_HEADER;
+    Path = (VOID *)((UINT8 *)Path + Size);
+  }
+  if (!Gpt || !UsbPath || !Block->Media->LogicalPartition ||
+      EFI_ERROR (Disk->ReadDisk (Disk, Block->Media->MediaId, 510, 2, Signature)) ||
+      Signature[0] != 0x55 || Signature[1] != 0xaa) Fail ("FAIL USB GPT FAT boot path\n");
+  if (EFI_ERROR (Boot->LocateHandleBuffer (ByProtocol, &UsbGuid, NULL, &Count, &Handles)))
+    Fail ("FAIL USB handles\n");
+  for (UINTN I = 0; I < Count; I++) {
+    if (EFI_ERROR (Boot->HandleProtocol (Handles[I], &UsbGuid, (VOID **)&Usb)) ||
+        EFI_ERROR (Usb->UsbGetInterfaceDescriptor (Usb, &Interface))) Fail ("FAIL USB descriptor\n");
+    if (Interface.InterfaceClass == 9) Seen |= 1;
+    if (Interface.InterfaceClass == 8) Seen |= 2;
+    if (Interface.InterfaceClass == 3 && Interface.InterfaceProtocol == 1) Seen |= 4;
+    if (Interface.InterfaceClass == 3 && Interface.InterfaceProtocol == 2) {
+      EFI_USB_ENDPOINT_DESCRIPTOR Ep;
+      Seen |= 8;
+      if (Interface.NumEndpoints == 1 && !EFI_ERROR (Usb->UsbGetEndpointDescriptor (Usb, 0, &Ep)) &&
+          (Ep.EndpointAddress & 0x80) && (Ep.Attributes & 3) == 3) {
+        Mouse = Usb;
+        Endpoint = Ep.EndpointAddress;
+      }
+    }
+  }
+  Boot->FreePool (Handles);
+  if (!Mouse) Fail ("FAIL mouse endpoint\n");
+  // AAVMF builds differ in their packaged pointer drivers. Exercise the
+  // interrupt endpoint through UsbIo when the endpoint is unclaimed.
+  EFI_USB_ENDPOINT_DESCRIPTOR Ep;
+  if (EFI_ERROR (Mouse->UsbGetEndpointDescriptor (Mouse, 0, &Ep))) Fail ("FAIL mouse endpoint\n");
+  EFI_STATUS Async = Mouse->UsbAsyncInterruptTransfer (Mouse, Endpoint, TRUE, 10,
+                                                       Ep.MaxPacketSize, MouseReport, NULL);
+  Count = 0;
+  Handles = NULL;
+  Boot->LocateHandleBuffer (ByProtocol, &PointerGuid, NULL, &Count, &Handles);
+  Report ("WAIT USB mouse\n");
+  EFI_SIMPLE_POINTER_STATE State;
+  BOOLEAN Motion = FALSE;
+  for (UINTN Poll = 0; Poll < 10000 && !Motion && !MouseMoved; Poll++) {
+    for (UINTN I = 0; I < Count; I++) {
+      EFI_SIMPLE_POINTER_PROTOCOL *Pointer;
+      if (!EFI_ERROR (Boot->HandleProtocol (Handles[I], &PointerGuid, (VOID **)&Pointer)) &&
+          Pointer->GetState (Pointer, &State) == EFI_SUCCESS && State.RelativeMovementX) {
+        Motion = TRUE;
+        break;
+      }
+    }
+    Boot->Stall (1000);
+  }
+  if (Handles) Boot->FreePool (Handles);
+  if (!EFI_ERROR (Async)) Mouse->UsbAsyncInterruptTransfer (Mouse, Endpoint, FALSE, 0, 0, NULL, NULL);
+  if (!Motion && !MouseMoved) Fail ("FAIL USB mouse input\n");
+  Report ("PASS USB keyboard Shell command and relative pointer input\n");
+  if (Seen != 15) Fail ("FAIL expected hub/storage/keyboard/mouse\n");
+  Report ("PASS booted ARM64 EFI from USB GPT FAT, BlockIo/DiskIo read, four USB classes\n");
+}
+
+static VOID CheckHighRam (VOID)
+{
+  UINTN Bytes = sizeof (MapStorage), Key, Stride;
+  UINT32 Version;
+  if (EFI_ERROR (Boot->GetMemoryMap (&Bytes, (VOID *)MapStorage, &Key, &Stride, &Version)) ||
+      Stride < sizeof (EFI_MEMORY_DESCRIPTOR)) Fail ("FAIL GetMemoryMap\n");
+  for (UINTN Off = 0; Off + Stride <= Bytes; Off += Stride) {
+    EFI_MEMORY_DESCRIPTOR *D = (VOID *)((UINT8 *)MapStorage + Off);
+    if (D->Type != EfiConventionalMemory || D->NumberOfPages == 0) continue;
+    EFI_PHYSICAL_ADDRESS Addr = D->PhysicalStart + EFI_PAGES_TO_SIZE (D->NumberOfPages - 1);
+    if (Addr < 0x100000000ULL ||
+        EFI_ERROR (Boot->AllocatePages (AllocateAddress, EfiLoaderData, 1, &Addr))) continue;
+    volatile UINT64 *Page = (VOID *)(UINTN)Addr;
+    for (UINTN I = 0; I < EFI_PAGE_SIZE / sizeof (*Page); I++) Page[I] = Addr ^ I;
+    for (UINTN I = 0; I < EFI_PAGE_SIZE / sizeof (*Page); I++)
+      if (Page[I] != (Addr ^ I)) Fail ("FAIL high RAM readback\n");
+    if (EFI_ERROR (Boot->FreePages (Addr, 1))) Fail ("FAIL FreePages\n");
+    Report ("PASS GetMemoryMap and allocated page readback above 4 GiB\n");
+    return;
+  }
+  Fail ("FAIL no allocatable high page\n");
+}
+
+static VOID Delay (UINTN Us) { Boot->Stall (Us); }
+static VOID CheckCpus (VOID)
+{
+  EFI_PHYSICAL_ADDRESS Addr = 0;
+  if (EFI_ERROR (Boot->AllocatePages (AllocateAnyPages, EfiLoaderData, 1, &Addr)))
+    Fail ("FAIL mailbox allocation\n");
+  for (UINTN Cpu = 1; Cpu < 8; Cpu++)
+    if (EFI_ERROR (OppoStartAndStopCpu (Cpu, (VOID *)(UINTN)Addr, Delay)))
+      Fail ("FAIL secondary entry/mailbox/off\n");
+  Boot->FreePages (Addr, 1);
+  Report ("PASS seven CPU_ON64 entries, MPIDR/mailbox/timer and CPU_OFF verified\n");
+}
+
+EFI_STATUS EFIAPI ProbeMain (EFI_HANDLE Image, EFI_SYSTEM_TABLE *Table)
+{
+  Boot = Table->BootServices;
+  Runtime = Table->RuntimeServices;
+  extern VOID CheckUfs (EFI_HANDLE, EFI_BOOT_SERVICES *);
+  CheckUsb (Image);
+  CheckUfs (Image, Boot);
+  CheckHighRam ();
+  CheckCpus ();
+  EFI_EVENT Tick;
+  UINTN EventIndex;
+  if (EFI_ERROR (Boot->CreateEvent (EVT_TIMER, TPL_CALLBACK, NULL, NULL, &Tick)) ||
+      EFI_ERROR (Boot->SetTimer (Tick, TimerRelative, 1000000)) ||
+      EFI_ERROR (Boot->WaitForEvent (1, &Tick, &EventIndex)) || EventIndex != 0)
+    Fail ("FAIL UEFI timer event\n");
+  Boot->CloseEvent (Tick);
+  Report ("PASS timer event on GICv3 machine\n");
+  EFI_TIME Time;
+  for (UINTN Try = 0; Try < 2; Try++) {
+    UINTN Bytes = sizeof (MapStorage), Key, Stride;
+    UINT32 Version;
+    if (EFI_ERROR (Boot->GetMemoryMap (&Bytes, (VOID *)MapStorage, &Key, &Stride, &Version)))
+      Fail ("FAIL final GetMemoryMap\n");
+    EFI_STATUS Status = Boot->ExitBootServices (Image, Key);
+    if (Status == EFI_SUCCESS) {
+      if (EFI_ERROR (Runtime->GetTime (&Time, NULL))) Fail ("FAIL runtime GetTime\n");
+      Report ("PASS ExitBootServices and physical-mode runtime GetTime\n");
+      CONST UINT64 Reason[] = {0x20026, 0};
+      HostCall (0x20, Reason);
+      for (;;) {}
+    }
+    if (Status != EFI_INVALID_PARAMETER) break;
+  }
+  Fail ("FAIL ExitBootServices\n");
+  return EFI_ABORTED;
+}

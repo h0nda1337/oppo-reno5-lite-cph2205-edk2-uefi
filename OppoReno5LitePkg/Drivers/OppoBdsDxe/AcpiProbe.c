@@ -14,6 +14,7 @@
 #include <Library/OppoAcpiInstallLib.h>
 
 typedef struct { UINT32 Reads, LastValue; UINT64 LastAddress; } READ_TRACE;
+VOID OppoRunCpuStartLab (CONST OPPO_ACPI_PROFILE *Profile);
 VOID OppoCpuProbeLab (CONST OPPO_ACPI_PROFILE *Profile);
 STATIC EFI_STATUS EFIAPI ReadGic (VOID *Context, UINT64 Address, UINT32 *Value)
 {
@@ -68,7 +69,8 @@ VOID OppoAcpiProbeLab (VOID)
               Observation.Profile.Cpu[I].Mpidr, Observation.Profile.Cpu[I].RedistributorBase,
               Observation.RedistributorTyper[I], Observation.RedistributorPidr2[I]));
     }
-    if (FeaturePcdGet (PcdNativeCpuProfileLab)) OppoCpuProbeLab (&Observation.Profile);
+    if (FeaturePcdGet (PcdNativeCpuStartLab)) OppoRunCpuStartLab (&Observation.Profile);
+    else if (FeaturePcdGet (PcdNativeCpuProfileLab)) OppoCpuProbeLab (&Observation.Profile);
     if (FeaturePcdGet (PcdNativeAcpiInstallLab)) {
       STATIC CONST volatile CHAR8 InstallIdentity[] = "OPPO_ACPI_INSTALL_NO_OS_LAB_V1";
       OPPO_ACPI_INSTALL_REPORT Report = {0};

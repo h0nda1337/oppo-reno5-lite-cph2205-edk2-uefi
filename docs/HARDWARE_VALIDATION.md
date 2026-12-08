@@ -1,0 +1,46 @@
+# Validación de hardware del CPH2205
+
+## Prueba física del 8 de diciembre de 2026
+
+El diagnóstico EDK2 llegó a BDS. La pantalla mostró PSCI 1.0, SRE habilitado y resultado satisfactorio en la afinidad de arranque `0x0` (Cortex-A55). La llamada `CPU_ON64` para la afinidad `0x100` devolvió éxito según el flujo del binario. La espera posterior terminó con `TIME OUT`. Para terminar, esa espera requiere tanto la respuesta del secundario en la página compartida como la confirmación OFF mediante `AFFINITY_INFO64`. Esta versión registra un resultado conjunto. `MIDR=0` en esa fila es el valor de salida que imprime ante error. El punto exacto entre entrada, comunicación y apagado sigue abierto. Los seis secundarios restantes no se intentaron.
+
+![Resultado físico del primer secundario, afinidad 0x100](images/native-cpu-start-timeout.jpg)
+
+Se utilizó un diagnóstico aislado de 90 segundos con una página de trabajo propia. El ensayo empezó con 46 % de batería. Android volvió a estar disponible por ADB. Se comprobó la huella de la copia original, Fastboot confirmó la escritura de los 64 MiB de recovery y después ADB verificó el arranque completo de Android al 47 %. La microSD y las LU de Android quedaron fuera de la prueba.
+
+El siguiente diagnóstico de CPU necesita distinguir la primera instrucción visible del secundario, el progreso del contador, la publicación de la respuesta y el estado final de afinidad. Debe conservar la página si el secundario aún pudiera utilizarla. Investigar el punto de coherencia del código y del buzón, dirección física de entrada y estado inicial de caché/MMU antes de probar otra afinidad. [Contrato y pruebas anteriores de PSCI y ACPI](ACPI.md)
+
+## Qué se ha medido
+
+| Componente | Entorno y resultado | Pendiente en el teléfono |
+| --- | --- | --- |
+| RAM | Inspección del handoff LK v2, FDT y `iomem` capturados. Dos rangos físicos, `[0x40000000, 0xc0000000)` de 2 GiB y `[0xc0000000, 0x1c0000000)` de 4 GiB. Android informa `MemTotal=5746096 kB`. | Resolver los propietarios y reservas dinámicas en el arranque actual, conciliar HOB/GCD/MMU/GetMemoryMap y verificar páginas de alta dirección obtenidas del asignador. |
+| CPU | Android mostró ocho CPU en línea, seis con parte MIDR `0xd05` y dos con `0xd0a`. EDK2 identificó antes las ocho asociaciones GICR/afinidad. En esta prueba nativa el primer secundario agotó el plazo. | Confirmar el tramo exacto del timeout y, después, ejecución, respuesta, interrupciones y apagado individual de cada secundario. |
+| UFS | En Android, el host `11270000.ufshci` usa `ufshcd-mtk` y la PHY `11fa0000.phy` usa `ufs_mtk_phy`. Se vieron las LU SCSI 0, 1 y 2, con discos sda, sdb y sdc. El usuario ADB no tuvo acceso al número de sectores de cada disco en sysfs ni a `/proc/partitions` para medir capacidad. | Identidad y capacidades por LU en UEFI, puesta en marcha MT6779, traducción DMA, enlace y lecturas repetibles con comparación de datos. |
+| USB | Con el cable al PC, Android enlazó `11201000.usb0` a `mtu3`, indicó `current_mode=ufp` y `host_connected=false`. El propietario observó que el hub parecía no recibir alimentación. | Determinar rol y VBUS por medición con accesorios de referencia. Probar teclado, ratón, disco y ambos tipos de hub mediante el controlador nativo. |
+| ACPI y runtime | En el OPPO se verificó antes la instalación y lectura de tablas. En QEMU se observaron un evento de temporizador, `ExitBootServices()` y `GetTime()` en modo físico con AAVMF. | Entrega de interrupciones y temporizadores por afinidad, transición completa y servicios runtime propios. Conservar los bugchecks históricos como evidencia sin atribuirles una causa. |
+
+### Mapa de RAM reconstruido en PC
+
+El comparador valida las dos codificaciones (LK little-endian y celdas FDT big-endian), los tamaños de tabla, la pertenencia de cada intervalo a su banco y los solapamientos. Cruza **14 extensiones libres de LK** con la RAM de nivel superior de Linux. Excluye 23 reservas de propietarios de LK, `memreserve`, reservas fijas, TEE/LCA, imagen, pool inicial, initrd y recursos hijos de `iomem`. En esta captura quedan 20 intervalos candidatos, con **5 390 696 448 bytes** en total y **2 684 633 088 bytes** por encima de 4 GiB. Hay seis solicitudes dinámicas y un nodo vacío conocido. Una prueba del planificador C conserva ambas páginas de una reserva que cruza el límite de 4 GiB, mantiene los bits altos de los intervalos y rechaza una ventana situada en un hueco entre bancos. Los candidatos sirven para comparar arranques. Publicarlos como memoria convencional requiere resolver el mapa vivo y las reservas pendientes.
+
+### Recursos de placa que condicionan los controladores
+
+* **UFS.** El FDT del equipo identifica `mediatek,mt8183-ufshci` en `0x11270000` (longitud `0x2300`) y la PHY en `0x11fa0000`. El host declara SPI 104, ocho relojes (`ufs`, `ufs_tick`, `ufs_axi`, `unipro_tick`, `unipro_mbist`, `aes_top`, `aes_infra`, `aes_bclk`), tres resets y suministros `vcc`/`vccq2`. El transporte de laboratorio presupone un controlador en exclusiva y una región DMA coherente. El modelo PCI de la VM proporciona esa región. Para el MT6779 faltan la secuencia de potencia y enlace del fabricante, las restricciones DMA y la retirada segura del controlador. [Referencia OPPO de UFS](https://github.com/oppo-source/android_kernel_oppo_mt6779/tree/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/scsi/ufs)
+* **USB.** El FDT declara MTU3 en `0x11201000`, IPPC en `0x11203e00` y el host xHCI hijo en `0x11200000`. Las interrupciones de MTU3 y xHCI son SPI 96 y 97. El nodo declara `dr_mode=otg`, `usb-role-switch` y `maximum-speed=high-speed`. La rama del cargador MT6360 contiene un regulador llamado `usb-otg-vbus`. Esta declaración orienta el seguimiento de la alimentación, pero hace falta comprobar qué consumidor lo activa y medir la salida en rol host. `high-speed` es el límite declarado por este árbol. La velocidad efectiva requiere medir el enlace. [Referencia OPPO del controlador MTU3](https://github.com/oppo-source/android_kernel_oppo_mt6779/tree/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/usb/mtu3)
+
+## Pruebas reproducibles en PC
+
+* **QEMU ARM64.** Máquina `virt` de 6 GiB, ocho Cortex-A76 virtuales, GICv3, PSCI por SMC y firmware AAVMF. Se verificaron siete ciclos independientes CPU_ON64/respuesta/CPU_OFF, MPIDR, contador, intercambio de datos y una asignación con lectura/escritura por encima de 4 GiB. La prueba escribió en su propia página y la liberó. Estos resultados pertenecen al modelo. [Máquina virt](https://www.qemu.org/docs/master/system/arm/virt.html)
+* **UFS virtual.** El transporte propio enumeró dos LU ordinarias con REPORT LUNS y leyó sus capacidades y datos con READ CAPACITY(16) y READ(16). El dispositivo de bloques y Disk I/O rechazaron escrituras. Las imágenes de disco se conectaron en modo de solo lectura. Los controladores de partición y FAT de EDK2 abrieron GPT/FAT y el firmware ejecutó una segunda aplicación EFI desde la LU. El modelo de registros de host cubre errores de direccionamiento, respuesta y timeout bajo ASan/UBSan. Se ejecutó también el analizador estático de GCC.
+* **USB virtual.** El teclado detrás del hub introdujo un comando en la Shell. Se recibió movimiento de un ratón conectado directamente y se ejecutó una aplicación EFI desde almacenamiento GPT/FAT detrás del hub. AAVMF suministró el host xHCI y la pila USB en esta prueba. Los resultados no miden VBUS ni validan el cableado del OPPO.
+
+Desde la raíz del repositorio, se pueden ejecutar estas pruebas con EDK2, QEMU con modelo UFS, AAVMF, LLVM, mtools, dosfstools, util-linux y device-tree-compiler.
+
+```sh
+bash scripts/test_ufs_read.sh
+bash scripts/test_qemu_hardware.sh
+python scripts/inspect_lk_memory.py /ruta/privada/runtime.dtb /ruta/privada/iomem.txt
+```
+
+Los ensayos de microSD física y el arranque histórico de WinPE permanecen documentados. Se conserva el perfil de cuatro bits a 13 MHz durante la consolidación. [microSD y WinPE](MICROSD.md) · [Orden de trabajo](ROADMAP.md)

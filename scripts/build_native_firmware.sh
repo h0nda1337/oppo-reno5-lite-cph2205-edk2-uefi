@@ -79,6 +79,11 @@ case "${NATIVE_SD_ACPI_BOOT_LAB:-0}:$mode:${NATIVE_EXTRA_MEMORY_LAB:-0}:${NATIVE
   1:sd-boot-lab:1:1:1) mode=sd-acpi-boot-lab; extra+=(-D OPPO_SD_ACPI_BOOT_LAB=TRUE) ;;
   *) printf '%s\n' 'ACPI SD boot requires the SD boot, power, fast and extra memory labs without isolated ACPI/CPU modes' >&2; exit 1 ;;
 esac
+case "${NATIVE_CPU_START_LAB:-0}:$mode" in
+  0:*) ;;
+  1:cpu-profile-lab) mode=cpu-start-lab; extra+=(-D OPPO_CPU_START_LAB=TRUE) ;;
+  *) echo 'CPU start requires the isolated CPU/ACPI profile lab' >&2; exit 1 ;;
+esac
 export WORKSPACE="$edk2" PACKAGES_PATH="$root"
 export GCC_AARCH64_PREFIX="${GCC_AARCH64_PREFIX:-aarch64-linux-gnu-}"
 export SOURCE_DATE_EPOCH="$(git -C "$edk2" show -s --format=%ct HEAD)"

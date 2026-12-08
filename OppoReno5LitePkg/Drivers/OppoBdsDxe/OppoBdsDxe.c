@@ -245,7 +245,8 @@ STATIC VOID EFIAPI Entry (EFI_BDS_ARCH_PROTOCOL *This)
   }
   if (!EFI_ERROR (ConsoleStatus))
     gST->ConOut->OutputString (gST->ConOut, FeaturePcdGet (PcdNativeAcpiProfileLab) ?
-      (FeaturePcdGet (PcdNativeCpuProfileLab) ? L"Read-only CPU profile lab complete.\r\n" :
+      (FeaturePcdGet (PcdNativeCpuStartLab) ? L"CPU start/off lab finished; see results.\r\n" :
+       FeaturePcdGet (PcdNativeCpuProfileLab) ? L"Read-only CPU profile lab complete.\r\n" :
        FeaturePcdGet (PcdNativeAcpiInstallLab) ? L"ACPI install lab complete.\r\n" :
        L"Read-only ACPI profile lab complete.\r\n") : FeaturePcdGet (PcdNativeSdReadLab) ?
       L"microSD read lab complete.\r\n" : L"Shell returned or could not start.\r\n");

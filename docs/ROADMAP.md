@@ -1,38 +1,41 @@
-# Etapas del port
+# Roadmap del OPPO Reno5 Lite CPH2205
 
-## Meta actual — Windows PE y después Windows 11 ARM64 desde microSD
+**Prioridad vigente desde el 8 de diciembre de 2026.** Consolidar el firmware UEFI nativo del MT6779, medirlo en el teléfono y, a continuación, optimizar la microSD. Las pruebas de arranque de Windows ARM64 quedan suspendidas hasta completar ambas fases. La Shell, los medios preparados y los resultados anteriores se conservan.
 
-El propietario fija este orden de trabajo para el OPPO Reno5 Lite CPH2205/MT6779:
+## Fase 1 · Consolidación de UEFI
 
-1. Arrancar Windows PE ARM64 desde la microSD física mediante el port EDK2
-   propio. Comprobar que llega a un entorno utilizable, con salida de pantalla
-   y entrada básica que permitan ejecutar y verificar un comando. Repetir el
-   arranque y documentar el resultado en el teléfono.
-2. Después de validar WinPE, arrancar Windows 11 ARM64 instalado en la microSD
-   hasta un escritorio utilizable, con pantalla y entrada básicas; comprobar
-   un nuevo arranque desde esa misma tarjeta y conservar evidencia física.
+| Orden | Trabajo | Evidencia necesaria para cerrar el componente |
+| --- | --- | --- |
+| 1. RAM | Reconstruir por intervalo los 6 GiB instalados con LK, FDT y capturas Android. Seguir las direcciones físicas de 64 bits a través de los HOB de recursos y asignación, GCD, tablas MMU y `GetMemoryMap()`. Resolver reservas fijas y dinámicas de TEE, módem, framebuffer y firmware, además del FDT, imagen y pila en uso. | Conciliar mapas por rango y atributos de caché en el mismo arranque. Asignar páginas autorizadas por debajo y por encima de 4 GiB, verificar patrones, liberarlas y medir los bytes convencionales disponibles. Conservar huecos y propietarios. |
+| 2. CPU | Validar los seis Cortex-A55 y dos Cortex-A75 contra MPIDR, MIDR y los ocho redistribuidores GICv3. Confirmar versión y conducto PSCI del equipo. Ejercitar `CPU_ON64`, código ARM64 independiente, intercambio entre cachés, sincronización, interrupciones y temporizadores. Investigar las frecuencias de fábrica, DVFS y gestión de energía. | Para cada secundario, registrar entrada, respuesta y `CPU_OFF` verificado por afinidad. Comprobar el estado de entrega al SO y la descripción de los ocho núcleos. Preservar límites de frecuencia, protección térmica y regulación originales. |
+| 3. ACPI y arquitectura | Revisar FADT, MADT, GTDT, DSDT y las demás tablas aplicables contra el mapa real, topología, dispositivos y forma de invocar PSCI. Contrastar los bugchecks ya capturados con los mapas y registros del mismo intento. | Validar tablas y AML en PC. En hardware, probar entrega de interrupciones GICv3, temporizadores ARM, `ExitBootServices()` y servicios runtime desde una aplicación EFI de diagnóstico. La comprobación posterior con Windows queda diferida. |
+| 4. UFS | Contrastar el kernel original de OPPO y el FDT con el controlador activo. Resolver MMIO, clocks, PHY, resets, alimentación, IRQ, DMA y coherencia antes de inicializar el hardware. Enumerar LU normales, capacidades, modos de enlace negociados y velocidades soportadas. | Lecturas repetibles mediante Block I/O y Disk I/O, validación de GPT y de sistemas de archivos compatibles, apertura y ejecución de una aplicación EFI de prueba cuando exista un volumen adecuado. Acceso de solo lectura a UFS. Preservar particiones Android, datos y regiones protegidas. |
+| 5. USB | Resolver el cambio de rol, el suministro de VBUS y los límites eléctricos del puerto. Integrar el host y los controladores genéricos de almacenamiento e HID. Verificar DMA, coherencia, interrupciones y velocidad negociada en el CPH2205. | Enumerar directamente y mediante hubs alimentados por el bus y con fuente externa. Escribir un comando real en la Shell con teclado, recibir movimiento del ratón, leer almacenamiento y ejecutar una aplicación EFI o cargador. Repetir la lectura microSD funcional. |
 
-La Shell UEFI, Windows Boot Manager y una pantalla de bugcheck son hitos
-intermedios. La prueba 32 alcanzó `SYSTEM_PTE_MISUSE` y la 33 terminó con
-`IO1_INITIALIZATION_FAILED`; la referencia oficial del 35 llegó al logo y a
-`IRQL_NOT_LESS_OR_EQUAL`; el 37 volvió a `SYSTEM_PTE_MISUSE` con el mismo
-medio oficial y otra variante de firmware. El 39 mostró una ventana de
-`cmd.exe` de WinPE en el OPPO y el 41 mostró el resultado de `ver` en el título.
-El 42 confirmó el retorno de `wpeinit` con código `0` en el OPPO. Quedan por
-verificar la salida de texto y la entrada de teclado de la consola, además
-de repetir un arranque utilizable y arrancar Windows 11.
-La aceleración 3D de PowerVR queda para una etapa posterior al arranque con
-pantalla básica.
+La fase se cierra al registrar resultados físicos por componente y una regresión conjunta. Los ensayos con imágenes virtuales sirven para depurar la implementación. Una capacidad pendiente por falta de documentación, acceso o periféricos queda abierta, con la medición o intervención que falta. El estado de la última sesión incluye el resultado físico del primer secundario. [Validación de hardware](HARDWARE_VALIDATION.md)
 
-Se mantiene el código propio de entrada y controladores específicos, la vía de
-regreso a Android, los respaldos verificados, el mínimo del 20 % de batería
-comprobado antes de cada fase física y los archivos voluminosos en G:. Se
-publican únicamente fuentes, documentación y evidencia pública revisadas.
-La integración en el menú Fastbootd queda fuera de esta prioridad; antes de
-iniciarla sigue siendo obligatorio avisar al propietario para cambiar a Astra.
+## Fase 2. Optimización de MSDC1
 
-Las etapas siguientes conservan el historial y las tareas técnicas del port;
-el orden de prioridad vigente es WinPE y después Windows 11 desde microSD.
+**Punto de partida.** MSDC1 en `0x11240000`, fuente de 26 MHz, inicialización a unos 382 kHz y lectura inicial a 6,5 MHz. El perfil de cuatro bits a 13 MHz usa PIO y un CMD17 por sector de 512 bytes. En el OPPO se leyeron 16 MiB a **1141 KiB/s**. La tarjeta probada anunció 25 MHz en el CSD. Los selectores VMC/VMCH corresponden a 3,0 V. DMA, High Speed, UHS-I y tuning quedan pendientes. [Evidencia y referencias del lector](MICROSD.md)
+
+1. **Transferencias.** Atender peticiones multibloque de Block I/O con CMD18 y terminación CMD12 cuando corresponda. Medir FIFO, tiempos de espera y coste de PIO. Incorporar DMA tras verificar capacidades, alineación, direccionamiento del dispositivo, límites de buffers, mantenimiento de cachés y recuperación en transferencias parciales.
+2. **Modos de la tarjeta y la placa.** Contrastar fuentes de reloj, selectores, divisores, pads, temporizaciones y alimentación con las fuentes fijadas de OPPO. Investigar Default Speed hasta 25 MHz, High Speed hasta 50 MHz y UHS-I SDR12, SDR25, SDR50, DDR50 y SDR104. Seleccionar ancho con ACMD6 y función con CMD6. Exigir evidencia física y eléctrica de la placa y de la tarjeta antes de CMD11 a 1,8 V. Usar CMD19 para tuning en los modos aplicables.
+3. **Selección y recuperación.** Inicializar a baja frecuencia. Elegir el modo más rápido validado a la vez para MSDC1, MT6779, placa, tarjeta y controlador. Seleccionar automáticamente High Speed a 50 MHz cuando esté validado y preferir un modo UHS-I superior si demuestra mayor rendimiento estable. Mantener el modo y el reloj durante las lecturas. Ante CRC, timeout, tuning fallido o discrepancia de datos, terminar o recuperar la transferencia y descender a un perfil validado. Conservar cuatro bits a 13 MHz como alternativa conocida.
+4. **Medición.** Usar tarjetas dedicadas cuando estén disponibles, inicialmente en lectura. Comparar con Android en la misma tarjeta y archivos de 16, 64, 256, 512 y 1024 MiB cuando sea viable. Registrar modo, reloj real, ancho, PIO/DMA, tamaño de petición, patrón secuencial o aleatorio, latencia, caché, CRC, timeouts, repeticiones y SHA-256. Conservar resultados fallidos. Objetivos sucesivos de 5–10 MB/s y 10–20 MB/s, y después el máximo estable dentro de especificación, incluso por encima de 20 o 40 MB/s si las mediciones lo permiten. Informar MB/s decimales o KiB/s con su unidad.
+
+## Método de trabajo y recuperación
+
+Desarrollar primero en QEMU ARM64 con ocho vCPU, 6 GiB, memoria alta, modelos MMIO, discos desechables y USB virtual. Probar errores, recuperación y regresiones con pruebas unitarias y de integración, ASan, UBSan y análisis estático. Compilar para ARM64 e inspeccionar las imágenes. Registrar por separado inspección, compilación, simulación y ejecución en el OPPO.
+
+Agrupar pruebas físicas compatibles. Cuando haga falta el teléfono, preguntar al propietario indicando componente, validación virtual, motivo, operación, riesgo y preparación. Comprobar batería mínima del 20 %, respaldos y regreso a Android. Mantener microSD y UFS inicialmente en lectura. Los cambios destructivos requieren autorización explícita. El código, identificadores y comentarios se mantienen en inglés. La entrada y los controladores de placa son propios, con EDK2 como base, sin BootShim ni Linux en el arranque. Documentar la procedencia y licencias de las referencias y publicar solo resultados revisados.
+
+## Después de ambas fases · Windows ARM64
+
+Retomar primero WinPE con consola, entrada, comando verificable y arranque repetible. Después, Windows 11 ARM64 hasta escritorio utilizable y nuevo arranque. Evaluar los medios en función del soporte físico validado, empezando por la microSD ya probada. Tras `ExitBootServices()`, Windows requiere sus propios controladores de almacenamiento, USB, entrada y otros dispositivos, además de ACPI y los servicios runtime aplicables. La aceleración PowerVR y la integración con el menú Fastbootd conservan sus antecedentes. Antes de trabajar en ese menú se avisará al propietario.
+
+## Historial de implementación
+
+Las secciones siguientes conservan los resultados y tareas de la secuencia anterior. Las prioridades vigentes están en las fases anteriores.
 
 ## Recuperación de Android — completada; precauciones vigentes
 

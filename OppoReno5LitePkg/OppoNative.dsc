@@ -12,6 +12,7 @@
   BUILD_TARGETS = RELEASE
   SKUID_IDENTIFIER = DEFAULT
   FLASH_DEFINITION = OppoReno5LitePkg/OppoNative.fdf
+  DEFINE OPPO_CPU_START_LAB = FALSE
   DEFINE OPPO_ENTRY_PROBE = FALSE
   DEFINE OPPO_MMU_PROBE = FALSE
   DEFINE OPPO_DISPLAY_PROBE = FALSE
@@ -118,6 +119,7 @@
   MemoryAllocationLib|MdeModulePkg/Library/DxeCoreMemoryAllocationLib/DxeCoreMemoryAllocationLib.inf
 
 [PcdsFeatureFlag]
+  gOppoNativeTokenSpaceGuid.PcdNativeCpuStartLab|$(OPPO_CPU_START_LAB)
   gOppoNativeTokenSpaceGuid.PcdNativeDisplayProbe|$(OPPO_DISPLAY_PROBE)
   gOppoNativeTokenSpaceGuid.PcdNativeEntryProbe|$(OPPO_ENTRY_PROBE)
   gOppoNativeTokenSpaceGuid.PcdNativeMmuProbe|$(OPPO_MMU_PROBE)

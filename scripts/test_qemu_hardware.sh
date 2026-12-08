@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: BSD-2-Clause
+# Only disposable regular files in a fresh project build directory are attached.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root="$PWD"
+mkdir -p .build/hardware
+work=$(mktemp -d "$PWD/.build/hardware/virt.XXXXXXXX")
+edk2=$(realpath "${EDK2_HEADERS:-third_party/edk2}")
+src="$root/scripts/qemu-hardware"
+cd "$work"
+cc=(clang --target=aarch64-w64-windows-gnu -std=gnu11 -ffreestanding -fno-stack-protector
+    -mgeneral-regs-only -fshort-wchar -Wall -Wextra -Werror -O2
+    -I"$root/OppoReno5LitePkg/Include" -I"$edk2/MdePkg/Include" -I"$edk2/MdePkg/Include/AArch64")
+smp="$root/OppoReno5LitePkg/Drivers/OppoBdsDxe"
+"${cc[@]}" -I"$smp" -c "$src/probe.c" -o probe.obj
+"${cc[@]}" -c "$smp/AArch64/SecondaryEntry.S" -o secondary.obj
+"${cc[@]}" -c "$smp/CpuStart.c" -o start.obj
+"${cc[@]}" -c "$src/ufs.c" -o ufs.obj
+"${cc[@]}" -c "$root/OppoReno5LitePkg/Library/OppoUfsReadLib/OppoUfsReadLib.c" -o transport.obj
+"${cc[@]}" -c "$src/child.c" -o child.obj
+lld-link /machine:arm64 /entry:ChildMain /subsystem:efi_application /nodefaultlib /out:TEST.EFI child.obj
+lld-link /machine:arm64 /entry:ProbeMain /subsystem:efi_application /nodefaultlib \
+  /out:BOOTAA64.EFI probe.obj secondary.obj start.obj ufs.obj transport.obj
+truncate -s 64M esp.fat
+mkfs.fat -F 16 esp.fat >/dev/null
+mmd -i esp.fat ::EFI ::EFI/BOOT
+mcopy -i esp.fat BOOTAA64.EFI ::EFI/BOOT/PROBE.EFI
+printf 'fs0:\\EFI\\BOOT\\PROBE.EFI\r\n' > go.nsh
+mcopy -i esp.fat go.nsh ::/
+truncate -s 68M usb.img
+printf 'label: gpt\nstart=2048, size=131072, type=U\n' | sfdisk usb.img >/dev/null
+dd if=esp.fat of=usb.img bs=1M seek=1 conv=notrunc status=none
+truncate -s 64M ufs.fat
+mkfs.fat -F 16 -S 4096 -s 1 ufs.fat >/dev/null
+mcopy -i ufs.fat TEST.EFI ::/
+truncate -s 68M lu0.img
+printf 'label: gpt\nstart=256, size=16384, type=U\n' | sfdisk --sector-size 4096 lu0.img >/dev/null
+dd if=ufs.fat of=lu0.img bs=1M seek=1 conv=notrunc status=none
+truncate -s 1M lu1.img
+printf '\245' | dd of=lu1.img conv=notrunc status=none
+machine=virt,gic-version=3,virtualization=on
+args=(-cpu cortex-a76 -smp 8 -m 6G -accel tcg -display none -nic none)
+qemu-system-aarch64 -machine "$machine,dumpdtb=virt.dtb" "${args[@]}"
+test "$(fdtget -t s virt.dtb /psci method)" = smc
+for i in {0..7}; do test "$(fdtget -t u virt.dtb /cpus/cpu@$i reg | awk '{print $NF}')" = "$i"; done
+python3 "$src/run.py" qemu-system-aarch64 -machine "$machine" "${args[@]}" \
+  -bios "${AAVMF_CODE:-/usr/share/AAVMF/AAVMF_CODE.fd}" -serial file:uefi.log \
+  -monitor none -no-reboot -semihosting-config enable=on,target=native \
+  -device ufs,id=ufs \
+  -drive if=none,id=lu0,format=raw,file=lu0.img,readonly=on -device ufs-lu,bus=ufs,lun=0,drive=lu0 \
+  -drive if=none,id=lu1,format=raw,file=lu1.img,readonly=on -device ufs-lu,bus=ufs,lun=1,drive=lu1 \
+  -device qemu-xhci,id=xhci -device usb-hub,bus=xhci.0,port=1 \
+  -device usb-kbd,bus=xhci.0,port=1.1 -device usb-mouse,bus=xhci.0,port=2 \
+  -drive if=none,id=media,format=raw,file=usb.img,readonly=on \
+  -device usb-storage,bus=xhci.0,port=1.3,drive=media,bootindex=1
