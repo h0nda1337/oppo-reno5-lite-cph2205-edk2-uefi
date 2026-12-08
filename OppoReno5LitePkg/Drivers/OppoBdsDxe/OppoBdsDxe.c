@@ -4,6 +4,7 @@
   SPDX-License-Identifier: BSD-2-Clause
 **/
 #include <Uefi.h>
+#include <OppoRamPageLab.h>
 #include <Pi/PiFirmwareFile.h>
 #include <Protocol/Bds.h>
 #include <Protocol/FirmwareVolume2.h>
@@ -30,6 +31,13 @@ STATIC UINT32 DeadlineSeconds (VOID)
 
 STATIC BOOLEAN LabIdentityValid (VOID)
 {
+  if (FeaturePcdGet (PcdNativeRamPageLab)) {
+    STATIC CONST volatile CHAR8 Identity[] = "OPPO_BDS_LK_TWO_PAGES_V1";
+    if (Identity[0] != 'O' || FeaturePcdGet (PcdNativeSdReadLab) || FeaturePcdGet (PcdNativeSdBootLab) ||
+        FeaturePcdGet (PcdNativeExtraMemoryLab) || FeaturePcdGet (PcdNativeAcpiProfileLab) ||
+        FeaturePcdGet (PcdNativeCpuProfileLab) || FeaturePcdGet (PcdNativeAcpiInstallLab) ||
+        FeaturePcdGet (PcdNativeSdAcpiBootLab)) return FALSE;
+  }
   if (FeaturePcdGet (PcdNativeSdAcpiBootLab) &&
       (!FeaturePcdGet (PcdNativeSdReadLab) || !FeaturePcdGet (PcdNativeSdBootLab) ||
        !FeaturePcdGet (PcdNativeSdFastReadLab) || !FeaturePcdGet (PcdNativeExtraMemoryLab) ||
@@ -206,6 +214,20 @@ STATIC VOID EFIAPI Entry (EFI_BDS_ARCH_PROTOCOL *This)
   HiiString = ProbeProtocol (&gEfiHiiStringProtocolGuid, "HII string");
   gST->Hdr.CRC32 = 0;
   gBS->CalculateCrc32 (gST, gST->Hdr.HeaderSize, &gST->Hdr.CRC32);
+  if (FeaturePcdGet (PcdNativeRamPageLab)) {
+    OPPO_RAM_PAGE_RESULT Result;
+    CONST CHAR8 *Failure = OppoVerifyRamPages (gST, &Result);
+    DEBUG ((DEBUG_INFO, "RAM PAGES LOW=%Lx HIGH=%Lx\n", Result.Page[0], Result.Page[1]));
+    DEBUG ((DEBUG_INFO, "RAM CONVENTIONAL BEFORE=%Lx BYTES\n", Result.ConventionalBytes));
+    DEBUG ((DEBUG_INFO, "RAM PAGE RESULT=%a\n", Failure == NULL ? "PASS" : Failure));
+    if (!EFI_ERROR (ConsoleStatus))
+      gST->ConOut->OutputString (gST->ConOut, Failure == NULL ?
+        L"RAM page test passed. Both pages released.\r\n" : L"RAM page test stopped. See diagnostic.\r\n");
+    for (;;) {
+      CheckDeadline ();
+      gBS->Stall (100000);
+    }
+  }
   if (FeaturePcdGet (PcdNativeAcpiProfileLab) && !EFI_ERROR (ConsoleStatus)) OppoAcpiProbeLab ();
   if (FeaturePcdGet (PcdNativeSdReadLab) && !EFI_ERROR (ConsoleStatus)) {
     EFI_STATUS Platform = FeaturePcdGet (PcdNativeSdAcpiBootLab) ? OppoAcpiPrepareForOs () : EFI_SUCCESS;

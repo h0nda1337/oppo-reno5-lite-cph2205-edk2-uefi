@@ -27,6 +27,8 @@ ACPI_INSTALL_LAB_MARKER = b'OPPO_ACPI_INSTALL_NO_OS_LAB_V1\0'
 CPU_PROFILE_LAB_MARKER = b'OPPO_CPU_PSCI_READ_ONLY_NO_OS_LAB_V1\0'
 CPU_START_LAB_MARKER = b'OPPO_CPU_PSCI_START_OFF_NO_OS_LAB_V1\0'
 SD_ACPI_BOOT_LAB_MARKER = b'OPPO_SD_ACPI_BOOT_LAB_V1\0'
+RAM_PAGE_SEC_MARKER = b'OPPO_SEC_LK_TWO_WINDOWS_V1\0'
+RAM_PAGE_BDS_MARKER = b'OPPO_BDS_LK_TWO_PAGES_V1\0'
 LAB_DEADLINES = {NATIVE_LAB_MARKER: 90, NATIVE_MEMORY_LAB_MARKER: 1800}
 PCD_DRIVER_GUID = '80cf7257-87ab-47f9-a3fe-d50b76d89541'
 REQUIRED = {
@@ -163,7 +165,7 @@ def require_entry_probe(raw, phase='handoff'):
     sec = next(item for item in report['files'] if item.get('role') == 'original-sec')
     te = next(item for item in sec['sections'] if item['type'] == 0x12)
     payload = raw[te['offset']:te['offset'] + te['size']]
-    if (payload.count(PROBE_MARKERS[phase]) != 1 or
+    if (RAM_PAGE_SEC_MARKER in payload or payload.count(PROBE_MARKERS[phase]) != 1 or
             any(marker in payload for name, marker in PROBE_MARKERS.items() if name != phase)):
         raise ValueError('Expected only the selected short SEC probe, not another mode')
     if phase in ('memory', 'display') and any(item['guid'] == '056d7218-2168-44b9-9784-a28349858cc2' for item in report['files']):
@@ -176,6 +178,7 @@ def require_native_lab(raw):
     sec = next(item for item in report['files'] if item.get('role') == 'original-sec')
     te = next(item for item in sec['sections'] if item['type'] == 0x12)
     payload = raw[te['offset']:te['offset'] + te['size']]
+    ram_sec = payload.count(RAM_PAGE_SEC_MARKER)
     if any(marker in payload for marker in PROBE_MARKERS.values()):
         raise ValueError('Short SEC probes cannot run as the DXE/Shell lab')
     bds = next(item for item in report['files'] if item.get('role') == 'original-bds')
@@ -204,6 +207,12 @@ def require_native_lab(raw):
     report['cpu_start_no_os_lab'] = bool(start)
     combined = payload.count(SD_ACPI_BOOT_LAB_MARKER)
     sd_present = any(item['guid'] == '056d7218-2168-44b9-9784-a28349858cc2' for item in report['files'])
+    ram_bds = payload.count(RAM_PAGE_BDS_MARKER)
+    if (ram_sec != ram_bds or ram_sec > 1 or
+            (ram_sec and (sd_present or acpi or install or cpu or start or combined or
+                          report['reset_request_after_seconds'] != 90))):
+        raise ValueError('RAM page lab requires matching isolated SEC and BDS markers')
+    report['ram_page_no_os_lab'] = bool(ram_sec)
     if combined > 1 or (combined and (acpi or install or cpu or not sd_present or
                                     report['reset_request_after_seconds'] != 1800)):
         raise ValueError('Combined ACPI SD boot must be unique,1800 seconds and include SD without isolated modes')

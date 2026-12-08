@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
 /* QEMU virt only. Semihosting reports results even after ExitBootServices. */
 #include <Uefi.h>
+#include <OppoRamPageLab.h>
 #include <Protocol/UsbIo.h>
 #include <Protocol/BlockIo.h>
 #include <Protocol/DiskIo.h>
@@ -131,8 +132,6 @@ static VOID CheckUsb (EFI_HANDLE Image)
   Report ("PASS booted ARM64 EFI from USB GPT FAT, BlockIo/DiskIo read, four USB classes\n");
 }
 
-VOID CheckRam (EFI_SYSTEM_TABLE *St);
-
 static VOID Delay (UINTN Us) { Boot->Stall (Us); }
 static VOID CheckCpus (VOID)
 {
@@ -153,7 +152,10 @@ EFI_STATUS EFIAPI ProbeMain (EFI_HANDLE Image, EFI_SYSTEM_TABLE *Table)
   extern VOID CheckUfs (EFI_HANDLE, EFI_BOOT_SERVICES *);
   CheckUsb (Image);
   CheckUfs (Image, Boot);
-  CheckRam (Table);
+  OPPO_RAM_PAGE_RESULT Ram;
+  CONST CHAR8 *RamError = OppoVerifyRamPages (Table, &Ram);
+  if (RamError != NULL) { Report ("FAIL RAM: "); Fail (RamError); }
+  Report ("PASS low and high RAM: HOB, GCD, UEFI map, WB translation, two patterns, release\n");
   CheckCpus ();
   EFI_EVENT Tick;
   UINTN EventIndex;

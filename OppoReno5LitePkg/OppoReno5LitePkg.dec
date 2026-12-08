@@ -37,6 +37,7 @@
   gOppoSdStatusProtocolGuid = { 0x086991fb, 0x7c98, 0x4a86, {0x9f, 0x39, 0xcd, 0x9c, 0xf7, 0x5a, 0xcf, 0x35} }
 
 [PcdsFeatureFlag]
+  gOppoNativeTokenSpaceGuid.PcdNativeRamPageLab|FALSE|BOOLEAN|0x0000000F
   gOppoNativeTokenSpaceGuid.PcdNativeCpuStartLab|FALSE|BOOLEAN|0x0000000D
   gOppoNativeTokenSpaceGuid.PcdNativeLkMemoryProbe|FALSE|BOOLEAN|0x0000000E
   gOppoNativeTokenSpaceGuid.PcdNativeDisplayProbe|FALSE|BOOLEAN|0x0000000C

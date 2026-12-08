@@ -10,6 +10,7 @@
 #include <Guid/OppoAcpiHandoff.h>
 #include <OppoSecEntry.h>
 #include <OppoNativeProfile.h>
+#include <OppoRamPageLab.h>
 #include <Library/ArmLib.h>
 #include <Library/ArmMmuLib.h>
 #include <Library/ArmSmcLib.h>
@@ -266,6 +267,13 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
   ARM_SMC_ARGS Args;
   UINT64 Fdt = Entry->Fdt;
   EFI_STATUS Status;
+  if (FeaturePcdGet (PcdNativeRamPageLab) &&
+      (FeaturePcdGet (PcdNativeLkMemoryProbe) || FeaturePcdGet (PcdNativeDisplayProbe) ||
+       FeaturePcdGet (PcdNativeEntryProbe) || FeaturePcdGet (PcdNativeMmuProbe) ||
+       FeaturePcdGet (PcdNativeSdReadLab) || FeaturePcdGet (PcdNativeSdBootLab) ||
+       FeaturePcdGet (PcdNativeExtraMemoryLab) || FeaturePcdGet (PcdNativeAcpiProfileLab) ||
+       FeaturePcdGet (PcdNativeAcpiInstallLab) || FeaturePcdGet (PcdNativeCpuProfileLab) ||
+       FeaturePcdGet (PcdNativeSdAcpiBootLab))) Stop ();
   if (FeaturePcdGet (PcdNativeLkMemoryProbe) && FeaturePcdGet (PcdNativeDisplayProbe)) Stop ();
   if ((FeaturePcdGet (PcdNativeDisplayProbe) || FeaturePcdGet (PcdNativeLkMemoryProbe)) &&
       (FeaturePcdGet (PcdNativeEntryProbe) || FeaturePcdGet (PcdNativeMmuProbe) ||
@@ -329,7 +337,7 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
   Status = OppoPlanEarlyMemory (&State.Handoff,
     (OPPO_MEMORY_RANGE){OPPO_NATIVE_FD_BASE, OPPO_NATIVE_FD_BYTES},
     (OPPO_MEMORY_RANGE){OPPO_NATIVE_POOL_BASE, OPPO_NATIVE_POOL_BYTES},
-    FeaturePcdGet (PcdNativeSdAcpiBootLab), &State.Plan);
+    FeaturePcdGet (PcdNativeSdAcpiBootLab) || FeaturePcdGet (PcdNativeRamPageLab), &State.Plan);
   if (Status != EFI_SUCCESS || !State.Handoff.NativePanelFound ||
       !State.Handoff.NativeFramebufferCoveredByReservation ||
       State.Handoff.NativeFramebuffer.Base != OPPO_NATIVE_FB_BASE) Stop ();
@@ -348,6 +356,22 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
   if (!OppoDebugStart ()) Stop ();
   DEBUG ((DEBUG_INFO, "SEC handoff validated; EL %u, counter %Lu\n",
           (UINT32)Entry->ExceptionLevel, Entry->CounterFrequency));
+  if (FeaturePcdGet (PcdNativeRamPageLab)) {
+    STATIC CONST volatile CHAR8 Identity[] = "OPPO_SEC_LK_TWO_WINDOWS_V1";
+    CONST UINT64 Bases[] = {OPPO_RAM_LAB_LOW, OPPO_RAM_LAB_HIGH};
+    if (Identity[0] != 'O' || ArmGetPhysicalAddressBits () < 33) Stop ();
+    Status = OppoPlanLkDiagnosticMemory (&View, &State.Handoff, &State.Plan, &State.Extra);
+    DEBUG ((DEBUG_INFO, "RAM PAGE LAB PLAN=%r\n", Status));
+    if (Status != EFI_SUCCESS) Stop ();
+    for (UINTN I = 0; I < ARRAY_SIZE (Bases); I++)
+      if (!OppoLoadRegionIsUsable (TRUE, Bases[I], OPPO_RAM_LAB_BYTES, State.Extra.Free,
+                                   State.Extra.Count, NULL, 0)) Stop ();
+    // Only these two verified slices enter DXE. The rest of the plan stays private.
+    for (UINTN I = 0; I < ARRAY_SIZE (Bases); I++)
+      State.Extra.Free[I] = (OPPO_MEMORY_RANGE){Bases[I], OPPO_RAM_LAB_BYTES};
+    State.Extra.Count = ARRAY_SIZE (Bases);
+    State.Extra.TotalBytes = OPPO_RAM_LAB_BYTES * ARRAY_SIZE (Bases);
+  }
   DEBUG ((DEBUG_INFO, "SEC extra RAM: %u ranges, %Lu MiB; initial pool unchanged\n",
           (UINT32)State.Extra.Count, State.Extra.TotalBytes / (1024 * 1024)));
   if (FeaturePcdGet (PcdNativeLkMemoryProbe)) {

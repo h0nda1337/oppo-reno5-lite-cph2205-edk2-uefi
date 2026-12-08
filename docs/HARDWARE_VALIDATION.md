@@ -14,7 +14,7 @@ El siguiente diagnóstico de CPU necesita distinguir la primera instrucción vis
 
 | Componente | Entorno y resultado | Pendiente en el teléfono |
 | --- | --- | --- |
-| RAM | Inspección del handoff LK v2, FDT y `iomem` capturados. Dos rangos físicos, `[0x40000000, 0xc0000000)` de 2 GiB y `[0xc0000000, 0x1c0000000)` de 4 GiB. Android informa `MemTotal=5746096 kB`. | Resolver los propietarios y reservas dinámicas en el arranque actual, conciliar HOB/GCD/MMU/GetMemoryMap y verificar páginas de alta dirección obtenidas del asignador. |
+| RAM | Inspección del handoff LK v2, FDT y `iomem` capturados. Dos rangos físicos, `[0x40000000, 0xc0000000)` de 2 GiB y `[0xc0000000, 0x1c0000000)` de 4 GiB. Android informa `MemTotal=5746096 kB`. | El ensayo físico de dos páginas pasó. Queda extender la conciliación de HOB, GCD, MMU y mapa UEFI al resto de la RAM utilizable, con sus reservas, y medir el total convencional. |
 | CPU | Android mostró ocho CPU en línea, seis con parte MIDR `0xd05` y dos con `0xd0a`. EDK2 identificó antes las ocho asociaciones GICR/afinidad. En esta prueba nativa el primer secundario agotó el plazo. | Confirmar el tramo exacto del timeout y, después, ejecución, respuesta, interrupciones y apagado individual de cada secundario. |
 | UFS | En Android, el host `11270000.ufshci` usa `ufshcd-mtk` y la PHY `11fa0000.phy` usa `ufs_mtk_phy`. Se vieron las LU SCSI 0, 1 y 2, con discos sda, sdb y sdc. El usuario ADB no tuvo acceso al número de sectores de cada disco en sysfs ni a `/proc/partitions` para medir capacidad. | Identidad y capacidades por LU en UEFI, puesta en marcha MT6779, traducción DMA, enlace y lecturas repetibles con comparación de datos. |
 | USB | Con el cable al PC, Android enlazó `11201000.usb0` a `mtu3`, indicó `current_mode=ufp` y `host_connected=false`. El propietario observó que el hub parecía no recibir alimentación. | Determinar rol y VBUS por medición con accesorios de referencia. Probar teclado, ratón, disco y ambos tipos de hub mediante el controlador nativo. |
@@ -26,7 +26,7 @@ La sonda `NATIVE_LK_MEMORY_PROBE=1` lee las tablas LK v2 del FDT que recibe EDK2
 
 Con el FDT capturado, el mismo código en el PC y en QEMU de espacio de usuario AArch64 contó `0xbffff000` bytes altos después de las exclusiones fijas. El cruce independiente con los recursos de Linux reduce esa cifra a `0xa0044000`. La diferencia importa al preparar el mapa de UEFI. Por ejemplo, el nodo SSMR solicita 400 MiB con alineación de 16 MiB y contiene una propiedad singular `alloc-range` de 256 MiB. El código genérico del kernel de referencia consulta la forma plural `alloc-ranges` y, si falta, solicita memoria sin esa restricción de dirección. La dirección requiere evidencia del asignador. [Asignador de reservas del kernel de OPPO](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/of/of_reserved_mem.c#L118-L159)
 
-**Ejecución en el OPPO, 8 de diciembre de 2026.** SEC llegó a `LK END INVENTORY` en EL1. En pantalla se leen dos rangos, 6 GiB instalados, 14 bloques libres, 23 reservas de propietarios y seis solicitudes dinámicas. El intervalo alto tras las exclusiones fijas es `[0x100000000, 0x1bffff000)`, de `0xbffff000` bytes. Coincide con la medición sobre la captura. La sonda terminó en SEC con el pool inicial y cero regiones adicionales; queda pendiente asignar, escribir, comprobar y liberar páginas altas a través de UEFI.
+**Ejecución en el OPPO, 8 de diciembre de 2026.** SEC llegó a `LK END INVENTORY` en EL1. En pantalla se leen dos rangos, 6 GiB instalados, 14 bloques libres, 23 reservas de propietarios y seis solicitudes dinámicas. El intervalo alto tras las exclusiones fijas es `[0x100000000, 0x1bffff000)`, de `0xbffff000` bytes. Coincide con la medición sobre la captura. Esta primera sonda terminó en SEC con el pool inicial y cero regiones adicionales. La prueba posterior en DXE comprobó una página en cada lado del límite de 4 GiB.
 
 El teléfono entró en la prueba con 48 % de batería. Después del retorno a Android se restauró la copia original de recovery, Fastboot confirmó la escritura y ADB verificó el arranque completo de Android con 49 %.
 
@@ -47,7 +47,19 @@ La política de laboratorio toma dos ventanas que el mapa histórico de Linux id
 | `[0xd0000000, 0xffff6000)` | 805 265 408 |
 | `[0x100000000, 0x1a0000000)` | 2 684 354 560 |
 
-En el PC con sanitizadores y en QEMU de espacio de usuario AArch64 se obtuvieron los mismos dos intervalos. Una reserva sintética de un byte en medio de la segunda ventana excluyó la página completa. Cambiar el límite de una solicitud, el enlace de SSMR o la cobertura de CMA hizo que el planificador rechazara el caso y preservara el resultado del llamador. La sonda SEC compilada puede mostrar el número de intervalos y la suma candidata. La validación física del asignador, la traducción y la lectura de patrones en esas páginas sigue pendiente.
+En el PC con sanitizadores y en QEMU de espacio de usuario AArch64 se obtuvieron los mismos dos intervalos. Una reserva sintética de un byte en medio de la segunda ventana excluyó la página completa. Cambiar el límite de una solicitud, el enlace de SSMR o la cobertura de CMA hizo que el planificador rechazara el caso y preservara el resultado del llamador. La sonda SEC compilada puede mostrar el número de intervalos y la suma candidata. Dos páginas de esas ventanas pasaron después la prueba física de DXE descrita a continuación.
+
+### Laboratorio de dos páginas en DXE
+
+El perfil `NATIVE_RAM_PAGE_LAB=1` comprueba que el plan actual cubre íntegramente dos ventanas de 16 MiB, una en `0xd0000000` y otra en `0x100000000`. SEC agrega únicamente esas dos ventanas al pool de 64 MiB y a los recursos de arranque ya declarados. BDS selecciona una página convencional de 4 KiB en cada ventana y solicita ambas mediante `AllocateAddress`. Comprueba los HOB, GCD, tipo UEFI y la traducción de escritura por la MMU. Escribe patrones distintos que dependen de la dirección, pide al protocolo CPU limpiar e invalidar la caché de cada página, relee las dos, las libera y vuelve a consultar el mapa UEFI.
+
+El mismo comprobador pasó en QEMU de sistema completo con AAVMF ARM64 y 6 GiB. En el teléfono, el diagnóstico muestra las dos direcciones asignadas, el total de bytes convencionales que vio antes de la primera asignación y el resultado. El temporizador de BDS solicita el reinicio después de 90 segundos. El total convencional corresponde a la memoria libre que UEFI contabiliza en este perfil limitado.
+
+**Resultado físico del 8 de diciembre de 2026.** El CPH2205 mostró `RAM PAGE RESULT=PASS` y el mensaje de liberación de ambas páginas. La prueba verificó una página de 4 KiB en `[0xd0000000, 0xd1000000)` y otra en `[0x100000000, 0x101000000)`. Algunos dígitos de las direcciones y del total convencional se ven borrosos en la fotografía. El resultado y los límites de las ventanas bastan para confirmar que la segunda asignación supera los 4 GiB. Queda pendiente la conciliación del mapa completo.
+
+![Resultado físico de las dos páginas en DXE](images/native-ram-page-lab.jpg)
+
+La prueba empezó en Android con 53 % de batería. Tras el regreso, Fastboot confirmó la escritura del recovery original verificado. ADB confirmó el arranque completo de Android con 54 %.
 
 ### Mapa de RAM reconstruido en PC
 

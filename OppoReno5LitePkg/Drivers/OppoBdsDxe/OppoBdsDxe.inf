@@ -12,6 +12,7 @@
   CpuProbe.c
   CpuStart.c
   CpuStartLab.c
+  RamPageLab.c
   AcpiBoot.c
 [Sources.AARCH64]
   AArch64/CpuRegisters.S
@@ -53,6 +54,7 @@
   gEfiEndOfDxeEventGroupGuid
   gEfiEventReadyToBootGuid
 [FeaturePcd]
+  gOppoNativeTokenSpaceGuid.PcdNativeRamPageLab
   gOppoNativeTokenSpaceGuid.PcdNativeCpuStartLab
   gOppoNativeTokenSpaceGuid.PcdNativeAcpiProfileLab
   gOppoNativeTokenSpaceGuid.PcdNativeAcpiInstallLab

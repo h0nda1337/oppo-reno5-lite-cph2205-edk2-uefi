@@ -16,7 +16,7 @@ smp="$root/OppoReno5LitePkg/Drivers/OppoBdsDxe"
 "${cc[@]}" -I"$smp" -c "$src/probe.c" -o probe.obj
 "${cc[@]}" -c "$smp/AArch64/SecondaryEntry.S" -o secondary.obj
 "${cc[@]}" -c "$smp/CpuStart.c" -o start.obj
-"${cc[@]}" -c "$src/memory.c" -o memory.obj
+"${cc[@]}" -c "$smp/RamPageLab.c" -o memory.obj
 "${cc[@]}" -c "$src/ufs.c" -o ufs.obj
 "${cc[@]}" -c "$root/OppoReno5LitePkg/Library/OppoUfsReadLib/OppoUfsReadLib.c" -o transport.obj
 "${cc[@]}" -c "$src/child.c" -o child.obj

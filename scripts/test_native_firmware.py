@@ -6,7 +6,7 @@ from uuid import UUID
 
 from inspect_native_firmware import (FD_BASE, FD_SIZE, FV_START, REQUIRED, inspect,
     ENTRY_PROBE_MARKER, MMU_PROBE_MARKER, NATIVE_LAB_MARKER, NATIVE_MEMORY_LAB_MARKER, ACPI_PROFILE_LAB_MARKER, ACPI_INSTALL_LAB_MARKER, CPU_PROFILE_LAB_MARKER, CPU_START_LAB_MARKER, PCD_DRIVER_GUID,
-    require_entry_probe, require_native_lab, SD_ACPI_BOOT_LAB_MARKER, DISPLAY_PROBE_MARKER, LK_MEMORY_PROBE_MARKER)
+    RAM_PAGE_SEC_MARKER, RAM_PAGE_BDS_MARKER, require_entry_probe, require_native_lab, SD_ACPI_BOOT_LAB_MARKER, DISPLAY_PROBE_MARKER, LK_MEMORY_PROBE_MARKER)
 
 
 def pe_fixture():
@@ -32,7 +32,7 @@ def file_fixture(identifier, kind, section_type, payload, depex=None):
 
 
 def fixture(probe=False, mmu=False, lab=False, pcd_depex=b'\x06\x08', pcd_present=True,
-            lab_marker=NATIVE_LAB_MARKER, sd=False, display=False, memory=False):
+            lab_marker=NATIVE_LAB_MARKER, sd=False, display=False, memory=False, ram_sec=b''):
     raw = bytearray(b'\xff' * FD_SIZE)
     raw[:64] = b'\0' * 64
     struct.pack_into('<IIQQ', raw, 0, 0x14000400, 0xd503201f, 0x80000, FD_SIZE)
@@ -47,6 +47,7 @@ def fixture(probe=False, mmu=False, lab=False, pcd_depex=b'\x06\x08', pcd_presen
     position = FV_START + len(header)
     te_at = position + 24 + 4
     te = bytearray(44) + (ENTRY_PROBE_MARKER if probe else b'') + (MMU_PROBE_MARKER if mmu else b'') + (DISPLAY_PROBE_MARKER if display else b'')
+    te.extend(ram_sec)
     if memory:
         te.extend(LK_MEMORY_PROBE_MARKER)
     struct.pack_into('<HHBBHIIQ', te, 0, 0x5a56, 0xaa64, 0, 10, 40, 40, 40, FD_BASE + te_at)
@@ -76,6 +77,19 @@ def fixture(probe=False, mmu=False, lab=False, pcd_depex=b'\x06\x08', pcd_presen
 
 
 class NativeFirmwareTests(unittest.TestCase):
+    def test_ram_page_lab_requires_both_executables_and_isolation(self):
+        marker = NATIVE_LAB_MARKER + RAM_PAGE_BDS_MARKER
+        good = fixture(lab=True, ram_sec=RAM_PAGE_SEC_MARKER, lab_marker=marker)
+        self.assertTrue(require_native_lab(good)['ram_page_no_os_lab'])
+        for sec, bds, sd in ((b'', marker, False), (RAM_PAGE_SEC_MARKER, NATIVE_LAB_MARKER, False),
+                             (RAM_PAGE_SEC_MARKER * 2, marker, False), (RAM_PAGE_SEC_MARKER, marker, True),
+                             (RAM_PAGE_SEC_MARKER, NATIVE_MEMORY_LAB_MARKER + RAM_PAGE_BDS_MARKER, False),
+                             (RAM_PAGE_SEC_MARKER, marker + ACPI_PROFILE_LAB_MARKER, False)):
+            with self.assertRaises(ValueError):
+                require_native_lab(fixture(lab=True, ram_sec=sec, lab_marker=bds, sd=sd))
+        with self.assertRaises(ValueError):
+            require_entry_probe(fixture(memory=True, ram_sec=RAM_PAGE_SEC_MARKER), 'memory')
+
     def test_lk_memory_probe_is_separate(self):
         require_entry_probe(fixture(memory=True), 'memory')
         for other in ({'probe': True}, {'mmu': True}, {'display': True}, {'sd': True}):

@@ -17,7 +17,7 @@ from recovery_image import AndroidV2
 
 
 ISOLATED_MODES = ('acpi_profile_read_only_lab', 'acpi_install_no_os_lab',
-                  'cpu_profile_read_only_lab', 'cpu_start_no_os_lab')
+                  'cpu_profile_read_only_lab', 'cpu_start_no_os_lab', 'ram_page_no_os_lab')
 LAB_MODES = (*ISOLATED_MODES, 'sd_acpi_boot_lab')
 
 

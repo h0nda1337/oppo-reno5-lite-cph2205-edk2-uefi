@@ -40,6 +40,11 @@ case "${NATIVE_LK_MEMORY_PROBE:-0}:$mode" in
   1:integration) mode=lk-memory-probe; extra=(-D OPPO_LK_MEMORY_PROBE=TRUE) ;;
   *) echo 'LK memory inventory requires an isolated SEC build' >&2; exit 1 ;;
 esac
+case "${NATIVE_RAM_PAGE_LAB:-0}:$mode" in
+  0:*) ;;
+  1:integration) mode=ram-page-lab; extra=(-D OPPO_RAM_PAGE_LAB=TRUE) ;;
+  *) echo 'RAM page lab requires an isolated firmware build' >&2; exit 1 ;;
+esac
 case "${NATIVE_SD_READ_LAB:-0}:${NATIVE_SD_BOOT_LAB:-0}:$mode" in
   0:0:*) ;;
   1:0:integration) mode=sd-read-lab; extra=(-D OPPO_SD_READ_LAB=TRUE) ;;
