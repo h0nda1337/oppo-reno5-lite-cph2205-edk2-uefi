@@ -162,6 +162,22 @@ La medición de entrega utiliza el mapa cuya clave aceptó `ExitBootServices()`.
 
 **Ejecución en QEMU ARM64 con AAVMF.** Con 6 144 MiB de RAM, el mapa aceptado entregó 6 254 032 KiB convencionales, 30 760 KiB de servicios de arranque y 1 020 KiB del cargador. Por dirección física fueron 3 145 728 KiB bajos y 3 140 084 KiB altos. Al elevar la RAM del invitado a 6 208 MiB, solo aumentó la cuenta convencional, en exactamente 65 536 KiB, todos altos. Después de salir de los servicios de arranque, el cargador leyó y reescribió una página propia de servicios de arranque en memoria baja y otra de datos del cargador en memoria alta. En las dos ejecuciones funcionó también `GetTime()` de runtime. En el OPPO falta ejecutar esta medición y contrastarla con el total del SO.
 
+### RAM contabilizada por Linux tras un arranque EFI
+
+Se arrancó Linux ARM64 `6.12.117+deb13-arm64` mediante AAVMF de Debian (`2025.02-8+deb13u1`) en una máquina `virt` de QEMU 10.0.13 con 6 144 MiB. Se usaron el mismo kernel, el mismo initramfs y páginas de 4 KiB en los tres arranques. Un programa en el invitado leyó `MemTotal` y `CmaTotal` de `/proc/meminfo` después de `ExitBootServices()`. La única variable fue cómo el árbol de dispositivos describía un intervalo de 400 MiB a partir de la dirección física del invitado `0x140000000`.
+
+| Descripción del intervalo en el invitado | MemTotal (KiB) | CmaTotal (KiB) |
+| --- | ---: | ---: |
+| RAM ordinaria | 6 061 404 | 65 536 |
+| Reserva fija con `no-map` | 5 652 600 | 65 536 |
+| `shared-dma-pool` con `reusable` | 6 061 400 | 475 136 |
+
+Con la región reutilizable, Linux contabilizó 408 800 KiB más de RAM utilizable que con la reserva fija. La CMA creció 409 600 KiB y ya está incluida en `MemTotal`. En el CPH2205, la región SSMR de ese tamaño tiene un controlador de memoria de confianza. Sigue pendiente demostrar cómo el sistema arrancado mediante EDK2 coordina su uso con ese controlador y medir el total en el teléfono.
+
+Para reproducirlo, ejecutar `bash scripts/test_linux_memory_handoff.sh /ruta/al/Image` en Linux con QEMU AArch64, AAVMF, GCC cruzado para AArch64 con libc estática, dtc, fdtput, cpio, gzip y Python 3. El script conserva los tres registros de consola en la carpeta que imprime al comenzar. Se usó el kernel ARM64 del instalador Debian trixie `20250803+deb13u8`, SHA-256 `0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65`. [Sumas de Debian para el instalador](https://deb.debian.org/debian/dists/trixie/main/installer-arm64/20250803+deb13u8/images/SHA256SUMS)
+
+La configuración inspeccionada del kernel del recovery de fábrica del CPH2205 incluye CMA y páginas de 4 KiB, con EFI desactivado. Para repetir en el OPPO la ruta EFI usada en esta prueba hace falta un kernel compatible con la placa y con entrada EFI, además de entregar al kernel la descripción de hardware y las reservas vigentes.
+
 ### Recursos de placa que condicionan los controladores
 
 * **UFS.** El FDT del equipo identifica `mediatek,mt8183-ufshci` en `0x11270000` (longitud `0x2300`) y la PHY en `0x11fa0000`. El host declara SPI 104, ocho relojes (`ufs`, `ufs_tick`, `ufs_axi`, `unipro_tick`, `unipro_mbist`, `aes_top`, `aes_infra`, `aes_bclk`), tres resets y suministros `vcc`/`vccq2`. El transporte de laboratorio presupone un controlador en exclusiva y una región DMA coherente. El modelo PCI de la VM proporciona esa región. Para el MT6779 faltan la secuencia de potencia y enlace del fabricante, las restricciones DMA y la retirada segura del controlador. [Referencia OPPO de UFS](https://github.com/oppo-source/android_kernel_oppo_mt6779/tree/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/scsi/ufs)
