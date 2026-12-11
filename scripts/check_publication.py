@@ -107,6 +107,8 @@ REVIEWED_IMAGES = {
         (1021640, '3e57b6283ab6877aba64cb78e4d6ea7a917d2584c5c42a289f9e20e59b7f07a7'),
     'docs/images/native-winpe-startnet-title-lab-41-stage3.jpg':
         (935705, 'e8744f547d094801a93ad5bac9da1f143248b7a580b6011d0f57730ab13892d3'),
+    'docs/images/native-ram-gaps-lab.png':
+        (212202, '9be35d146681cf62864d0e610efab2bd38d63d3bfec049b2c4c94bd9e75f5243'),
     'docs/images/native-ram-sweep-lab.png':
         (702121, 'e605304cef45946d1a2f0136b493b59b256cbaf634ecab2b06fbbd05e8d7977e'),
     'docs/images/native-ram-page-lab.jpg':
