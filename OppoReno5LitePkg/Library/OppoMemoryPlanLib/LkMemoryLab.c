@@ -160,6 +160,71 @@ STATIC BOOLEAN GapIsClear (OPPO_MEMORY_RANGE R, CONST OPPO_BOOT_HANDOFF *Handoff
   return !CouldOccupy (R, mSsmr.Length, 0x1000000, 0x1c0000000ULL, Handoff);
 }
 
+STATIC BOOLEAN BoardRanksMatch (CONST OPPO_LK_MEMORY_INVENTORY *Inventory)
+{
+  return Inventory->RankCount == 2 && Inventory->Ranks[0].Base == 0x40000000 &&
+         Inventory->Ranks[0].Length == 0x80000000 && Inventory->Ranks[1].Base == 0xc0000000 &&
+         Inventory->Ranks[1].Length == 0x100000000ULL;
+}
+
+// Read-only comparison with the System RAM intervals of the captured Linux
+// resource tree. Keep the union of both top-down Wi-Fi/connectivity layouts
+// out. Adjacent intervals at 0xd0000000 can be counted together.
+STATIC CONST struct { UINT64 Start, End; } mLinuxCandidates[] = {
+  {0x40000000, 0x40080000}, {0x47d80000, 0x47dd0000}, {0x47fd0000, 0x48000000},
+  {0x48400000, 0x48a00000}, {0x50c00000, 0x51c00000}, {0x55c00000, 0x57300000},
+  {0x57380000, 0x76520000}, {0x7e010000, 0x7e800000}, {0x7fa41000, 0x7fac0000},
+  {0x80000000, 0x8f000000}, {0x8f380000, 0x9faf0000}, {0xa0000000, 0xbe000000},
+  {0xbe600000, 0xbf000000}, {0xbf600000, 0xbff00000}, {0xbff40000, 0xbff70000},
+  {0xbfff0000, 0xbffff000}, {0xc0000000, 0xffff6000},
+  {0x100000000ULL, 0x1a0000000ULL}, {0x1bf000000ULL, 0x1bf044000ULL}
+};
+
+STATIC CONST OPPO_MEMORY_RANGE mLinuxFreeClaims[] = {
+  {0xbe000000, 0x400000}, {0xbf000000, 0x600000}, {0x8f000000, 0x380000},
+  {0x9faf0000, 0x510000}, {0x1a6000000ULL, 0x19000000}
+};
+
+typedef struct {
+  OPPO_LK_RESERVATION_REVIEW Review;
+  UINT64 ClaimBytes[ARRAY_SIZE (mLinuxFreeClaims)];
+} RESERVATION_COMPARISON;
+
+STATIC EFI_STATUS EFIAPI CountLinuxMatches (OPPO_MEMORY_RANGE R, VOID *Context)
+{
+  RESERVATION_COMPARISON *Match = Context;
+  for (UINTN I = 0; I < ARRAY_SIZE (mLinuxFreeClaims); I++)
+    Match->ClaimBytes[I] += Intersection (R, mLinuxFreeClaims[I]).Length;
+  for (UINTN I = 0; I < ARRAY_SIZE (mLinuxCandidates); I++) {
+    UINT64 Start = mLinuxCandidates[I].Start;
+    OPPO_MEMORY_RANGE Window = {Start, mLinuxCandidates[I].End - Start};
+    UINT64 Bytes = Intersection (R, Window).Length;
+    if (Start >= OPPO_RAM_LAB_HIGH) Match->Review.CandidateHighBytes += Bytes;
+    else Match->Review.CandidateLowBytes += Bytes;
+  }
+  return EFI_SUCCESS;
+}
+
+EFI_STATUS EFIAPI OppoReviewLkReservations (
+  CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff,
+  CONST OPPO_EARLY_MEMORY_PLAN *Early, OPPO_LK_RESERVATION_REVIEW *Review
+  )
+{
+  OPPO_LK_MEMORY_INVENTORY Inventory;
+  RESERVATION_COMPARISON Match = {0};
+  if (View == NULL || Handoff == NULL || Early == NULL || Review == NULL) return EFI_INVALID_PARAMETER;
+  if (!DynamicProfile (View, Handoff)) return EFI_UNSUPPORTED;
+  EFI_STATUS Status = OppoVisitLkFreePages (View, Handoff, Early, CountLinuxMatches, &Match, &Inventory);
+  if (Status != EFI_SUCCESS) return Status;
+  if (!BoardRanksMatch (&Inventory)) return EFI_UNSUPPORTED;
+  for (UINTN I = 0; I < ARRAY_SIZE (mLinuxFreeClaims); I++)
+    if (Match.ClaimBytes[I] == mLinuxFreeClaims[I].Length) Match.Review.CompleteFreeClaims++;
+  Match.Review.LogoMatchesAdsp = Inventory.LogoBufferCount == 1 &&
+    Inventory.LogoBuffer.Base == 0x7e800000 && Inventory.LogoBuffer.Length == 0x1000000;
+  *Review = Match.Review;
+  return EFI_SUCCESS;
+}
+
 STATIC EFI_STATUS EFIAPI Collect (OPPO_MEMORY_RANGE R, VOID *Context)
 {
   LAB_PLAN *Lab = Context;
@@ -201,9 +266,7 @@ STATIC EFI_STATUS PlanMemory (
   Candidate.GapsOnly = GapsOnly;
   EFI_STATUS Status = OppoVisitLkFreePages (View, Handoff, Early, Collect, &Candidate, &Inventory);
   if (Status != EFI_SUCCESS) return Status;
-  if (Inventory.RankCount != 2 || Inventory.Ranks[0].Base != 0x40000000 ||
-      Inventory.Ranks[0].Length != 0x80000000 || Inventory.Ranks[1].Base != 0xc0000000 ||
-      Inventory.Ranks[1].Length != 0x100000000ULL) return EFI_UNSUPPORTED;
+  if (!BoardRanksMatch (&Inventory)) return EFI_UNSUPPORTED;
   if ((!GapsOnly && Candidate.SsmrFree != mSsmr.Length) || Candidate.Bytes[0] == 0 || Candidate.Bytes[1] == 0)
     return EFI_ACCESS_DENIED;
   if (GapsOnly) {

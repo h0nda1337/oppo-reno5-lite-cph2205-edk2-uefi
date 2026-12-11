@@ -144,6 +144,21 @@ static void lab_synthetic(UINT8 *raw, UINTN bytes, OPPO_FDT_VIEW *view)
   assert(OppoPlanEarlyMemory(&handoff, image, pool, FALSE, &early) == EFI_SUCCESS);
   assert(OppoPlanLkGapMemory(view, &handoff, &early, &plan) == EFI_SUCCESS);
   assert(plan.Count == 5 && plan.TotalBytes == 10493952);
+  OPPO_LK_RESERVATION_REVIEW review;
+  assert(OppoReviewLkReservations(view, &handoff, &early, &review) == EFI_SUCCESS);
+  assert(review.CompleteFreeClaims == 5 && !review.LogoMatchesAdsp);
+  OPPO_LK_RESERVATION_REVIEW before = review;
+  // Remove one complete page from CMA and all of the trailing 272 KiB candidate.
+  write_le(blocks + 16, 0xbefff000, 8);
+  assert(OppoReviewLkReservations(view, &handoff, &early, &review) == EFI_SUCCESS);
+  assert(review.CompleteFreeClaims == 4 && review.CandidateLowBytes == before.CandidateLowBytes);
+  assert(review.CandidateHighBytes + 272 * 1024 == before.CandidateHighBytes);
+  write_le(blocks + 16, 0xc0000000, 8);
+  before = review;
+  handoff.DynamicReservationCount++;
+  assert(OppoReviewLkReservations(view, &handoff, &early, &review) == EFI_UNSUPPORTED);
+  assert(memcmp(&review, &before, sizeof review) == 0);
+  handoff.DynamicReservationCount--;
   const UINT64 barriers[] = {0x7f800000, 0x7fac0000, 0xbffff000, 0x1bffff000ULL};
   for (UINTN j = 0; j < sizeof barriers / sizeof barriers[0]; j++) {
     UINTN i = 0;
@@ -190,6 +205,13 @@ static void run(const char *path, int capture)
     for (UINTN i = 0; i < plan.Count; i++) {
       assert(plan.Free[i].Base == gap_bases[i] && plan.Free[i].Length == gap_sizes[i]);
     }
+    OPPO_LK_RESERVATION_REVIEW review;
+    assert(OppoReviewLkReservations(&view, &handoff, &early, &review) == EFI_SUCCESS);
+    assert(review.CompleteFreeClaims == 5 && review.LogoMatchesAdsp);
+    assert(review.CandidateLowBytes == 2703966208ULL && review.CandidateHighBytes == 2684633088ULL);
+    printf("Captured FDT: %u free claims, ADSP overlaps LK logo; low %llu / high %llu candidate bytes.\n",
+           review.CompleteFreeClaims, (unsigned long long)review.CandidateLowBytes,
+           (unsigned long long)review.CandidateHighBytes);
     // No permanent barrier at the end of rank 1: relocated CMA can cover the high gap.
     OPPO_ADDITIONAL_MEMORY_PLAN original = plan;
     UINTN i = 0;

@@ -111,6 +111,29 @@ Los dos barridos cubrieron direcciones distintas. El acumulado físico es de **3
 
 La prueba comenzó con 75 % de batería. Fastboot confirmó la escritura de la copia original verificada en recovery. Después de la restauración, ADB verificó el arranque completo de Android con 76 %.
 
+### Ubicación de las seis solicitudes de Linux
+
+El comparador reconstruye la asignación descendente de `memblock` a partir de los dos bancos, las reservas fijas activas, las reservas de cabecera del FDT, el búfer del FDT entregado por LK, el initrd y el intervalo de la imagen del kernel observado en `iomem`. El kernel ordena los nodos reservados antes de asignarles memoria. Las solicitudes dinámicas inicialmente comparten base y tamaño cero para esa ordenación. El comparador ensaya los 720 órdenes posibles y contrasta el resultado con los huecos del mapa final. Para CMA exige cobertura de RAM reservada y, si se proporciona el registro histórico, la base y el tamaño publicados por el controlador SSMR. [Inicialización ARM64](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/arch/arm64/mm/init.c#L430-L445) · [Orden de las reservas](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/of/of_reserved_mem.c#L197-L269) · [Búsqueda descendente](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/mm/memblock.c#L188-L209)
+
+**Resultado sobre la captura de Linux del CPH2205.** Los 720 órdenes completaron las seis asignaciones y generaron dos distribuciones distintas. Una sola coincide exactamente con los cinco huecos observados y con la asignación histórica de SSMR. La tabla muestra las bases inferidas para ese arranque. La columna de LK se obtiene independientemente de sus registros libres y de propietarios.
+
+| Solicitud | Inicio | Fin exclusivo | Estado en el inventario de LK capturado |
+| --- | --- | --- | --- |
+| ADSP | `0x7e800000` | `0x7f800000` | Coincide completamente con el búfer del logo de LK |
+| SCP | `0x8f000000` | `0x8f380000` | Libre en LK |
+| SSPM compartida | `0x9faf0000` | `0xa0000000` | Libre en LK |
+| Conectividad | `0xbe000000` | `0xbe400000` | Libre en LK |
+| Wi-Fi | `0xbf000000` | `0xbf600000` | Libre en LK |
+| CMA/SSMR | `0x1a6000000` | `0x1bf000000` | Libre en LK |
+
+Los dos órdenes relativos de Wi-Fi y conectividad cambian el reparto entre sus ventanas. Al apartar todos los bytes de ambas distribuciones se excluyen otros 2 MiB de los candidatos históricos, en `[0xbe400000, 0xbe600000)`. Quedan **5 388 599 296 bytes candidatos** (5,019 GiB). La sonda de inventario SEC contrasta estos intervalos con los bloques libres y las exclusiones del arranque en curso. También cuenta cuántas de las cinco asignaciones históricamente libres siguen íntegramente libres y comprueba el nombre, la base y el tamaño del propietario del antiguo búfer del logo.
+
+**Comprobación en PC.** La implementación C reprodujo 2 640 592 KiB bajos y 2 621 712 KiB altos con el FDT capturado, tanto en el host con ASan/UBSan como en QEMU de espacio de usuario AArch64. La sonda ARM64 se compiló e inspeccionó. Produce contadores y termina en SEC antes de construir el mapa ampliado. La entrega de esas páginas a DXE requiere que el firmware preserve las reservas y compruebe el mapa UEFI de ese mismo arranque. Con un SO que recibe un DT, la especificación asigna al SO la gestión de las solicitudes dinámicas después de salir de los servicios de arranque. [Devicetree y mapa UEFI](https://devicetree-specification.readthedocs.io/en/latest/chapter3-devicenodes.html#reserved-memory-and-uefi)
+
+**Lectura en el OPPO el 11 de diciembre de 2026.** SEC mostró `LK LINUX COMPARISON=SUCCESS`. Los cinco intervalos que Linux había reservado en la captura previa seguían íntegros en los bloques libres de LK antes de arrancar Linux (`LK CLAIMS FREE=5/5`). El sexto, ADSP, coincidió en base y tamaño con el búfer del logo registrado por LK (`LOGO MATCHES ADSP=1`). Con las exclusiones aplicadas, SEC contó **2 640 592 KiB por debajo de 4 GiB y 2 621 712 KiB por encima**, en total **5 262 304 KiB (5,019 GiB)**. Son las mismas cifras obtenidas en PC. Esta sonda leyó las tablas del arranque. Los barridos previos verificaron con escritura y lectura **3 409 340 KiB** dentro de ese conjunto. Fastboot confirmó la restauración del recovery original y ADB confirmó el arranque completo de Android con 80 % de batería.
+
+![Pantalla de SEC en el OPPO con cinco intervalos libres, coincidencia con ADSP y los contadores de RAM baja y alta](images/native-lk-claims-review.png)
+
 ### Mapa de RAM reconstruido en PC
 
 El comparador valida las dos codificaciones (LK little-endian y celdas FDT big-endian), los tamaños de tabla, la pertenencia de cada intervalo a su banco y los solapamientos. Cruza **14 extensiones libres de LK** con la RAM de nivel superior de Linux. Excluye 23 reservas de propietarios de LK, `memreserve`, reservas fijas, TEE/LCA, imagen, pool inicial, initrd y recursos hijos de `iomem`. En esta captura quedan 20 intervalos candidatos, con **5 390 696 448 bytes** en total y **2 684 633 088 bytes** por encima de 4 GiB. Hay seis solicitudes dinámicas y un nodo vacío conocido. Una prueba del planificador C conserva ambas páginas de una reserva que cruza el límite de 4 GiB, mantiene los bits altos de los intervalos y rechaza una ventana situada en un hueco entre bancos. Los candidatos sirven para comparar arranques. Publicarlos como memoria convencional requiere resolver el mapa vivo y las reservas pendientes.
@@ -132,7 +155,7 @@ Desde la raíz del repositorio, se pueden ejecutar estas pruebas con EDK2, QEMU 
 bash scripts/test_ufs_read.sh
 bash scripts/test_qemu_hardware.sh
 QEMU_RAM_GAP_RELOCATE=1 bash scripts/test_qemu_hardware.sh
-python scripts/inspect_lk_memory.py /ruta/privada/runtime.dtb /ruta/privada/iomem.txt --dynamic-coverage --ssmr-log /ruta/privada/registro-kernel.txt
+python scripts/inspect_lk_memory.py /ruta/privada/runtime.dtb /ruta/privada/iomem.txt --dynamic-coverage --replay-linux --ssmr-log /ruta/privada/registro-kernel.txt
 ```
 
 Los ensayos de microSD física y el arranque histórico de WinPE permanecen documentados. Se conserva el perfil de cuatro bits a 13 MHz durante la consolidación. [microSD y WinPE](MICROSD.md) · [Orden de trabajo](ROADMAP.md)

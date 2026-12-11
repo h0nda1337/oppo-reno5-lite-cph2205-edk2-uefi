@@ -405,6 +405,15 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
       DEBUG ((DEBUG_INFO, "LK DIAGNOSTIC PLAN=%r EXTENTS=%u BYTES=%Lx\n",
               Status, (UINT32)State.Extra.Count, State.Extra.TotalBytes));
     }
+    OPPO_LK_RESERVATION_REVIEW Review;
+    Status = OppoReviewLkReservations (&View, &State.Handoff, &State.Plan, &Review);
+    DEBUG ((DEBUG_INFO, "LK LINUX COMPARISON=%r\n", Status));
+    if (Status == EFI_SUCCESS) {
+      DEBUG ((DEBUG_INFO, "LK CLAIMS FREE=%u/5 LOGO MATCHES ADSP=%u\n",
+              Review.CompleteFreeClaims, (UINT32)Review.LogoMatchesAdsp));
+      DEBUG ((DEBUG_INFO, "LK CANDIDATE LOW=%Lu HIGH=%Lu KiB\n",
+              Review.CandidateLowBytes / 1024, Review.CandidateHighBytes / 1024));
+    }
     DEBUG ((DEBUG_INFO, "LK END INVENTORY. NO HIGH PAGE MAPPED OR ACCESSED\n"));
     EntryProbe (Entry);
   }

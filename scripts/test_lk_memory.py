@@ -2,7 +2,9 @@
 import struct
 import unittest
 
-from inspect_lk_memory import historical_ssmr, intersect, linux_ram, lk_layout, possible_allocations, subtract
+from inspect_lk_memory import (CMA_NAME, DynamicRequest, descending_layout, historical_ssmr,
+                               intersect, linux_ram, lk_layout, possible_allocations, replay_layouts,
+                               subtract)
 
 
 def fixture():
@@ -38,6 +40,25 @@ class LkMemoryTests(unittest.TestCase):
         for size, alignment in [(0, 4), (1, 0), (1, 3)]:
             with self.assertRaises(ValueError):
                 possible_allocations(ranks, ranks, size, alignment)
+
+    def test_replay_top_down_with_hole_and_overlap(self):
+        requests = [DynamicRequest("wifi", 6, 8, (0, 32)), DynamicRequest("conn", 4, 8, (0, 32)),
+                    DynamicRequest(CMA_NAME, 10, 8, (0, 96))]
+        available = [(4, 30), (32, 75), (80, 85)]
+        # The last aligned fit for CMA is 64..74. It cannot cross the hole.
+        holes = [(16, 20), (24, 30)]
+        report, matches, _ = replay_layouts(available, requests, holes, [(64, 74)], (64, 74))
+        self.assertEqual(report, {"orders": 6, "complete_orders": 6, "distinct_layouts": 2,
+                                  "matching_layouts": 1})
+        self.assertEqual(dict(matches[0]), {"wifi": (24, 30), "conn": (16, 20), CMA_NAME: (64, 74)})
+        for removed, reserved, named in [(holes[:-1], [(64, 74)], None), (holes, [(64, 73)], None),
+                                         (holes, [(64, 74)], (56, 66))]:
+            self.assertFalse(replay_layouts(available, requests, removed, reserved, named)[1])
+        self.assertIsNone(descending_layout(available, [DynamicRequest("big", 48, 1, (0, 96))]))
+        # Swapping two equally sized claims cannot be resolved from holes alone.
+        requests[0] = DynamicRequest("wifi", 4, 8, (0, 32))
+        report, matches, _ = replay_layouts(available, requests, [(16, 20), (24, 28)], [(64, 74)])
+        self.assertEqual(len(matches), 2)
 
     def test_above_four_gib_and_kernel_children(self):
         ranks, free, owners = lk_layout(fixture())

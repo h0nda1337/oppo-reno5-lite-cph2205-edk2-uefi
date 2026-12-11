@@ -5,7 +5,9 @@ import argparse
 import json
 import re
 import struct
+from itertools import permutations
 from pathlib import Path
+from typing import NamedTuple
 
 from inspect_platform import parse_fdt, reg_ranges
 from inspect_runtime import reservations
@@ -124,8 +126,17 @@ def possible_allocations(available, windows, size, alignment):
     return merge_ranges(result)
 
 
-def dynamic_coverage(nodes, ranks, fixed, candidates):
-    """Board-specific upper bound. Only permanent fixed ranges constrain placement."""
+CMA_NAME = "ssmr-reserved-cma_memory"
+
+
+class DynamicRequest(NamedTuple):
+    name: str
+    size: int
+    alignment: int
+    window: tuple
+
+
+def board_requests(nodes, ranks):
     if sorted(ranks) != [(0x40000000, 0xc0000000), (0xc0000000, 0x1c0000000)]:
         raise ValueError("Unexpected CPH2205 DRAM geometry")
     root = nodes["/reserved-memory"]
@@ -133,10 +144,7 @@ def dynamic_coverage(nodes, ranks, fixed, candidates):
     if (root.get("status") not in enabled or root.get("ranges") != b"" or
             any(root.get(key) != b"\x00\x00\x00\x02" for key in ("#address-cells", "#size-cells"))):
         raise ValueError("Unknown reserved-memory addressing")
-    available = subtract(merge_ranges(ranks), fixed)
-    occupied = []
-    cma = []
-    names = set()
+    requests = []
     expected = {"reserve-memory-sspm_share", "consys-reserve-memory", "reserve-memory-adsp_share",
                 "reserve-memory-scp_share", "wifi-reserve-memory", "ssmr-reserved-cma_memory"}
     for path, props in nodes.items():
@@ -145,20 +153,19 @@ def dynamic_coverage(nodes, ranks, fixed, candidates):
         name = path.rsplit("/", 1)[1]
         if path.count("/") != 2 or name not in expected or props.get("status") not in enabled:
             raise ValueError("Unexpected dynamic memory profile")
-        names.add(name)
         if any(len(props.get(key, b"")) != 8 for key in ("size", "alignment")):
             raise ValueError("Invalid size or alignment cells")
         size = int.from_bytes(props["size"], "big")
         alignment = int.from_bytes(props["alignment"], "big")
-        if name == "ssmr-reserved-cma_memory":
+        if size == 0 or alignment == 0 or alignment & (alignment - 1):
+            raise ValueError("Invalid dynamic allocation geometry")
+        if name == CMA_NAME:
             if (props.get("compatible") != b"shared-dma-pool\0" or "alloc-ranges" in props or
                     props.get("reusable") != b"" or "no-map" in props or
                     size != 400 << 20 or alignment != 16 << 20):
                 raise ValueError("Unexpected SSMR request")
             # The generic allocator ignores the singular alloc-range property.
-            cma = possible_allocations(available, ranks, size, alignment)
-            if not cma:
-                raise ValueError("No possible CMA allocation in captured RAM")
+            window = (0x40000000, 0x1c0000000)
         else:
             if props.get("no-map") != b"" or len(props.get("alloc-ranges", b"")) != 16:
                 raise ValueError("Unexpected no-map allocation window")
@@ -166,12 +173,24 @@ def dynamic_coverage(nodes, ranks, fixed, candidates):
             if alignment < 65536:
                 raise ValueError("Unexpected no-map alignment")
             window = interval(*struct.unpack(">QQ", props["alloc-ranges"]))
-            spans = possible_allocations(available, [window], size, alignment)
-            if not spans:
-                raise ValueError("No possible allocation for " + name)
-            occupied.extend(spans)
-    if names != expected:
+        requests.append(DynamicRequest(name, size, alignment, window))
+    if {r.name for r in requests} != expected:
         raise ValueError("Missing dynamic memory requests")
+    return requests
+
+
+def dynamic_coverage(nodes, ranks, fixed, candidates):
+    """Board-specific upper bound. Only permanent fixed ranges constrain placement."""
+    available = subtract(merge_ranges(ranks), fixed)
+    occupied = []
+    for request in board_requests(nodes, ranks):
+        spans = possible_allocations(available, [request.window], request.size, request.alignment)
+        if not spans:
+            raise ValueError("No possible allocation for " + request.name)
+        if request.name == CMA_NAME:
+            cma = spans
+        else:
+            occupied.extend(spans)
     outside_low = subtract(candidates, merge_ranges(occupied))
     outside_all = subtract(outside_low, cma)
     return {"outside_five_no_map_bytes": sum(b-a for a, b in outside_low),
@@ -206,7 +225,81 @@ def historical_ssmr(log, props, iomem, ranks):
             "source": "historical kernel allocation matched to captured reserved RAM"}
 
 
-def inspect(raw, iomem, ssmr_log=None, *, analyze_dynamic=False):
+def descending_layout(available, requests):
+    """Place each request at its highest aligned fit, retaining earlier allocations."""
+    layout = {}
+    for req in requests:
+        for start, end in reversed(intersect(available, [req.window])):
+            base = (end - req.size) & -req.alignment
+            if base >= start:
+                layout[req.name] = (base, base + req.size)
+                available = subtract(available, [layout[req.name]])
+                break
+        else:
+            return None
+    return tuple(sorted(layout.items()))
+
+
+def replay_layouts(available, requests, holes, cma_ram, named_cma=None):
+    """Compare complete allocations with held-out observations of holes and CMA."""
+    layouts = set()
+    attempts = completed = 0
+    for order in permutations(requests):
+        attempts += 1
+        layout = descending_layout(available, order)
+        if layout is not None:
+            completed += 1
+            layouts.add(layout)
+    matches = []
+    for layout in sorted(layouts):
+        cma = dict(layout)[CMA_NAME]
+        removed = merge_ranges([span for name, span in layout if name != CMA_NAME])
+        if (removed == holes and not subtract([cma], cma_ram)
+                and (named_cma is None or cma == named_cma)):
+            matches.append(layout)
+    return {"orders": attempts, "complete_orders": completed, "distinct_layouts": len(layouts),
+            "matching_layouts": len(matches)}, matches, layouts
+
+
+def replay_linux(nodes, ranks, free, owners, fixed, fixed_no_map, boot_data, iomem, named_cma, candidates):
+    entries = list(iomem_entries(iomem))
+    kernel = {}
+    for label in ("Kernel code", "Kernel data"):
+        segments = [span for child, name, span in entries if child and name == label]
+        if len(segments) != 1:
+            raise ValueError("Expected one " + label + " resource in iomem")
+        kernel[label] = segments[0]
+    image = (kernel["Kernel code"][0], kernel["Kernel data"][1])
+    ram = [span for child, name, span in entries if not child and name == "System RAM"]
+    if kernel["Kernel code"][1] > kernel["Kernel data"][0] or subtract([image], ram):
+        raise ValueError("Invalid kernel image envelope in iomem")
+    # These are inputs to the replay. Linux can reuse LK-owned boot buffers.
+    available = subtract(merge_ranges(ranks), [*fixed, *boot_data, image])
+    # Compare independently with the resulting resource tree. A top-level
+    # 'reserved' resource is present, unlike a hole left by memblock_remove.
+    top = [span for child, name, span in entries if not child]
+    holes = merge_ranges(subtract(merge_ranges(ranks), [*top, *fixed_no_map]))
+    cma_ram = intersect(ram, [span for child, name, span in entries if child and name == "reserved"])
+    report, matches, layouts = replay_layouts(available, board_requests(nodes, ranks), holes, cma_ram, named_cma)
+    report["scope"] = "historical Linux top-down reconstruction"
+    report["named_ssmr_cross_check"] = named_cma is not None
+    if len(matches) == 1:
+        if report["complete_orders"] == report["orders"]:
+            possible = merge_ranges([span for layout in layouts for _, span in layout])
+            remaining = subtract(candidates, possible)
+            report["candidate_low_bytes_outside_layouts"] = sum(min(b, 1 << 32) - a for a, b in remaining if a < 1 << 32)
+            report["candidate_high_bytes_outside_layouts"] = sum(b - max(a, 1 << 32) for a, b in remaining if b > 1 << 32)
+        report["placements"] = []
+        for name, span in matches[0]:
+            free_bytes = sum(b - a for a, b in intersect([span], free))
+            owner_bytes = sum(b - a for a, b in intersect([span], owners))
+            report["placements"].append({"request": name, "base": hex(span[0]),
+                                         "end_exclusive": hex(span[1]),
+                                         "lk_free_bytes": free_bytes, "lk_owner_bytes": owner_bytes})
+    return report
+
+
+def inspect(raw, iomem, ssmr_log=None, *, analyze_dynamic=False, replay=False):
     nodes = parse_fdt(raw)
     if nodes["/"]["compatible"] != b"mediatek,MT6779\0":
         raise ValueError("Unexpected platform")
@@ -218,6 +311,7 @@ def inspect(raw, iomem, ssmr_log=None, *, analyze_dynamic=False):
         raise ValueError("LK ranks disagree with FDT memory")
     protected = []
     fixed_no_map = []
+    active_fixed = []
     dynamic = []
     for path, props in nodes.items():
         if not path.startswith("/reserved-memory/"):
@@ -225,17 +319,18 @@ def inspect(raw, iomem, ssmr_log=None, *, analyze_dynamic=False):
         fixed = reg(path)
         if fixed:
             protected.extend(fixed)
-            if (path.count("/") == 2 and props.get("no-map") == b"" and "reusable" not in props and
-                    props.get("status") in (None, b"okay\0", b"ok\0")):
-                fixed_no_map.extend(fixed)
+            if path.count("/") == 2 and props.get("status") in (None, b"okay\0", b"ok\0"):
+                active_fixed.extend(fixed)
+                if props.get("no-map") == b"" and "reusable" not in props:
+                    fixed_no_map.extend(fixed)
         elif "size" in props and "reg" not in props:
             if len(props["size"]) not in (4, 8) or not int.from_bytes(props["size"], "big"):
                 raise ValueError("Malformed dynamic reservation")
             dynamic.append(path.rsplit("/", 1)[1])
         elif props or path != "/reserved-memory/zone-movable-cma-memory":
             raise ValueError("Unresolved reserved-memory child")
-    for r in reservations(raw):
-        protected.append(interval(int(r["address"], 16), int(r["size"], 16)))
+    header_reserves = [interval(int(r["address"], 16), int(r["size"], 16)) for r in reservations(raw)]
+    protected.extend(header_reserves)
     for key in ("tee_reserved_mem", "lca_reserved_mem"):
         addr, size = struct.unpack("<QQ", nodes["/memory"][key])
         if size:
@@ -273,6 +368,13 @@ def inspect(raw, iomem, ssmr_log=None, *, analyze_dynamic=False):
     if ssmr_log is not None:
         report["historical_ssmr"] = historical_ssmr(
             ssmr_log, nodes["/reserved-memory/ssmr-reserved-cma_memory"], iomem, ranks)
+    if replay:
+        named_cma = None
+        if ssmr_log is not None:
+            ssmr = report["historical_ssmr"]
+            named_cma = (int(ssmr["base"], 16), int(ssmr["end_exclusive"], 16))
+        report["linux_replay"] = replay_linux(nodes, ranks, free, owners, active_fixed, fixed_no_map,
+                                              [*header_reserves, dt[0], ramdisk], iomem, named_cma, pages)
     return report
 
 
@@ -282,10 +384,12 @@ def main():
     parser.add_argument("iomem", type=Path)
     parser.add_argument("--ssmr-log", type=Path, help="Private boot log with the named SSMR resource")
     parser.add_argument("--dynamic-coverage", action="store_true", help="Test every allowed placement of the six dynamic requests")
+    parser.add_argument("--replay-linux", action="store_true",
+                        help="Compare top-down allocation orders with the captured Linux resource tree")
     args = parser.parse_args()
     log = args.ssmr_log.read_text(errors="replace") if args.ssmr_log else None
     print(json.dumps(inspect(args.dtb.read_bytes(), args.iomem.read_text(), log,
-                             analyze_dynamic=args.dynamic_coverage), indent=2))
+                             analyze_dynamic=args.dynamic_coverage, replay=args.replay_linux), indent=2))
 
 
 if __name__ == "__main__":

@@ -113,6 +113,8 @@ REVIEWED_IMAGES = {
         (702121, 'e605304cef45946d1a2f0136b493b59b256cbaf634ecab2b06fbbd05e8d7977e'),
     'docs/images/native-ram-page-lab.jpg':
         (34760, 'a00bf437033fc55908c6ec53e0fb9a639d8c385cf7ada96936fc917fd10794fe'),
+    'docs/images/native-lk-claims-review.png':
+        (994011, '507d244bb3aef3083e7519118010147b49cac3570ee5f75f2f9d6971466693ed'),
     'docs/images/native-lk-ram-inventory.jpg':
         (143427, 'a00574602def74341fe15818766f0279efe4cfa274ae68a705084a7d9aad52e2'),
     'docs/images/native-cpu-start-timeout.jpg':

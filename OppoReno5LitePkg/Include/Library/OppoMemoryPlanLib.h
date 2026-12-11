@@ -57,6 +57,8 @@ typedef struct {
   UINT32 RankCount;
   UINT32 FreeCount;
   UINT32 OwnerCount;
+  UINT32 LogoBufferCount;
+  OPPO_MEMORY_RANGE LogoBuffer;
   UINT64 InstalledBytes;
   UINT64 HighBytesAfterFixed;
   OPPO_MEMORY_RANGE LargestHighExtent;
@@ -91,6 +93,20 @@ EFI_STATUS EFIAPI OppoVisitLkFreePages (
 EFI_STATUS EFIAPI OppoPlanLkDiagnosticMemory (
   IN CONST OPPO_FDT_VIEW *View, IN CONST OPPO_BOOT_HANDOFF *Handoff,
   IN CONST OPPO_EARLY_MEMORY_PLAN *Early, OUT OPPO_ADDITIONAL_MEMORY_PLAN *Plan
+  );
+
+typedef struct {
+  UINT64 CandidateLowBytes;
+  UINT64 CandidateHighBytes;
+  UINT32 CompleteFreeClaims;
+  BOOLEAN LogoMatchesAdsp;
+} OPPO_LK_RESERVATION_REVIEW;
+
+/** Compare the current LK handoff with the historical Linux placements.
+    Returns aggregate evidence only. Does not allocate, reserve or map RAM. */
+EFI_STATUS EFIAPI OppoReviewLkReservations (
+  IN CONST OPPO_FDT_VIEW *View, IN CONST OPPO_BOOT_HANDOFF *Handoff,
+  IN CONST OPPO_EARLY_MEMORY_PLAN *Early, OUT OPPO_LK_RESERVATION_REVIEW *Review
   );
 
 /** Restrict the diagnostic to reviewed candidate gaps that no dynamic request

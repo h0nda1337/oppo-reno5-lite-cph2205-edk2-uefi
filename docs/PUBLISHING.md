@@ -87,6 +87,7 @@ El recorte `docs/images/native-ram-page-lab.jpg` conserva las tres líneas del r
 La foto de la sonda de RAM del 8 de diciembre, `docs/images/native-lk-ram-inventory.jpg`, conserva únicamente las líneas de SEC que muestran el mapa. Se comprobó visualmente el recorte JPEG sin metadatos y se fijó su SHA-256.
 La foto del barrido de RAM del 11 de diciembre, `docs/images/native-ram-sweep-lab.png`, conserva los contadores y la línea de resultado. Se revisó el recorte PNG sin pérdida, se comprobó que carece de metadatos personales y se registraron su tamaño y SHA-256.
 El segundo barrido del mismo día se documenta en `docs/images/native-ram-gaps-lab.png`. El recorte conserva los contadores y el resultado. Se comprobó cada píxel contra el original y se revisaron los bloques del PNG, el tamaño y el SHA-256.
+El recorte `docs/images/native-lk-claims-review.png` conserva las líneas del inventario SEC del mismo día. Se comprobó que sus píxeles coinciden con la fotografía y se registraron el tamaño y el SHA-256 tras revisar los bloques del PNG.
 Las demás imágenes y binarios siguen
 requiriendo revisión y no se aceptan automáticamente.
 

@@ -166,7 +166,16 @@ EFI_STATUS EFIAPI OppoVisitLkFreePages (
   CONST UINT8 *Owners = Blocks + LK_OWNER_OFFSET;
   CONST UINT8 *Free = Blocks + LK_FREE_OFFSET;
   for (UINTN I = 0; I < Result.OwnerCount; I++) {
-    OPPO_MEMORY_RANGE R = LkRange (Owners + I * LK_OWNER_STRIDE);
+    CONST UINT8 *Entry = Owners + I * LK_OWNER_STRIDE;
+    OPPO_MEMORY_RANGE R = LkRange (Entry);
+    // The 128-byte name follows the two u64 bounds and the mapping flag.
+    STATIC CONST CHAR8 LogoName[] = "logo_db_addr_pa";
+    UINTN J = 0;
+    while (J < sizeof (LogoName) && Entry[20 + J] == (UINT8)LogoName[J]) J++;
+    if (J == sizeof (LogoName)) {
+      Result.LogoBufferCount++;
+      Result.LogoBuffer = R;
+    }
     if (!Valid (R) || !Covered (R, Result.Ranks, Result.RankCount)) return EFI_COMPROMISED_DATA;
     for (UINTN J = 0; J < I; J++)
       if (Overlaps (R, LkRange (Owners + J * LK_OWNER_STRIDE))) return EFI_COMPROMISED_DATA;
