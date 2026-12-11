@@ -132,6 +132,29 @@ static void lab_synthetic(UINT8 *raw, UINTN bytes, OPPO_FDT_VIEW *view)
   }
   handoff.DynamicReservationCount++;
   lab_rejected(view, &handoff, &early);
+  handoff.DynamicReservationCount--;
+
+  // Synthetic free extents and active no-map barriers exercise the same
+  // planner as the phone, without storing the private FDT in the repository.
+  write_le(blocks + 32, 0x7e000000, 8);
+  write_le(blocks + 40, 0x41fff000, 8);
+  write_le(blocks + 48, 0, 4);
+  assert(OppoFdtOpen(raw, bytes, view));
+  assert(OppoInspectHandoff(raw, bytes, 0x57300000, &handoff) == EFI_SUCCESS);
+  assert(OppoPlanEarlyMemory(&handoff, image, pool, FALSE, &early) == EFI_SUCCESS);
+  assert(OppoPlanLkGapMemory(view, &handoff, &early, &plan) == EFI_SUCCESS);
+  assert(plan.Count == 5 && plan.TotalBytes == 10493952);
+  const UINT64 barriers[] = {0x7f800000, 0x7fac0000, 0xbffff000, 0x1bffff000ULL};
+  for (UINTN j = 0; j < sizeof barriers / sizeof barriers[0]; j++) {
+    UINTN i = 0;
+    while (i < handoff.ReservedCount && handoff.Reserved[i].Base != barriers[j]) i++;
+    assert(i < handoff.ReservedCount);
+    OPPO_ADDITIONAL_MEMORY_PLAN saved = plan;
+    handoff.ReservedFlags[i] = OPPO_RESERVATION_BOOT_DATA;
+    assert(OppoPlanLkGapMemory(view, &handoff, &early, &plan) == EFI_ACCESS_DENIED);
+    assert(memcmp(&saved, &plan, sizeof plan) == 0);
+    handoff.ReservedFlags[i] = OPPO_RESERVATION_NO_MAP;
+  }
 }
 
 static void run(const char *path, int capture)
@@ -160,6 +183,22 @@ static void run(const char *path, int capture)
     assert(plan.Count == 2 && plan.TotalBytes == 0xcfff6000ULL);
     assert(plan.Free[0].Base == 0xd0000000 && plan.Free[0].Length == 0x2fff6000);
     assert(plan.Free[1].Base == 0x100000000ULL && plan.Free[1].Length == 0xa0000000);
+    assert(OppoPlanLkGapMemory(&view, &handoff, &early, &plan) == EFI_SUCCESS);
+    assert(plan.Count == 5 && plan.TotalBytes == 10493952);
+    const UINT64 gap_bases[] = {0x7fa41000, 0xbf600000, 0xbff40000, 0xbfff0000, 0x1bf000000ULL};
+    const UINT64 gap_sizes[] = {0x7f000, 0x900000, 0x30000, 0xf000, 0x44000};
+    for (UINTN i = 0; i < plan.Count; i++) {
+      assert(plan.Free[i].Base == gap_bases[i] && plan.Free[i].Length == gap_sizes[i]);
+    }
+    // No permanent barrier at the end of rank 1: relocated CMA can cover the high gap.
+    OPPO_ADDITIONAL_MEMORY_PLAN original = plan;
+    UINTN i = 0;
+    while (i < handoff.ReservedCount && handoff.Reserved[i].Base != 0x1bffff000ULL) i++;
+    assert(i < handoff.ReservedCount);
+    handoff.ReservedFlags[i] = OPPO_RESERVATION_BOOT_DATA;
+    assert(OppoPlanLkGapMemory(&view, &handoff, &early, &plan) == EFI_ACCESS_DENIED);
+    assert(memcmp(&original, &plan, sizeof plan) == 0);
+    puts("Captured FDT: five independent gaps, 10248 KiB; movable CMA included in proof.");
     puts("Captured FDT: diagnostic plan = 0x2fff6000 low bytes and 0xa0000000 high bytes.");
     puts("Captured FDT: 6 GiB installed; 14 free records, 23 owners; high bytes after fixed exclusions = 0xbffff000.");
   } else {

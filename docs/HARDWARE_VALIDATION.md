@@ -14,7 +14,7 @@ El siguiente diagnóstico de CPU necesita distinguir la primera instrucción vis
 
 | Componente | Entorno y resultado | Pendiente en el teléfono |
 | --- | --- | --- |
-| RAM | Inspección del handoff LK v2, FDT y `iomem` capturados. Dos rangos físicos, `[0x40000000, 0xc0000000)` de 2 GiB y `[0xc0000000, 0x1c0000000)` de 4 GiB. Android informa `MemTotal=5746096 kB`. | DXE verificó 3,246 GiB en las dos ventanas y midió las páginas ocupadas. Falta resolver las reservas de los 18 intervalos candidatos restantes. |
+| RAM | Inspección del handoff LK v2, FDT y `iomem` capturados. Dos rangos físicos, `[0x40000000, 0xc0000000)` de 2 GiB y `[0xc0000000, 0x1c0000000)` de 4 GiB. Android informa `MemTotal=5746096 kB`. | DXE verificó 3,246 GiB en las dos ventanas y midió las páginas ocupadas. El cruce de las seis reservas delimita 10 248 KiB adicionales en cinco tramos pendientes de medición física. |
 | CPU | Android mostró ocho CPU en línea, seis con parte MIDR `0xd05` y dos con `0xd0a`. EDK2 identificó antes las ocho asociaciones GICR/afinidad. En esta prueba nativa el primer secundario agotó el plazo. | Confirmar el tramo exacto del timeout y, después, ejecución, respuesta, interrupciones y apagado individual de cada secundario. |
 | UFS | En Android, el host `11270000.ufshci` usa `ufshcd-mtk` y la PHY `11fa0000.phy` usa `ufs_mtk_phy`. Se vieron las LU SCSI 0, 1 y 2, con discos sda, sdb y sdc. El usuario ADB no tuvo acceso al número de sectores de cada disco en sysfs ni a `/proc/partitions` para medir capacidad. | Identidad y capacidades por LU en UEFI, puesta en marcha MT6779, traducción DMA, enlace y lecturas repetibles con comparación de datos. |
 | USB | Con el cable al PC, Android enlazó `11201000.usb0` a `mtu3`, indicó `current_mode=ufp` y `host_connected=false`. El propietario observó que el hub parecía no recibir alimentación. | Determinar rol y VBUS por medición con accesorios de referencia. Probar teclado, ratón, disco y ambos tipos de hub mediante el controlador nativo. |
@@ -85,6 +85,24 @@ De los 20 intervalos candidatos reconstruidos en PC, dos entran en el barrido. L
 
 Otros 1 051 754 496 bytes de los 6 GiB instalados quedan fuera del conjunto histórico de candidatos por las exclusiones del comparador. Esas cifras expresan el mapa de la captura. La columna de memoria verificada en el teléfono se obtiene de la pantalla del diagnóstico.
 
+### Cinco intervalos fuera de las reservas dinámicas
+
+El comparador reconstruye todas las posiciones que admite cada una de las cinco solicitudes `no-map`, dadas su longitud, alineación y ventana. Para los 400 MiB de CMA/SSMR contempla cualquier base alineada a 16 MiB en los 6 GiB contiguos, incluso si una asignación cruza el límite entre bancos. Solo las reservas fijas, activas y marcadas `no-map` bloquean una posición posible. La dirección histórica de SSMR sirve para contrastar el inventario. El cálculo admite que cambie en otro arranque. [Asignador del kernel de OPPO](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/of/of_reserved_mem.c#L118-L169)
+
+En la captura de LK y Linux, 4 093 607 936 bytes candidatos quedan fuera de las cinco solicitudes bajas. Al considerar también CMA quedan cinco intervalos que suman **10 248 KiB**. Los cinco están fuera de las dos ventanas del barrido físico anterior.
+
+| Inicio | Fin exclusivo | KiB candidatos |
+| --- | --- | ---: |
+| `0x7fa41000` | `0x7fac0000` | 508 |
+| `0xbf600000` | `0xbff00000` | 9 216 |
+| `0xbff40000` | `0xbff70000` | 192 |
+| `0xbfff0000` | `0xbffff000` | 60 |
+| `0x1bf000000` | `0x1bf044000` | 272 |
+
+**Comprobación en PC.** Con la opción `--dynamic-coverage`, el comparador Python calcula la unión de las ubicaciones posibles. El planificador C comprueba por separado cada base alineada que podría solaparse con un intervalo candidato. En cada arranque SEC intersecta los cinco intervalos con las páginas libres de LK y aplica las exclusiones del FDT y del firmware. Si una solicitud dinámica aún puede solaparse con una página del plan, rechaza el plan antes de entregarlo a DXE. El planificador reprodujo los cinco intervalos con el FDT capturado. Al retirar individualmente cuatro reservas fijas en la prueba sintética, rechazó el plan en los cuatro casos.
+
+**Compilación y simulación.** Se compiló e inspeccionó el perfil aislado `NATIVE_RAM_SWEEP_LAB=2`. En QEMU ARM64 con 6 144 MiB, DXE verificó 9 972 KiB bajos. AAVMF ya ocupaba los 272 KiB altos y la prueba mantuvo reservada una página baja de 4 KiB. Al ampliar el invitado a 6 208 MiB, DXE verificó 9 972 KiB bajos y los 272 KiB altos. En ambas ejecuciones los contadores coincidieron con una lectura independiente del mapa UEFI, la página ocupada conservó su valor y el invitado llegó a `ExitBootServices()`. La medición de estos cinco intervalos en el CPH2205 queda pendiente.
+
 ### Mapa de RAM reconstruido en PC
 
 El comparador valida las dos codificaciones (LK little-endian y celdas FDT big-endian), los tamaños de tabla, la pertenencia de cada intervalo a su banco y los solapamientos. Cruza **14 extensiones libres de LK** con la RAM de nivel superior de Linux. Excluye 23 reservas de propietarios de LK, `memreserve`, reservas fijas, TEE/LCA, imagen, pool inicial, initrd y recursos hijos de `iomem`. En esta captura quedan 20 intervalos candidatos, con **5 390 696 448 bytes** en total y **2 684 633 088 bytes** por encima de 4 GiB. Hay seis solicitudes dinámicas y un nodo vacío conocido. Una prueba del planificador C conserva ambas páginas de una reserva que cruza el límite de 4 GiB, mantiene los bits altos de los intervalos y rechaza una ventana situada en un hueco entre bancos. Los candidatos sirven para comparar arranques. Publicarlos como memoria convencional requiere resolver el mapa vivo y las reservas pendientes.
@@ -105,7 +123,8 @@ Desde la raíz del repositorio, se pueden ejecutar estas pruebas con EDK2, QEMU 
 ```sh
 bash scripts/test_ufs_read.sh
 bash scripts/test_qemu_hardware.sh
-python scripts/inspect_lk_memory.py /ruta/privada/runtime.dtb /ruta/privada/iomem.txt --ssmr-log /ruta/privada/registro-kernel.txt
+QEMU_RAM_GAP_RELOCATE=1 bash scripts/test_qemu_hardware.sh
+python scripts/inspect_lk_memory.py /ruta/privada/runtime.dtb /ruta/privada/iomem.txt --dynamic-coverage --ssmr-log /ruta/privada/registro-kernel.txt
 ```
 
 Los ensayos de microSD física y el arranque histórico de WinPE permanecen documentados. Se conserva el perfil de cuatro bits a 13 MHz durante la consolidación. [microSD y WinPE](MICROSD.md) · [Orden de trabajo](ROADMAP.md)

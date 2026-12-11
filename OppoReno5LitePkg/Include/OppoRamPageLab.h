@@ -23,6 +23,13 @@ typedef struct {
     string on failure, or NULL after verification of both releases. */
 CONST CHAR8 *OppoVerifyRamPages (EFI_SYSTEM_TABLE *System, OPPO_RAM_PAGE_RESULT *Result);
 
+// Historical Linux candidates outside every possible placement of the six
+// requests. SEC must independently prove the exclusions on every boot.
+STATIC CONST OPPO_MEMORY_RANGE mOppoRamGapWindows[] = {
+  {0x7fa41000, 0x7f000}, {0xbf600000, 0x900000}, {0xbff40000, 0x30000},
+  {0xbfff0000, 0xf000}, {0x1bf000000ULL, 0x44000}
+};
+
 extern EFI_GUID gOppoRamSweepPlanGuid;
 
 typedef struct {
@@ -36,6 +43,10 @@ typedef struct {
 /** Claim the conventional spans of this live SEC plan, verify two complete
     writeback/readback passes, then release them and check their map types. */
 CONST CHAR8 *OppoVerifyRamPlan (EFI_SYSTEM_TABLE *System, CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
+                               OPPO_RAM_SWEEP_RESULT *Result);
+
+/** Test only eligible conventional pages in the independently checked gaps. */
+CONST CHAR8 *OppoVerifyRamGaps (EFI_SYSTEM_TABLE *System, CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
                                OPPO_RAM_SWEEP_RESULT *Result);
 
 #endif

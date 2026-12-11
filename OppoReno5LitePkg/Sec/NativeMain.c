@@ -269,6 +269,7 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
   ARM_SMC_ARGS Args;
   UINT64 Fdt = Entry->Fdt;
   EFI_STATUS Status;
+  if (FeaturePcdGet (PcdNativeRamGapLab) && !FeaturePcdGet (PcdNativeRamSweepLab)) Stop ();
   if (FeaturePcdGet (PcdNativeRamSweepLab) && !FeaturePcdGet (PcdNativeRamPageLab)) Stop ();
   if (FeaturePcdGet (PcdNativeRamPageLab) &&
       (FeaturePcdGet (PcdNativeLkMemoryProbe) || FeaturePcdGet (PcdNativeDisplayProbe) ||
@@ -361,10 +362,15 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
           (UINT32)Entry->ExceptionLevel, Entry->CounterFrequency));
   if (FeaturePcdGet (PcdNativeRamPageLab)) {
     if (ArmGetPhysicalAddressBits () < 33) Stop ();
-    Status = OppoPlanLkDiagnosticMemory (&View, &State.Handoff, &State.Plan, &State.Extra);
+    Status = FeaturePcdGet (PcdNativeRamGapLab) ?
+      OppoPlanLkGapMemory (&View, &State.Handoff, &State.Plan, &State.Extra) :
+      OppoPlanLkDiagnosticMemory (&View, &State.Handoff, &State.Plan, &State.Extra);
     DEBUG ((DEBUG_INFO, "RAM PAGE LAB PLAN=%r\n", Status));
     if (Status != EFI_SUCCESS) Stop ();
-    if (FeaturePcdGet (PcdNativeRamSweepLab)) {
+    if (FeaturePcdGet (PcdNativeRamGapLab)) {
+      STATIC CONST volatile CHAR8 Identity[] = "OPPO_SEC_LK_DYNAMIC_GAPS_V1";
+      if (Identity[0] != 'O') Stop ();
+    } else if (FeaturePcdGet (PcdNativeRamSweepLab)) {
       STATIC CONST volatile CHAR8 Identity[] = "OPPO_SEC_LK_VERIFIED_EXTENTS_V1";
       if (Identity[0] != 'O') Stop ();
     } else {

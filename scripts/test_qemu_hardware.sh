@@ -41,7 +41,14 @@ dd if=ufs.fat of=lu0.img bs=1M seek=1 conv=notrunc status=none
 truncate -s 1M lu1.img
 printf '\245' | dd of=lu1.img conv=notrunc status=none
 machine=virt,gic-version=3,virtualization=on
-args=(-cpu cortex-a76 -smp 8 -m 6G -accel tcg -display none -nic none)
+# At exactly 6 GiB AAVMF occupies the board's last 272 KiB test interval.
+# Shift the top of guest RAM in the second layout to exercise that interval.
+case "${QEMU_RAM_GAP_RELOCATE:-0}" in
+  0) memory=6144M ;;
+  1) memory=6208M ;;
+  *) echo 'QEMU_RAM_GAP_RELOCATE must be 0 or 1' >&2; exit 1 ;;
+esac
+args=(-cpu cortex-a76 -smp 8 -m "$memory" -accel tcg -display none -nic none)
 qemu-system-aarch64 -machine "$machine,dumpdtb=virt.dtb" "${args[@]}"
 test "$(fdtget -t s virt.dtb /psci method)" = smc
 for i in {0..7}; do test "$(fdtget -t u virt.dtb /cpus/cpu@$i reg | awk '{print $NF}')" = "$i"; done
@@ -55,3 +62,6 @@ python3 "$src/run.py" qemu-system-aarch64 -machine "$machine" "${args[@]}" \
   -device usb-kbd,bus=xhci.0,port=1.1 -device usb-mouse,bus=xhci.0,port=2 \
   -drive if=none,id=media,format=raw,file=usb.img,readonly=on \
   -device usb-storage,bus=xhci.0,port=1.3,drive=media,bootindex=1
+if [[ "$memory" == 6208M ]]; then
+  grep -Fxq 'RAM gaps low/high/occupied KiB: 9972/272/4' result.txt
+fi

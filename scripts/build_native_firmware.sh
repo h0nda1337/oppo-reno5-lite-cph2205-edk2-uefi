@@ -42,6 +42,7 @@ case "${NATIVE_LK_MEMORY_PROBE:-0}:$mode" in
 esac
 case "${NATIVE_RAM_PAGE_LAB:-0}:${NATIVE_RAM_SWEEP_LAB:-0}:$mode" in
   0:0:*) ;;
+  0:2:integration) mode=ram-gap-lab; extra=(-D OPPO_RAM_PAGE_LAB=TRUE -D OPPO_RAM_SWEEP_LAB=TRUE -D OPPO_RAM_GAP_LAB=TRUE) ;;
   0:1:integration) mode=ram-sweep-lab; extra=(-D OPPO_RAM_PAGE_LAB=TRUE -D OPPO_RAM_SWEEP_LAB=TRUE) ;;
   1:0:integration) mode=ram-page-lab; extra=(-D OPPO_RAM_PAGE_LAB=TRUE) ;;
   *) echo 'RAM page lab requires an isolated firmware build' >&2; exit 1 ;;

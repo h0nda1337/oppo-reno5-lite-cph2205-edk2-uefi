@@ -54,6 +54,9 @@ STATIC BOOLEAN LabIdentityValid (VOID)
   if (FeaturePcdGet (PcdNativeExtraMemoryLab)) {
     STATIC CONST volatile CHAR8 Identity[] = "OPPO_NATIVE_DXE_SHELL_LAB_1800S_V1";
     return (BOOLEAN)(Identity[0] == 'O');
+  } else if (FeaturePcdGet (PcdNativeRamGapLab)) {
+    STATIC CONST volatile CHAR8 Identity[] = "OPPO_BDS_RAM_GAPS_300S_V1";
+    return FeaturePcdGet (PcdNativeRamPageLab) && FeaturePcdGet (PcdNativeRamSweepLab) && Identity[0] == 'O';
   } else if (FeaturePcdGet (PcdNativeRamSweepLab)) {
     STATIC CONST volatile CHAR8 Identity[] = "OPPO_BDS_RAM_SWEEP_300S_V1";
     return FeaturePcdGet (PcdNativeRamPageLab) && Identity[0] == 'O';
@@ -228,13 +231,15 @@ STATIC VOID EFIAPI Entry (EFI_BDS_ARCH_PROTOCOL *This)
           GetNextGuidHob (&gOppoRamSweepPlanGuid, GET_NEXT_HOB (Hob)) == NULL)
         Plan = GET_GUID_HOB_DATA (Hob);
       OPPO_RAM_SWEEP_RESULT Sweep;
-      CONST CHAR8 *Error = OppoVerifyRamPlan (gST, Plan, &Sweep);
+      BOOLEAN GapsOnly = FeaturePcdGet (PcdNativeRamGapLab);
+      CONST CHAR8 *Error = GapsOnly ? OppoVerifyRamGaps (gST, Plan, &Sweep) : OppoVerifyRamPlan (gST, Plan, &Sweep);
+      CONST CHAR8 *Label = GapsOnly ? "RAM GAPS" : "RAM SWEEP";
       CHAR16 Summary[320];
       UnicodeSPrint (Summary, sizeof (Summary),
-        L"RAM SWEEP %a\r\nPlan KiB: %Lu\r\nVerified low KiB: %Lu\r\nVerified high KiB: %Lu\r\nOccupied KiB: %Lu\r\nUEFI conventional KiB before: %Lu\r\n",
-        Error ? Error : "PASS", Plan ? Plan->TotalBytes / 1024 : 0, Sweep.VerifiedLowBytes / 1024,
+        L"%a %a\r\nPlan KiB: %Lu\r\nVerified low KiB: %Lu\r\nVerified high KiB: %Lu\r\nOccupied KiB: %Lu\r\nUEFI conventional KiB before: %Lu\r\n",
+        Label, Error ? Error : "PASS", Plan ? Plan->TotalBytes / 1024 : 0, Sweep.VerifiedLowBytes / 1024,
         Sweep.VerifiedHighBytes / 1024, Sweep.OccupiedBytes / 1024, Sweep.ConventionalBytes / 1024);
-      DEBUG ((DEBUG_INFO, "RAM SWEEP %a LOW=%Lu HIGH=%Lu KiB\n", Error ? Error : "PASS",
+      DEBUG ((DEBUG_INFO, "%a %a LOW=%Lu HIGH=%Lu KiB\n", Label, Error ? Error : "PASS",
               Sweep.VerifiedLowBytes / 1024, Sweep.VerifiedHighBytes / 1024));
       if (Error) DEBUG ((DEBUG_ERROR, "RAM SWEEP ADDRESS=%Lx\n", Sweep.LastAddress));
       if (!EFI_ERROR (ConsoleStatus)) gST->ConOut->OutputString (gST->ConOut, Summary);

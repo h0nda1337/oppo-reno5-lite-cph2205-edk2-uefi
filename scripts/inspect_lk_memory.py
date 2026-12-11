@@ -95,6 +95,90 @@ def linux_ram(text):
     return subtract(disjoint(usable), exclusions)
 
 
+def merge_ranges(ranges):
+    merged = []
+    for start, end in sorted(ranges):
+        if start >= end:
+            raise ValueError("Empty or reversed memory interval")
+        if merged and start <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(end, merged[-1][1]))
+        else:
+            merged.append((start, end))
+    return merged
+
+
+def possible_allocations(available, windows, size, alignment):
+    """Union of bytes reachable by any aligned allocation, without selecting a base."""
+    if size <= 0 or alignment <= 0 or alignment & (alignment - 1):
+        raise ValueError("Invalid dynamic allocation geometry")
+    result = []
+    for low, high in intersect(merge_ranges(available), merge_ranges(windows)):
+        first = (low + alignment - 1) & -alignment
+        last = (high - size) & -alignment
+        if first > last:
+            continue
+        if size >= alignment:
+            result.append((first, last + size))
+        else:
+            result.extend((base, base + size) for base in range(first, last + 1, alignment))
+    return merge_ranges(result)
+
+
+def dynamic_coverage(nodes, ranks, fixed, candidates):
+    """Board-specific upper bound. Only permanent fixed ranges constrain placement."""
+    if sorted(ranks) != [(0x40000000, 0xc0000000), (0xc0000000, 0x1c0000000)]:
+        raise ValueError("Unexpected CPH2205 DRAM geometry")
+    root = nodes["/reserved-memory"]
+    enabled = (None, b"ok\0", b"okay\0")
+    if (root.get("status") not in enabled or root.get("ranges") != b"" or
+            any(root.get(key) != b"\x00\x00\x00\x02" for key in ("#address-cells", "#size-cells"))):
+        raise ValueError("Unknown reserved-memory addressing")
+    available = subtract(merge_ranges(ranks), fixed)
+    occupied = []
+    cma = []
+    names = set()
+    expected = {"reserve-memory-sspm_share", "consys-reserve-memory", "reserve-memory-adsp_share",
+                "reserve-memory-scp_share", "wifi-reserve-memory", "ssmr-reserved-cma_memory"}
+    for path, props in nodes.items():
+        if not path.startswith("/reserved-memory/") or "size" not in props or "reg" in props:
+            continue
+        name = path.rsplit("/", 1)[1]
+        if path.count("/") != 2 or name not in expected or props.get("status") not in enabled:
+            raise ValueError("Unexpected dynamic memory profile")
+        names.add(name)
+        if any(len(props.get(key, b"")) != 8 for key in ("size", "alignment")):
+            raise ValueError("Invalid size or alignment cells")
+        size = int.from_bytes(props["size"], "big")
+        alignment = int.from_bytes(props["alignment"], "big")
+        if name == "ssmr-reserved-cma_memory":
+            if (props.get("compatible") != b"shared-dma-pool\0" or "alloc-ranges" in props or
+                    props.get("reusable") != b"" or "no-map" in props or
+                    size != 400 << 20 or alignment != 16 << 20):
+                raise ValueError("Unexpected SSMR request")
+            # The generic allocator ignores the singular alloc-range property.
+            cma = possible_allocations(available, ranks, size, alignment)
+            if not cma:
+                raise ValueError("No possible CMA allocation in captured RAM")
+        else:
+            if props.get("no-map") != b"" or len(props.get("alloc-ranges", b"")) != 16:
+                raise ValueError("Unexpected no-map allocation window")
+            # Bound enumeration to this board's geometry even on damaged input.
+            if alignment < 65536:
+                raise ValueError("Unexpected no-map alignment")
+            window = interval(*struct.unpack(">QQ", props["alloc-ranges"]))
+            spans = possible_allocations(available, [window], size, alignment)
+            if not spans:
+                raise ValueError("No possible allocation for " + name)
+            occupied.extend(spans)
+    if names != expected:
+        raise ValueError("Missing dynamic memory requests")
+    outside_low = subtract(candidates, merge_ranges(occupied))
+    outside_all = subtract(outside_low, cma)
+    return {"outside_five_no_map_bytes": sum(b-a for a, b in outside_low),
+            "outside_all_six_bytes": sum(b-a for a, b in outside_all),
+            "outside_all_six_ranges": [{"base": hex(a), "end_exclusive": hex(b)} for a, b in outside_all]}
+
+
 def historical_ssmr(log, props, iomem, ranks):
     """Cross-check a named kernel allocation without importing unrelated log data."""
     pattern = re.compile(r"\bmemory-ssmr:\s+resource base=(0x[\da-fA-F]+), size=(0x[\da-fA-F]+)\s*$")
@@ -122,7 +206,7 @@ def historical_ssmr(log, props, iomem, ranks):
             "source": "historical kernel allocation matched to captured reserved RAM"}
 
 
-def inspect(raw, iomem, ssmr_log=None):
+def inspect(raw, iomem, ssmr_log=None, *, analyze_dynamic=False):
     nodes = parse_fdt(raw)
     if nodes["/"]["compatible"] != b"mediatek,MT6779\0":
         raise ValueError("Unexpected platform")
@@ -133,6 +217,7 @@ def inspect(raw, iomem, ssmr_log=None):
     if subtract(ranks, banks) or subtract(banks, ranks):
         raise ValueError("LK ranks disagree with FDT memory")
     protected = []
+    fixed_no_map = []
     dynamic = []
     for path, props in nodes.items():
         if not path.startswith("/reserved-memory/"):
@@ -140,6 +225,9 @@ def inspect(raw, iomem, ssmr_log=None):
         fixed = reg(path)
         if fixed:
             protected.extend(fixed)
+            if (path.count("/") == 2 and props.get("no-map") == b"" and "reusable" not in props and
+                    props.get("status") in (None, b"okay\0", b"ok\0")):
+                fixed_no_map.extend(fixed)
         elif "size" in props and "reg" not in props:
             if len(props["size"]) not in (4, 8) or not int.from_bytes(props["size"], "big"):
                 raise ValueError("Malformed dynamic reservation")
@@ -180,6 +268,8 @@ def inspect(raw, iomem, ssmr_log=None):
             "lk_owners": len(owners), "dynamic_requests": dynamic,
             "candidate_ranges": describe(pages), "candidate_bytes": sum(b-a for a,b in pages),
             "candidate_bytes_above_4g": sum(max(0, b-max(a, 1 << 32)) for a,b in pages)}
+    if analyze_dynamic:
+        report["dynamic_coverage"] = dynamic_coverage(nodes, ranks, fixed_no_map, pages)
     if ssmr_log is not None:
         report["historical_ssmr"] = historical_ssmr(
             ssmr_log, nodes["/reserved-memory/ssmr-reserved-cma_memory"], iomem, ranks)
@@ -191,9 +281,11 @@ def main():
     parser.add_argument("dtb", type=Path)
     parser.add_argument("iomem", type=Path)
     parser.add_argument("--ssmr-log", type=Path, help="Private boot log with the named SSMR resource")
+    parser.add_argument("--dynamic-coverage", action="store_true", help="Test every allowed placement of the six dynamic requests")
     args = parser.parse_args()
     log = args.ssmr_log.read_text(errors="replace") if args.ssmr_log else None
-    print(json.dumps(inspect(args.dtb.read_bytes(), args.iomem.read_text(), log), indent=2))
+    print(json.dumps(inspect(args.dtb.read_bytes(), args.iomem.read_text(), log,
+                             analyze_dynamic=args.dynamic_coverage), indent=2))
 
 
 if __name__ == "__main__":

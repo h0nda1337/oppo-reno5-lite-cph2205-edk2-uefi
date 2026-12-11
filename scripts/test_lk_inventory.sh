@@ -33,6 +33,10 @@ reserved-memory {
   #address-cells = <2>;
   #size-cells = <2>;
   ranges;
+  barrier-a { no-map; reg = <0 0x7f800000 0 0x200000>; };
+  barrier-b { no-map; reg = <0 0x7fac0000 0 0x100000>; };
+  rank0-end { no-map; reg = <0 0xbffff000 0 0x1000>; };
+  rank1-end { no-map; reg = <1 0xbffff000 0 0x1000>; };
   reserve-memory-sspm_share {
     no-map; status = "okay"; size = <0 0x510000>; alignment = <0 0x10000>;
     alloc-ranges = <0 0x40000000 0 0x60000000>;

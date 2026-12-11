@@ -17,6 +17,7 @@ typedef struct {
   OPPO_ADDITIONAL_MEMORY_PLAN Plan;
   UINT64 SsmrFree;
   UINT64 Bytes[ARRAY_SIZE (mWindows)];
+  BOOLEAN GapsOnly;
 } LAB_PLAN;
 
 STATIC BOOLEAN Property (CONST OPPO_FDT_VIEW *View, CONST CHAR8 *Path, CONST CHAR8 *Name,
@@ -74,32 +75,37 @@ STATIC BOOLEAN ActiveRequest (CONST OPPO_FDT_VIEW *View, CONST CHAR8 *Path)
           TextIs (View, Path, "status", "ok"));
 }
 
-STATIC BOOLEAN DynamicProfile (CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff)
-{
-  STATIC CONST struct {
-    CONST CHAR8 *Path;
-    UINT64 Size, Alignment, WindowLength;
-  } Low[] = {
+typedef struct {
+  CONST CHAR8 *Path;
+  UINT64 Size, Alignment, WindowLength;
+} DYNAMIC_REQUEST;
+
+STATIC CONST DYNAMIC_REQUEST mLowRequests[] = {
     {"/reserved-memory/reserve-memory-sspm_share", 0x510000, 0x10000, 0x60000000},
     {"/reserved-memory/consys-reserve-memory",     0x400000, 0x1000000, 0x80000000},
     {"/reserved-memory/reserve-memory-adsp_share", 0x1000000, 0x10000, 0x40000000},
     {"/reserved-memory/reserve-memory-scp_share",  0x380000, 0x1000000, 0x50000000},
     {"/reserved-memory/wifi-reserve-memory",       0x600000, 0x1000000, 0x80000000}
-  };
+};
+
+STATIC BOOLEAN DynamicProfile (CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff)
+{
   CONST CHAR8 *Parent = "/reserved-memory";
   CONST CHAR8 *Cma = "/reserved-memory/ssmr-reserved-cma_memory";
   CONST VOID *Data;
-  if (Handoff->DynamicReservationCount != ARRAY_SIZE (Low) + 1 ||
+  if (Handoff->DynamicReservationCount != ARRAY_SIZE (mLowRequests) + 1 ||
       Handoff->UnresolvedReservationCount != 0 || !Handoff->FdtPhysicalAddressRecorded ||
+      !(Absent (View, Parent, "status") || TextIs (View, Parent, "status", "okay") ||
+        TextIs (View, Parent, "status", "ok")) ||
       !ValueIs (View, Parent, "#address-cells", 4, 2) ||
       !ValueIs (View, Parent, "#size-cells", 4, 2) || !Property (View, Parent, "ranges", 0, &Data))
     return FALSE;
-  for (UINTN I = 0; I < ARRAY_SIZE (Low); I++) {
-    CONST CHAR8 *Path = Low[I].Path;
+  for (UINTN I = 0; I < ARRAY_SIZE (mLowRequests); I++) {
+    CONST CHAR8 *Path = mLowRequests[I].Path;
     if (!ActiveRequest (View, Path) || !Property (View, Path, "no-map", 0, &Data) ||
-        !ValueIs (View, Path, "size", 8, Low[I].Size) ||
-        !ValueIs (View, Path, "alignment", 8, Low[I].Alignment) ||
-        !WindowIs (View, Path, "alloc-ranges", 0x40000000, Low[I].WindowLength) ||
+        !ValueIs (View, Path, "size", 8, mLowRequests[I].Size) ||
+        !ValueIs (View, Path, "alignment", 8, mLowRequests[I].Alignment) ||
+        !WindowIs (View, Path, "alloc-ranges", 0x40000000, mLowRequests[I].WindowLength) ||
         !Absent (View, Path, "alloc-range")) return FALSE;
   }
   // Linux ignores the singular property in its generic allocator. Withhold
@@ -120,13 +126,49 @@ STATIC OPPO_MEMORY_RANGE Intersection (OPPO_MEMORY_RANGE A, OPPO_MEMORY_RANGE B)
   return (OPPO_MEMORY_RANGE){Start, End > Start ? End - Start : 0};
 }
 
+// Enumerate every aligned start which could overlap the entire candidate.
+// Only immutable no-map FDT ranges are barriers. Treat the two DRAM ranks as
+// contiguous, and allow CMA to start anywhere in them. Linux can reclaim LK
+// owners, so an LK owner alone cannot rule out a historical allocation here.
+STATIC BOOLEAN CouldOccupy (OPPO_MEMORY_RANGE R, UINT64 Size, UINT64 Alignment, UINT64 Limit,
+                            CONST OPPO_BOOT_HANDOFF *Handoff)
+{
+  UINT64 First = MAX (0x40000000ULL, R.Base >= Size ? R.Base - Size + 1 : 0);
+  UINT64 End = MIN (R.Base + R.Length - 1, Limit - Size);
+  for (UINT64 Base = ALIGN_VALUE (First, Alignment); Base <= End; Base += Alignment) {
+    BOOLEAN Blocked = FALSE;
+    for (UINTN I = 0; I < Handoff->ReservedCount; I++) {
+      OPPO_MEMORY_RANGE Fixed = Handoff->Reserved[I];
+      if (Handoff->ReservedFlags[I] == OPPO_RESERVATION_NO_MAP &&
+          Base < Fixed.Base + Fixed.Length && Fixed.Base < Base + Size) {
+        Blocked = TRUE;
+        break;
+      }
+    }
+    if (!Blocked) return TRUE;
+  }
+  return FALSE;
+}
+
+STATIC BOOLEAN GapIsClear (OPPO_MEMORY_RANGE R, CONST OPPO_BOOT_HANDOFF *Handoff)
+{
+  for (UINTN I = 0; I < ARRAY_SIZE (mLowRequests); I++) {
+    CONST DYNAMIC_REQUEST *Request = &mLowRequests[I];
+    if (CouldOccupy (R, Request->Size, Request->Alignment, 0x40000000ULL + Request->WindowLength, Handoff))
+      return FALSE;
+  }
+  return !CouldOccupy (R, mSsmr.Length, 0x1000000, 0x1c0000000ULL, Handoff);
+}
+
 STATIC EFI_STATUS EFIAPI Collect (OPPO_MEMORY_RANGE R, VOID *Context)
 {
   LAB_PLAN *Lab = Context;
   OPPO_ADDITIONAL_MEMORY_PLAN *Plan = &Lab->Plan;
   Lab->SsmrFree += Intersection (R, mSsmr).Length;
-  for (UINTN I = 0; I < ARRAY_SIZE (mWindows); I++) {
-    OPPO_MEMORY_RANGE Part = Intersection (R, mWindows[I]);
+  CONST OPPO_MEMORY_RANGE *Windows = Lab->GapsOnly ? mOppoRamGapWindows : mWindows;
+  UINTN Count = Lab->GapsOnly ? ARRAY_SIZE (mOppoRamGapWindows) : ARRAY_SIZE (mWindows);
+  for (UINTN I = 0; I < Count; I++) {
+    OPPO_MEMORY_RANGE Part = Intersection (R, Windows[I]);
     if (Part.Length == 0) continue;
     if (Plan->Count == ARRAY_SIZE (Plan->Free)) return EFI_OUT_OF_RESOURCES;
     UINTN Position = Plan->Count;
@@ -137,27 +179,53 @@ STATIC EFI_STATUS EFIAPI Collect (OPPO_MEMORY_RANGE R, VOID *Context)
     Plan->Free[Position] = Part;
     Plan->Count++;
     Plan->TotalBytes += Part.Length;
-    Lab->Bytes[I] += Part.Length;
+    Lab->Bytes[Part.Base >= OPPO_RAM_LAB_HIGH] += Part.Length;
   }
   return EFI_SUCCESS;
 }
 
-EFI_STATUS EFIAPI OppoPlanLkDiagnosticMemory (
-  IN CONST OPPO_FDT_VIEW *View, IN CONST OPPO_BOOT_HANDOFF *Handoff,
-  IN CONST OPPO_EARLY_MEMORY_PLAN *Early, OUT OPPO_ADDITIONAL_MEMORY_PLAN *Plan
+STATIC EFI_STATUS PlanMemory (
+  CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff,
+  CONST OPPO_EARLY_MEMORY_PLAN *Early, BOOLEAN GapsOnly, OPPO_ADDITIONAL_MEMORY_PLAN *Plan
   )
 {
   OPPO_LK_MEMORY_INVENTORY Inventory;
   LAB_PLAN Candidate = {0};
   if (View == NULL || Handoff == NULL || Early == NULL || Plan == NULL) return EFI_INVALID_PARAMETER;
   if (!DynamicProfile (View, Handoff)) return EFI_UNSUPPORTED;
+  if (Handoff->ReservedCount > ARRAY_SIZE (Handoff->Reserved)) return EFI_COMPROMISED_DATA;
+  for (UINTN I = 0; I < Handoff->ReservedCount; I++) {
+    OPPO_MEMORY_RANGE R = Handoff->Reserved[I];
+    if (R.Length == 0 || R.Length > MAX_UINT64 - R.Base) return EFI_COMPROMISED_DATA;
+  }
+  Candidate.GapsOnly = GapsOnly;
   EFI_STATUS Status = OppoVisitLkFreePages (View, Handoff, Early, Collect, &Candidate, &Inventory);
   if (Status != EFI_SUCCESS) return Status;
   if (Inventory.RankCount != 2 || Inventory.Ranks[0].Base != 0x40000000 ||
       Inventory.Ranks[0].Length != 0x80000000 || Inventory.Ranks[1].Base != 0xc0000000 ||
       Inventory.Ranks[1].Length != 0x100000000ULL) return EFI_UNSUPPORTED;
-  if (Candidate.SsmrFree != mSsmr.Length || Candidate.Bytes[0] == 0 || Candidate.Bytes[1] == 0)
+  if ((!GapsOnly && Candidate.SsmrFree != mSsmr.Length) || Candidate.Bytes[0] == 0 || Candidate.Bytes[1] == 0)
     return EFI_ACCESS_DENIED;
+  if (GapsOnly) {
+    for (UINTN I = 0; I < Candidate.Plan.Count; I++)
+      if (!GapIsClear (Candidate.Plan.Free[I], Handoff)) return EFI_ACCESS_DENIED;
+  }
   *Plan = Candidate.Plan;
   return EFI_SUCCESS;
+}
+
+EFI_STATUS EFIAPI OppoPlanLkDiagnosticMemory (
+  CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff,
+  CONST OPPO_EARLY_MEMORY_PLAN *Early, OPPO_ADDITIONAL_MEMORY_PLAN *Plan
+  )
+{
+  return PlanMemory (View, Handoff, Early, FALSE, Plan);
+}
+
+EFI_STATUS EFIAPI OppoPlanLkGapMemory (
+  CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff,
+  CONST OPPO_EARLY_MEMORY_PLAN *Early, OPPO_ADDITIONAL_MEMORY_PLAN *Plan
+  )
+{
+  return PlanMemory (View, Handoff, Early, TRUE, Plan);
 }

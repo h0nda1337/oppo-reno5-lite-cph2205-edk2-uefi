@@ -95,6 +95,11 @@ class NativeProbeTests(unittest.TestCase):
         manifest = dict(purpose='native-dxe-shell-lab', probe_only=False, kernel_transport='gzip',
                         bootshim_used=False, ram_sweep_no_os_lab=True, reset_request_after_seconds=300)
         require_lab_manifest(manifest, True, True)
+        gaps = dict(manifest, ram_sweep_no_os_lab=False, ram_gap_no_os_lab=True)
+        require_lab_manifest(gaps, True, True)
+        for invalid in (dict(gaps, ram_sweep_no_os_lab=True), dict(gaps, reset_request_after_seconds=90)):
+            with self.assertRaises(ValueError):
+                require_lab_manifest(invalid, True, True)
         for change in [dict(ram_sweep_no_os_lab=False), dict(ram_sweep_no_os_lab=1),
                        dict(reset_request_after_seconds=90), dict(ram_page_no_os_lab=True)]:
             with self.subTest(change=change), self.assertRaises(ValueError):

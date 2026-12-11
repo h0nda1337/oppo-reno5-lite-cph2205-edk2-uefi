@@ -2,7 +2,7 @@
 import struct
 import unittest
 
-from inspect_lk_memory import historical_ssmr, intersect, linux_ram, lk_layout, subtract
+from inspect_lk_memory import historical_ssmr, intersect, linux_ram, lk_layout, possible_allocations, subtract
 
 
 def fixture():
@@ -19,6 +19,26 @@ def fixture():
 
 
 class LkMemoryTests(unittest.TestCase):
+    def test_dynamic_coverage_against_independent_byte_enumeration(self):
+        # Adjacent ranks form one continuous allocation domain. A fixed hole
+        # breaks that domain even when it removes a single byte.
+        ranks = [(0, 24), (24, 80)]
+        for holes in ([], [(18, 19)], [(22, 26)], [(5, 54)], [(3, 7), (36, 47)]):
+            available = subtract(ranks, holes)
+            for window in [(0, 80), (2, 77), (16, 64)]:
+                for size in (1, 4, 7, 16, 25):
+                    for alignment in (1, 4, 16):
+                        expected = set()
+                        for base in range(0, 80, alignment):
+                            if window[0] <= base and base + size <= window[1] and all(
+                                    base + size <= a or b <= base for a, b in holes):
+                                expected.update(range(base, base + size))
+                        ranges = possible_allocations(available, [window], size, alignment)
+                        self.assertEqual({p for a, b in ranges for p in range(a, b)}, expected)
+        for size, alignment in [(0, 4), (1, 0), (1, 3)]:
+            with self.assertRaises(ValueError):
+                possible_allocations(ranks, ranks, size, alignment)
+
     def test_above_four_gib_and_kernel_children(self):
         ranks, free, owners = lk_layout(fixture())
         self.assertEqual(sum(b-a for a, b in ranks), 6 << 30)

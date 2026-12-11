@@ -41,6 +41,41 @@ VOID Fail (CONST CHAR8 *Message)
   for (;;) {}
 }
 
+static VOID ReportKib (UINT64 Bytes)
+{
+  CHAR8 Digits[24];
+  CHAR8 *Cursor = Digits + sizeof (Digits) - 1;
+  UINT64 Kib = Bytes / 1024;
+  *Cursor = 0;
+  do {
+    *--Cursor = (CHAR8)('0' + Kib % 10);
+    Kib /= 10;
+  } while (Kib);
+  Report (Cursor);
+}
+
+static VOID ExpectedGapCoverage (UINT64 *Low, UINT64 *High)
+{
+  UINTN Bytes = sizeof (MapStorage), Key, Stride;
+  UINT32 Version;
+  if (EFI_ERROR (Boot->GetMemoryMap (&Bytes, (VOID *)MapStorage, &Key, &Stride, &Version)) ||
+      Stride < sizeof (EFI_MEMORY_DESCRIPTOR)) Fail ("FAIL independent gap map\n");
+  *Low = *High = 0;
+  for (UINTN I = 0; I < ARRAY_SIZE (mOppoRamGapWindows); I++) {
+    OPPO_MEMORY_RANGE R = mOppoRamGapWindows[I];
+    for (UINTN J = 0; J < Bytes; J += Stride) {
+      EFI_MEMORY_DESCRIPTOR *D = (VOID *)((UINT8 *)MapStorage + J);
+      if (D->Type != EfiConventionalMemory) continue;
+      UINT64 Start = MAX (D->PhysicalStart, R.Base);
+      UINT64 End = MIN (D->PhysicalStart + EFI_PAGES_TO_SIZE (D->NumberOfPages), R.Base + R.Length);
+      if (Start < End) {
+        if (Start < OPPO_RAM_LAB_HIGH) *Low += End - Start;
+        else *High += End - Start;
+      }
+    }
+  }
+}
+
 static volatile BOOLEAN MouseMoved;
 
 static EFI_STATUS EFIAPI MouseReport (VOID *Data, UINTN Length, VOID *Context, UINT32 Result)
@@ -190,6 +225,28 @@ EFI_STATUS EFIAPI ProbeMain (EFI_HANDLE Image, EFI_SYSTEM_TABLE *Table)
     if (*(volatile UINT64 *)(UINTN)Markers[I] != Markers[I] || EFI_ERROR (Boot->FreePages (Markers[I], 1)))
       Fail ("FAIL occupied page or hole changed\n");
   Report ("PASS RAM sweep: all words, both polarities, low/high, occupied page and hole preserved, releases\n");
+  STATIC OPPO_ADDITIONAL_MEMORY_PLAN Gaps;
+  for (UINTN I = 0; I < ARRAY_SIZE (mOppoRamGapWindows); I++) {
+    Gaps.Free[Gaps.Count++] = mOppoRamGapWindows[I];
+    Gaps.TotalBytes += mOppoRamGapWindows[I].Length;
+  }
+  if (!OppoVerifyRamGaps (Table, &Plan, &Sweep) || !OppoVerifyRamPlan (Table, &Gaps, &Sweep))
+    Fail ("FAIL RAM profile accepted another profile's plan\n");
+  EFI_PHYSICAL_ADDRESS Held = 0xbf600000;
+  if (EFI_ERROR (Boot->AllocatePages (AllocateAddress, EfiLoaderData, 1, &Held)) || Held != 0xbf600000)
+    Fail ("FAIL RAM gap sentinel setup\n");
+  *(volatile UINT64 *)(UINTN)Held = 123456789;
+  UINT64 ExpectedLow, ExpectedHigh;
+  ExpectedGapCoverage (&ExpectedLow, &ExpectedHigh);
+  RamError = OppoVerifyRamGaps (Table, &Gaps, &Sweep);
+  if (RamError) { Report ("FAIL RAM gaps: "); Fail (RamError); }
+  Report ("RAM gaps low/high/occupied KiB: "); ReportKib (Sweep.VerifiedLowBytes);
+  Report ("/"); ReportKib (Sweep.VerifiedHighBytes); Report ("/"); ReportKib (Sweep.OccupiedBytes); Report ("\n");
+  if (ExpectedLow == 0 || Sweep.VerifiedLowBytes != ExpectedLow || Sweep.VerifiedHighBytes != ExpectedHigh ||
+      Sweep.OccupiedBytes != Gaps.TotalBytes - ExpectedLow - ExpectedHigh || Sweep.OccupiedBytes < EFI_PAGE_SIZE ||
+      *(volatile UINT64 *)(UINTN)Held != 123456789 ||
+      EFI_ERROR (Boot->FreePages (Held, 1))) Fail ("FAIL RAM gap coverage or sentinel\n");
+  Report ("PASS RAM gaps: five spans, two patterns, occupied page preserved, releases\n");
   CheckCpus ();
   EFI_EVENT Tick;
   UINTN EventIndex;

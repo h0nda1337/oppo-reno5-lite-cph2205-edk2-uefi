@@ -93,4 +93,11 @@ EFI_STATUS EFIAPI OppoPlanLkDiagnosticMemory (
   IN CONST OPPO_EARLY_MEMORY_PLAN *Early, OUT OPPO_ADDITIONAL_MEMORY_PLAN *Plan
   );
 
+/** Restrict the diagnostic to reviewed candidate gaps that no dynamic request
+    could occupy, even if CMA moved. Intersect with current LK free pages. */
+EFI_STATUS EFIAPI OppoPlanLkGapMemory (
+  IN CONST OPPO_FDT_VIEW *View, IN CONST OPPO_BOOT_HANDOFF *Handoff,
+  IN CONST OPPO_EARLY_MEMORY_PLAN *Early, OUT OPPO_ADDITIONAL_MEMORY_PLAN *Plan
+  );
+
 #endif
