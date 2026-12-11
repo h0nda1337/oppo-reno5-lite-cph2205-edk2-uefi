@@ -18,6 +18,32 @@ static OPPO_BOOT_HANDOFF fixture(void)
   return info;
 }
 
+static void os_map(void)
+{
+  struct { EFI_MEMORY_DESCRIPTOR d; UINT64 pad; } entries[] = {
+    {{.Type=EfiLoaderData, .PhysicalStart=0x100003000ULL, .NumberOfPages=2, .Attribute=EFI_MEMORY_WB},0},
+    {{.Type=EfiBootServicesCode, .PhysicalStart=0xfffff000, .NumberOfPages=2, .Attribute=EFI_MEMORY_WB},0},
+    {{.Type=EfiConventionalMemory, .PhysicalStart=0x80000000, .NumberOfPages=3, .Attribute=EFI_MEMORY_WB},0},
+    {{.Type=EfiACPIReclaimMemory, .PhysicalStart=0x80003000, .NumberOfPages=1, .Attribute=EFI_MEMORY_WB},0},
+    {{.Type=EfiRuntimeServicesData, .PhysicalStart=0x80004000, .NumberOfPages=1, .Attribute=EFI_MEMORY_WB},0},
+    {{.Type=EfiConventionalMemory, .PhysicalStart=0x80005000, .NumberOfPages=1, .Attribute=EFI_MEMORY_WB | EFI_MEMORY_SP},0},
+    {{.Type=EfiBootServicesData, .PhysicalStart=0x80006000, .NumberOfPages=1, .Attribute=EFI_MEMORY_WB | EFI_MEMORY_RUNTIME},0},
+    {{.Type=EfiConventionalMemory, .PhysicalStart=0x80007000, .NumberOfPages=1, .Attribute=EFI_MEMORY_UC},0},
+    {{.Type=EfiConventionalMemory, .PhysicalStart=0x80008000, .NumberOfPages=1, .Attribute=EFI_MEMORY_WB | EFI_MEMORY_NV},0}
+  };
+  OPPO_OS_MEMORY_TOTALS totals;
+  assert(OppoCountOsMemory(&entries[0].d, sizeof entries, sizeof entries[0], EFI_MEMORY_DESCRIPTOR_VERSION, &totals) == EFI_SUCCESS);
+  assert(totals.ConventionalBytes == 3 * EFI_PAGE_SIZE && totals.BootServicesBytes == 2 * EFI_PAGE_SIZE &&
+         totals.LoaderBytes == 2 * EFI_PAGE_SIZE && totals.LowBytes == 4 * EFI_PAGE_SIZE && totals.HighBytes == 3 * EFI_PAGE_SIZE);
+  OPPO_OS_MEMORY_TOTALS saved = totals;
+  entries[4].d.PhysicalStart = entries[0].d.PhysicalStart;
+  assert(OppoCountOsMemory(&entries[0].d, sizeof entries, sizeof entries[0], EFI_MEMORY_DESCRIPTOR_VERSION, &totals) == EFI_COMPROMISED_DATA);
+  entries[4].d.PhysicalStart = 0xfffffffffffff000ULL;
+  assert(OppoCountOsMemory(&entries[0].d, sizeof entries, sizeof entries[0], EFI_MEMORY_DESCRIPTOR_VERSION, &totals) == EFI_COMPROMISED_DATA);
+  assert(OppoCountOsMemory(&entries[0].d, sizeof entries - 1, sizeof entries[0], EFI_MEMORY_DESCRIPTOR_VERSION, &totals) == EFI_INVALID_PARAMETER);
+  assert(memcmp(&totals, &saved, sizeof totals) == 0);
+}
+
 static void synthetic(void)
 {
   OPPO_BOOT_HANDOFF info = fixture(), changed;
@@ -215,6 +241,8 @@ static void additional(void)
 int main(int argc, char **argv)
 {
   assert(argc == 1 || argc == 2);
+  os_map();
+  puts("OS handoff map: padded descriptors, 4 GiB split, excluded types and attributes, overlaps and bounds passed.");
   synthetic();
   acpi_reservation_ownership();
   additional();

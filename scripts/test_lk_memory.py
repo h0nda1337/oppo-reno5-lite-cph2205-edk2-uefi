@@ -2,7 +2,7 @@
 import struct
 import unittest
 
-from inspect_lk_memory import (CMA_NAME, DynamicRequest, descending_layout, historical_ssmr,
+from inspect_lk_memory import (CMA_NAME, DynamicRequest, account_candidates, descending_layout, historical_ssmr,
                                intersect, linux_ram, lk_layout, possible_allocations, replay_layouts,
                                subtract)
 
@@ -40,6 +40,15 @@ class LkMemoryTests(unittest.TestCase):
         for size, alignment in [(0, 4), (1, 0), (1, 3)]:
             with self.assertRaises(ValueError):
                 possible_allocations(ranks, ranks, size, alignment)
+
+    def test_candidate_accounting_preserves_holes_and_charges_each_byte_once(self):
+        ranks = [(0, 8), (12, 20)]
+        exclusions = [("fixed", [(0, 3), (1, 4)]), ("owners", [(2, 5), (7, 13)])]
+        totals = account_candidates(ranks, exclusions, [(5, 7), (16, 20)])
+        self.assertEqual(totals, {"fixed": 4, "owners": 3, "other_boot_or_linux_exclusions": 3, "candidate": 6})
+        self.assertEqual(sum(totals.values()), 16)
+        with self.assertRaises(ValueError):
+            account_candidates(ranks, exclusions, [(10, 14)])
 
     def test_replay_top_down_with_hole_and_overlap(self):
         requests = [DynamicRequest("wifi", 6, 8, (0, 32)), DynamicRequest("conn", 4, 8, (0, 32)),

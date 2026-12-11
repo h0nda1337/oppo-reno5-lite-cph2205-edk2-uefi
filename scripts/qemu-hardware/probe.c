@@ -256,6 +256,16 @@ EFI_STATUS EFIAPI ProbeMain (EFI_HANDLE Image, EFI_SYSTEM_TABLE *Table)
     Fail ("FAIL UEFI timer event\n");
   Boot->CloseEvent (Tick);
   Report ("PASS timer event on GICv3 machine\n");
+  // Simulate a loader retaining one page of its data and reclaiming one of
+  // its own boot-services allocations after the firmware exits.
+  CONST EFI_PHYSICAL_ADDRESS Addresses[] = {OPPO_RAM_LAB_LOW, OPPO_RAM_LAB_HIGH};
+  CONST EFI_MEMORY_TYPE Types[] = {EfiBootServicesData, EfiLoaderData};
+  for (UINTN I = 0; I < ARRAY_SIZE (Addresses); I++) {
+    EFI_PHYSICAL_ADDRESS Page = Addresses[I];
+    if (EFI_ERROR (Boot->AllocatePages (AllocateAddress, Types[I], 1, &Page)) || Page != Addresses[I])
+      Fail ("FAIL loader handoff page allocation\n");
+    *(volatile UINT64 *)(UINTN)Page = Page;
+  }
   EFI_TIME Time;
   for (UINTN Try = 0; Try < 2; Try++) {
     UINTN Bytes = sizeof (MapStorage), Key, Stride;
@@ -264,6 +274,24 @@ EFI_STATUS EFIAPI ProbeMain (EFI_HANDLE Image, EFI_SYSTEM_TABLE *Table)
       Fail ("FAIL final GetMemoryMap\n");
     EFI_STATUS Status = Boot->ExitBootServices (Image, Key);
     if (Status == EFI_SUCCESS) {
+      OPPO_OS_MEMORY_TOTALS Totals;
+      if (EFI_ERROR (OppoCountOsMemory ((VOID *)MapStorage, Bytes, Stride, Version, &Totals)) ||
+          Totals.LowBytes == 0 || Totals.HighBytes == 0 || Totals.LoaderBytes < EFI_PAGE_SIZE ||
+          Totals.BootServicesBytes < EFI_PAGE_SIZE || Totals.ConventionalBytes == 0 ||
+          Totals.LowBytes + Totals.HighBytes != Totals.ConventionalBytes + Totals.BootServicesBytes + Totals.LoaderBytes)
+        Fail ("FAIL OS handoff map\n");
+      for (UINTN I = 0; I < ARRAY_SIZE (Addresses); I++) {
+        volatile UINT64 *Word = (VOID *)(UINTN)Addresses[I];
+        if (*Word != Addresses[I]) Fail ("FAIL handoff page content\n");
+        *Word = ~Addresses[I];
+      }
+      for (UINTN I = 0; I < ARRAY_SIZE (Addresses); I++) {
+        if (*(volatile UINT64 *)(UINTN)Addresses[I] != ~Addresses[I]) Fail ("FAIL handoff page reuse\n");
+      }
+      Report ("OS handoff conventional/boot/loader KiB: "); ReportKib (Totals.ConventionalBytes);
+      Report ("/"); ReportKib (Totals.BootServicesBytes); Report ("/"); ReportKib (Totals.LoaderBytes);
+      Report ("\nOS handoff low/high KiB: "); ReportKib (Totals.LowBytes);
+      Report ("/"); ReportKib (Totals.HighBytes); Report ("\n");
       if (EFI_ERROR (Runtime->GetTime (&Time, NULL))) Fail ("FAIL runtime GetTime\n");
       Report ("PASS ExitBootServices and physical-mode runtime GetTime\n");
       CONST UINT64 Reason[] = {0x20026, 0};

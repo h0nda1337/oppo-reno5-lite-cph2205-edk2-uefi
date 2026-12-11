@@ -10,6 +10,7 @@ common=(-std=c11 -Wall -Wextra -Werror -fshort-wchar
   -I"$edk2/MdePkg/Include" -IOppoReno5LitePkg/Include)
 gcc "${common[@]}" -I"$edk2/MdePkg/Include/X64" -O1 -g \
   -fsanitize=address,undefined -fno-omit-frame-pointer "$source" \
+  OppoReno5LitePkg/Library/OppoMemoryPlanLib/OsMemoryMap.c \
   OppoReno5LitePkg/Library/OppoHandoffLib/OppoHandoffLib.c \
   OppoReno5LitePkg/Library/OppoFdtLib/OppoFdtLib.c \
   OppoReno5LitePkg/Library/OppoPlatformLib/OppoPlatformLib.c \

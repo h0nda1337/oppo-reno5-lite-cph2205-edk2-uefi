@@ -261,6 +261,21 @@ def replay_layouts(available, requests, holes, cma_ram, named_cma=None):
             "matching_layouts": len(matches)}, matches, layouts
 
 
+def account_candidates(ranks, exclusions, candidates):
+    """Charge each byte once in the specified order, including overlapping reservations."""
+    remaining = merge_ranges(ranks)
+    counts = {}
+    for name, spans in exclusions:
+        counts[name] = sum(b - a for a, b in intersect(remaining, merge_ranges(spans)))
+        remaining = subtract(remaining, spans)
+    candidates = merge_ranges(candidates)
+    if subtract(candidates, remaining):
+        raise ValueError("Candidate outside the accounted remainder")
+    counts["other_boot_or_linux_exclusions"] = sum(b - a for a, b in subtract(remaining, candidates))
+    counts["candidate"] = sum(b - a for a, b in candidates)
+    return counts
+
+
 def replay_linux(nodes, ranks, free, owners, fixed, fixed_no_map, boot_data, iomem, named_cma, candidates):
     entries = list(iomem_entries(iomem))
     kernel = {}
@@ -287,6 +302,14 @@ def replay_linux(nodes, ranks, free, owners, fixed, fixed_no_map, boot_data, iom
         if report["complete_orders"] == report["orders"]:
             possible = merge_ranges([span for layout in layouts for _, span in layout])
             remaining = subtract(candidates, possible)
+            layout = dict(matches[0])
+            report["rank_accounting_bytes"] = account_candidates(ranks, [
+                ("fixed_no_map", fixed_no_map), ("other_active_fixed", fixed),
+                ("reconstructed_cma", [layout[CMA_NAME]]),
+                ("other_linux_requests", [span for name, span in layout.items() if name != CMA_NAME]),
+                ("alternate_placements", possible), ("lk_owners", owners),
+                ("outside_lk_free", subtract(ranks, free)),
+            ], remaining)
             report["candidate_low_bytes_outside_layouts"] = sum(min(b, 1 << 32) - a for a, b in remaining if a < 1 << 32)
             report["candidate_high_bytes_outside_layouts"] = sum(b - max(a, 1 << 32) for a, b in remaining if b > 1 << 32)
         report["placements"] = []

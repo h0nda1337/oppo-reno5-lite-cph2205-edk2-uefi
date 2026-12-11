@@ -11,6 +11,7 @@
 
 [Sources]
   OppoMemoryPlanLib.c
+  OsMemoryMap.c
   LkInventory.c
   LkMemoryLab.c
 

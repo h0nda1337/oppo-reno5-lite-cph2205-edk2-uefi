@@ -116,4 +116,21 @@ EFI_STATUS EFIAPI OppoPlanLkGapMemory (
   IN CONST OPPO_EARLY_MEMORY_PLAN *Early, OUT OPPO_ADDITIONAL_MEMORY_PLAN *Plan
   );
 
+typedef struct {
+  UINT64 ConventionalBytes;
+  UINT64 BootServicesBytes;
+  UINT64 LoaderBytes;
+  UINT64 LowBytes;
+  UINT64 HighBytes;
+} OPPO_OS_MEMORY_TOTALS;
+
+/** Count WB-capable general-purpose volatile RAM in the supplied EFI map.
+    The OS loader owns the three classes after ExitBootServices succeeds.
+    Loader allocations can still be in use. This does not measure OS MemTotal.
+    The map may have padded descriptors in any order. On failure Totals is unchanged. */
+EFI_STATUS EFIAPI OppoCountOsMemory (
+  IN CONST EFI_MEMORY_DESCRIPTOR *Map, IN UINTN Bytes, IN UINTN Stride, IN UINT32 Version,
+  OUT OPPO_OS_MEMORY_TOTALS *Totals
+  );
+
 #endif

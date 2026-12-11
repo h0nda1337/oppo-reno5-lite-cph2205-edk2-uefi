@@ -14,7 +14,7 @@ El siguiente diagnóstico de CPU necesita distinguir la primera instrucción vis
 
 | Componente | Entorno y resultado | Pendiente en el teléfono |
 | --- | --- | --- |
-| RAM | Inspección del handoff LK v2, FDT y `iomem` capturados. Dos rangos físicos, `[0x40000000, 0xc0000000)` de 2 GiB y `[0xc0000000, 0x1c0000000)` de 4 GiB. Android informa `MemTotal=5746096 kB`. | DXE verificó 3,246 GiB en las dos ventanas y midió las páginas ocupadas. Un segundo barrido añadió 5 880 KiB bajos y contabilizó 4 368 KiB ocupados en cinco tramos. Falta determinar la ubicación de las reservas dinámicas para ampliar la cobertura. |
+| RAM | Inspección del handoff LK v2, FDT y `iomem` capturados. Dos rangos físicos, `[0x40000000, 0xc0000000)` de 2 GiB y `[0xc0000000, 0x1c0000000)` de 4 GiB. Android informa `MemTotal=5746096 kB`. | DXE verificó 3,246 GiB en las dos ventanas y midió las páginas ocupadas. Un segundo barrido añadió 5 880 KiB bajos y contabilizó 4 368 KiB ocupados en cinco tramos. SEC contrastó las seis solicitudes dinámicas y contó 5,019 GiB candidatos. Sigue pendiente medir la RAM utilizable desde el SO arrancado por EDK2. |
 | CPU | Android mostró ocho CPU en línea, seis con parte MIDR `0xd05` y dos con `0xd0a`. EDK2 identificó antes las ocho asociaciones GICR/afinidad. En esta prueba nativa el primer secundario agotó el plazo. | Confirmar el tramo exacto del timeout y, después, ejecución, respuesta, interrupciones y apagado individual de cada secundario. |
 | UFS | En Android, el host `11270000.ufshci` usa `ufshcd-mtk` y la PHY `11fa0000.phy` usa `ufs_mtk_phy`. Se vieron las LU SCSI 0, 1 y 2, con discos sda, sdb y sdc. El usuario ADB no tuvo acceso al número de sectores de cada disco en sysfs ni a `/proc/partitions` para medir capacidad. | Identidad y capacidades por LU en UEFI, puesta en marcha MT6779, traducción DMA, enlace y lecturas repetibles con comparación de datos. |
 | USB | Con el cable al PC, Android enlazó `11201000.usb0` a `mtu3`, indicó `current_mode=ufp` y `host_connected=false`. El propietario observó que el hub parecía no recibir alimentación. | Determinar rol y VBUS por medición con accesorios de referencia. Probar teclado, ratón, disco y ambos tipos de hub mediante el controlador nativo. |
@@ -137,6 +137,30 @@ Los dos órdenes relativos de Wi-Fi y conectividad cambian el reparto entre sus 
 ### Mapa de RAM reconstruido en PC
 
 El comparador valida las dos codificaciones (LK little-endian y celdas FDT big-endian), los tamaños de tabla, la pertenencia de cada intervalo a su banco y los solapamientos. Cruza **14 extensiones libres de LK** con la RAM de nivel superior de Linux. Excluye 23 reservas de propietarios de LK, `memreserve`, reservas fijas, TEE/LCA, imagen, pool inicial, initrd y recursos hijos de `iomem`. En esta captura quedan 20 intervalos candidatos, con **5 390 696 448 bytes** en total y **2 684 633 088 bytes** por encima de 4 GiB. Hay seis solicitudes dinámicas y un nodo vacío conocido. Una prueba del planificador C conserva ambas páginas de una reserva que cruza el límite de 4 GiB, mantiene los bits altos de los intervalos y rechaza una ventana situada en un hueco entre bancos. Los candidatos sirven para comparar arranques. Publicarlos como memoria convencional requiere resolver el mapa vivo y las reservas pendientes.
+
+### RAM para el sistema operativo
+
+La referencia física es el `MemTotal` de Android de fábrica en este CPH2205, **5 746 096 KiB** (5,480 GiB). Es el total de RAM utilizable que contabiliza el kernel. Para Windows u otro sistema arrancado con EDK2, la comparación requiere el total físico utilizable que informe el sistema arrancado en el teléfono. Los bytes que estaban libres en el instante de una medición se anotan por separado. [MemTotal en la documentación del kernel](https://docs.kernel.org/filesystems/proc.html#meminfo)
+
+El comparador con `--replay-linux` desglosa los dos bancos de la captura en `rank_accounting_bytes`. Carga cada dirección a la primera fila aplicable para que una reserva compartida por LK, el FDT y Linux cuente una sola vez.
+
+| Uso o procedencia en la captura del CPH2205 | KiB |
+| --- | ---: |
+| Reservas fijas activas del FDT con `no-map` | 136 904 |
+| Otras reservas fijas activas del FDT | 516 |
+| CMA de SSMR en la distribución reconstruida | 409 600 |
+| Otras cinco solicitudes dinámicas | 35 392 |
+| Exclusión adicional para el orden alternativo de Wi-Fi y conectividad | 2 048 |
+| Restante atribuido a propietarios de LK | 330 240 |
+| Otros bloques excluidos por el arranque o los recursos de Linux | 114 452 |
+| Candidatos comunes a LK y Linux tras las exclusiones | 5 262 304 |
+| **RAM física instalada** | **6 291 456** |
+
+La diferencia entre candidatos y la referencia de Android es **483 792 KiB (472,45 MiB)**. Los propietarios de LK requieren una comprobación individual del momento en que dejan de usar sus páginas. El FDT marca la CMA de SSMR como reutilizable y la vincula al controlador de memoria de confianza. Su disponibilidad para otro SO depende de cómo ese SO coordine el uso de la región con su propietario. El inventario de LK por sí solo no demuestra esa coordinación.
+
+La medición de entrega utiliza el mapa cuya clave aceptó `ExitBootServices()`. Cuenta por separado la RAM convencional, el código y los datos de servicios de arranque, y el código y los datos del cargador. Los datos del cargador siguen ocupados mientras se usen. El contador se limita a memoria volátil de propósito general con capacidad de caché WB y desglosa la suma por debajo y por encima de 4 GiB. El kernel puede descontar memoria propia o gestionar otras regiones de acuerdo con sus controladores. [Uso de los tipos de memoria al salir de UEFI](https://uefi.org/sites/default/files/resources/UEFI%20Spec%202_6_C%20Aug%2031%20with%20password.pdf#page=239)
+
+**Ejecución en QEMU ARM64 con AAVMF.** Con 6 144 MiB de RAM, el mapa aceptado entregó 6 254 032 KiB convencionales, 30 760 KiB de servicios de arranque y 1 020 KiB del cargador. Por dirección física fueron 3 145 728 KiB bajos y 3 140 084 KiB altos. Al elevar la RAM del invitado a 6 208 MiB, solo aumentó la cuenta convencional, en exactamente 65 536 KiB, todos altos. Después de salir de los servicios de arranque, el cargador leyó y reescribió una página propia de servicios de arranque en memoria baja y otra de datos del cargador en memoria alta. En las dos ejecuciones funcionó también `GetTime()` de runtime. En el OPPO falta ejecutar esta medición y contrastarla con el total del SO.
 
 ### Recursos de placa que condicionan los controladores
 
