@@ -73,7 +73,7 @@ STATIC VOID *ConfigTable (EFI_SYSTEM_TABLE *St, CONST EFI_GUID *Guid)
   return NULL;
 }
 
-STATIC BOOLEAN CheckHobs (CONST EFI_HOB_GENERIC_HEADER *Header, UINT64 Limit, UINT64 Page)
+STATIC BOOLEAN CheckHobs (CONST EFI_HOB_GENERIC_HEADER *Header, UINT64 Limit, UINT64 Page, UINT64 Length)
 {
   UINTN Resources = 0;
   UINT64 Cursor = (UINTN)Header;
@@ -90,8 +90,8 @@ STATIC BOOLEAN CheckHobs (CONST EFI_HOB_GENERIC_HEADER *Header, UINT64 Limit, UI
       CONST EFI_HOB_RESOURCE_DESCRIPTOR *R = (CONST VOID *)Header;
       if (Size < sizeof (*R) || R->ResourceLength > MAX_UINT64 - R->PhysicalStart) return FALSE;
       UINT64 End = R->PhysicalStart + R->ResourceLength;
-      if (R->PhysicalStart < Page + EFI_PAGE_SIZE && Page < End) {
-        if (Page < R->PhysicalStart || Page + EFI_PAGE_SIZE > End ||
+      if (R->PhysicalStart < Page + Length && Page < End) {
+        if (Page < R->PhysicalStart || Page + Length > End ||
             R->ResourceType != EFI_RESOURCE_SYSTEM_MEMORY ||
             !(R->ResourceAttribute & EFI_RESOURCE_ATTRIBUTE_WRITE_BACK_CACHEABLE)) return FALSE;
         Resources++;
@@ -101,7 +101,7 @@ STATIC BOOLEAN CheckHobs (CONST EFI_HOB_GENERIC_HEADER *Header, UINT64 Limit, UI
       if (Size < sizeof (*Hob)) return FALSE;
       CONST EFI_HOB_MEMORY_ALLOCATION_HEADER *A = &Hob->AllocDescriptor;
       if (A->MemoryLength > MAX_UINT64 - A->MemoryBaseAddress ||
-          (A->MemoryLength && A->MemoryBaseAddress < Page + EFI_PAGE_SIZE &&
+          (A->MemoryLength && A->MemoryBaseAddress < Page + Length &&
            Page < A->MemoryBaseAddress + A->MemoryLength && A->MemoryType != EfiConventionalMemory))
         return FALSE;
     }
@@ -155,7 +155,7 @@ STATIC CONST CHAR8 *CheckOwnedPair (EFI_SYSTEM_TABLE *St, CONST EFI_PHYSICAL_ADD
     CONST EFI_MEMORY_DESCRIPTOR *D = FindAddress (Page);
     EFI_GCD_MEMORY_SPACE_DESCRIPTOR Gcd;
     if (!D || D->Type != EfiLoaderData || !(D->Attribute & EFI_MEMORY_WB)) return "claimed page type/cache";
-    if (!CheckHobs (Hobs, MapEnd (Container), Page)) return "HOB resource/allocation";
+    if (!CheckHobs (Hobs, MapEnd (Container), Page, EFI_PAGE_SIZE)) return "HOB resource/allocation";
     if (EFI_ERROR (Dxe->GetMemorySpaceDescriptor (Page, &Gcd)) ||
         Gcd.GcdMemoryType != EfiGcdMemoryTypeSystemMemory || Gcd.BaseAddress > Page ||
         Gcd.Length > MAX_UINT64 - Gcd.BaseAddress || Gcd.BaseAddress + Gcd.Length < Page + EFI_PAGE_SIZE ||
@@ -202,4 +202,187 @@ CONST CHAR8 *OppoVerifyRamPages (EFI_SYSTEM_TABLE *St, OPPO_RAM_PAGE_RESULT *Res
     if (!D || D->Type != EfiConventionalMemory || !(D->Attribute & EFI_MEMORY_WB)) return "released page type/cache";
   }
   return NULL;
+}
+
+// Keep the list outside the firmware stack. Each entry is a conventional
+// descriptor clipped to one authorized SEC extent; gaps are never coalesced.
+STATIC OPPO_MEMORY_RANGE mSweepRuns[256];
+
+STATIC BOOLEAN InSweepWindow (OPPO_MEMORY_RANGE R)
+{
+  if (!R.Length || ((R.Base | R.Length) & EFI_PAGE_MASK) || R.Length > MAX_UINT64 - R.Base) return FALSE;
+  return (R.Base >= OPPO_RAM_LAB_LOW && R.Base + R.Length <= OPPO_RAM_LAB_LOW_LIMIT) ||
+         (R.Base >= OPPO_RAM_LAB_HIGH && R.Base + R.Length <= OPPO_RAM_LAB_HIGH_LIMIT);
+}
+
+STATIC BOOLEAN DisjointMap (VOID)
+{
+  for (UINTN I = 0; I < mBytes; I += mStride) {
+    CONST EFI_MEMORY_DESCRIPTOR *A = Descriptor (I);
+    for (UINTN J = 0; J < I; J += mStride) {
+      CONST EFI_MEMORY_DESCRIPTOR *B = Descriptor (J);
+      if (A->PhysicalStart < MapEnd (B) && B->PhysicalStart < MapEnd (A)) return FALSE;
+    }
+  }
+  return TRUE;
+}
+
+STATIC CONST CHAR8 *CollectSweepRuns (CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
+                                     OPPO_RAM_SWEEP_RESULT *Result, UINTN *Count)
+{
+  UINT64 PrevEnd = 0, Total = 0, FreeBytes[2] = {0, 0};
+  if (!Plan->Count || Plan->Count > ARRAY_SIZE (Plan->Free)) return "plan count";
+  for (UINTN I = 0; I < Plan->Count; I++) {
+    OPPO_MEMORY_RANGE R = Plan->Free[I];
+    if (!InSweepWindow (R) || R.Base < PrevEnd) return "plan bounds";
+    PrevEnd = R.Base + R.Length;
+    Total += R.Length;
+    for (UINT64 Cursor = R.Base; Cursor < PrevEnd;) {
+      Result->LastAddress = Cursor;
+      CONST EFI_MEMORY_DESCRIPTOR *D = FindAddress (Cursor);
+      if (D == NULL) return "unaccounted SEC range";
+      UINT64 End = MIN (MapEnd (D), PrevEnd);
+      UINT64 Length = End - Cursor;
+      if (D->Type == EfiConventionalMemory) {
+        if (!(D->Attribute & EFI_MEMORY_WB) || *Count == ARRAY_SIZE (mSweepRuns)) return "conventional range/cache";
+        mSweepRuns[(*Count)++] = (OPPO_MEMORY_RANGE){Cursor, Length};
+        FreeBytes[Cursor >= OPPO_RAM_LAB_HIGH] += Length;
+      } else {
+        Result->OccupiedBytes += Length;
+      }
+      Cursor = End;
+    }
+  }
+  if (Total != Plan->TotalBytes || !FreeBytes[0] || !FreeBytes[1] ||
+      Total != Result->OccupiedBytes + FreeBytes[0] + FreeBytes[1]) return "plan accounting";
+  return NULL;
+}
+
+STATIC BOOLEAN TypeCovers (OPPO_MEMORY_RANGE R, EFI_MEMORY_TYPE Type)
+{
+  UINT64 End = R.Base + R.Length;
+  for (UINT64 Cursor = R.Base; Cursor < End;) {
+    CONST EFI_MEMORY_DESCRIPTOR *D = FindAddress (Cursor);
+    if (!D || D->Type != (UINT32)Type || !(D->Attribute & EFI_MEMORY_WB)) return FALSE;
+    Cursor = MIN (MapEnd (D), End);
+  }
+  return TRUE;
+}
+
+STATIC BOOLEAN GcdCovers (EFI_DXE_SERVICES *Dxe, OPPO_MEMORY_RANGE R)
+{
+  UINT64 End = R.Base + R.Length;
+  for (UINT64 Cursor = R.Base; Cursor < End;) {
+    EFI_GCD_MEMORY_SPACE_DESCRIPTOR D;
+    if (EFI_ERROR (Dxe->GetMemorySpaceDescriptor (Cursor, &D)) || D.GcdMemoryType != EfiGcdMemoryTypeSystemMemory ||
+        !(D.Capabilities & EFI_MEMORY_WB) || D.BaseAddress > Cursor || D.Length > MAX_UINT64 - D.BaseAddress ||
+        D.BaseAddress + D.Length <= Cursor) return FALSE;
+    Cursor = MIN (D.BaseAddress + D.Length, End);
+  }
+  return TRUE;
+}
+
+STATIC CONST CHAR8 *VerifySweepMappings (EFI_SYSTEM_TABLE *St, UINTN Count, OPPO_RAM_SWEEP_RESULT *Result)
+{
+  EFI_DXE_SERVICES *Dxe = ConfigTable (St, &mDxeGuid);
+  CONST EFI_HOB_GENERIC_HEADER *Hobs = ConfigTable (St, &mHobGuid);
+  CONST EFI_MEMORY_DESCRIPTOR *Container = FindAddress ((UINTN)Hobs);
+  if (!Dxe || !Hobs || !Container) return "missing DXE or HOB list";
+  for (UINTN I = 0; I < Count; I++) {
+    OPPO_MEMORY_RANGE R = mSweepRuns[I];
+    Result->LastAddress = R.Base;
+    if (!TypeCovers (R, EfiLoaderData)) return "claimed range type/cache";
+    if (!CheckHobs (Hobs, MapEnd (Container), R.Base, R.Length)) return "range HOB";
+    if (!GcdCovers (Dxe, R)) return "range GCD";
+    for (UINT64 Page = R.Base; Page < R.Base + R.Length; Page += EFI_PAGE_SIZE) {
+      if (!CheckTranslation (Page)) { Result->LastAddress = Page; return "range MMU"; }
+    }
+  }
+  return NULL;
+}
+
+STATIC UINT64 SweepPattern (UINT64 Address, UINT64 Salt)
+{
+  return (Address * 0x100000001ULL) ^ Salt;
+}
+
+STATIC CONST CHAR8 *SweepPatterns (EFI_CPU_ARCH_PROTOCOL *Cpu, UINTN Count, OPPO_RAM_SWEEP_RESULT *Result)
+{
+  // Keep every run owned until both passes finish so aliasing between runs
+  // also destroys the expected address-dependent pattern.
+  CONST UINT64 Salts[] = {0xa55aa55aa55aa55aULL, 0x5aa55aa55aa55aa5ULL};
+  for (UINTN Pass = 0; Pass < ARRAY_SIZE (Salts); Pass++) {
+    for (UINTN I = 0; I < Count; I++) {
+      OPPO_MEMORY_RANGE R = mSweepRuns[I];
+      Result->LastAddress = R.Base;
+      volatile UINT64 *Words = (VOID *)(UINTN)R.Base;
+      for (UINTN J = 0; J < R.Length / sizeof (*Words); J++)
+        Words[J] = SweepPattern (R.Base + J * sizeof (*Words), Salts[Pass]);
+      if (EFI_ERROR (Cpu->FlushDataCache (Cpu, R.Base, R.Length, EfiCpuFlushTypeWriteBackInvalidate)))
+        return "range cache writeback";
+    }
+    for (UINTN I = 0; I < Count; I++) {
+      OPPO_MEMORY_RANGE R = mSweepRuns[I];
+      volatile UINT64 *Words = (VOID *)(UINTN)R.Base;
+      for (UINTN J = 0; J < R.Length / sizeof (*Words); J++) {
+        UINT64 Address = R.Base + J * sizeof (*Words);
+        if (Words[J] != SweepPattern (Address, Salts[Pass])) {
+          Result->LastAddress = Address;
+          return "range pattern";
+        }
+      }
+      if (Pass + 1 == ARRAY_SIZE (Salts)) {
+        if (R.Base >= OPPO_RAM_LAB_HIGH) Result->VerifiedHighBytes += R.Length;
+        else Result->VerifiedLowBytes += R.Length;
+      }
+    }
+  }
+  return NULL;
+}
+
+CONST CHAR8 *OppoVerifyRamPlan (EFI_SYSTEM_TABLE *St, CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
+                               OPPO_RAM_SWEEP_RESULT *Result)
+{
+  EFI_BOOT_SERVICES *Boot = St->BootServices;
+  EFI_CPU_ARCH_PROTOCOL *Cpu;
+  UINTN Count = 0, Owned = 0;
+  *Result = (OPPO_RAM_SWEEP_RESULT){0};
+  if (!Plan || EFI_ERROR (Boot->LocateProtocol (&mCpuGuid, NULL, (VOID **)&Cpu))) return "missing plan/CPU";
+  if (!RefreshMap (Boot, &Result->ConventionalBytes) || !DisjointMap ()) return "initial map";
+  CONST CHAR8 *Failure = CollectSweepRuns (Plan, Result, &Count);
+  if (Failure != NULL) return Failure;
+  // Take high addresses first, leaving lower ranges available to DXE until needed.
+  while (Owned < Count) {
+    OPPO_MEMORY_RANGE R = mSweepRuns[Count - 1 - Owned];
+    EFI_PHYSICAL_ADDRESS Address = R.Base;
+    Result->LastAddress = Address;
+    if (EFI_ERROR (Boot->AllocatePages (AllocateAddress, EfiLoaderData, EFI_SIZE_TO_PAGES (R.Length), &Address))) {
+      Failure = "claim range";
+      break;
+    }
+    if (Address != R.Base) {
+      Failure = EFI_ERROR (Boot->FreePages (Address, EFI_SIZE_TO_PAGES (R.Length))) ? "free unexpected range" : "claim address";
+      break;
+    }
+    Owned++;
+  }
+  if (!Failure) {
+    Failure = RefreshMap (Boot, NULL) && DisjointMap () ? VerifySweepMappings (St, Count, Result) : "claimed map";
+    if (!Failure) Failure = SweepPatterns (Cpu, Count, Result);
+  }
+  for (UINTN I = Count - Owned; I < Count; I++) {
+    OPPO_MEMORY_RANGE R = mSweepRuns[I];
+    if (EFI_ERROR (Boot->FreePages (R.Base, EFI_SIZE_TO_PAGES (R.Length)))) {
+      Failure = "free range";
+      Result->LastAddress = R.Base;
+    }
+  }
+  if (!RefreshMap (Boot, NULL) || !DisjointMap ()) return "released map";
+  for (UINTN I = Count - Owned; I < Count; I++) {
+    if (!TypeCovers (mSweepRuns[I], EfiConventionalMemory)) {
+      Result->LastAddress = mSweepRuns[I].Base;
+      return "released range type/cache";
+    }
+  }
+  return Failure;
 }

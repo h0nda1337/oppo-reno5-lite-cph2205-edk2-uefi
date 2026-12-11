@@ -14,7 +14,7 @@ El siguiente diagnóstico de CPU necesita distinguir la primera instrucción vis
 
 | Componente | Entorno y resultado | Pendiente en el teléfono |
 | --- | --- | --- |
-| RAM | Inspección del handoff LK v2, FDT y `iomem` capturados. Dos rangos físicos, `[0x40000000, 0xc0000000)` de 2 GiB y `[0xc0000000, 0x1c0000000)` de 4 GiB. Android informa `MemTotal=5746096 kB`. | El ensayo físico de dos páginas pasó. Queda extender la conciliación de HOB, GCD, MMU y mapa UEFI al resto de la RAM utilizable, con sus reservas, y medir el total convencional. |
+| RAM | Inspección del handoff LK v2, FDT y `iomem` capturados. Dos rangos físicos, `[0x40000000, 0xc0000000)` de 2 GiB y `[0xc0000000, 0x1c0000000)` de 4 GiB. Android informa `MemTotal=5746096 kB`. | DXE verificó 3,246 GiB en las dos ventanas y midió las páginas ocupadas. Falta resolver las reservas de los 18 intervalos candidatos restantes. |
 | CPU | Android mostró ocho CPU en línea, seis con parte MIDR `0xd05` y dos con `0xd0a`. EDK2 identificó antes las ocho asociaciones GICR/afinidad. En esta prueba nativa el primer secundario agotó el plazo. | Confirmar el tramo exacto del timeout y, después, ejecución, respuesta, interrupciones y apagado individual de cada secundario. |
 | UFS | En Android, el host `11270000.ufshci` usa `ufshcd-mtk` y la PHY `11fa0000.phy` usa `ufs_mtk_phy`. Se vieron las LU SCSI 0, 1 y 2, con discos sda, sdb y sdc. El usuario ADB no tuvo acceso al número de sectores de cada disco en sysfs ni a `/proc/partitions` para medir capacidad. | Identidad y capacidades por LU en UEFI, puesta en marcha MT6779, traducción DMA, enlace y lecturas repetibles con comparación de datos. |
 | USB | Con el cable al PC, Android enlazó `11201000.usb0` a `mtu3`, indicó `current_mode=ufp` y `host_connected=false`. El propietario observó que el hub parecía no recibir alimentación. | Determinar rol y VBUS por medición con accesorios de referencia. Probar teclado, ratón, disco y ambos tipos de hub mediante el controlador nativo. |
@@ -60,6 +60,30 @@ El mismo comprobador pasó en QEMU de sistema completo con AAVMF ARM64 y 6 GiB. 
 ![Resultado físico de las dos páginas en DXE](images/native-ram-page-lab.jpg)
 
 La prueba empezó en Android con 53 % de batería. Tras el regreso, Fastboot confirmó la escritura del recovery original verificado. ADB confirmó el arranque completo de Android con 54 %.
+
+### Barrido de RAM en DXE
+
+El perfil aislado `NATIVE_RAM_SWEEP_LAB=1` pasa a DXE los intervalos que SEC obtiene en ese arranque. En la captura del CPH2205 suman **3 489 619 968 bytes**. BDS contabiliza por separado las páginas ocupadas por UEFI y solicita por dirección todos los intervalos convencionales con caché de escritura diferida (WB). Antes de escribir, comprueba la cobertura de HOB y GCD y la traducción de escritura de cada página. Conserva todas las asignaciones mientras escribe y relee dos patrones complementarios dependientes de la dirección en cada palabra de 64 bits. Entre escritura y lectura limpia e invalida la caché. El resultado `PASS` exige además que todos los intervalos liberados vuelvan a figurar como memoria convencional.
+
+**Compilación y simulación del 11 de diciembre de 2026.** Se compiló e inspeccionó el firmware ARM64 del OPPO. En QEMU con AAVMF y 6 GiB, el mismo comprobador verificó 32 MiB menos 4 KiB en memoria baja y otros tantos en memoria alta. Una página ocupada dentro del plan y otra en un hueco excluido conservaron sus valores. El invitado pudo continuar hasta `ExitBootServices()`. El perfil del teléfono muestra en KiB el plan, el total verificado a cada lado de 4 GiB, las páginas ya ocupadas y la memoria convencional global al inicio de la prueba.
+
+**Resultado físico del 11 de diciembre de 2026.** La foto del CPH2205 muestra `RAM SWEEP PASS LOW=786392 HIGH=2617068 KIB`. El firmware verificó y liberó **3 403 460 KiB** (3 485 143 040 bytes, 3,246 GiB). Las páginas ya ocupadas sumaron 4 372 KiB. La línea del plan está tapada por la cámara frontal. La suma de los tres contadores da **3 407 832 KiB**, exactamente el plan previsto con el FDT capturado. El total convencional global al inicio fue aproximadamente 3,31 GiB e incluye páginas fuera de las dos ventanas.
+
+La prueba comenzó con 72 % de batería. Tras el regreso a Android, Fastboot confirmó la escritura de los 64 MiB del recovery original verificado. ADB confirmó después el arranque completo de Android con 73 %.
+
+![Contadores de RAM baja y alta y resultado del barrido físico](images/native-ram-sweep-lab.png)
+
+### Alcance pendiente según la captura de Linux
+
+De los 20 intervalos candidatos reconstruidos en PC, dos entran en el barrido. Los otros 18 suman **1 901 076 480 bytes**. Las categorías siguientes permiten volver a comprobar el origen de cada exclusión en el siguiente arranque.
+
+| Ubicación de los candidatos restantes | Intervalos | Bytes | Evidencia que falta para ampliar el plan |
+| --- | ---: | ---: | --- |
+| Por debajo de `0xc0000000` | 16 | 1 632 362 496 | Resolver las asignaciones vivas dentro de las ventanas compartidas de coprocesadores, conectividad y Wi-Fi. |
+| `[0xc0000000, 0xd0000000)` | 1 | 268 435 456 | Aclarar el uso de la ventana singular declarada para SSMR y conciliarla con la asignación de CMA de ese arranque. |
+| `[0x1bf000000, 0x1bf044000)` | 1 | 278 528 | Confirmar los límites vivos del final de SSMR y del siguiente recurso antes de probar esas 68 páginas. |
+
+Otros 1 051 754 496 bytes de los 6 GiB instalados quedan fuera del conjunto histórico de candidatos por las exclusiones del comparador. Esas cifras expresan el mapa de la captura. La columna de memoria verificada en el teléfono se obtiene de la pantalla del diagnóstico.
 
 ### Mapa de RAM reconstruido en PC
 

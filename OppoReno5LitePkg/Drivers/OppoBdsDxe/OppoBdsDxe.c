@@ -5,6 +5,9 @@
 **/
 #include <Uefi.h>
 #include <OppoRamPageLab.h>
+#include <Pi/PiHob.h>
+#include <Library/HobLib.h>
+#include <Library/PrintLib.h>
 #include <Pi/PiFirmwareFile.h>
 #include <Protocol/Bds.h>
 #include <Protocol/FirmwareVolume2.h>
@@ -27,13 +30,12 @@ VOID OppoSdReadLab (EFI_HANDLE Parent);
 VOID OppoAcpiProbeLab (VOID);
 EFI_STATUS OppoAcpiPrepareForOs (VOID);
 STATIC UINT32 DeadlineSeconds (VOID)
-{ return FeaturePcdGet (PcdNativeExtraMemoryLab) ? 1800U : 90U; }
+{ return FeaturePcdGet (PcdNativeRamSweepLab) ? 300U : FeaturePcdGet (PcdNativeExtraMemoryLab) ? 1800U : 90U; }
 
 STATIC BOOLEAN LabIdentityValid (VOID)
 {
   if (FeaturePcdGet (PcdNativeRamPageLab)) {
-    STATIC CONST volatile CHAR8 Identity[] = "OPPO_BDS_LK_TWO_PAGES_V1";
-    if (Identity[0] != 'O' || FeaturePcdGet (PcdNativeSdReadLab) || FeaturePcdGet (PcdNativeSdBootLab) ||
+    if (FeaturePcdGet (PcdNativeSdReadLab) || FeaturePcdGet (PcdNativeSdBootLab) ||
         FeaturePcdGet (PcdNativeExtraMemoryLab) || FeaturePcdGet (PcdNativeAcpiProfileLab) ||
         FeaturePcdGet (PcdNativeCpuProfileLab) || FeaturePcdGet (PcdNativeAcpiInstallLab) ||
         FeaturePcdGet (PcdNativeSdAcpiBootLab)) return FALSE;
@@ -52,6 +54,9 @@ STATIC BOOLEAN LabIdentityValid (VOID)
   if (FeaturePcdGet (PcdNativeExtraMemoryLab)) {
     STATIC CONST volatile CHAR8 Identity[] = "OPPO_NATIVE_DXE_SHELL_LAB_1800S_V1";
     return (BOOLEAN)(Identity[0] == 'O');
+  } else if (FeaturePcdGet (PcdNativeRamSweepLab)) {
+    STATIC CONST volatile CHAR8 Identity[] = "OPPO_BDS_RAM_SWEEP_300S_V1";
+    return FeaturePcdGet (PcdNativeRamPageLab) && Identity[0] == 'O';
   } else {
     STATIC CONST volatile CHAR8 Identity[] = "OPPO_NATIVE_DXE_SHELL_LAB_90S_V1";
     return (BOOLEAN)(Identity[0] == 'O');
@@ -199,7 +204,8 @@ STATIC VOID EFIAPI Entry (EFI_BDS_ARCH_PROTOCOL *This)
         gST->ConsoleOutHandle = Handles[Index]; gST->ConOut = Out;
         gST->StandardErrorHandle = Handles[Index]; gST->StdErr = Out;
         Out->OutputString (Out, L"OPPO CPH2205 - experimental native EDK2\r\n");
-        Out->OutputString (Out, FeaturePcdGet (PcdNativeExtraMemoryLab) ?
+        Out->OutputString (Out, FeaturePcdGet (PcdNativeRamSweepLab) ?
+          L"RAM sweep running. Maximum time from BDS start: 300 seconds.\r\n\r\n" : FeaturePcdGet (PcdNativeExtraMemoryLab) ?
           L"SD memory lab: reset requested after 1800 seconds.\r\n\r\n" :
           L"Laboratory timer: reset requested after 90 seconds.\r\n\r\n");
         break;
@@ -215,6 +221,29 @@ STATIC VOID EFIAPI Entry (EFI_BDS_ARCH_PROTOCOL *This)
   gST->Hdr.CRC32 = 0;
   gBS->CalculateCrc32 (gST, gST->Hdr.HeaderSize, &gST->Hdr.CRC32);
   if (FeaturePcdGet (PcdNativeRamPageLab)) {
+    if (FeaturePcdGet (PcdNativeRamSweepLab)) {
+      VOID *Hob = GetFirstGuidHob (&gOppoRamSweepPlanGuid);
+      CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan = NULL;
+      if (Hob != NULL && GET_GUID_HOB_DATA_SIZE (Hob) == sizeof (*Plan) &&
+          GetNextGuidHob (&gOppoRamSweepPlanGuid, GET_NEXT_HOB (Hob)) == NULL)
+        Plan = GET_GUID_HOB_DATA (Hob);
+      OPPO_RAM_SWEEP_RESULT Sweep;
+      CONST CHAR8 *Error = OppoVerifyRamPlan (gST, Plan, &Sweep);
+      CHAR16 Summary[320];
+      UnicodeSPrint (Summary, sizeof (Summary),
+        L"RAM SWEEP %a\r\nPlan KiB: %Lu\r\nVerified low KiB: %Lu\r\nVerified high KiB: %Lu\r\nOccupied KiB: %Lu\r\nUEFI conventional KiB before: %Lu\r\n",
+        Error ? Error : "PASS", Plan ? Plan->TotalBytes / 1024 : 0, Sweep.VerifiedLowBytes / 1024,
+        Sweep.VerifiedHighBytes / 1024, Sweep.OccupiedBytes / 1024, Sweep.ConventionalBytes / 1024);
+      DEBUG ((DEBUG_INFO, "RAM SWEEP %a LOW=%Lu HIGH=%Lu KiB\n", Error ? Error : "PASS",
+              Sweep.VerifiedLowBytes / 1024, Sweep.VerifiedHighBytes / 1024));
+      if (Error) DEBUG ((DEBUG_ERROR, "RAM SWEEP ADDRESS=%Lx\n", Sweep.LastAddress));
+      if (!EFI_ERROR (ConsoleStatus)) gST->ConOut->OutputString (gST->ConOut, Summary);
+      for (UINTN I = 0; I < 600; I++) { CheckDeadline (); gBS->Stall (100000); }
+      Timeout (NULL, NULL);
+      for (;;) CheckDeadline ();
+    }
+    STATIC CONST volatile CHAR8 Identity[] = "OPPO_BDS_LK_TWO_PAGES_V1";
+    if (Identity[0] != 'O') { Timeout (NULL, NULL); return; }
     OPPO_RAM_PAGE_RESULT Result;
     CONST CHAR8 *Failure = OppoVerifyRamPages (gST, &Result);
     DEBUG ((DEBUG_INFO, "RAM PAGES LOW=%Lx HIGH=%Lx\n", Result.Page[0], Result.Page[1]));

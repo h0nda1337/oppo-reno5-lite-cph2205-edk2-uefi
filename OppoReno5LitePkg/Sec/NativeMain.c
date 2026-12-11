@@ -192,6 +192,8 @@ STATIC VOID EFIAPI ContinueBoot (VOID *Context, VOID *Unused)
                                 EFI_RESOURCE_SYSTEM_MEMORY, Attributes, R.Base, R.Length);
     if (Type != EfiReservedMemoryType) BuildMemoryAllocationHob (R.Base, R.Length, Type);
   }
+  if (FeaturePcdGet (PcdNativeRamSweepLab) &&
+      BuildGuidDataHob (&gOppoRamSweepPlanGuid, &State->Extra, sizeof (State->Extra)) == NULL) Stop ();
   BuildStackHob (StackBase, OPPO_NATIVE_STACK_BYTES);
   BuildMemoryAllocationHob (OPPO_NATIVE_DEBUG_BASE, 4096, EfiBootServicesData);
   BuildCpuHob ((UINT8)ArmGetPhysicalAddressBits (), 0);
@@ -267,6 +269,7 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
   ARM_SMC_ARGS Args;
   UINT64 Fdt = Entry->Fdt;
   EFI_STATUS Status;
+  if (FeaturePcdGet (PcdNativeRamSweepLab) && !FeaturePcdGet (PcdNativeRamPageLab)) Stop ();
   if (FeaturePcdGet (PcdNativeRamPageLab) &&
       (FeaturePcdGet (PcdNativeLkMemoryProbe) || FeaturePcdGet (PcdNativeDisplayProbe) ||
        FeaturePcdGet (PcdNativeEntryProbe) || FeaturePcdGet (PcdNativeMmuProbe) ||
@@ -357,20 +360,25 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
   DEBUG ((DEBUG_INFO, "SEC handoff validated; EL %u, counter %Lu\n",
           (UINT32)Entry->ExceptionLevel, Entry->CounterFrequency));
   if (FeaturePcdGet (PcdNativeRamPageLab)) {
-    STATIC CONST volatile CHAR8 Identity[] = "OPPO_SEC_LK_TWO_WINDOWS_V1";
-    CONST UINT64 Bases[] = {OPPO_RAM_LAB_LOW, OPPO_RAM_LAB_HIGH};
-    if (Identity[0] != 'O' || ArmGetPhysicalAddressBits () < 33) Stop ();
+    if (ArmGetPhysicalAddressBits () < 33) Stop ();
     Status = OppoPlanLkDiagnosticMemory (&View, &State.Handoff, &State.Plan, &State.Extra);
     DEBUG ((DEBUG_INFO, "RAM PAGE LAB PLAN=%r\n", Status));
     if (Status != EFI_SUCCESS) Stop ();
-    for (UINTN I = 0; I < ARRAY_SIZE (Bases); I++)
-      if (!OppoLoadRegionIsUsable (TRUE, Bases[I], OPPO_RAM_LAB_BYTES, State.Extra.Free,
-                                   State.Extra.Count, NULL, 0)) Stop ();
-    // Only these two verified slices enter DXE. The rest of the plan stays private.
-    for (UINTN I = 0; I < ARRAY_SIZE (Bases); I++)
-      State.Extra.Free[I] = (OPPO_MEMORY_RANGE){Bases[I], OPPO_RAM_LAB_BYTES};
-    State.Extra.Count = ARRAY_SIZE (Bases);
-    State.Extra.TotalBytes = OPPO_RAM_LAB_BYTES * ARRAY_SIZE (Bases);
+    if (FeaturePcdGet (PcdNativeRamSweepLab)) {
+      STATIC CONST volatile CHAR8 Identity[] = "OPPO_SEC_LK_VERIFIED_EXTENTS_V1";
+      if (Identity[0] != 'O') Stop ();
+    } else {
+      STATIC CONST volatile CHAR8 Identity[] = "OPPO_SEC_LK_TWO_WINDOWS_V1";
+      CONST UINT64 Bases[] = {OPPO_RAM_LAB_LOW, OPPO_RAM_LAB_HIGH};
+      if (Identity[0] != 'O') Stop ();
+      for (UINTN I = 0; I < ARRAY_SIZE (Bases); I++)
+        if (!OppoLoadRegionIsUsable (TRUE, Bases[I], OPPO_RAM_LAB_BYTES, State.Extra.Free,
+                                     State.Extra.Count, NULL, 0)) Stop ();
+      for (UINTN I = 0; I < ARRAY_SIZE (Bases); I++)
+        State.Extra.Free[I] = (OPPO_MEMORY_RANGE){Bases[I], OPPO_RAM_LAB_BYTES};
+      State.Extra.Count = ARRAY_SIZE (Bases);
+      State.Extra.TotalBytes = OPPO_RAM_LAB_BYTES * ARRAY_SIZE (Bases);
+    }
   }
   DEBUG ((DEBUG_INFO, "SEC extra RAM: %u ranges, %Lu MiB; initial pool unchanged\n",
           (UINT32)State.Extra.Count, State.Extra.TotalBytes / (1024 * 1024)));

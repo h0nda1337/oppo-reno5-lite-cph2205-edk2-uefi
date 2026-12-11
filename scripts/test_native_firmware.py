@@ -6,7 +6,8 @@ from uuid import UUID
 
 from inspect_native_firmware import (FD_BASE, FD_SIZE, FV_START, REQUIRED, inspect,
     ENTRY_PROBE_MARKER, MMU_PROBE_MARKER, NATIVE_LAB_MARKER, NATIVE_MEMORY_LAB_MARKER, ACPI_PROFILE_LAB_MARKER, ACPI_INSTALL_LAB_MARKER, CPU_PROFILE_LAB_MARKER, CPU_START_LAB_MARKER, PCD_DRIVER_GUID,
-    RAM_PAGE_SEC_MARKER, RAM_PAGE_BDS_MARKER, require_entry_probe, require_native_lab, SD_ACPI_BOOT_LAB_MARKER, DISPLAY_PROBE_MARKER, LK_MEMORY_PROBE_MARKER)
+    RAM_PAGE_SEC_MARKER, RAM_PAGE_BDS_MARKER, RAM_SWEEP_SEC_MARKER, RAM_SWEEP_BDS_MARKER,
+    require_entry_probe, require_native_lab, SD_ACPI_BOOT_LAB_MARKER, DISPLAY_PROBE_MARKER, LK_MEMORY_PROBE_MARKER)
 
 
 def pe_fixture():
@@ -77,6 +78,21 @@ def fixture(probe=False, mmu=False, lab=False, pcd_depex=b'\x06\x08', pcd_presen
 
 
 class NativeFirmwareTests(unittest.TestCase):
+    def test_sweep_identity_requires_matching_sec_and_isolated_bds(self):
+        sec, bds = RAM_SWEEP_SEC_MARKER, RAM_SWEEP_BDS_MARKER
+        report = require_native_lab(fixture(lab=True, ram_sec=sec, lab_marker=bds))
+        self.assertTrue(report['ram_sweep_no_os_lab'])
+        self.assertFalse(report['ram_page_no_os_lab'])
+        self.assertEqual(report['reset_request_after_seconds'], 300)
+        for a, b, sd in [(b'', bds, False), (sec, NATIVE_LAB_MARKER, False),
+                         (sec * 2, bds, False), (sec, bds * 2, False), (sec, bds, True),
+                         (sec, bds + RAM_PAGE_BDS_MARKER, False),
+                         (sec, bds + ACPI_PROFILE_LAB_MARKER, False)]:
+            with self.subTest(sec=a, bds=b, sd=sd), self.assertRaises(ValueError):
+                require_native_lab(fixture(lab=True, ram_sec=a, lab_marker=b, sd=sd))
+        with self.assertRaises(ValueError):
+            require_entry_probe(fixture(memory=True, ram_sec=sec), 'memory')
+
     def test_ram_page_lab_requires_both_executables_and_isolation(self):
         marker = NATIVE_LAB_MARKER + RAM_PAGE_BDS_MARKER
         good = fixture(lab=True, ram_sec=RAM_PAGE_SEC_MARKER, lab_marker=marker)

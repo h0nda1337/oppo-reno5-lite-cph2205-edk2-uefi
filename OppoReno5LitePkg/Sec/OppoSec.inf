@@ -46,10 +46,12 @@
   OppoMemoryPlanLib
 
 [Guids]
+  gOppoRamSweepPlanGuid
   gOppoBootInfoHobGuid
   gOppoAcpiHandoffHobGuid
 
 [FeaturePcd]
+  gOppoNativeTokenSpaceGuid.PcdNativeRamSweepLab
   gOppoNativeTokenSpaceGuid.PcdNativeRamPageLab
   gOppoNativeTokenSpaceGuid.PcdNativeLkMemoryProbe
   gOppoNativeTokenSpaceGuid.PcdNativeDisplayProbe

@@ -85,6 +85,7 @@ verificaron el contenido visible, el tamaño y el SHA-256 del archivo publicado.
 El recorte `docs/images/native-ram-page-lab.jpg` conserva las tres líneas del resultado físico de DXE. Se revisaron los píxeles del recorte JPEG sin recomprimir y se retiraron los metadatos de cámara.
 
 La foto de la sonda de RAM del 8 de diciembre, `docs/images/native-lk-ram-inventory.jpg`, conserva únicamente las líneas de SEC que muestran el mapa. Se comprobó visualmente el recorte JPEG sin metadatos y se fijó su SHA-256.
+La foto del barrido de RAM del 11 de diciembre, `docs/images/native-ram-sweep-lab.png`, conserva los contadores y la línea de resultado. Se revisó el recorte PNG sin pérdida, se comprobó que carece de metadatos personales y se registraron su tamaño y SHA-256.
 Las demás imágenes y binarios siguen
 requiriendo revisión y no se aceptan automáticamente.
 

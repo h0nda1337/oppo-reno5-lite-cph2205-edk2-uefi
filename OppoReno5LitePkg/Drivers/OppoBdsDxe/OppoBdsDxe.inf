@@ -21,6 +21,7 @@
   MdePkg/MdePkg.dec
   OppoReno5LitePkg/OppoReno5LitePkg.dec
 [LibraryClasses]
+  PrintLib
   UefiDriverEntryPoint
   UefiBootServicesTableLib
   UefiRuntimeServicesTableLib
@@ -49,11 +50,13 @@
   gEfiDevicePathProtocolGuid
   gOppoSdStatusProtocolGuid
 [Guids]
+  gOppoRamSweepPlanGuid
   gOppoAcpiHandoffHobGuid
   gOppoSdDeviceGuid
   gEfiEndOfDxeEventGroupGuid
   gEfiEventReadyToBootGuid
 [FeaturePcd]
+  gOppoNativeTokenSpaceGuid.PcdNativeRamSweepLab
   gOppoNativeTokenSpaceGuid.PcdNativeRamPageLab
   gOppoNativeTokenSpaceGuid.PcdNativeCpuStartLab
   gOppoNativeTokenSpaceGuid.PcdNativeAcpiProfileLab

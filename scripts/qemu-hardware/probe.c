@@ -156,6 +156,40 @@ EFI_STATUS EFIAPI ProbeMain (EFI_HANDLE Image, EFI_SYSTEM_TABLE *Table)
   CONST CHAR8 *RamError = OppoVerifyRamPages (Table, &Ram);
   if (RamError != NULL) { Report ("FAIL RAM: "); Fail (RamError); }
   Report ("PASS low and high RAM: HOB, GCD, UEFI map, WB translation, two patterns, release\n");
+  STATIC OPPO_ADDITIONAL_MEMORY_PLAN Plan = {
+    .Free = {{OPPO_RAM_LAB_LOW, 0x02000000}, {OPPO_RAM_LAB_HIGH, 0x01000000},
+             {OPPO_RAM_LAB_HIGH + 0x01001000, 0x00fff000}},
+    .Count = 3, .TotalBytes = 0x03fff000
+  };
+  EFI_PHYSICAL_ADDRESS Markers[] = {OPPO_RAM_LAB_LOW + EFI_PAGE_SIZE, OPPO_RAM_LAB_HIGH + 0x01000000};
+  for (UINTN I = 0; I < ARRAY_SIZE (Markers); I++) {
+    EFI_PHYSICAL_ADDRESS Address = Markers[I];
+    if (EFI_ERROR (Boot->AllocatePages (AllocateAddress, EfiLoaderData, 1, &Address)) || Address != Markers[I])
+      Fail ("FAIL setup RAM exclusion\n");
+    *(volatile UINT64 *)(UINTN)Address = Address;
+  }
+  OPPO_RAM_SWEEP_RESULT Sweep;
+  Plan.Free[1].Base = Plan.Free[0].Base;
+  if (OppoVerifyRamPlan (Table, &Plan, &Sweep) == NULL)
+    Fail ("FAIL RAM sweep accepted overlapping extents\n");
+  Plan.Free[1].Base = OPPO_RAM_LAB_HIGH;
+  Plan.TotalBytes += EFI_PAGE_SIZE;
+  if (OppoVerifyRamPlan (Table, &Plan, &Sweep) == NULL)
+    Fail ("FAIL RAM sweep accepted inconsistent byte count\n");
+  Plan.TotalBytes -= EFI_PAGE_SIZE;
+  UINT64 TailBase = Plan.Free[2].Base;
+  Plan.Free[2].Base = OPPO_RAM_LAB_HIGH_LIMIT;
+  if (OppoVerifyRamPlan (Table, &Plan, &Sweep) == NULL)
+    Fail ("FAIL RAM sweep accepted range past board limit\n");
+  Plan.Free[2].Base = TailBase;
+  RamError = OppoVerifyRamPlan (Table, &Plan, &Sweep);
+  if (RamError) { Report ("FAIL RAM sweep: "); Fail (RamError); }
+  if (Sweep.VerifiedLowBytes != 0x01fff000 || Sweep.VerifiedHighBytes != 0x01fff000 ||
+      Sweep.OccupiedBytes != EFI_PAGE_SIZE) Fail ("FAIL RAM sweep accounting\n");
+  for (UINTN I = 0; I < ARRAY_SIZE (Markers); I++)
+    if (*(volatile UINT64 *)(UINTN)Markers[I] != Markers[I] || EFI_ERROR (Boot->FreePages (Markers[I], 1)))
+      Fail ("FAIL occupied page or hole changed\n");
+  Report ("PASS RAM sweep: all words, both polarities, low/high, occupied page and hole preserved, releases\n");
   CheckCpus ();
   EFI_EVENT Tick;
   UINTN EventIndex;

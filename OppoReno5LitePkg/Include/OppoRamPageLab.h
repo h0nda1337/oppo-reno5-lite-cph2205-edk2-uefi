@@ -6,9 +6,12 @@
 #define OPPO_RAM_PAGE_LAB_H
 
 #include <Uefi.h>
+#include <Library/OppoMemoryPlanLib.h>
 
 #define OPPO_RAM_LAB_LOW    0xd0000000ULL
 #define OPPO_RAM_LAB_HIGH   0x100000000ULL
+#define OPPO_RAM_LAB_LOW_LIMIT   0xffff6000ULL
+#define OPPO_RAM_LAB_HIGH_LIMIT  0x1a0000000ULL
 #define OPPO_RAM_LAB_BYTES  0x01000000ULL
 
 typedef struct {
@@ -19,5 +22,20 @@ typedef struct {
 /** Test one EFI-owned page in each laboratory window. Return a diagnostic
     string on failure, or NULL after verification of both releases. */
 CONST CHAR8 *OppoVerifyRamPages (EFI_SYSTEM_TABLE *System, OPPO_RAM_PAGE_RESULT *Result);
+
+extern EFI_GUID gOppoRamSweepPlanGuid;
+
+typedef struct {
+  UINT64 ConventionalBytes;
+  UINT64 OccupiedBytes;
+  UINT64 VerifiedLowBytes;
+  UINT64 VerifiedHighBytes;
+  UINT64 LastAddress;
+} OPPO_RAM_SWEEP_RESULT;
+
+/** Claim the conventional spans of this live SEC plan, verify two complete
+    writeback/readback passes, then release them and check their map types. */
+CONST CHAR8 *OppoVerifyRamPlan (EFI_SYSTEM_TABLE *System, CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
+                               OPPO_RAM_SWEEP_RESULT *Result);
 
 #endif

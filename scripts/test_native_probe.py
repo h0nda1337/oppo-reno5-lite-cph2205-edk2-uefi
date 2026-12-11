@@ -91,6 +91,15 @@ class NativeProbeTests(unittest.TestCase):
         with self.assertRaises(ValueError):require_native_probe(manifest,True,True)
         with self.assertRaises(ValueError):require_minimal_readout(manifest,True,True)
 
+    def test_sweep_manifest_is_exclusive_and_tied_to_deadline(self):
+        manifest = dict(purpose='native-dxe-shell-lab', probe_only=False, kernel_transport='gzip',
+                        bootshim_used=False, ram_sweep_no_os_lab=True, reset_request_after_seconds=300)
+        require_lab_manifest(manifest, True, True)
+        for change in [dict(ram_sweep_no_os_lab=False), dict(ram_sweep_no_os_lab=1),
+                       dict(reset_request_after_seconds=90), dict(ram_page_no_os_lab=True)]:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                require_lab_manifest(dict(manifest, **change), True, True)
+
     def test_lab_manifest_deadline_must_match_the_executable(self):
         manifest={'purpose':'native-dxe-shell-lab','probe_only':False,'reset_request_after_seconds':90,
                   'kernel_transport':'gzip','bootshim_used':False}

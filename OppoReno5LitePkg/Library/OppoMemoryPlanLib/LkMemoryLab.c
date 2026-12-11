@@ -2,13 +2,14 @@
   Board memory policy for an isolated CPH2205 RAM diagnostic.
   SPDX-License-Identifier: BSD-2-Clause
 **/
-#include <Library/OppoMemoryPlanLib.h>
+#include <OppoRamPageLab.h>
 
 // Both windows had uninterrupted usable pages in the captured Linux map.
 // Each byte must also pass the live LK, FDT and SEC exclusions. Keep the
 // entire low dynamic allocation area and the historical high reserved area out.
 STATIC CONST OPPO_MEMORY_RANGE mWindows[] = {
-  {0xd0000000ULL, 0x2fff6000ULL}, {0x100000000ULL, 0xa0000000ULL}
+  {OPPO_RAM_LAB_LOW, OPPO_RAM_LAB_LOW_LIMIT - OPPO_RAM_LAB_LOW},
+  {OPPO_RAM_LAB_HIGH, OPPO_RAM_LAB_HIGH_LIMIT - OPPO_RAM_LAB_HIGH}
 };
 STATIC CONST OPPO_MEMORY_RANGE mSsmr = {0x1a6000000ULL, 0x19000000ULL};
 
