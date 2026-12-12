@@ -55,11 +55,54 @@ def qmp_command(stream, command, **params):
     return qmp_reply(stream)
 
 
-def measure(app, memory, code, variables):
+def read_guest_report(command, work, complete, boot_timeout):
     font = (Path(__file__).resolve().parents[1] /
             'OppoReno5LitePkg/Include/Library/OppoGlyphs.h').read_text()
     glyphs = {tuple(map(int, rows.split(','))): char
               for char, rows in re.findall(r"\{'(.)',\{([\d,]+)\}\}", font)}
+    with subprocess.Popen(command) as guest:
+        try:
+            deadline = time.monotonic() + boot_timeout
+            with socket.socket(socket.AF_UNIX) as sock:
+                sock.settimeout(20)
+                while not (work / 'qmp').is_socket():
+                    if guest.poll() is not None or time.monotonic() >= deadline:
+                        raise RuntimeError('QEMU monitor unavailable')
+                    time.sleep(0.2)
+                sock.connect(str(work / 'qmp'))
+                with sock.makefile('rwb', buffering=0) as stream:
+                    qmp_reply(stream)
+                    qmp_command(stream, 'qmp_capabilities')
+                    shot = work / 'screen.ppm'
+                    while time.monotonic() < deadline:
+                        if 'return' in qmp_command(stream, 'screendump', filename=str(shot)):
+                            lines = screen_lines(shot, glyphs)
+                            if lines:
+                                if lines[0].startswith('FAIL ') or lines[0] == 'EFI HANDOFF FAILED':
+                                    raise ValueError(lines)
+                                if complete(lines):
+                                    break
+                        time.sleep(1)
+                    else:
+                        raise RuntimeError('No complete RAM report on the emulated display')
+                    sock.settimeout(85)
+                    while packet := stream.readline():
+                        event = json.loads(packet)
+                        if event.get('event') == 'SHUTDOWN':
+                            if event.get('data', {}).get('reason') != 'guest-reset':
+                                raise RuntimeError(f'Unexpected guest shutdown: {event}')
+                            break
+                    else:
+                        raise RuntimeError('QEMU exited without a guest reset event')
+            if guest.wait(timeout=10) != 0:
+                raise RuntimeError('Unexpected QEMU exit')
+            return lines
+        finally:
+            if guest.poll() is None:
+                guest.kill()
+
+
+def measure(app, memory, code, variables):
     with tempfile.TemporaryDirectory(prefix='efi-ram-') as tmp:
         root = Path(tmp)
         esp = root / 'esp'
@@ -75,60 +118,21 @@ def measure(app, memory, code, variables):
                    '-device', 'virtio-blk-pci,drive=esp,bootindex=1', '-device', 'ramfb',
                    '-nic', 'none', '-display', 'none', '-no-reboot', '-monitor', 'none',
                    '-serial', f'file:{root}/serial', '-qmp', f'unix:{root}/qmp,server=on,wait=off']
-        with subprocess.Popen(command) as guest:
-            try:
-                deadline = time.monotonic() + 120
-                with socket.socket(socket.AF_UNIX) as sock:
-                    sock.settimeout(10)
-                    while not (root / 'qmp').is_socket():
-                        if guest.poll() is not None or time.monotonic() >= deadline:
-                            raise RuntimeError('QEMU monitor did not start')
-                        time.sleep(0.2)
-                    sock.connect(str(root / 'qmp'))
-                    with sock.makefile('rwb', buffering=0) as stream:
-                        qmp_reply(stream)
-                        qmp_command(stream, 'qmp_capabilities')
-                        while time.monotonic() < deadline:
-                            shot = root / 'screen.ppm'
-                            if 'return' in qmp_command(stream, 'screendump', filename=str(shot)):
-                                lines = screen_lines(shot, glyphs)
-                                if lines and (lines[0] == 'EFI HANDOFF FAILED' or
-                                              (lines[0] == 'EFI HANDOFF ACCEPTED' and
-                                               re.fullmatch(r'TOTAL KIB \d+', lines[-1]))):
-                                    break
-                            time.sleep(1)
-                        else:
-                            raise RuntimeError('No complete EFI handoff report on the emulated display')
-                        if lines[0] == 'EFI HANDOFF ACCEPTED':
-                            sock.settimeout(80)
-                            while packet := stream.readline():
-                                event = json.loads(packet)
-                                if event.get('event') == 'SHUTDOWN':
-                                    if event.get('data', {}).get('reason') != 'guest-reset':
-                                        raise RuntimeError(f'Unexpected shutdown: {event}')
-                                    break
-                            else:
-                                raise RuntimeError('QEMU exited without a guest reset event')
-                if lines[0] != 'EFI HANDOFF ACCEPTED':
-                    raise ValueError(lines)
-                labels = ['LOW', 'HIGH', 'CONVENTIONAL', 'BOOT SERVICES', 'LOADER', 'TOTAL']
-                counts = {}
-                for label, line in zip(labels, lines[1:], strict=True):
-                    match = re.fullmatch(label + r' KIB (\d+)', line)
-                    if not match:
-                        raise ValueError(f'Unreadable counter: {line!r}')
-                    counts[label] = int(match[1])
-                low, high, conventional, boot, loader, total = (counts[key] for key in labels)
-                if (low + high != total or conventional + boot + loader != total or
-                        min(low, high, conventional, boot, loader) <= 0 or
-                        not (memory - 512) * 1024 <= total <= memory * 1024):
-                    raise ValueError(f'Unexpected totals at {memory} MiB: {counts}')
-                if guest.wait(timeout=80) != 0:
-                    raise RuntimeError('The guest failed to reset')
-                return counts
-            finally:
-                if guest.poll() is None:
-                    guest.kill()
+        lines = read_guest_report(command, root, lambda items: (
+            items[0] == 'EFI HANDOFF ACCEPTED' and re.fullmatch(r'TOTAL KIB \d+', items[-1])), 120)
+        labels = ['LOW', 'HIGH', 'CONVENTIONAL', 'BOOT SERVICES', 'LOADER', 'TOTAL']
+        counts = {}
+        for label, line in zip(labels, lines[1:], strict=True):
+            match = re.fullmatch(label + r' KIB (\d+)', line)
+            if not match:
+                raise ValueError(f'Unreadable counter: {line!r}')
+            counts[label] = int(match[1])
+        low, high, conventional, boot, loader, total = (counts[key] for key in labels)
+        if (low + high != total or conventional + boot + loader != total or
+                min(low, high, conventional, boot, loader) <= 0 or
+                not (memory - 512) * 1024 <= total <= memory * 1024):
+            raise ValueError(f'Unexpected totals at {memory} MiB: {counts}')
+        return counts
 
 
 if __name__ == '__main__':

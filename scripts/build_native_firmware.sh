@@ -107,6 +107,11 @@ case "${NATIVE_RAM_HANDOFF_LAB:-0}:$mode" in
   1:integration) mode=ram-handoff-lab; extra=(-D OPPO_OS_RAM_LAB=TRUE -D OPPO_RAM_HANDOFF_LAB=TRUE) ;;
   *) echo 'RAM handoff requires the isolated firmware-volume profile' >&2; exit 1 ;;
 esac
+case "${NATIVE_LINUX_RAM_LAB:-0}:$mode" in
+  0:*) ;;
+  1:sd-acpi-boot-os-ram-lab) mode=sd-linux-ram-lab; extra+=(-D OPPO_LINUX_RAM_LAB=TRUE) ;;
+  *) echo 'Linux RAM measurement requires the ACPI SD boot and LK OS memory profiles' >&2; exit 1 ;;
+esac
 export WORKSPACE="$edk2" PACKAGES_PATH="$root"
 export GCC_AARCH64_PREFIX="${GCC_AARCH64_PREFIX:-aarch64-linux-gnu-}"
 export SOURCE_DATE_EPOCH="$(git -C "$edk2" show -s --format=%ct HEAD)"

@@ -6,7 +6,7 @@ from uuid import UUID
 
 from inspect_native_firmware import (FD_BASE, FD_SIZE, FV_START, REQUIRED, inspect,
     ENTRY_PROBE_MARKER, MMU_PROBE_MARKER, NATIVE_LAB_MARKER, NATIVE_MEMORY_LAB_MARKER, ACPI_PROFILE_LAB_MARKER, ACPI_INSTALL_LAB_MARKER, CPU_PROFILE_LAB_MARKER, CPU_START_LAB_MARKER, PCD_DRIVER_GUID,
-    RAM_HANDOFF_APP_GUID, RAM_HANDOFF_BDS_MARKER, OS_RAM_SEC_MARKER, RAM_PAGE_SEC_MARKER, RAM_PAGE_BDS_MARKER, RAM_SWEEP_SEC_MARKER, RAM_SWEEP_BDS_MARKER,
+    LINUX_RAM_BDS_MARKER, RAM_HANDOFF_APP_GUID, RAM_HANDOFF_BDS_MARKER, OS_RAM_SEC_MARKER, RAM_PAGE_SEC_MARKER, RAM_PAGE_BDS_MARKER, RAM_SWEEP_SEC_MARKER, RAM_SWEEP_BDS_MARKER,
     RAM_GAP_SEC_MARKER, RAM_GAP_BDS_MARKER, require_entry_probe, require_native_lab, SD_ACPI_BOOT_LAB_MARKER, DISPLAY_PROBE_MARKER, LK_MEMORY_PROBE_MARKER)
 
 
@@ -95,6 +95,17 @@ class NativeFirmwareTests(unittest.TestCase):
                         dict(lab_marker=NATIVE_LAB_MARKER), dict(subsystem=11)]:
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 require_native_lab(fixture(**(params | changes)))
+
+    def test_linux_measurement_requires_the_combined_profile(self):
+        markers = NATIVE_MEMORY_LAB_MARKER + LINUX_RAM_BDS_MARKER
+        for acpi, ram in ((True, True), (True, False), (False, True)):
+            raw = fixture(lab=True, sd=True, ram_sec=OS_RAM_SEC_MARKER if ram else b'',
+                          lab_marker=markers + (SD_ACPI_BOOT_LAB_MARKER if acpi else b''))
+            if acpi and ram:
+                self.assertTrue(require_native_lab(raw)['sd_linux_ram_lab'])
+            else:
+                with self.assertRaises(ValueError):
+                    require_native_lab(raw)
 
     def test_os_ram_requires_sd_and_long_deadline(self):
         for marker in (NATIVE_MEMORY_LAB_MARKER, NATIVE_MEMORY_LAB_MARKER + SD_ACPI_BOOT_LAB_MARKER):

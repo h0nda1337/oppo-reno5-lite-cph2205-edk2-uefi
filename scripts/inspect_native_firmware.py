@@ -34,6 +34,7 @@ RAM_SWEEP_BDS_MARKER = b'OPPO_BDS_RAM_SWEEP_300S_V1\0'
 OS_RAM_SEC_MARKER = b'OPPO_SEC_OS_LK_RAM_V1\0'
 RAM_GAP_SEC_MARKER = b'OPPO_SEC_LK_DYNAMIC_GAPS_V1\0'
 RAM_GAP_BDS_MARKER = b'OPPO_BDS_RAM_GAPS_300S_V1\0'
+LINUX_RAM_BDS_MARKER = b'OPPO_SD_LINUX_MEMTOTAL_V1\0'
 RAM_HANDOFF_APP_GUID = '0bc9ff81-016b-41be-984a-fe88a0018d14'
 RAM_HANDOFF_BDS_MARKER = b'OPPO_BDS_EFI_RAM_HANDOFF_90S_V1\0'
 LAB_DEADLINES = {RAM_HANDOFF_BDS_MARKER: 90, RAM_GAP_BDS_MARKER: 300, NATIVE_LAB_MARKER: 90, RAM_SWEEP_BDS_MARKER: 300, NATIVE_MEMORY_LAB_MARKER: 1800}
@@ -263,6 +264,10 @@ def require_native_lab(raw):
     report['acpi_profile_read_only_lab'] = bool(acpi and not install and not cpu and not start)
     report['acpi_install_no_os_lab'] = bool(install)
     report['cpu_profile_read_only_lab'] = bool(cpu)
+    linux_ram = payload.count(LINUX_RAM_BDS_MARKER)
+    if linux_ram and (linux_ram != 1 or not combined or not os_ram or handoff):
+        raise ValueError('Linux RAM measurement requires the ACPI SD boot and LK OS memory profiles')
+    report['sd_linux_ram_lab'] = bool(linux_ram)
     report['sd_acpi_boot_lab'] = bool(combined)
     # Check the emitted FFS bytecode, not only the DSC source: the producer
     # must bootstrap without the protocol that its consumers wait for.

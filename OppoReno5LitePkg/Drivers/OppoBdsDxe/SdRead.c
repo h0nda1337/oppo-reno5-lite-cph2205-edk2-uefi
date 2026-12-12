@@ -3,6 +3,8 @@
 #include <Uefi.h>
 #include <Protocol/SimpleFileSystem.h>
 #include <Protocol/DevicePath.h>
+#include <Protocol/LoadedImage.h>
+#include <OppoLinuxRamBoot.h>
 #include <Protocol/OppoSdStatus.h>
 #include <Guid/EventGroup.h>
 #include <Library/BaseMemoryLib.h>
@@ -85,6 +87,11 @@ STATIC VOID SnapshotMemory (OPPO_BOOT_FLOW *Flow)
   // for allocation, address selection or ExitBootServices and its key is unused.
 }
 
+STATIC CONST CHAR16 *BootFileName (VOID)
+{
+  return FeaturePcdGet (PcdNativeLinuxRamLab) ? OPPO_LINUX_RAM_PATH : L"\\EFI\\BOOT\\BOOTAA64.EFI";
+}
+
 STATIC VOID BootFromSd (EFI_HANDLE Parent, EFI_HANDLE Medium)
 {
   EFI_DEVICE_PATH_PROTOCOL *Path;
@@ -94,7 +101,7 @@ STATIC VOID BootFromSd (EFI_HANDLE Parent, EFI_HANDLE Medium)
   if (Parent == NULL) {
     DEBUG ((DEBUG_ERROR, "SD EFI boot missing parent image handle\n")); return;
   }
-  Path = FileDevicePath (Medium, L"\\EFI\\BOOT\\BOOTAA64.EFI");
+  Path = FileDevicePath (Medium, BootFileName ());
   if (Path == NULL) {
     DEBUG ((DEBUG_ERROR, "SD EFI boot device path allocation failed\n")); return;
   }
@@ -129,6 +136,19 @@ STATIC VOID BootFromSd (EFI_HANDLE Parent, EFI_HANDLE Medium)
     DEBUG ((DEBUG_ERROR, "SD EFI loader returned no image handle\n")); return;
   }
   DEBUG ((DEBUG_INFO, "SD EFI StartImage attempt from verified ARM64 prefix\n"));
+  if (FeaturePcdGet (PcdNativeLinuxRamLab)) {
+    STATIC CONST volatile CHAR8 Identity[] = "OPPO_SD_LINUX_MEMTOTAL_V1";
+    STATIC CHAR16 Options[] = OPPO_LINUX_RAM_OPTIONS;
+    EFI_LOADED_IMAGE_PROTOCOL *Loaded = NULL;
+    Status = gBS->HandleProtocol (Child, &gEfiLoadedImageProtocolGuid, (VOID **)&Loaded);
+    if (EFI_ERROR (Status) || Loaded == NULL || Loaded->DeviceHandle != Medium || Identity[0] != 'O') {
+      DEBUG ((DEBUG_ERROR, "SD Linux image device or load options unavailable: %r\n", Status));
+      gBS->UnloadImage (Child);
+      return;
+    }
+    Loaded->LoadOptions = Options;
+    Loaded->LoadOptionsSize = sizeof (Options);
+  }
   Flow.Stage = OPPO_BOOT_START_ACTIVE;
   SnapshotMemory (&Flow);
   OppoDebugRecordBootFlow (&Flow);
@@ -239,8 +259,8 @@ VOID OppoSdReadLab (EFI_HANDLE Parent)
     Status = gBS->HandleProtocol (Handles[I], &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Fs);
     if (!EFI_ERROR (Status)) Status = Fs->OpenVolume (Fs, &Root);
     if (EFI_ERROR (Status)) { DEBUG ((DEBUG_INFO, "SD OpenVolume: %r\n", Status)); continue; }
-    Status = Root->Open (Root, &File, L"\\EFI\\BOOT\\BOOTAA64.EFI", EFI_FILE_MODE_READ, 0);
-    DEBUG ((DEBUG_INFO, "SD open BOOTAA64.EFI: %r\n", Status));
+    Status = Root->Open (Root, &File, (CHAR16 *)BootFileName (), EFI_FILE_MODE_READ, 0);
+    DEBUG ((DEBUG_INFO, "SD open %s: %r\n", BootFileName (), Status));
     if (!EFI_ERROR (Status)) {
       Header = AllocatePool (4096);
       Bytes = 4096;
@@ -259,7 +279,7 @@ VOID OppoSdReadLab (EFI_HANDLE Parent)
       if (Header != NULL) FreePool (Header);
       File->Close (File);
     }
-    if (Verified && FeaturePcdGet (PcdNativeSdFastReadLab)) {
+    if (Verified && FeaturePcdGet (PcdNativeSdFastReadLab) && !FeaturePcdGet (PcdNativeLinuxRamLab)) {
       OPPO_SD_BENCHMARK Benchmark;
       Status = BenchmarkSd (Root, &Benchmark);
       DEBUG ((DEBUG_INFO, "SD benchmark=%r bytes=%Lu KiBps=%Lu\n", Status, Benchmark.Bytes, Benchmark.KiBPerSecond));

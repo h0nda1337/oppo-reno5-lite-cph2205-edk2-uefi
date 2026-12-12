@@ -5,10 +5,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-STATIC BOOLEAN mBootEnabled;
+STATIC BOOLEAN mBootEnabled, mLinuxRam;
+#define _PCD_GET_MODE_BOOL_PcdNativeLinuxRamLab mLinuxRam
 #define _PCD_GET_MODE_BOOL_PcdNativeSdBootLab mBootEnabled
 #define _PCD_GET_MODE_BOOL_PcdNativeSdFastReadLab FALSE
 #include "../OppoReno5LitePkg/Drivers/OppoBdsDxe/SdRead.c"
+STATIC EFI_LOADED_IMAGE_PROTOCOL mLoaded;
+EFI_GUID gEfiLoadedImageProtocolGuid;
 EFI_GUID gOppoSdStatusProtocolGuid, gOppoSdDeviceGuid;
 EFI_GUID gEfiSimpleFileSystemProtocolGuid, gEfiDevicePathProtocolGuid;
 EFI_GUID gEfiEndOfDxeEventGroupGuid, gEfiEventReadyToBootGuid;
@@ -78,7 +81,8 @@ UINTN EFIAPI DevicePathNodeLength(CONST VOID *Node)
 EFI_DEVICE_PATH_PROTOCOL *EFIAPI FileDevicePath(EFI_HANDLE Medium, CONST CHAR16 *Name)
 {
   assert(Medium==(VOID *)2 && mCloses==2 &&
-    !memcmp(Name,L"\\EFI\\BOOT\\BOOTAA64.EFI",sizeof(L"\\EFI\\BOOT\\BOOTAA64.EFI")));
+    (mLinuxRam ? !memcmp(Name,OPPO_LINUX_RAM_PATH,sizeof(OPPO_LINUX_RAM_PATH)) :
+                 !memcmp(Name,L"\\EFI\\BOOT\\BOOTAA64.EFI",sizeof(L"\\EFI\\BOOT\\BOOTAA64.EFI"))));
   mPaths++;return mScenario==10 ? NULL : AllocatePool(sizeof(EFI_DEVICE_PATH_PROTOCOL));
 }
 STATIC EFI_STATUS EFIAPI CreatePhase(UINT32 Type, EFI_TPL Tpl, EFI_EVENT_NOTIFY Notify,
@@ -123,10 +127,14 @@ STATIC EFI_STATUS EFIAPI Start(EFI_HANDLE Child, UINTN *Bytes, CHAR16 **Data)
 {
   assert(Child==(VOID *)4 && mAlive && !Bytes && !Data && mCloses==2 && mAllocations==1);
   assert(mFlow.Stage==OPPO_BOOT_START_ACTIVE && mFlow.LoadStatus==EFI_SUCCESS && mFlow.StartStatus==EFI_NOT_STARTED);
+  if(mLinuxRam) {
+    assert(mLoaded.LoadOptionsSize==sizeof(OPPO_LINUX_RAM_OPTIONS));
+    assert(!memcmp(mLoaded.LoadOptions,OPPO_LINUX_RAM_OPTIONS,sizeof(OPPO_LINUX_RAM_OPTIONS)));
+  }
   mStarts++;mAlive=FALSE;return mScenario==13 ? EFI_SUCCESS : EFI_UNSUPPORTED;
 }
 STATIC EFI_STATUS EFIAPI Unload(EFI_HANDLE Child)
-{assert(Child==(VOID *)4 && mAlive && mScenario==9);mAlive=FALSE;mUnloads++;return EFI_SUCCESS;}
+{assert(Child==(VOID *)4 && mAlive && (mScenario==9 || (mLinuxRam && mScenario==32)));mAlive=FALSE;mUnloads++;return EFI_SUCCESS;}
 STATIC EFI_STATUS EFIAPI Locate(EFI_GUID *Guid, VOID *Registration, VOID **Out)
 {assert(Guid==&gOppoSdStatusProtocolGuid && !Registration);*Out=&mSd;return EFI_SUCCESS;}
 STATIC EFI_STATUS EFIAPI Handles(EFI_LOCATE_SEARCH_TYPE Type, EFI_GUID *Guid, VOID *Key,
@@ -138,6 +146,12 @@ STATIC EFI_STATUS EFIAPI Handles(EFI_LOCATE_SEARCH_TYPE Type, EFI_GUID *Guid, VO
 }
 STATIC EFI_STATUS EFIAPI Protocol(EFI_HANDLE Handle, EFI_GUID *Guid, VOID **Out)
 {
+  if(Guid==&gEfiLoadedImageProtocolGuid) {
+    assert(Handle==(VOID *)4 && mLinuxRam && mAlive);
+    mLoaded=(EFI_LOADED_IMAGE_PROTOCOL){.DeviceHandle=mScenario==32 ? (VOID *)1 : (VOID *)2};
+    *Out=&mLoaded;
+    return EFI_SUCCESS;
+  }
   if(Guid==&gEfiDevicePathProtocolGuid) {*Out=Handle==(VOID *)1 ? &mOtherPath : &mSdPath;return EFI_SUCCESS;}
   // Internal/other storage must never be opened, even though it has a filesystem.
   assert(Handle==(VOID *)2 && Guid==&gEfiSimpleFileSystemProtocolGuid);
@@ -176,7 +190,8 @@ int main(void)
   mBoot.CreateEventEx=CreatePhase;mBoot.SignalEvent=SignalPhase;mBoot.CloseEvent=ClosePhase;
   mBoot.GetMemoryMap=MemoryMap;
   mFs.OpenVolume=Volume;mRoot.Open=Open;mRoot.Close=Close;mFile.Close=Close;mFile.Read=Read;
-  for(mScenario=0;mScenario<33;mScenario++) {
+  for(UINTN mode=0;mode<2;mode++) for(mScenario=0;mScenario<33;mScenario++) {
+    mLinuxRam=(BOOLEAN)mode;
     mAllocations=mCloses=mOpens=mReads=mVerified=0;
     mPaths=mLoads=mStarts=mUnloads=0;mAlive=FALSE;mBootEnabled=mScenario>=7;
     mPhaseCreates=mPhaseSignals=mPhaseCloses=0;mPhaseGroup=NULL;mPhaseNotify=NULL;
@@ -191,8 +206,8 @@ int main(void)
     assert(mPaths==((mScenario>=7 && mScenario<14) || mScenario>=16 ? 1U : 0U));
     BOOLEAN Loads=(mScenario>=7 && mScenario<14 && mScenario!=10) || mScenario==16 || mScenario>=23;
     assert(mLoads==(Loads ? 1U : 0U));
-    assert(mStarts==(mScenario==7 || mScenario==13 || mScenario>=23 ? 1U : 0U));
-    assert(mUnloads==(mScenario==9 ? 1U : 0U));
+    assert(mStarts==(mScenario==7 || mScenario==13 || (mScenario>=23 && !(mLinuxRam && mScenario==32)) ? 1U : 0U));
+    assert(mUnloads==(mScenario==9 || (mLinuxRam && mScenario==32) ? 1U : 0U));
     if(Loads)assert(mPhaseCreates==2 && mPhaseSignals==2 && mPhaseCloses==2);
     else if(mScenario<17)assert(mPhaseCreates==0 && mPhaseSignals==0 && mPhaseCloses==0);
     else {
@@ -204,6 +219,6 @@ int main(void)
     if(mStarts)assert(mFlow.Stage==OPPO_BOOT_START_RETURNED && mFlow.StartStatus==(mScenario==13 ? EFI_SUCCESS : EFI_UNSUPPORTED));
     if(!mLoads)assert(!mMapCalls);
   }
-  puts("SD EFI: 33 host scenarios; boot phase ordering and security guards retained, memory descriptors/overflow validated, snapshot failures remain diagnostic, load/start trace copied, no internal storage or physical Windows execution.");
+  puts("SD EFI: 66 host scenarios; boot phase ordering and security guards retained, memory descriptors/overflow validated, snapshot failures remain diagnostic, load/start trace copied, no internal storage or physical Windows execution.");
   return 0;
 }

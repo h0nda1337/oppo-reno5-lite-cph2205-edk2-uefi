@@ -43,6 +43,7 @@
   gEfiGraphicsOutputProtocolGuid
   gEfiSimpleTextOutProtocolGuid
   gEfiFirmwareVolume2ProtocolGuid
+  gEfiLoadedImageProtocolGuid
   gEfiHiiDatabaseProtocolGuid
   gEfiHiiFontProtocolGuid
   gEfiHiiStringProtocolGuid
@@ -56,6 +57,7 @@
   gEfiEndOfDxeEventGroupGuid
   gEfiEventReadyToBootGuid
 [FeaturePcd]
+  gOppoNativeTokenSpaceGuid.PcdNativeLinuxRamLab
   gOppoNativeTokenSpaceGuid.PcdNativeRamHandoffLab
   gOppoNativeTokenSpaceGuid.PcdNativeRamGapLab
   gOppoNativeTokenSpaceGuid.PcdNativeRamSweepLab

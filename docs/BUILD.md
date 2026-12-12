@@ -318,6 +318,23 @@ python3 scripts/test_ram_handoff_qemu.py /ruta/a/edk2/.build/OppoNative/RELEASE_
 
 El FD queda en `.build/native/ram-handoff-lab/OPPONATIVE.fd`. La prueba en Linux necesita QEMU AArch64 y AAVMF. Lee los siete renglones del framebuffer virtual, comprueba la suma de las clases de memoria y espera el reinicio. La opción `--memory-mib` permite cambiar la RAM de la máquina virtual.
 
+## Medición de MemTotal en Linux desde microSD
+
+Este perfil carga un kernel ARM64 con EFI stub y un initramfs con un programa de medición. Ambos residen en `EFI/OPPO/RAMLAB` en la microSD. La ruta de WinPE sigue disponible para su propio perfil de arranque. El firmware conserva el mapa de LK y el perfil MSDC1 de cuatro bits a 13 MHz. Para aislar la medición de la RAM, Linux arranca con un solo núcleo.
+
+```sh
+EDK2_SOURCE=/ruta/a/edk2 NATIVE_SD_BOOT_LAB=1 NATIVE_SD_POWER_LAB=1 \
+  NATIVE_SD_FAST_READ_LAB=1 NATIVE_EXTRA_MEMORY_LAB=1 NATIVE_OS_RAM_LAB=1 \
+  NATIVE_SD_ACPI_BOOT_LAB=1 NATIVE_LINUX_RAM_LAB=1 bash scripts/build_native_firmware.sh
+media=$(EDK2_HEADERS=/ruta/a/edk2 bash scripts/prepare_linux_ram_media.sh /ruta/al/Image)
+python3 scripts/test_linux_ram_screen.py "$media" --memory-mib 4096
+python3 scripts/test_linux_ram_screen.py "$media" --memory-mib 6144
+```
+
+El FD se genera en `.build/native/sd-linux-ram-lab/OPPONATIVE.fd`. La preparación de los archivos requiere GCC cruzado para AArch64 con libc estática, cpio, gzip y Python 3. El kernel necesita soporte integrado para EFI, ACPI, el framebuffer EFI, devtmpfs e initramfs comprimido con gzip. El script deja `LINUX.EFI` e `INITRD.GZ` en el árbol de salida del PC.
+
+La prueba arranca esos archivos desde FAT con AAVMF, QEMU AArch64 y las opciones del perfil del teléfono. El programa lee `/proc/meminfo`, comprueba las tablas ACPI y muestra los contadores en el framebuffer de Linux. QEMU verifica la pantalla y el reinicio solicitado por el invitado tras 60 segundos.
+
 ## Laboratorio de instalación ACPI
 
 ```console

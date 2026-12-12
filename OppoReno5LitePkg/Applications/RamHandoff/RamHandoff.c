@@ -3,8 +3,7 @@
 **/
 #include <Uefi.h>
 #include <Library/BaseLib.h>
-#include <Library/OppoFrameBufferLib.h>
-#include <Library/OppoGlyphs.h>
+#include <Library/OppoRamReport.h>
 #include <Library/OppoMemoryPlanLib.h>
 #include <Library/PrintLib.h>
 #include <Library/TimerLib.h>
@@ -29,31 +28,6 @@ STATIC EFI_STATUS OpenDisplay (EFI_BOOT_SERVICES *Boot, OPPO_FB_CONTEXT *Screen)
                            Info->PixelsPerScanLine * 4, Red, (UINT8)(16 - Red), TRUE};
   return OppoFbInitialize (Screen, (VOID *)(UINTN)Gop->Mode->FrameBufferBase,
     Gop->Mode->FrameBufferSize, &Layout) ? EFI_SUCCESS : EFI_UNSUPPORTED;
-}
-
-STATIC VOID ShowReport (OPPO_FB_CONTEXT *Screen, CONST CHAR8 *Text)
-{
-  EFI_GRAPHICS_OUTPUT_BLT_PIXEL Black = {0, 0, 0, 0}, White = {255, 255, 255, 0};
-  UINTN Scale = MIN (4U, MIN (Screen->Layout.Width / (32 * 6), Screen->Layout.Height / 128));
-  UINTN Left = 2 * Scale, X = Left, Y = Screen->Layout.Height / 4;
-  OppoFbBlt (Screen, &Black, sizeof (Black), EfiBltVideoFill, 0, 0, 0, Y - Scale,
-             Screen->Layout.Width, 70 * Scale, 0);
-  for (; *Text != 0; Text++) {
-    if (*Text == '\r') continue;
-    if (*Text == '\n') {
-      X = Left;
-      Y += 10 * Scale;
-      continue;
-    }
-    CONST GLYPH *Glyph = FindGlyph (*Text);
-    for (UINTN Row = 0; Row < 7; Row++)
-      for (UINTN Bit = 0; Bit < 5; Bit++)
-        if (Glyph->Rows[Row] & (1U << (4 - Bit)))
-          OppoFbBlt (Screen, &White, sizeof (White), EfiBltVideoFill, 0, 0,
-                     X + Bit * Scale, Y + Row * Scale, Scale, Scale, 0);
-    X += 6 * Scale;
-  }
-  MemoryFence ();
 }
 
 EFI_STATUS EFIAPI RamHandoffMain (EFI_HANDLE Image, EFI_SYSTEM_TABLE *System)
@@ -90,7 +64,8 @@ EFI_STATUS EFIAPI RamHandoffMain (EFI_HANDLE Image, EFI_SYSTEM_TABLE *System)
   }
 
   if (EFI_ERROR (Status)) AsciiSPrint (Report, sizeof (Report), "EFI HANDOFF FAILED\nSTATUS %Lx", (UINT64)Status);
-  ShowReport (&Screen, Report);
+  OppoDrawRamReport (&Screen, Report);
+  MemoryFence ();
   UINT64 Start = GetPerformanceCounter ();
   while (GetPerformanceCounter () - Start < 60 * Frequency) CpuPause ();
   Runtime->ResetSystem (EfiResetCold, Status, 0, NULL);

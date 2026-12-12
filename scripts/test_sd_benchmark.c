@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#define _PCD_GET_MODE_BOOL_PcdNativeLinuxRamLab FALSE
 #define _PCD_GET_MODE_BOOL_PcdNativeSdBootLab FALSE
 #define _PCD_GET_MODE_BOOL_PcdNativeSdFastReadLab FALSE
 #include "../OppoReno5LitePkg/Drivers/OppoBdsDxe/SdRead.c"

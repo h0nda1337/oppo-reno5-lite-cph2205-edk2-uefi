@@ -14,7 +14,7 @@ El siguiente diagnóstico de CPU necesita distinguir la primera instrucción vis
 
 | Componente | Entorno y resultado | Pendiente en el teléfono |
 | --- | --- | --- |
-| RAM | Inspección del handoff LK v2, FDT y `iomem` capturados. Dos rangos físicos, `[0x40000000, 0xc0000000)` de 2 GiB y `[0xc0000000, 0x1c0000000)` de 4 GiB. Android informa `MemTotal=5746096 kB`. | DXE verificó 3,246 GiB en las dos ventanas y midió las páginas ocupadas. Un segundo barrido añadió 5 880 KiB bajos y contabilizó 4 368 KiB ocupados en cinco tramos. SEC contrastó las seis solicitudes dinámicas y contó 5,019 GiB candidatos. Sigue pendiente medir la RAM utilizable desde el SO arrancado por EDK2. |
+| RAM | Inspección del handoff LK v2, FDT y `iomem` capturados. Dos rangos físicos, `[0x40000000, 0xc0000000)` de 2 GiB y `[0xc0000000, 0x1c0000000)` de 4 GiB. Android informa `MemTotal=5746096 kB`. | DXE verificó 3,246 GiB en las dos ventanas y midió las páginas ocupadas. Un segundo barrido añadió 5 880 KiB bajos y contabilizó 4 368 KiB ocupados en cinco tramos. SEC contrastó las seis solicitudes dinámicas y contó 5,019 GiB candidatos. Linux arrancado por EDK2 en el CPH2205 reportó 3 307 060 KiB de `MemTotal` con el perfil actual. |
 | CPU | Android mostró ocho CPU en línea, seis con parte MIDR `0xd05` y dos con `0xd0a`. EDK2 identificó antes las ocho asociaciones GICR/afinidad. En esta prueba nativa el primer secundario agotó el plazo. | Confirmar el tramo exacto del timeout y, después, ejecución, respuesta, interrupciones y apagado individual de cada secundario. |
 | UFS | En Android, el host `11270000.ufshci` usa `ufshcd-mtk` y la PHY `11fa0000.phy` usa `ufs_mtk_phy`. Se vieron las LU SCSI 0, 1 y 2, con discos sda, sdb y sdc. El usuario ADB no tuvo acceso al número de sectores de cada disco en sysfs ni a `/proc/partitions` para medir capacidad. | Identidad y capacidades por LU en UEFI, puesta en marcha MT6779, traducción DMA, enlace y lecturas repetibles con comparación de datos. |
 | USB | Con el cable al PC, Android enlazó `11201000.usb0` a `mtu3`, indicó `current_mode=ufp` y `host_connected=false`. El propietario observó que el hub parecía no recibir alimentación. | Determinar rol y VBUS por medición con accesorios de referencia. Probar teclado, ratón, disco y ambos tipos de hub mediante el controlador nativo. |
@@ -168,7 +168,7 @@ El perfil opcional `NATIVE_OS_RAM_LAB=1` permite que una aplicación EFI cargada
 
 **Resultado en PC con la captura del CPH2205.** El mismo planificador C, ejecutado con ASan y UBSan en el host y como binario AArch64 bajo QEMU, produjo siete intervalos disjuntos. Sumaron **796 368 KiB bajos + 2 621 712 KiB altos = 3 418 080 KiB de RAM adicional**. El pool inicial de 64 MiB se contabiliza por separado. Se compilaron e inspeccionaron las dos variantes ARM64, con y sin tablas ACPI. Con datos sintéticos se comprobó que los huecos pequeños por sí solos no permiten sustituir una ventana grande ausente y que retirar una reserva fija que separa un hueco de una asignación dinámica invalida el plan.
 
-**Alcance físico.** Los dos barridos previos del teléfono comprobaron con patrones 3 409 340 KiB en esas direcciones. Los 8 740 KiB de diferencia corresponden a páginas ocupadas durante aquellos barridos. La distribución de páginas ocupadas puede cambiar al cargar otra aplicación. Sigue pendiente medir el mapa que reciba el cargador y la RAM que contabilice el SO en un arranque físico con este perfil. [Compilación del perfil](BUILD.md#ram-baja-y-alta-para-aplicaciones-efi-en-microsd)
+**Alcance físico.** Los dos barridos previos del teléfono comprobaron con patrones 3 409 340 KiB en esas direcciones. Los 8 740 KiB de diferencia corresponden a páginas ocupadas durante aquellos barridos. La distribución de páginas ocupadas puede cambiar al cargar otra aplicación. La aplicación integrada y el arranque posterior desde microSD permiten comparar la entrega EFI y el `MemTotal` de Linux en dos ejecuciones físicas. [Compilación del perfil](BUILD.md#ram-baja-y-alta-para-aplicaciones-efi-en-microsd)
 
 ### RAM entregada a una aplicación EFI integrada
 
@@ -187,7 +187,7 @@ BDS carga `RamHandoff` desde el volumen de firmware con el perfil `NATIVE_RAM_HA
 | ---: | ---: | ---: | ---: | ---: | ---: |
 | 870 336 | 2 619 600 | 3 478 772 | 11 020 | 144 | 3 489 936 |
 
-Baja y alta dividen el mismo total en el límite de 4 GiB. Las otras tres columnas lo dividen por tipo EFI. El sistema operativo puede conservar parte de esas páginas para su cargador y sus estructuras internas. La comparación con los 5 746 096 KiB de Android requiere medir la memoria dentro del sistema arrancado.
+Baja y alta dividen el mismo total en el límite de 4 GiB. Las otras tres columnas lo dividen por tipo EFI. El sistema operativo puede conservar parte de esas páginas para su cargador y sus estructuras internas. El arranque físico posterior midió el total dentro del kernel. [Medición física en Linux](#memtotal-de-linux-en-el-cph2205)
 
 ### RAM contabilizada por Linux tras un arranque EFI
 
@@ -201,9 +201,28 @@ Se arrancó Linux ARM64 `6.12.117+deb13-arm64` mediante AAVMF de Debian (`2025.0
 
 Con la región reutilizable, Linux contabilizó 408 800 KiB más de RAM utilizable que con la reserva fija. La CMA creció 409 600 KiB y ya está incluida en `MemTotal`. En el CPH2205, la región SSMR de ese tamaño tiene un controlador de memoria de confianza. Sigue pendiente demostrar cómo el sistema arrancado mediante EDK2 coordina su uso con ese controlador y medir el total en el teléfono.
 
-Para reproducirlo, ejecutar `bash scripts/test_linux_memory_handoff.sh /ruta/al/Image` en Linux con QEMU AArch64, AAVMF, GCC cruzado para AArch64 con libc estática, dtc, fdtput, cpio, gzip y Python 3. El script conserva los tres registros de consola en la carpeta que imprime al comenzar. Se usó el kernel ARM64 del instalador Debian trixie `20250803+deb13u8`, SHA-256 `0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65`. [Sumas de Debian para el instalador](https://deb.debian.org/debian/dists/trixie/main/installer-arm64/20250803+deb13u8/images/SHA256SUMS)
+Para reproducir la comparación de las tres políticas de memoria, ejecutar `bash scripts/test_linux_memory_handoff.sh /ruta/al/Image` en Linux con QEMU AArch64, AAVMF, GCC cruzado para AArch64 con libc estática, dtc, fdtput, cpio, gzip y Python 3. El script conserva los tres registros de consola en la carpeta que imprime al comenzar. Se usó el kernel ARM64 del instalador Debian trixie `20250803+deb13u8`, SHA-256 `0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65`. [Sumas de Debian para el instalador](https://deb.debian.org/debian/dists/trixie/main/installer-arm64/20250803+deb13u8/images/SHA256SUMS)
 
-La configuración inspeccionada del kernel del recovery de fábrica del CPH2205 incluye CMA y páginas de 4 KiB, con EFI desactivado. Para repetir en el OPPO la ruta EFI usada en esta prueba hace falta un kernel compatible con la placa y con entrada EFI, además de entregar al kernel la descripción de hardware y las reservas vigentes.
+En otra prueba, la Shell de AAVMF cargó el EFI stub desde un volumen FAT con las rutas y opciones del perfil de microSD. Linux leyó su propio `MemTotal` y lo mostró en `/dev/fb0`. Con 4 096 MiB de RAM virtual reportó **4 004 204 KiB** y con 6 144 MiB reportó **6 058 344 KiB**. En ambos casos `CmaTotal` fue 65 536 KiB, el tamaño de página fue 4 KiB, hubo un núcleo en línea y QEMU observó el reinicio solicitado por el invitado. Estos valores corresponden a la máquina virtual. [Reproducir la medición](BUILD.md#medición-de-memtotal-en-linux-desde-microsd)
+
+La configuración inspeccionada del kernel del recovery de fábrica del CPH2205 incluye CMA y páginas de 4 KiB, con EFI desactivado. El perfil de microSD emplea el kernel Debian ARM64 con entrada EFI, ACPI y el mapa conservador de LK.
+
+### MemTotal de Linux en el CPH2205
+
+La primera fotografía muestra las tablas ACPI instaladas, el controlador MSDC1 en cuatro bits a 13 MHz y la lectura de la cabecera ARM64 de `\EFI\OPPO\RAMLAB\LINUX.EFI`. La segunda muestra los datos que el programa de diagnóstico leyó dentro de Linux en el teléfono.
+
+| Contador | KiB | Alcance |
+| --- | ---: | --- |
+| Mapa EFI aceptado | 3 489 936 | Aplicación EFI integrada, ejecución anterior |
+| `MemTotal` de Linux | 3 307 060 | Linux iniciado por EDK2 desde la microSD |
+| `CmaTotal` de Linux | 65 536 | Incluido en el total anterior |
+| `MemTotal` de Android de fábrica | 5 746 096 | Referencia física para el port |
+
+Linux mostró páginas de 4 096 bytes, un núcleo en línea y arranque EFI con ACPI. El núcleo único se seleccionó para esta medición. La diferencia entre las dos ejecuciones de laboratorio es de 182 876 KiB. Atribuirla a estructuras del kernel, reservas o cambios en el mapa requiere medir el mapa EFI y los contadores del kernel en el mismo arranque.
+
+El teléfono entró en la prueba con 73 % de batería. Fastboot confirmó la restauración del recovery original y Android completó el arranque con 74 %. Se retiraron los dos archivos del diagnóstico tras comprobar sus hashes y se verificó la presencia del cargador EFI de la microSD.
+
+Linux alcanzó el **57,6 %** del `MemTotal` de fábrica. La diferencia frente a Android es de **2 439 036 KiB (2,326 GiB)**. Para reducirla hay que identificar qué intervalos adicionales puede entregar LK en cada arranque y conservar las páginas reservadas.
 
 ### Recursos de placa que condicionan los controladores
 

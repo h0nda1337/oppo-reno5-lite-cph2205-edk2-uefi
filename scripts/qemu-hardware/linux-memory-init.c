@@ -10,17 +10,30 @@
 #define TEST_POOL "/sys/firmware/devicetree/base/reserved-memory/test-pool@140000000"
 #define MOUNT_FLAGS (MS_RDONLY | MS_NOSUID | MS_NODEV | MS_NOEXEC)
 
+#ifdef HAVE_FRAMEBUFFER_REPORT
+int show_linux_ram(const char *report);
+#endif
+static int on_screen;
+
 static void stop(const char *message)
 {
     puts(message);
     fflush(stdout);
-    reboot(RB_POWER_OFF);
+    if (on_screen) {
+        if (strncmp(message, "PASS ", 5)) {
+#ifdef HAVE_FRAMEBUFFER_REPORT
+            show_linux_ram(message);
+#endif
+        }
+        sleep(60);
+    }
+    reboot(on_screen ? RB_AUTOBOOT : RB_POWER_OFF);
     for (;;) {
         pause();
     }
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
     struct utsname kernel;
     unsigned long long total = 0, cma = 0;
@@ -30,12 +43,18 @@ int main(void)
     if (getpid() != 1) {
         return 1;
     }
+    on_screen = argc == 2 && !strcmp(argv[1], "ram-screen");
+    if (on_screen && mount("devtmpfs", "/dev", "devtmpfs", MS_NOSUID | MS_NOEXEC, NULL) &&
+        access("/dev/console", F_OK)) {
+        stop("FAIL DEVICES");
+    }
     if (mount("proc", "/proc", "proc", MOUNT_FLAGS, NULL) ||
         mount("sysfs", "/sys", "sysfs", MOUNT_FLAGS, NULL)) {
         stop("FAIL OS memory filesystems");
     }
     if (uname(&kernel) || strcmp(kernel.machine, "aarch64") ||
-        access("/sys/firmware/efi", F_OK) || access("/sys/firmware/devicetree/base", F_OK)) {
+        access("/sys/firmware/efi", F_OK) ||
+        (!on_screen && access("/sys/firmware/devicetree/base", F_OK))) {
         stop("FAIL ARM64 EFI device tree boot");
     }
 
@@ -58,6 +77,26 @@ int main(void)
     }
     fclose(info);
 
+    if (on_screen) {
+#ifdef HAVE_FRAMEBUFFER_REPORT
+        if (access("/sys/firmware/acpi/tables/FACP", R_OK) ||
+            access("/sys/firmware/acpi/tables/APIC", R_OK) ||
+            access("/sys/firmware/acpi/tables/GTDT", R_OK))
+            stop("FAIL ACPI TABLES");
+        char report[256];
+        snprintf(report, sizeof(report),
+                 "LINUX RAM MEASURED\nMEMTOTAL KIB %llu\nCMA KIB %llu\nPAGE BYTES %ld\n"
+                 "ONLINE CPUS %ld\nBOOT EFI ACPI\nRESET IN 60 SECONDS",
+                 total, cma, sysconf(_SC_PAGESIZE), sysconf(_SC_NPROCESSORS_ONLN));
+        puts(report);
+        fflush(stdout);
+        if (show_linux_ram(report))
+            stop("FAIL LINUX FRAMEBUFFER");
+        stop("PASS Linux ARM64 EFI framebuffer");
+#else
+        stop("FAIL screen diagnostic not included");
+#endif
+    }
     const char *policy = "baseline";
     if (access(TEST_POOL, F_OK) == 0) {
         int reusable = access(TEST_POOL "/reusable", F_OK) == 0;

@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: BSD-2-Clause
+# Build the two files for the Linux diagnostic on the host.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+kernel=$(realpath "${1:?Pass an uncompressed ARM64 Linux EFI-stub Image}")
+edk2=$(realpath "${EDK2_HEADERS:?Set EDK2_HEADERS to reviewed EDK2 sources}")
+mkdir -p .build/hardware
+work=$(mktemp -d "$PWD/.build/hardware/linux-ram-media.XXXXXXXX")
+mkdir -p "$work/initrd"/{proc,sys,dev} "$work/EFI/OPPO/RAMLAB"
+python3 - "$kernel" <<'PY'
+from pathlib import Path
+import struct
+import sys
+
+with Path(sys.argv[1]).open('rb') as f:
+    header = f.read(4096)
+if header[:2] != b'MZ' or header[56:60] != b'ARM\x64':
+    raise ValueError('Expected an ARM64 kernel Image with an EFI stub')
+pe = struct.unpack_from('<I', header, 60)[0]
+if (pe + 94 > len(header) or header[pe:pe+4] != b'PE\0\0' or
+        struct.unpack_from('<H', header, pe+4)[0] != 0xaa64 or
+        struct.unpack_from('<H', header, pe+24)[0] != 0x20b or
+        struct.unpack_from('<H', header, pe+92)[0] != 10):
+    raise ValueError('Expected an ARM64 PE32+ EFI application')
+PY
+aarch64-linux-gnu-gcc -std=gnu11 -O2 -Wall -Wextra -Werror -static -fshort-wchar \
+    -DHAVE_FRAMEBUFFER_REPORT -I"$edk2/MdePkg/Include" -I"$edk2/MdePkg/Include/AArch64" \
+    -IOppoReno5LitePkg/Include scripts/qemu-hardware/linux-memory-{init,screen}.c \
+    OppoReno5LitePkg/Library/OppoFrameBufferLib/OppoFrameBufferLib.c -o "$work/initrd/init"
+(cd "$work/initrd" && printf '%s\n' init proc sys dev | cpio --quiet -o -H newc) \
+    | gzip -n > "$work/EFI/OPPO/RAMLAB/INITRD.GZ"
+cp "$kernel" "$work/EFI/OPPO/RAMLAB/LINUX.EFI"
+printf '%s\n' "$work"
