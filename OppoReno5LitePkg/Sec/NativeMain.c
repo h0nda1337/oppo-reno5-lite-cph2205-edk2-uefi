@@ -269,6 +269,9 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
   ARM_SMC_ARGS Args;
   UINT64 Fdt = Entry->Fdt;
   EFI_STATUS Status;
+  if (FeaturePcdGet (PcdNativeOsRamLab) &&
+      (!FeaturePcdGet (PcdNativeExtraMemoryLab) || !FeaturePcdGet (PcdNativeSdBootLab) ||
+       ArmGetPhysicalAddressBits () < 33)) Stop ();
   if (FeaturePcdGet (PcdNativeRamGapLab) && !FeaturePcdGet (PcdNativeRamSweepLab)) Stop ();
   if (FeaturePcdGet (PcdNativeRamSweepLab) && !FeaturePcdGet (PcdNativeRamPageLab)) Stop ();
   if (FeaturePcdGet (PcdNativeRamPageLab) &&
@@ -341,14 +344,21 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
   Status = OppoPlanEarlyMemory (&State.Handoff,
     (OPPO_MEMORY_RANGE){OPPO_NATIVE_FD_BASE, OPPO_NATIVE_FD_BYTES},
     (OPPO_MEMORY_RANGE){OPPO_NATIVE_POOL_BASE, OPPO_NATIVE_POOL_BYTES},
-    FeaturePcdGet (PcdNativeSdAcpiBootLab) || FeaturePcdGet (PcdNativeRamPageLab), &State.Plan);
+    FeaturePcdGet (PcdNativeSdAcpiBootLab) || FeaturePcdGet (PcdNativeRamPageLab) ||
+    FeaturePcdGet (PcdNativeOsRamLab), &State.Plan);
   if (Status != EFI_SUCCESS || !State.Handoff.NativePanelFound ||
       !State.Handoff.NativeFramebufferCoveredByReservation ||
       State.Handoff.NativeFramebuffer.Base != OPPO_NATIVE_FB_BASE) Stop ();
   if (FeaturePcdGet (PcdNativeExtraMemoryLab)) {
     if (!FeaturePcdGet (PcdNativeSdBootLab) || !State.SdProfile) Stop ();
-    Status = OppoPlanAdditionalMemory (&State.Handoff, State.Plan.Image, State.Plan.Pool,
-      (OPPO_MEMORY_RANGE){OPPO_NATIVE_EXTRA_BASE, OPPO_NATIVE_EXTRA_BYTES}, &State.Extra);
+    if (FeaturePcdGet (PcdNativeOsRamLab)) {
+      STATIC CONST volatile CHAR8 Identity[] = "OPPO_SEC_OS_LK_RAM_V1";
+      if (Identity[0] != 'O') Stop ();
+      Status = OppoPlanLkOsMemory (&View, &State.Handoff, &State.Plan, &State.Extra);
+    } else {
+      Status = OppoPlanAdditionalMemory (&State.Handoff, State.Plan.Image, State.Plan.Pool,
+        (OPPO_MEMORY_RANGE){OPPO_NATIVE_EXTRA_BASE, OPPO_NATIVE_EXTRA_BYTES}, &State.Extra);
+    }
     if (Status != EFI_SUCCESS) Stop ();
   }
   OPPO_FB_LAYOUT Layout = {OPPO_NATIVE_FB_WIDTH, OPPO_NATIVE_FB_HEIGHT, OPPO_NATIVE_FB_STRIDE,

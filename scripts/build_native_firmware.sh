@@ -96,6 +96,12 @@ case "${NATIVE_CPU_START_LAB:-0}:$mode" in
   1:cpu-profile-lab) mode=cpu-start-lab; extra+=(-D OPPO_CPU_START_LAB=TRUE) ;;
   *) echo 'CPU start requires the isolated CPU/ACPI profile lab' >&2; exit 1 ;;
 esac
+case "${NATIVE_OS_RAM_LAB:-0}:$mode:${NATIVE_EXTRA_MEMORY_LAB:-0}" in
+  0:*) ;;
+  1:sd-boot-lab:1|1:sd-acpi-boot-lab:1)
+    mode="${mode%-lab}-os-ram-lab"; extra+=(-D OPPO_OS_RAM_LAB=TRUE) ;;
+  *) echo 'OS RAM requires an SD boot build with additional memory enabled' >&2; exit 1 ;;
+esac
 export WORKSPACE="$edk2" PACKAGES_PATH="$root"
 export GCC_AARCH64_PREFIX="${GCC_AARCH64_PREFIX:-aarch64-linux-gnu-}"
 export SOURCE_DATE_EPOCH="$(git -C "$edk2" show -s --format=%ct HEAD)"

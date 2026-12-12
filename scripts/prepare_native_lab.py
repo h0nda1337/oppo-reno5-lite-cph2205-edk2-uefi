@@ -18,7 +18,8 @@ from recovery_image import AndroidV2
 
 ISOLATED_MODES = ('acpi_profile_read_only_lab', 'acpi_install_no_os_lab',
                   'cpu_profile_read_only_lab', 'cpu_start_no_os_lab', 'ram_page_no_os_lab')
-LAB_MODES = (*ISOLATED_MODES, 'sd_acpi_boot_lab', 'ram_sweep_no_os_lab', 'ram_gap_no_os_lab')
+EXCLUSIVE_MODES = (*ISOLATED_MODES, 'sd_acpi_boot_lab', 'ram_sweep_no_os_lab', 'ram_gap_no_os_lab')
+LAB_MODES = (*EXCLUSIVE_MODES, 'os_lk_ram_lab')
 
 
 def require_lab_manifest(manifest, explicit_lab, direct_entry):
@@ -30,10 +31,11 @@ def require_lab_manifest(manifest, explicit_lab, direct_entry):
              (manifest['reset_request_after_seconds'] == 300)) or
             manifest.get('kernel_transport') != 'gzip' or
             any(type(manifest.get(mode, False)) is not bool for mode in LAB_MODES) or
-            sum(bool(manifest.get(mode)) for mode in LAB_MODES) > 1 or
+            sum(bool(manifest.get(mode)) for mode in EXCLUSIVE_MODES) > 1 or
             (any(manifest.get(mode) for mode in ISOLATED_MODES) and
              manifest['reset_request_after_seconds'] != 90) or
-            (manifest.get('sd_acpi_boot_lab') and manifest['reset_request_after_seconds'] != 1800) or
+            ((manifest.get('sd_acpi_boot_lab') or manifest.get('os_lk_ram_lab')) and
+             manifest['reset_request_after_seconds'] != 1800) or
             manifest.get('bootshim_used') is not False):
         raise ValueError('Expected an explicit reviewed DXE/Shell laboratory image')
 
@@ -46,7 +48,7 @@ def validate_candidate(stock, candidate, manifest):
             raise ValueError('Laboratory deadline differs between the BDS executable and manifest')
         for mode in LAB_MODES:
             if report[mode] != manifest.get(mode, False):
-                raise ValueError(f'{mode} differs between the BDS executable and manifest')
+                raise ValueError(f'{mode} differs between the firmware and manifest')
     validate_transport(stock, candidate, manifest, validate_deadline)
 
 

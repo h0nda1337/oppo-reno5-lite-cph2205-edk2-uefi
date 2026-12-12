@@ -31,6 +31,7 @@ RAM_PAGE_SEC_MARKER = b'OPPO_SEC_LK_TWO_WINDOWS_V1\0'
 RAM_PAGE_BDS_MARKER = b'OPPO_BDS_LK_TWO_PAGES_V1\0'
 RAM_SWEEP_SEC_MARKER = b'OPPO_SEC_LK_VERIFIED_EXTENTS_V1\0'
 RAM_SWEEP_BDS_MARKER = b'OPPO_BDS_RAM_SWEEP_300S_V1\0'
+OS_RAM_SEC_MARKER = b'OPPO_SEC_OS_LK_RAM_V1\0'
 RAM_GAP_SEC_MARKER = b'OPPO_SEC_LK_DYNAMIC_GAPS_V1\0'
 RAM_GAP_BDS_MARKER = b'OPPO_BDS_RAM_GAPS_300S_V1\0'
 LAB_DEADLINES = {RAM_GAP_BDS_MARKER: 300, NATIVE_LAB_MARKER: 90, RAM_SWEEP_BDS_MARKER: 300, NATIVE_MEMORY_LAB_MARKER: 1800}
@@ -169,7 +170,7 @@ def require_entry_probe(raw, phase='handoff'):
     sec = next(item for item in report['files'] if item.get('role') == 'original-sec')
     te = next(item for item in sec['sections'] if item['type'] == 0x12)
     payload = raw[te['offset']:te['offset'] + te['size']]
-    if (any(marker in payload for marker in (RAM_PAGE_SEC_MARKER, RAM_SWEEP_SEC_MARKER, RAM_GAP_SEC_MARKER)) or
+    if (any(marker in payload for marker in (RAM_PAGE_SEC_MARKER, RAM_SWEEP_SEC_MARKER, RAM_GAP_SEC_MARKER, OS_RAM_SEC_MARKER)) or
             payload.count(PROBE_MARKERS[phase]) != 1 or
             any(marker in payload for name, marker in PROBE_MARKERS.items() if name != phase)):
         raise ValueError('Expected only the selected short SEC probe, not another mode')
@@ -186,6 +187,7 @@ def require_native_lab(raw):
     ram_sec = payload.count(RAM_PAGE_SEC_MARKER)
     sweep_sec = payload.count(RAM_SWEEP_SEC_MARKER)
     gap_sec = payload.count(RAM_GAP_SEC_MARKER)
+    os_ram = payload.count(OS_RAM_SEC_MARKER)
     if any(marker in payload for marker in PROBE_MARKERS.values()):
         raise ValueError('Short SEC probes cannot run as the DXE/Shell lab')
     bds = next(item for item in report['files'] if item.get('role') == 'original-bds')
@@ -228,6 +230,10 @@ def require_native_lab(raw):
     if (gap_sec != gap_bds or
             (gap_sec and (sd_present or acpi or install or cpu or start or combined or ram_sec or sweep_sec))):
         raise ValueError('RAM gap lab requires matching isolated SEC and BDS markers')
+    if os_ram and (os_ram != 1 or ram_sec or gap_sec or sweep_sec or not sd_present or
+                   report['reset_request_after_seconds'] != 1800):
+        raise ValueError('LK OS memory requires SD boot and the extended memory profile')
+    report['os_lk_ram_lab'] = bool(os_ram)
     report['ram_sweep_no_os_lab'] = bool(sweep_sec)
     report['ram_gap_no_os_lab'] = bool(gap_sec)
     if combined > 1 or (combined and (acpi or install or cpu or not sd_present or

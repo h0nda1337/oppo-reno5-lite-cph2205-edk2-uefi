@@ -38,6 +38,7 @@
   gOppoSdStatusProtocolGuid = { 0x086991fb, 0x7c98, 0x4a86, {0x9f, 0x39, 0xcd, 0x9c, 0xf7, 0x5a, 0xcf, 0x35} }
 
 [PcdsFeatureFlag]
+  gOppoNativeTokenSpaceGuid.PcdNativeOsRamLab|FALSE|BOOLEAN|0x00000012
   gOppoNativeTokenSpaceGuid.PcdNativeRamGapLab|FALSE|BOOLEAN|0x00000011
   gOppoNativeTokenSpaceGuid.PcdNativeRamSweepLab|FALSE|BOOLEAN|0x00000010
   gOppoNativeTokenSpaceGuid.PcdNativeRamPageLab|FALSE|BOOLEAN|0x0000000F

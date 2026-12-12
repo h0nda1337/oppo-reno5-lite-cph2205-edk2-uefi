@@ -83,6 +83,29 @@ static void lab_rejected(const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDOFF *han
   memcpy(&actual, &original, sizeof actual);
   assert(OppoPlanLkDiagnosticMemory(view, handoff, early, &actual) != EFI_SUCCESS);
   assert(memcmp(&actual, &original, sizeof actual) == 0);
+  assert(OppoPlanLkOsMemory(view, handoff, early, &actual) != EFI_SUCCESS);
+  assert(memcmp(&actual, &original, sizeof actual) == 0);
+}
+
+static void check_os_plan(const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDOFF *handoff,
+                          const OPPO_EARLY_MEMORY_PLAN *early, const OPPO_ADDITIONAL_MEMORY_PLAN *gaps)
+{
+  OPPO_ADDITIONAL_MEMORY_PLAN windows, combined;
+  assert(OppoPlanLkDiagnosticMemory(view, handoff, early, &windows) == EFI_SUCCESS);
+  assert(OppoPlanLkOsMemory(view, handoff, early, &combined) == EFI_SUCCESS);
+  assert(combined.TotalBytes == windows.TotalBytes + gaps->TotalBytes);
+  assert(combined.Count == windows.Count + gaps->Count);
+  UINTN w = 0, g = 0;
+  for (UINTN i = 0; i < combined.Count; i++) {
+    OPPO_MEMORY_RANGE expected;
+    if (g == gaps->Count || (w < windows.Count && windows.Free[w].Base < gaps->Free[g].Base)) {
+      expected = windows.Free[w++];
+    } else {
+      expected = gaps->Free[g++];
+    }
+    assert(combined.Free[i].Base == expected.Base && combined.Free[i].Length == expected.Length);
+    if (i) assert(combined.Free[i-1].Base + combined.Free[i-1].Length <= expected.Base);
+  }
 }
 
 static void lab_synthetic(UINT8 *raw, UINTN bytes, OPPO_FDT_VIEW *view)
@@ -144,6 +167,14 @@ static void lab_synthetic(UINT8 *raw, UINTN bytes, OPPO_FDT_VIEW *view)
   assert(OppoPlanEarlyMemory(&handoff, image, pool, FALSE, &early) == EFI_SUCCESS);
   assert(OppoPlanLkGapMemory(view, &handoff, &early, &plan) == EFI_SUCCESS);
   assert(plan.Count == 5 && plan.TotalBytes == 10493952);
+  // Low gaps are free, but the main low window has no LK record yet.
+  OPPO_ADDITIONAL_MEMORY_PLAN combined;
+  assert(OppoPlanLkOsMemory(view, &handoff, &early, &combined) == EFI_ACCESS_DENIED);
+  write_le(blocks, 3, 4);
+  write_le(blocks + 56, 0xd0000000, 8);
+  write_le(blocks + 64, 0x30000000, 8);
+  write_le(blocks + 72, 1, 4);
+  check_os_plan(view, &handoff, &early, &plan);
   OPPO_LK_RESERVATION_REVIEW review;
   assert(OppoReviewLkReservations(view, &handoff, &early, &review) == EFI_SUCCESS);
   assert(review.CompleteFreeClaims == 5 && !review.LogoMatchesAdsp);
@@ -167,6 +198,8 @@ static void lab_synthetic(UINT8 *raw, UINTN bytes, OPPO_FDT_VIEW *view)
     OPPO_ADDITIONAL_MEMORY_PLAN saved = plan;
     handoff.ReservedFlags[i] = OPPO_RESERVATION_BOOT_DATA;
     assert(OppoPlanLkGapMemory(view, &handoff, &early, &plan) == EFI_ACCESS_DENIED);
+    assert(memcmp(&saved, &plan, sizeof plan) == 0);
+    assert(OppoPlanLkOsMemory(view, &handoff, &early, &plan) == EFI_ACCESS_DENIED);
     assert(memcmp(&saved, &plan, sizeof plan) == 0);
     handoff.ReservedFlags[i] = OPPO_RESERVATION_NO_MAP;
   }
@@ -205,6 +238,24 @@ static void run(const char *path, int capture)
     for (UINTN i = 0; i < plan.Count; i++) {
       assert(plan.Free[i].Base == gap_bases[i] && plan.Free[i].Length == gap_sizes[i]);
     }
+    // Use the same static-reservation ownership policy as the native OS profile.
+    assert(OppoPlanEarlyMemory(&handoff, image, pool, TRUE, &early) == EFI_SUCCESS);
+    check_os_plan(&view, &handoff, &early, &plan);
+    OPPO_ADDITIONAL_MEMORY_PLAN os;
+    assert(OppoPlanLkOsMemory(&view, &handoff, &early, &os) == EFI_SUCCESS);
+    UINT64 low = 0, high = 0;
+    for (UINTN j = 0; j < os.Count; j++) {
+      OPPO_MEMORY_RANGE part = os.Free[j];
+      if (part.Base >= (1ULL << 32)) high += part.Length;
+      else {
+        assert(part.Base + part.Length <= (1ULL << 32));
+        low += part.Length;
+      }
+    }
+    assert(os.Count == 7 && low / 1024 == 796368 && high / 1024 == 2621712);
+    printf("Captured FDT: OS plan %zu extents, %llu low + %llu high = %llu KiB additional RAM.\n",
+           (size_t)os.Count, (unsigned long long)(low / 1024), (unsigned long long)(high / 1024),
+           (unsigned long long)(os.TotalBytes / 1024));
     OPPO_LK_RESERVATION_REVIEW review;
     assert(OppoReviewLkReservations(&view, &handoff, &early, &review) == EFI_SUCCESS);
     assert(review.CompleteFreeClaims == 5 && review.LogoMatchesAdsp);
@@ -219,6 +270,8 @@ static void run(const char *path, int capture)
     assert(i < handoff.ReservedCount);
     handoff.ReservedFlags[i] = OPPO_RESERVATION_BOOT_DATA;
     assert(OppoPlanLkGapMemory(&view, &handoff, &early, &plan) == EFI_ACCESS_DENIED);
+    assert(memcmp(&original, &plan, sizeof plan) == 0);
+    assert(OppoPlanLkOsMemory(&view, &handoff, &early, &plan) == EFI_ACCESS_DENIED);
     assert(memcmp(&original, &plan, sizeof plan) == 0);
     puts("Captured FDT: five independent gaps, 10248 KiB; movable CMA included in proof.");
     puts("Captured FDT: diagnostic plan = 0x2fff6000 low bytes and 0xa0000000 high bytes.");

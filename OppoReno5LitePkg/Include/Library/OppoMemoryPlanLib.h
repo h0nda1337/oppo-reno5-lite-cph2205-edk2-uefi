@@ -116,6 +116,14 @@ EFI_STATUS EFIAPI OppoPlanLkGapMemory (
   IN CONST OPPO_EARLY_MEMORY_PLAN *Early, OUT OPPO_ADDITIONAL_MEMORY_PLAN *Plan
   );
 
+/** Additional RAM for an EFI payload: intersect both diagnostic windows and the
+    reviewed gaps with this boot's free pages. Keep the CMA and movable requests
+    out under the same conditions as the two separate diagnostic plans. */
+EFI_STATUS EFIAPI OppoPlanLkOsMemory (
+  IN CONST OPPO_FDT_VIEW *View, IN CONST OPPO_BOOT_HANDOFF *Handoff,
+  IN CONST OPPO_EARLY_MEMORY_PLAN *Early, OUT OPPO_ADDITIONAL_MEMORY_PLAN *Plan
+  );
+
 typedef struct {
   UINT64 ConventionalBytes;
   UINT64 BootServicesBytes;

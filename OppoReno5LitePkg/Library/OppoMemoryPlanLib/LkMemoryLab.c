@@ -13,11 +13,14 @@ STATIC CONST OPPO_MEMORY_RANGE mWindows[] = {
 };
 STATIC CONST OPPO_MEMORY_RANGE mSsmr = {0x1a6000000ULL, 0x19000000ULL};
 
+typedef enum { DiagnosticWindows, DiagnosticGaps, OsWindowsAndGaps } PLAN_MODE;
+
 typedef struct {
   OPPO_ADDITIONAL_MEMORY_PLAN Plan;
   UINT64 SsmrFree;
   UINT64 Bytes[ARRAY_SIZE (mWindows)];
-  BOOLEAN GapsOnly;
+  PLAN_MODE Mode;
+  CONST OPPO_BOOT_HANDOFF *Handoff;
 } LAB_PLAN;
 
 STATIC BOOLEAN Property (CONST OPPO_FDT_VIEW *View, CONST CHAR8 *Path, CONST CHAR8 *Name,
@@ -225,16 +228,14 @@ EFI_STATUS EFIAPI OppoReviewLkReservations (
   return EFI_SUCCESS;
 }
 
-STATIC EFI_STATUS EFIAPI Collect (OPPO_MEMORY_RANGE R, VOID *Context)
+STATIC EFI_STATUS CollectWindows (LAB_PLAN *Lab, OPPO_MEMORY_RANGE R, CONST OPPO_MEMORY_RANGE *Windows,
+                                  UINTN Count, BOOLEAN CheckGap)
 {
-  LAB_PLAN *Lab = Context;
   OPPO_ADDITIONAL_MEMORY_PLAN *Plan = &Lab->Plan;
-  Lab->SsmrFree += Intersection (R, mSsmr).Length;
-  CONST OPPO_MEMORY_RANGE *Windows = Lab->GapsOnly ? mOppoRamGapWindows : mWindows;
-  UINTN Count = Lab->GapsOnly ? ARRAY_SIZE (mOppoRamGapWindows) : ARRAY_SIZE (mWindows);
   for (UINTN I = 0; I < Count; I++) {
     OPPO_MEMORY_RANGE Part = Intersection (R, Windows[I]);
     if (Part.Length == 0) continue;
+    if (CheckGap && !GapIsClear (Part, Lab->Handoff)) return EFI_ACCESS_DENIED;
     if (Plan->Count == ARRAY_SIZE (Plan->Free)) return EFI_OUT_OF_RESOURCES;
     UINTN Position = Plan->Count;
     while (Position > 0 && Plan->Free[Position - 1].Base > Part.Base) {
@@ -244,14 +245,27 @@ STATIC EFI_STATUS EFIAPI Collect (OPPO_MEMORY_RANGE R, VOID *Context)
     Plan->Free[Position] = Part;
     Plan->Count++;
     Plan->TotalBytes += Part.Length;
-    Lab->Bytes[Part.Base >= OPPO_RAM_LAB_HIGH] += Part.Length;
+    // In the OS profile a small gap cannot stand in for a missing main window.
+    if (!CheckGap || Lab->Mode == DiagnosticGaps) Lab->Bytes[Part.Base >= OPPO_RAM_LAB_HIGH] += Part.Length;
   }
   return EFI_SUCCESS;
 }
 
+STATIC EFI_STATUS EFIAPI Collect (OPPO_MEMORY_RANGE R, VOID *Context)
+{
+  LAB_PLAN *Lab = Context;
+  Lab->SsmrFree += Intersection (R, mSsmr).Length;
+  if (Lab->Mode != DiagnosticGaps) {
+    EFI_STATUS Status = CollectWindows (Lab, R, mWindows, ARRAY_SIZE (mWindows), FALSE);
+    if (Status != EFI_SUCCESS) return Status;
+  }
+  if (Lab->Mode == DiagnosticWindows) return EFI_SUCCESS;
+  return CollectWindows (Lab, R, mOppoRamGapWindows, ARRAY_SIZE (mOppoRamGapWindows), TRUE);
+}
+
 STATIC EFI_STATUS PlanMemory (
   CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff,
-  CONST OPPO_EARLY_MEMORY_PLAN *Early, BOOLEAN GapsOnly, OPPO_ADDITIONAL_MEMORY_PLAN *Plan
+  CONST OPPO_EARLY_MEMORY_PLAN *Early, PLAN_MODE Mode, OPPO_ADDITIONAL_MEMORY_PLAN *Plan
   )
 {
   OPPO_LK_MEMORY_INVENTORY Inventory;
@@ -263,16 +277,13 @@ STATIC EFI_STATUS PlanMemory (
     OPPO_MEMORY_RANGE R = Handoff->Reserved[I];
     if (R.Length == 0 || R.Length > MAX_UINT64 - R.Base) return EFI_COMPROMISED_DATA;
   }
-  Candidate.GapsOnly = GapsOnly;
+  Candidate.Mode = Mode;
+  Candidate.Handoff = Handoff;
   EFI_STATUS Status = OppoVisitLkFreePages (View, Handoff, Early, Collect, &Candidate, &Inventory);
   if (Status != EFI_SUCCESS) return Status;
   if (!BoardRanksMatch (&Inventory)) return EFI_UNSUPPORTED;
-  if ((!GapsOnly && Candidate.SsmrFree != mSsmr.Length) || Candidate.Bytes[0] == 0 || Candidate.Bytes[1] == 0)
+  if ((Mode != DiagnosticGaps && Candidate.SsmrFree != mSsmr.Length) || Candidate.Bytes[0] == 0 || Candidate.Bytes[1] == 0)
     return EFI_ACCESS_DENIED;
-  if (GapsOnly) {
-    for (UINTN I = 0; I < Candidate.Plan.Count; I++)
-      if (!GapIsClear (Candidate.Plan.Free[I], Handoff)) return EFI_ACCESS_DENIED;
-  }
   *Plan = Candidate.Plan;
   return EFI_SUCCESS;
 }
@@ -282,7 +293,7 @@ EFI_STATUS EFIAPI OppoPlanLkDiagnosticMemory (
   CONST OPPO_EARLY_MEMORY_PLAN *Early, OPPO_ADDITIONAL_MEMORY_PLAN *Plan
   )
 {
-  return PlanMemory (View, Handoff, Early, FALSE, Plan);
+  return PlanMemory (View, Handoff, Early, DiagnosticWindows, Plan);
 }
 
 EFI_STATUS EFIAPI OppoPlanLkGapMemory (
@@ -290,5 +301,13 @@ EFI_STATUS EFIAPI OppoPlanLkGapMemory (
   CONST OPPO_EARLY_MEMORY_PLAN *Early, OPPO_ADDITIONAL_MEMORY_PLAN *Plan
   )
 {
-  return PlanMemory (View, Handoff, Early, TRUE, Plan);
+  return PlanMemory (View, Handoff, Early, DiagnosticGaps, Plan);
+}
+
+EFI_STATUS EFIAPI OppoPlanLkOsMemory (
+  CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff,
+  CONST OPPO_EARLY_MEMORY_PLAN *Early, OPPO_ADDITIONAL_MEMORY_PLAN *Plan
+  )
+{
+  return PlanMemory (View, Handoff, Early, OsWindowsAndGaps, Plan);
 }

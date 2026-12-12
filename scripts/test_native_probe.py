@@ -155,13 +155,16 @@ class NativeProbeTests(unittest.TestCase):
         manifest={'purpose':'native-dxe-shell-lab','probe_only':False,'reset_request_after_seconds':1800,
                   'kernel_transport':'gzip','bootshim_used':False,'sd_acpi_boot_lab':True}
         require_lab_manifest(manifest,True,True)
+        require_lab_manifest(dict(manifest, os_lk_ram_lab=True), True, True)
         for change in (dict(acpi_profile_read_only_lab=True),dict(acpi_install_no_os_lab=True),
-                       dict(cpu_profile_read_only_lab=True),dict(reset_request_after_seconds=90),dict(sd_acpi_boot_lab=1)):
+                       dict(cpu_profile_read_only_lab=True),dict(reset_request_after_seconds=90),
+                       dict(sd_acpi_boot_lab=1), dict(os_lk_ram_lab=1)):
             with self.assertRaises(ValueError):require_lab_manifest(dict(manifest,**change),True,True)
         raw=lab_fixture(lab=True,lab_marker=NATIVE_MEMORY_LAB_MARKER+SD_ACPI_BOOT_LAB_MARKER,sd=True)
         with patch('prepare_native_lab.validate_transport',side_effect=lambda s,c,m,v:v(raw)):
             validate_lab(b'',b'',manifest)
             with self.assertRaises(ValueError):validate_lab(b'',b'',dict(manifest,sd_acpi_boot_lab=False))
+            with self.assertRaises(ValueError):validate_lab(b'',b'',dict(manifest,os_lk_ram_lab=True))
 
 
 if __name__=='__main__':unittest.main()

@@ -6,7 +6,7 @@ from uuid import UUID
 
 from inspect_native_firmware import (FD_BASE, FD_SIZE, FV_START, REQUIRED, inspect,
     ENTRY_PROBE_MARKER, MMU_PROBE_MARKER, NATIVE_LAB_MARKER, NATIVE_MEMORY_LAB_MARKER, ACPI_PROFILE_LAB_MARKER, ACPI_INSTALL_LAB_MARKER, CPU_PROFILE_LAB_MARKER, CPU_START_LAB_MARKER, PCD_DRIVER_GUID,
-    RAM_PAGE_SEC_MARKER, RAM_PAGE_BDS_MARKER, RAM_SWEEP_SEC_MARKER, RAM_SWEEP_BDS_MARKER,
+    OS_RAM_SEC_MARKER, RAM_PAGE_SEC_MARKER, RAM_PAGE_BDS_MARKER, RAM_SWEEP_SEC_MARKER, RAM_SWEEP_BDS_MARKER,
     RAM_GAP_SEC_MARKER, RAM_GAP_BDS_MARKER, require_entry_probe, require_native_lab, SD_ACPI_BOOT_LAB_MARKER, DISPLAY_PROBE_MARKER, LK_MEMORY_PROBE_MARKER)
 
 
@@ -78,6 +78,16 @@ def fixture(probe=False, mmu=False, lab=False, pcd_depex=b'\x06\x08', pcd_presen
 
 
 class NativeFirmwareTests(unittest.TestCase):
+    def test_os_ram_requires_sd_and_long_deadline(self):
+        for marker in (NATIVE_MEMORY_LAB_MARKER, NATIVE_MEMORY_LAB_MARKER + SD_ACPI_BOOT_LAB_MARKER):
+            raw = fixture(lab=True, ram_sec=OS_RAM_SEC_MARKER, lab_marker=marker, sd=True)
+            self.assertTrue(require_native_lab(raw)['os_lk_ram_lab'])
+        for sec, marker, sd in [(OS_RAM_SEC_MARKER, NATIVE_LAB_MARKER, True),
+                                (OS_RAM_SEC_MARKER, NATIVE_MEMORY_LAB_MARKER, False),
+                                (OS_RAM_SEC_MARKER * 2, NATIVE_MEMORY_LAB_MARKER, True)]:
+            with self.assertRaises(ValueError):
+                require_native_lab(fixture(lab=True, ram_sec=sec, lab_marker=marker, sd=sd))
+
     def test_gap_profile_rejects_sweep_swaps(self):
         sec, bds = RAM_GAP_SEC_MARKER, RAM_GAP_BDS_MARKER
         report = require_native_lab(fixture(lab=True, ram_sec=sec, lab_marker=bds))

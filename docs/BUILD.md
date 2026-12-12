@@ -295,6 +295,18 @@ recuperación desde una aplicación bloqueada. Un build correcto no demuestra qu
 estos componentes funcionen en el OPPO. La prueba física requiere una estrategia
 de retorno.
 
+## RAM baja y alta para aplicaciones EFI en microSD
+
+Para compilar el perfil de RAM con el controlador de microSD de laboratorio se usan estas opciones.
+
+```sh
+EDK2_SOURCE=/ruta/a/edk2 NATIVE_SD_BOOT_LAB=1 NATIVE_SD_POWER_LAB=1 \
+  NATIVE_SD_FAST_READ_LAB=1 NATIVE_EXTRA_MEMORY_LAB=1 NATIVE_OS_RAM_LAB=1 \
+  bash scripts/build_native_firmware.sh
+```
+
+El FD queda en `.build/native/sd-boot-os-ram-lab/OPPONATIVE.fd`. Si se añade `NATIVE_SD_ACPI_BOOT_LAB=1`, la salida es `.build/native/sd-acpi-boot-os-ram-lab/OPPONATIVE.fd`. El inspector distingue la política de RAM y la opción ACPI. El manifiesto privado comprueba ambas contra el firmware. [Intervalos y validación](HARDWARE_VALIDATION.md#ram-baja-y-alta-en-el-perfil-de-arranque-desde-microsd)
+
 ## Laboratorio de instalación ACPI
 
 ```console
