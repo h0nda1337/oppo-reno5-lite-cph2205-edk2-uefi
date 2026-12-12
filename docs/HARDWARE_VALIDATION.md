@@ -355,6 +355,14 @@ Se comprobó el modelo del FDT en el host con ASan/UBSan y en AArch64 emulado. E
 
 El invitado de 1536 MiB produjo las mismas dos cifras que el modelo de la placa aun cuando **todos los candidatos quedaban fuera de su RAM física**. Al interpretar el **mapa EFI final del teléfono**, hace falta cotejar esos contadores con los bancos que reporta LK y con los propietarios de las páginas. Una unión de cero excluiría una asignación contigua posterior que respete el mapa proyectado. La propiedad anterior a esa entrega sigue requiriendo evidencia de la placa.
 
+**CPH2205, 12 de diciembre de 2026.** EDK2 abrió `LINUX.EFI` desde la microSD con cuatro bits a 13 MHz. Linux mostró `GAPS ABSENT KIB 317440` y `CMA REACH UNION KIB 0`. Los 31 intervalos de 10 MiB carecían de descriptor en el mapa EFI de este arranque. Al proyectar su incorporación y conservar los demás huecos y reservas, ninguna ubicación alineada a 16 MiB para una CMA contigua de 400 MiB alcanzó esas páginas.
+
+En esa misma pantalla se leyeron 870 336 KiB de RAM EFI baja, 2 619 588 KiB de RAM EFI alta y 409 600 KiB reservados en el intervalo histórico de SSMR. La suma EFI de propósito general fue 3 489 924 KiB. Linux registró **3 307 056 KiB** en `MemTotal`, incluidos 65 536 KiB de CMA. La sonda solo leyó metadatos.
+
+Al cotejar los 31 intervalos en el PC, los 317 440 KiB quedaron íntegramente dentro del primer banco, los bloques libres de LK y la RAM ordinaria de la captura anterior de Android. Queda pendiente identificar al propietario efectivo de esas páginas antes de la entrega EFI en el mismo arranque que vaya a habilitarlas.
+
+Para esta medición se reutilizó la imagen de recovery de la prueba anterior tras verificar su hash y los 91 archivos de su manifiesto de compilación. Fastboot confirmó la restauración del recovery original. Android completó el arranque con 83 % de batería. Se retiraron los dos archivos del diagnóstico después de comprobar sus hashes y se verificó el hash del cargador que ya estaba en la microSD.
+
 ### Recursos de placa que condicionan los controladores
 
 * **UFS.** El FDT del equipo identifica `mediatek,mt8183-ufshci` en `0x11270000` (longitud `0x2300`) y la PHY en `0x11fa0000`. El host declara SPI 104, ocho relojes (`ufs`, `ufs_tick`, `ufs_axi`, `unipro_tick`, `unipro_mbist`, `aes_top`, `aes_infra`, `aes_bclk`), tres resets y suministros `vcc`/`vccq2`. El transporte de laboratorio presupone un controlador en exclusiva y una región DMA coherente. El modelo PCI de la VM proporciona esa región. Para el MT6779 faltan la secuencia de potencia y enlace del fabricante, las restricciones DMA y la retirada segura del controlador. [Referencia OPPO de UFS](https://github.com/oppo-source/android_kernel_oppo_mt6779/tree/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/scsi/ufs)
