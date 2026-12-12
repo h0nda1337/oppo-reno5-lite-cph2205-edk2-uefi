@@ -11,3 +11,5 @@
 *.fdf text eol=lf
 *.dec text eol=lf
 *.inc text eol=lf
+*.dts text eol=lf
+Kbuild text eol=lf

@@ -300,6 +300,25 @@ El mapa EFI de propósito general y el total utilizable de Linux coincidieron co
 
 La prueba comenzó con 82 % de batería. Fastboot confirmó la escritura del recovery original y Android completó el arranque con 83 %. Tras montarse la microSD se verificaron los hashes de los dos archivos temporales, se retiraron y se comprobó el cargador EFI que ya estaba en la tarjeta.
 
+### Identificación de la CMA asignada al dispositivo en Linux
+
+El observador `ram_owner_observer` consulta un dispositivo de plataforma con el bloqueo del dispositivo adquirido. Comprueba el controlador asociado, resuelve el enlace `memory-region` y compara el área CMA del dispositivo con la que Linux inicializó para esa región reutilizable. Solo informa la base y el tamaño cuando ambas referencias coinciden. La consulta lee metadatos del kernel. El controlador CMA de referencia de OPPO realiza esa misma asignación durante la inicialización del dispositivo. [Asignación y liberación de CMA en el kernel de OPPO](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/kernel/dma/contiguous.c#L229-L245)
+
+**Configuración del teléfono inspeccionada en PC.** En las copias originales de `boot` y `recovery` del CPH2205, la configuración integrada del kernel indica `CONFIG_MTK_SSMR=y`, `CONFIG_DMA_CMA=y`, `CONFIG_OF_RESERVED_MEM=y` y `CONFIG_EFI=n`. Ambos kernels exigen firma y versiones de símbolos para módulos. El diagnóstico actual arranca otro kernel por EFI y ACPI. Para obtener una lectura física de la asignación hará falta un arranque que ejecute el controlador de la placa y permita observar su región en esa misma sesión.
+
+**Cuatro arranques de Linux ARM64 en QEMU.** AAVMF entregó al kernel Debian `6.12.117+deb13-arm64` el árbol de dispositivos de una máquina de 7 GiB. Linux asignó ambos pools dinámicos en los cuatro arranques. En los cuatro reportó 7 091 540 KiB en `MemTotal` y 491 520 KiB en `CmaTotal`. El observador identificó el enlace de cada arranque aun cuando esos dos contadores eran idénticos.
+
+| Estado del dispositivo sintético | Resultado del observador | Búfer DMA del consumidor |
+| --- | --- | --- |
+| Controlador asociado al pool alto | Base `0x1a6000000`, 400 MiB | 64 KiB asignados y liberados dentro del pool alto |
+| Controlador asociado al pool bajo | Base `0xa0000000`, 16 MiB | 64 KiB asignados y liberados dentro del pool bajo |
+| Controlador presente, propiedad `memory-region` ausente | `NO MATCH` | Ninguna solicitud |
+| El árbol apunta al pool alto, controlador sin cargar | `NO DRIVER` | Ninguna solicitud |
+
+El ensayo se reproduce en PC con `bash scripts/test_linux_cma_consumer.sh /ruta/Image /ruta/headers-arm64`. Requiere AAVMF, QEMU AArch64, dtc con herramientas de overlays, cpio, GCC cruzado y el árbol de compilación de módulos correspondiente a ese kernel. El script genera un initramfs y ejecuta las máquinas sin disco. El consumidor que solicita y libera el búfer solo se enlaza al dispositivo sintético de QEMU.
+
+**Comprobación de compilación para MT6779.** La rama pública Android 13 del F19 anuncia Linux 4.19.191, la misma versión base que se identificó en la imagen original de recovery del CPH2205. Al preparar esa rama con la configuración del teléfono, `olddefconfig` se detuvo en `arch/arm64/kernel/rootguard/Kconfig`. El enlace apunta a `vendor/oplus/kernel/secureguard/rootguard/` y el repositorio complementario de esa revisión carece del directorio. Queda pendiente la compilación del observador para el kernel del teléfono. [Kernel de referencia](https://github.com/oppo-source/android_kernel_oppo_mt6779/tree/235dfa346382bc864a73f37d2753cd491a072570) · [Árbol complementario de OPPO](https://github.com/oppo-source/android_kernel_modules_oppo_mt6779/tree/254995e7a3b5c911836c70ffea7f7c5fec55369a/vendor/oplus/kernel)
+
 ### Recursos de placa que condicionan los controladores
 
 * **UFS.** El FDT del equipo identifica `mediatek,mt8183-ufshci` en `0x11270000` (longitud `0x2300`) y la PHY en `0x11fa0000`. El host declara SPI 104, ocho relojes (`ufs`, `ufs_tick`, `ufs_axi`, `unipro_tick`, `unipro_mbist`, `aes_top`, `aes_infra`, `aes_bclk`), tres resets y suministros `vcc`/`vccq2`. El transporte de laboratorio presupone un controlador en exclusiva y una región DMA coherente. El modelo PCI de la VM proporciona esa región. Para el MT6779 faltan la secuencia de potencia y enlace del fabricante, las restricciones DMA y la retirada segura del controlador. [Referencia OPPO de UFS](https://github.com/oppo-source/android_kernel_oppo_mt6779/tree/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/scsi/ufs)

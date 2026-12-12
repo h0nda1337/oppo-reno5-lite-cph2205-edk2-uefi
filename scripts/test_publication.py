@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-2-Clause
 import unittest
 
-from check_publication import ROOT, REVIEWED_IMAGES, validate
+from check_publication import ADDITIONAL_TEXT_SOURCES, ROOT, REVIEWED_IMAGES, validate
 
 
 class PublicationTests(unittest.TestCase):
@@ -32,6 +32,16 @@ class PublicationTests(unittest.TestCase):
                            ('docs/example.md', b'\0binary')]:
             with self.assertRaises(ValueError):
                 validate(name, data)
+
+    def test_cma_build_inputs_are_scoped_and_checked_as_text(self):
+        for name in ADDITIONAL_TEXT_SOURCES:
+            validate(name, (ROOT/name).read_bytes())
+            for data in (b'\0binary', b'ro.serialno=private-example\n'):
+                with self.assertRaises(ValueError):
+                    validate(name, data)
+        for name in ('scripts/other/Kbuild', 'evidence/captured.dts'):
+            with self.assertRaises(ValueError):
+                validate(name, b'unreviewed')
 
 
 if __name__ == '__main__':

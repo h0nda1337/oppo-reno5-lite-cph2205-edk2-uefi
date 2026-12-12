@@ -11,6 +11,11 @@ ALLOWED_ROOT_FILES = {'README.md', 'LICENSE', 'AGENTS.md', '.gitignore', '.gitat
 ALLOWED_DIRS = {'docs', 'scripts', 'evidence', 'OppoReno5LitePkg', '.github'}
 ALLOWED_SUFFIXES = {'.md', '.py', '.json', '.c', '.h', '.s', '.asm', '.inf',
                     '.dsc', '.fdf', '.dec', '.inc', '.yml', '.yaml', '.txt', '.patch', '.sh'}
+ADDITIONAL_TEXT_SOURCES = {
+    'scripts/linux-ram-observer/Kbuild',
+    'scripts/qemu-hardware/cma-consumer/Kbuild',
+    'scripts/qemu-hardware/cma-consumer/pools.dts',
+}
 # Owner explicitly requested these photographs. Reviewed visually; camera EXIF
 # and other APP metadata removed, keeping only orientation and its ICC profile.
 # Exact bytes are pinned; this is not a general permission to publish images.
@@ -144,7 +149,7 @@ def validate(name, data):
     if name not in ALLOWED_ROOT_FILES:
         if len(path.parts) < 2 or path.parts[0] not in ALLOWED_DIRS:
             raise ValueError('Path requires publication review: ' + name)
-        if path.suffix.lower() not in ALLOWED_SUFFIXES:
+        if path.suffix.lower() not in ALLOWED_SUFFIXES and name not in ADDITIONAL_TEXT_SOURCES:
             raise ValueError('Unexpected publication file type: ' + name)
     if len(data) > 512 * 1024 or b'\0' in data:
         raise ValueError('Large/binary file requires separate review: ' + name)
