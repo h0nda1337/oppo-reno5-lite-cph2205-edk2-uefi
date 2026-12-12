@@ -142,7 +142,8 @@ static void lab_synthetic(UINT8 *raw, UINTN bytes, OPPO_FDT_VIEW *view)
     {"/reserved-memory/wifi-reserve-memory", "size"},
     {"/reserved-memory/ssmr-reserved-cma_memory", "alignment"},
     {"/reserved-memory/ssmr-reserved-cma_memory", "alloc-range"},
-    {"/ssmr", "memory-region"}
+    {"/ssmr", "memory-region"},
+    {"/ssmr", "status"}
   };
   for (UINTN i = 0; i < ARRAY_SIZE(cases); i++) {
     const void *value;

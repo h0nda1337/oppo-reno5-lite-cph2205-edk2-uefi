@@ -71,11 +71,15 @@ STATIC BOOLEAN WindowIs (CONST OPPO_FDT_VIEW *View, CONST CHAR8 *Path, CONST CHA
          Number ((CONST UINT8 *)Data + 8, 8) == Length;
 }
 
+STATIC BOOLEAN NodeEnabled (CONST OPPO_FDT_VIEW *View, CONST CHAR8 *Path)
+{
+  return Absent (View, Path, "status") || TextIs (View, Path, "status", "okay") ||
+         TextIs (View, Path, "status", "ok");
+}
+
 STATIC BOOLEAN ActiveRequest (CONST OPPO_FDT_VIEW *View, CONST CHAR8 *Path)
 {
-  return Absent (View, Path, "reg") &&
-         (Absent (View, Path, "status") || TextIs (View, Path, "status", "okay") ||
-          TextIs (View, Path, "status", "ok"));
+  return NodeEnabled (View, Path) && Absent (View, Path, "reg");
 }
 
 typedef struct {
@@ -98,8 +102,7 @@ STATIC BOOLEAN DynamicProfile (CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOF
   CONST VOID *Data;
   if (Handoff->DynamicReservationCount != ARRAY_SIZE (mLowRequests) + 1 ||
       Handoff->UnresolvedReservationCount != 0 || !Handoff->FdtPhysicalAddressRecorded ||
-      !(Absent (View, Parent, "status") || TextIs (View, Parent, "status", "okay") ||
-        TextIs (View, Parent, "status", "ok")) ||
+      !NodeEnabled (View, Parent) || !NodeEnabled (View, "/ssmr") ||
       !ValueIs (View, Parent, "#address-cells", 4, 2) ||
       !ValueIs (View, Parent, "#size-cells", 4, 2) || !Property (View, Parent, "ranges", 0, &Data))
     return FALSE;

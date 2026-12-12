@@ -172,7 +172,7 @@ def board_requests(nodes, ranks):
             # The generic allocator ignores the singular alloc-range property.
             window = (0x40000000, 0x1c0000000)
         else:
-            if props.get("no-map") != b"" or len(props.get("alloc-ranges", b"")) != 16:
+            if props.get("no-map") != b"" or "reusable" in props or len(props.get("alloc-ranges", b"")) != 16:
                 raise ValueError("Unexpected no-map allocation window")
             # Bound enumeration to this board's geometry even on damaged input.
             if alignment < 65536:
@@ -202,6 +202,23 @@ def low_cma_only_ranges(outside_low_requests, cma_coverage, first_rank, excluded
     return complete_pages(merge_ranges(only_cma))
 
 
+def ssmr_consumer_matches(nodes):
+    path = "/reserved-memory/" + CMA_NAME
+    props = nodes.get(path, {})
+    handle = props.get("phandle", b"")
+    consumer = nodes.get("/ssmr", {})
+    enabled = (None, b"ok\0", b"okay\0")
+    if (len(handle) != 4 or int.from_bytes(handle, "big") in (0, 0xffffffff)
+            or props.get("linux,phandle", handle) != handle
+            or nodes.get("/reserved-memory", {}).get("status") not in enabled
+            or props.get("status") not in enabled or consumer.get("status") not in enabled
+            or props.get("compatible") != b"shared-dma-pool\0" or props.get("reusable") != b"" or "no-map" in props
+            or consumer.get("memory-region") != handle or consumer.get("compatible") != b"mediatek,trusted_mem\0"):
+        return False
+    return not any(other != path and handle in (node.get("phandle"), node.get("linux,phandle"))
+                   for other, node in nodes.items())
+
+
 def dynamic_coverage(nodes, ranks, fixed, candidates, named_cma=None):
     """Board-specific upper bound. Only permanent fixed ranges constrain placement."""
     coverage = request_coverage(nodes, ranks, fixed)
@@ -214,11 +231,7 @@ def dynamic_coverage(nodes, ranks, fixed, candidates, named_cma=None):
               "outside_all_six_ranges": [{"base": hex(a), "end_exclusive": hex(b)} for a, b in outside_all]}
     if named_cma is not None:
         props = nodes["/reserved-memory/" + CMA_NAME]
-        phandle = props.get("phandle", b"")
-        consumer = nodes.get("/ssmr", {})
-        if (len(phandle) != 4 or int.from_bytes(phandle, "big") in (0, 0xffffffff) or
-                consumer.get("memory-region") != phandle or consumer.get("compatible") != b"mediatek,trusted_mem\0" or
-                consumer.get("status") not in (None, b"ok\0", b"okay\0") or
+        if (not ssmr_consumer_matches(nodes) or
                 len(props.get("alloc-range", b"")) != 16 or subtract([named_cma], cma)):
             raise ValueError("Cannot match the SSMR observation to the board profile")
         declared = interval(*struct.unpack(">QQ", props["alloc-range"]))
@@ -229,14 +242,17 @@ def dynamic_coverage(nodes, ranks, fixed, candidates, named_cma=None):
     return report
 
 
-def historical_ssmr(log, props, iomem, ranks):
+def historical_ssmr(log, props, iomem, ranks, *, nodes=None):
     """Cross-check a named kernel allocation without importing unrelated log data."""
     pattern = re.compile(r"\bmemory-ssmr:\s+resource base=(0x[\da-fA-F]+), size=(0x[\da-fA-F]+)\s*$")
     values = set()
-    for line in log.splitlines():
+    lines = log.splitlines()
+    resource_lines = []
+    for index, line in enumerate(lines):
         match = pattern.search(line)
         if match:
             values.add(interval(*(int(n, 16) for n in match.groups())))
+            resource_lines.append(index)
     if len(values) != 1:
         raise ValueError("Missing or ambiguous historical SSMR allocation")
     start, end = values.pop()
@@ -252,8 +268,17 @@ def historical_ssmr(log, props, iomem, ranks):
     reserved = [r for child, name, r in entries if child and name == "reserved"]
     if subtract([(start, end)], banks) or subtract([(start, end)], reserved):
         raise ValueError("Historical SSMR lacks reserved RAM coverage in the iomem capture")
-    return {"base": hex(start), "end_exclusive": hex(end), "size_bytes": end - start,
-            "source": "historical kernel allocation matched to captured reserved RAM"}
+    report = {"base": hex(start), "end_exclusive": hex(end), "size_bytes": end - start,
+              "source": "historical kernel allocation matched to captured reserved RAM"}
+    if nodes is not None:
+        # Accept bare messages or the stock kernel timestamp, CPU and task prefix.
+        prefix = r"^\s*(?:\[\s*\d+\.\d+\]\s*)?(?:\(\d+\))?(?:\[\d+:[^\]\r\n]+\])?\s*"
+        resource = re.compile(prefix + pattern.pattern)
+        attached = re.compile(prefix + r"trusted_mem ssmr: assigned reserved memory node " + re.escape(CMA_NAME) + r"\s*$")
+        report["stock_consumer_attachment_observed"] = ssmr_consumer_matches(nodes) and all(
+            resource.match(lines[i]) and i + 1 < len(lines) and attached.match(lines[i + 1])
+            for i in resource_lines)
+    return report
 
 
 def descending_layout(available, requests):
@@ -549,7 +574,7 @@ def inspect(raw, iomem, ssmr_log=None, *, analyze_dynamic=False, replay=False, r
     named_cma = None
     if ssmr_log is not None:
         ssmr = historical_ssmr(
-            ssmr_log, nodes["/reserved-memory/ssmr-reserved-cma_memory"], iomem, ranks)
+            ssmr_log, nodes["/reserved-memory/" + CMA_NAME], iomem, ranks, nodes=nodes)
         report["historical_ssmr"] = ssmr
         named_cma = (int(ssmr["base"], 16), int(ssmr["end_exclusive"], 16))
     if analyze_dynamic:

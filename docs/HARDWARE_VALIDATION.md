@@ -284,6 +284,8 @@ El perfil de RAM para sistemas operativos comprueba que las tablas de LK de ese 
 
 Los tres arranques registraron 3 145 728 KiB de RAM EFI baja y 65 536 KiB de CMA de Linux. En el PC se compiló e inspeccionó el firmware ARM64. El planificador ejecutado con la captura del teléfono entregó los siete intervalos ya revisados.
 
+**Comprobación independiente con Android de fábrica.** Dos líneas consecutivas del registro histórico del CPH2205 identifican primero la base y el tamaño de la reserva y después su asignación al dispositivo `trusted_mem ssmr`. El kernel de OPPO emite la segunda línea cuando la inicialización de la región para ese dispositivo devuelve éxito. El inspector cruzó los dos mensajes con el enlace único `memory-region` en el árbol capturado y con los 400 MiB de RAM reservados en `iomem`. Su campo `stock_consumer_attachment_observed` registra esa observación histórica. La prueba con Linux por EFI que figura a continuación mide qué intervalo recibió como reservado en otro arranque. [Asignación al dispositivo en el kernel de OPPO](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/of/of_reserved_mem.c#L321-L352)
+
 **Ejecución física en el CPH2205.** La primera fotografía muestra que EDK2 instaló ACPI y abrió el kernel ARM64 desde la microSD con cuatro bits a 13 MHz. La segunda muestra `SSMR RESERVED KIB 409600`. Linux recibió los 400 MiB completos de ese intervalo como memoria EFI reservada.
 
 | Contador del mismo arranque físico | KiB |

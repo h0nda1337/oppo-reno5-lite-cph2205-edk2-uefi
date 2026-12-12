@@ -65,6 +65,7 @@ reserved-memory {
 };
 ssmr {
   compatible = "mediatek,trusted_mem";
+  status = "okay";
   memory-region = <&cma>;
 };
   psci { compatible = "arm,psci-1.0"; method = "smc"; };

@@ -122,6 +122,37 @@ class LkMemoryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 historical_ssmr(bad_log, props, bad_map, banks)
 
+    def test_ssmr_driver_attachment_needs_matching_log_pair_and_consumer(self):
+        handle = struct.pack(">I", 15)
+        path = "/reserved-memory/" + CMA_NAME
+        pool = {"size": struct.pack(">Q", 0x2000), "alignment": struct.pack(">Q", 0x1000),
+                "compatible": b"shared-dma-pool\0", "phandle": handle, "reusable": b""}
+        consumer = {"compatible": b"mediatek,trusted_mem\0", "memory-region": handle}
+        nodes = {"/reserved-memory": {}, path: pool, "/ssmr": consumer}
+        banks = [(0x100000000, 0x110000000)]
+        iomem = "100000000-10fffffff : System RAM\n  100001000-100002fff : reserved"
+        resource = "[ 1.000001] (0)[1:swapper/0]memory-ssmr: resource base=0x100001000, size=0x2000"
+        assigned = "[ 1.000002] (0)[1:swapper/0]trusted_mem ssmr: assigned reserved memory node " + CMA_NAME
+        pair = resource + "\n" + assigned
+
+        def observed(log=pair, tree=nodes):
+            return historical_ssmr(log, tree[path], iomem, banks, nodes=tree)["stock_consumer_attachment_observed"]
+
+        self.assertTrue(observed())
+        self.assertTrue(observed(tree={**nodes, path: {**pool, "linux,phandle": handle}}))
+        for log in (resource, assigned + "\n" + resource, pair.replace("]trusted_mem", "]untrusted_mem"),
+                    pair.replace("]trusted_mem", "]other: trusted_mem"), pair + "\n" + resource,
+                    pair.replace("\n", "\nnew boot\n"), pair.replace(CMA_NAME, "other_pool")):
+            with self.subTest(log=log):
+                self.assertFalse(observed(log=log))
+        for changes in ({"/ssmr": {**consumer, "status": b"disabled\0"}},
+                        {"/ssmr": {**consumer, "memory-region": handle + handle}},
+                        {"/reserved-memory": {"status": b"disabled\0"}},
+                        {path: {**pool, "no-map": b""}}, {path: {**pool, "linux,phandle": b"1234"}},
+                        {"/other": {"phandle": handle}}, {"/other": {"linux,phandle": handle}}):
+            with self.subTest(changes=changes):
+                self.assertFalse(observed(tree={**nodes, **changes}))
+
     def test_lk_checkpoint_binds_releases_to_the_following_handoff(self):
         buffers = {"one": (0x1000, 0x2000), "two": (0x3000, 0x3800)}
         first = "[10] mblock_create mblock start: 0x1000 size: 0x1000 name: one"
