@@ -43,6 +43,11 @@ def subtract(ranges, blocked):
     return ranges
 
 
+def complete_pages(ranges):
+    aligned = [((a + 4095) & ~4095, b & ~4095) for a, b in ranges]
+    return sorted((a, b) for a, b in aligned if a < b)
+
+
 def lk_layout(props):
     # Little-endian LK ABI. The surrounding FDT reg property is big-endian.
     ranks_blob = props["orig_dram_info"]
@@ -179,18 +184,22 @@ def board_requests(nodes, ranks):
     return requests
 
 
-def dynamic_coverage(nodes, ranks, fixed, candidates):
-    """Board-specific upper bound. Only permanent fixed ranges constrain placement."""
+def request_coverage(nodes, ranks, fixed):
     available = subtract(merge_ranges(ranks), fixed)
-    occupied = []
+    coverage = {}
     for request in board_requests(nodes, ranks):
         spans = possible_allocations(available, [request.window], request.size, request.alignment)
         if not spans:
             raise ValueError("No possible allocation for " + request.name)
-        if request.name == CMA_NAME:
-            cma = spans
-        else:
-            occupied.extend(spans)
+        coverage[request.name] = spans
+    return coverage
+
+
+def dynamic_coverage(nodes, ranks, fixed, candidates):
+    """Board-specific upper bound. Only permanent fixed ranges constrain placement."""
+    coverage = request_coverage(nodes, ranks, fixed)
+    cma = coverage.pop(CMA_NAME)
+    occupied = [span for ranges in coverage.values() for span in ranges]
     outside_low = subtract(candidates, merge_ranges(occupied))
     outside_all = subtract(outside_low, cma)
     return {"outside_five_no_map_bytes": sum(b-a for a, b in outside_low),
@@ -322,7 +331,120 @@ def replay_linux(nodes, ranks, free, owners, fixed, fixed_no_map, boot_data, iom
     return report
 
 
-def inspect(raw, iomem, ssmr_log=None, *, analyze_dynamic=False, replay=False):
+# These seven temporary buffers are the only releases reviewed for this board.
+BOOT_BUFFERS = frozenset(('kernel_addr_mb', 'ramdisk_addr_mb', 'dtb_kernel_addr_mb',
+                          'scratch_addr_mb', 'lk_addr_mb', 'logo_db_addr_pa', 'pl-bootarg'))
+
+
+def final_lk_owners(nodes, owners):
+    """Correlate the early v2 owner table with the later mblock-N nodes in the FDT."""
+    block = nodes['/memory']['mblock_info']
+    early = {}
+    for index, span in enumerate(owners):
+        offset = 3096 + 152 * index
+        name, nul, _ = block[offset+20:offset+148].partition(b'\0')
+        if not nul or not re.fullmatch(rb'[A-Za-z0-9_-]+', name):
+            raise ValueError('Unknown LK owner name layout')
+        name = name.decode('ascii')
+        mapped, = struct.unpack_from('<I', block, offset+16)
+        if mapped not in (0, 1) or name in early:
+            raise ValueError('Ambiguous LK owner')
+        early[name] = span, mapped
+    final = set()
+    indices = set()
+    for path, props in nodes.items():
+        if not path.startswith('/reserved-memory/mblock-'):
+            continue
+        match = re.fullmatch(r'/reserved-memory/mblock-([1-9]\d*)-([A-Za-z0-9_-]+)', path)
+        if not match or match[2] not in early:
+            raise ValueError('Unknown final LK reservation')
+        index, name = int(match[1]), match[2]
+        (start, end), mapped = early[name]
+        if (name in final or index in indices or props.get('status') not in (None, b'ok\0', b'okay\0')
+                or props.get('reg') != struct.pack('>QQ', start, end-start)
+                or props.get('no-map') != (None if mapped else b'') or 'reusable' in props):
+            raise ValueError('Final LK reservation differs from its early owner')
+        final.add(name)
+        indices.add(index)
+    if not final or indices != set(range(1, len(final)+1)) or set(early) - final != BOOT_BUFFERS:
+        raise ValueError('Incomplete final LK reservation set')
+    return {name: early[name][0] for name in sorted(BOOT_BUFFERS)}
+
+
+def check_lk_release_log(log, buffers, kernel_base, ramdisk):
+    """Require a continuous return sequence, sanity check and matching final handoff."""
+    lines = log.splitlines()
+    release = re.compile(r'\[(\d+)\]\s+mblock_create mblock start: (0x[\da-fA-F]+) '
+                         r'size: (0x[\da-fA-F]+) name: ([\w-]+)\s*$')
+    handoff = re.compile(r'\[(\d+)\]\s+booting linux @ (0x[\da-fA-F]+), '
+                         r'ramdisk @ (0x[\da-fA-F]+) \((\d+)\)\s*$')
+    copies = 0
+    for index, line in enumerate(lines):
+        if 'mblock_sanity_check:' not in line:
+            continue
+        ok = re.match(r'^\s*\[(\d+)\]\s+mblock_sanity_check:PASS\s*$', line)
+        if not ok or index < len(buffers):
+            raise ValueError('Incomplete LK release checkpoint')
+        start = index - len(buffers)
+        if start > 0 and 'mblock_create mblock start:' in lines[start-1]:
+            raise ValueError('Unexpected additional LK release')
+        observed = {}
+        last_tick = -1
+        for entry in lines[start:index]:
+            m = release.fullmatch(entry.strip())
+            if not m or int(m[1]) < last_tick or m[4] in observed:
+                raise ValueError('Incomplete or duplicated LK release')
+            observed[m[4]] = interval(int(m[2], 16), int(m[3], 16))
+            last_tick = int(m[1])
+        if observed != buffers or last_tick > int(ok[1]):
+            raise ValueError('LK releases differ from the FDT')
+        # Match a handoff in the same timestamped run. Stop at other LK boots
+        # or allocator events instead of borrowing a later handoff.
+        last_tick = int(ok[1])
+        matched = False
+        for entry in lines[index+1:index+33]:
+            tick = re.match(r'^\s*\[(\d+)\]', entry)
+            if (not tick or int(tick[1]) < last_tick or
+                    'mblock_create' in entry or 'mblock_sanity_check:' in entry):
+                break
+            last_tick = int(tick[1])
+            m = handoff.fullmatch(entry.strip())
+            if m:
+                if (int(m[2], 16) != kernel_base or
+                        interval(int(m[3], 16), int(m[4])) != ramdisk):
+                    raise ValueError('LK handoff differs from the captured boot arguments')
+                matched = True
+                break
+        if not matched:
+            raise ValueError('Missing matching final LK handoff')
+        copies += 1
+    if not copies:
+        raise ValueError('No LK release checkpoint')
+    return copies
+
+
+def released_buffer_report(nodes, owners, ranks, protected, fixed_no_map, iomem, log, image, ramdisk):
+    buffers = final_lk_owners(nodes, owners)
+    if (buffers['kernel_addr_mb'][0] != image[0] or subtract([image], [buffers['kernel_addr_mb']])
+            or subtract([ramdisk], [buffers['ramdisk_addr_mb']])):
+        raise ValueError('Boot payload outside its LK buffer')
+    copies = check_lk_release_log(log, buffers, image[0], ramdisk)
+    # LK returned the whole FDT slot, but the payload is still using the tree.
+    unusable = [*protected, buffers['dtb_kernel_addr_mb']]
+    ordinary = subtract(linux_ram(iomem), unusable)
+    reachable = request_coverage(nodes, ranks, fixed_no_map)
+    rows = {}
+    for name, span in buffers.items():
+        pages = complete_pages(intersect([span], ordinary))
+        blockers = [key for key, spans in reachable.items() if intersect(pages, spans)]
+        clear = complete_pages(subtract(pages, merge_ranges(s for key in blockers for s in reachable[key])))
+        rows[name] = dict(buffer_bytes=span[1]-span[0], ordinary_bytes=sum(b-a for a, b in pages),
+                          outside_dynamic_bytes=sum(b-a for a, b in clear), possible_requests=blockers)
+    return dict(scope='historical LK releases; no OS memory added', matching_log_sequences=copies,
+                retained_owners=len(owners)-len(buffers), buffers=rows)
+
+
+def inspect(raw, iomem, ssmr_log=None, *, analyze_dynamic=False, replay=False, release_log=None):
     nodes = parse_fdt(raw)
     if nodes["/"]["compatible"] != b"mediatek,MT6779\0":
         raise ValueError("Unexpected platform")
@@ -377,8 +499,7 @@ def inspect(raw, iomem, ssmr_log=None, *, analyze_dynamic=False, replay=False):
     # Exclude the whole LK-owned image/FDT/ramdisk areas, even when Linux
     # subsequently frees them. Keep only full pages supported by all sources.
     candidates = subtract(intersect(free, linux_ram(iomem)), protected + owners)
-    aligned = [((a + 4095) & ~4095, b & ~4095) for a, b in candidates]
-    pages = sorted((a, b) for a, b in aligned if a < b)
+    pages = complete_pages(candidates)
     def describe(ranges):
         return [{"base": hex(a), "end_exclusive": hex(b)} for a, b in ranges]
     report = {"scope": "offline candidates; no allocation or MMU change", "ranks": describe(ranks),
@@ -386,6 +507,9 @@ def inspect(raw, iomem, ssmr_log=None, *, analyze_dynamic=False, replay=False):
             "lk_owners": len(owners), "dynamic_requests": dynamic,
             "candidate_ranges": describe(pages), "candidate_bytes": sum(b-a for a,b in pages),
             "candidate_bytes_above_4g": sum(max(0, b-max(a, 1 << 32)) for a,b in pages)}
+    if release_log is not None:
+        report['lk_releases'] = released_buffer_report(nodes, owners, ranks, protected, fixed_no_map,
+                                                       iomem, release_log, image, ramdisk)
     if analyze_dynamic:
         report["dynamic_coverage"] = dynamic_coverage(nodes, ranks, fixed_no_map, pages)
     if ssmr_log is not None:
@@ -409,10 +533,12 @@ def main():
     parser.add_argument("--dynamic-coverage", action="store_true", help="Test every allowed placement of the six dynamic requests")
     parser.add_argument("--replay-linux", action="store_true",
                         help="Compare top-down allocation orders with the captured Linux resource tree")
+    parser.add_argument("--lk-release-log", type=Path, help="Private LK log with the final mblock release sequence")
     args = parser.parse_args()
+    releases = args.lk_release_log.read_text(errors="replace") if args.lk_release_log else None
     log = args.ssmr_log.read_text(errors="replace") if args.ssmr_log else None
     print(json.dumps(inspect(args.dtb.read_bytes(), args.iomem.read_text(), log,
-                             analyze_dynamic=args.dynamic_coverage, replay=args.replay_linux), indent=2))
+                             analyze_dynamic=args.dynamic_coverage, replay=args.replay_linux, release_log=releases), indent=2))
 
 
 if __name__ == "__main__":

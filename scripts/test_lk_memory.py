@@ -2,7 +2,8 @@
 import struct
 import unittest
 
-from inspect_lk_memory import (CMA_NAME, DynamicRequest, account_candidates, descending_layout, historical_ssmr,
+from inspect_lk_memory import (BOOT_BUFFERS, CMA_NAME, DynamicRequest, account_candidates, check_lk_release_log,
+                               descending_layout, final_lk_owners, historical_ssmr,
                                intersect, linux_ram, lk_layout, possible_allocations, replay_layouts,
                                subtract)
 
@@ -101,6 +102,48 @@ class LkMemoryTests(unittest.TestCase):
                                  (log, iomem.replace("System RAM", "reserved"))):
             with self.assertRaises(ValueError):
                 historical_ssmr(bad_log, props, bad_map, banks)
+
+    def test_lk_checkpoint_binds_releases_to_the_following_handoff(self):
+        buffers = {"one": (0x1000, 0x2000), "two": (0x3000, 0x3800)}
+        first = "[10] mblock_create mblock start: 0x1000 size: 0x1000 name: one"
+        second = "[11] mblock_create mblock start: 0x3000 size: 0x800 name: two"
+        checkpoint = "[11] mblock_sanity_check:PASS"
+        boot = "[15] booting linux @ 0x1000, ramdisk @ 0x3200 (256)"
+
+        def check(lines):
+            return check_lk_release_log("\n".join(lines), buffers, 0x1000, (0x3200, 0x3300))
+
+        good = [first, second, checkpoint, "[12] continuing", boot]
+        self.assertEqual(check(good), 1)
+        self.assertEqual(check(good + good), 2)
+        for lines in ([first, second, boot], [first, checkpoint, boot],
+                      [first, first, checkpoint, boot], [first, *good],
+                      [first, second.replace("0x800", "0x400"), checkpoint, boot],
+                      [first, second, checkpoint.replace("PASS", "FAIL"), boot],
+                      [*good[:-1], boot.replace("256", "255")],
+                      [*good[:-1], boot.replace("0x1000", "0x1800")],
+                      [*good[:-1], "[1] next run", boot]):
+            with self.subTest(lines=lines), self.assertRaises(ValueError):
+                check(lines)
+
+    def test_final_lk_nodes_require_matching_fixed_owners(self):
+        names = ["retained", *sorted(BOOT_BUFFERS)]
+        owners = [(i * 4096, (i+1) * 4096) for i in range(len(names))]
+        block = bytearray(3096 + len(names) * 152)
+        for index, name in enumerate(names):
+            offset = 3096 + index * 152
+            struct.pack_into("<QQI", block, offset, owners[index][0], 4096, 0)
+            block[offset+20:offset+20+len(name)] = name.encode()
+        memory = {"/memory": {"mblock_info": block}}
+        props = {"reg": struct.pack(">QQ", 0, 4096), "no-map": b""}
+        path = "/reserved-memory/mblock-1-retained"
+        self.assertEqual(final_lk_owners({**memory, path: props}, owners), dict(zip(names[1:], owners[1:])))
+        for changed in ({}, {path: {"reg": props["reg"]}}, {path: {**props, "status": b"disabled\0"}},
+                        {path: {**props, "reg": struct.pack(">QQ", 4096, 4096)}},
+                        {path.replace("-1-", "-2-"): props},
+                        {path: props, path.replace("retained", "unexpected"): props}):
+            with self.subTest(nodes=changed), self.assertRaises(ValueError):
+                final_lk_owners({**memory, **changed}, owners)
 
     def test_rejects_inaccessible_or_damaged_map(self):
         for text in ("", "bad line", "00000000-00000000 : reserved",
