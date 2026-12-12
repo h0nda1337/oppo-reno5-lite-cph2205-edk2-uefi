@@ -346,8 +346,14 @@ El diagnóstico de Linux calcula qué franjas podría alcanzar una solicitud de 
 | Modelo en PC de las siete extensiones del plan obtenido del FDT del CPH2205, la imagen y el pool inicial | 317 440 KiB | 0 KiB |
 | Linux en QEMU con 7 GiB y la reserva EFI alta de 400 MiB | 0 KiB | 317 440 KiB |
 | Mismo control en QEMU, reservando además una página al comienzo de cada uno de los 31 bloques bajos | 0 KiB | 0 KiB |
+| QEMU con 7 GiB, los mismos 400 MiB altos reservados y solo la primera franja baja de 10 MiB reservada | 0 KiB | 307 200 KiB |
+| Linux en QEMU con 1536 MiB de RAM, que termina justo antes de los bloques candidatos | 317 440 KiB | 0 KiB |
+| Linux en QEMU con 1803 MiB de RAM, que termina a mitad de la franja 17 | 148 480 KiB | 153 600 KiB |
+| Mismo invitado de 1803 MiB con la primera franja de 10 MiB reservada por EFI | 148 480 KiB | 0 KiB |
 
-Se comprobó el modelo del FDT en el host con ASan/UBSan y en AArch64 emulado. En ambas máquinas virtuales completas se leyeron los contadores en el framebuffer de Linux y se verificó el reinicio. Los dos contadores nuevos todavía requieren lectura en el **mapa EFI final del teléfono**. Una unión de cero excluiría una asignación contigua posterior que respete ese mapa proyectado. La propiedad de las páginas antes de esa entrega sigue requiriendo evidencia de la placa.
+Se comprobó el modelo del FDT en el host con ASan/UBSan y en AArch64 emulado. En las máquinas virtuales completas se leyeron los contadores en el framebuffer de Linux y se verificó el reinicio. Al reservar la primera franja en el invitado de 1803 MiB, la memoria EFI de propósito general bajó exactamente 10 240 KiB. Las páginas sin descriptor siguieron sumando 145 MiB (14 franjas completas y media franja). Esa reserva cortó todas las ubicaciones contiguas que antes alcanzaban candidatos.
+
+El invitado de 1536 MiB produjo las mismas dos cifras que el modelo de la placa aun cuando **todos los candidatos quedaban fuera de su RAM física**. Al interpretar el **mapa EFI final del teléfono**, hace falta cotejar esos contadores con los bancos que reporta LK y con los propietarios de las páginas. Una unión de cero excluiría una asignación contigua posterior que respete el mapa proyectado. La propiedad anterior a esa entrega sigue requiriendo evidencia de la placa.
 
 ### Recursos de placa que condicionan los controladores
 
