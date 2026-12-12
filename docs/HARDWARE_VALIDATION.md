@@ -205,7 +205,7 @@ Se arrancó Linux ARM64 `6.12.117+deb13-arm64` mediante AAVMF de Debian (`2025.0
 
 Con la región reutilizable, Linux contabilizó 408 800 KiB más de RAM utilizable que con la reserva fija. La CMA creció 409 600 KiB y ya está incluida en `MemTotal`. En el CPH2205, la región SSMR de ese tamaño tiene un controlador de memoria de confianza. Sigue pendiente demostrar cómo el sistema arrancado mediante EDK2 coordina su uso con ese controlador y medir el total en el teléfono.
 
-Para reproducir la comparación de las tres políticas de memoria, ejecutar `bash scripts/test_linux_memory_handoff.sh /ruta/al/Image` en Linux con QEMU AArch64, AAVMF, GCC cruzado para AArch64 con libc estática, dtc, fdtput, cpio, gzip y Python 3. El script conserva los tres registros de consola en la carpeta que imprime al comenzar. Se usó el kernel ARM64 del instalador Debian trixie `20250803+deb13u8`, SHA-256 `0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65`. [Sumas de Debian para el instalador](https://deb.debian.org/debian/dists/trixie/main/installer-arm64/20250803+deb13u8/images/SHA256SUMS)
+Para reproducir la comparación, ejecutar `bash scripts/test_linux_memory_handoff.sh /ruta/al/Image` en Linux con QEMU AArch64, AAVMF, GCC cruzado para AArch64 con libc estática, dtc, fdtput, cpio, gzip y Python 3. El script conserva los registros de las tres políticas y del cuarto arranque con 31 intervalos bajos reservados. Se usó el kernel ARM64 del instalador Debian trixie `20250803+deb13u8`, SHA-256 `0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65`. [Sumas de Debian para el instalador](https://deb.debian.org/debian/dists/trixie/main/installer-arm64/20250803+deb13u8/images/SHA256SUMS)
 
 En otra prueba, la Shell de AAVMF cargó el EFI stub desde un volumen FAT con las rutas y opciones del perfil de microSD. Linux leyó su propio `MemTotal` y lo mostró en `/dev/fb0`. Con 4 096 MiB de RAM virtual reportó **4 004 204 KiB** y con 6 144 MiB reportó **6 058 344 KiB**. En ambos casos `CmaTotal` fue 65 536 KiB, el tamaño de página fue 4 KiB, hubo un núcleo en línea y QEMU observó el reinicio solicitado por el invitado. Estos valores corresponden a la máquina virtual. [Reproducir la medición](BUILD.md#medición-de-memtotal-en-linux-desde-microsd)
 
@@ -255,6 +255,21 @@ Las dos partes del mapa EFI suman exactamente el total. En ese mismo arranque, *
 
 El teléfono inició la prueba con 79 % de batería. Tras su regreso a Android, Fastboot confirmó la escritura del recovery original y ADB verificó el arranque completo con 80 %. Se comprobaron los hashes de los dos archivos temporales antes de retirarlos y se verificó que el cargador EFI de la microSD seguía presente.
 
+### 310 MiB del primer banco condicionados por SSMR
+
+**Capturas del CPH2205.** En el primer banco se identificaron 31 intervalos adicionales de 10 MiB en la intersección de las páginas libres de LK y la RAM ordinaria de Android. Quedan fuera de todas las posiciones posibles de las cinco solicitudes dinámicas bajas. Son los últimos 10 MiB de cada bloque de 16 MiB entre `0xa0000000` y `0xbf000000` (fin exclusivo). A partir de `0xa0000000`, las ventanas de SSPM, ADSP y SCP ya terminaron. Conectividad y Wi-Fi parten de bases alineadas a 16 MiB y ocupan a lo sumo los primeros 6 MiB de cada bloque. El cálculo comprueba cada solicitud con su propia alineación.
+
+Los 31 intervalos suman **317 440 KiB**. Una CMA móvil de 400 MiB podría solaparse con ellos. En la captura histórica, el controlador SSMR identificó su reserva en `[0x1a6000000, 0x1bf000000)`. El comparador verifica el enlace FDT entre el controlador y la reserva y aparta también la ventana singular `alloc-range`. Un registro del controlador SCP corrobora por separado la base `0x8f000000` y la longitud `0x380000` que predice la reconstrucción de Android. Los 31 tramos forman parte del inventario candidato de 5,019 GiB. Para incorporarlos al mapa EFI del OPPO falta establecer qué región corresponde a SSMR en el arranque que va a entregar esas páginas. [Lectura de la reserva por SSMR en el kernel de OPPO](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/misc/mediatek/trusted_mem/ssmr/memory_ssmr.c#L367-L394)
+
+**Linux ARM64 en QEMU con AAVMF y árbol de dispositivos.** Con la misma CMA alta en ambos arranques, Linux registró los 31 intervalos como `no-map` en uno y los recibió como RAM en el otro. El ensayo comprobó las 31 parejas de direcciones en el registro del kernel.
+
+| Estado de los 31 intervalos | MemTotal (KiB) | CmaTotal (KiB) |
+| --- | ---: | ---: |
+| Reservados | 5 744 560 | 475 136 |
+| Habilitados | 6 061 400 | 475 136 |
+
+La diferencia medida en el invitado fue de **316 840 KiB**. En el teléfono la última medición física sigue siendo **3 307 056 KiB** con el perfil de siete intervalos.
+
 ### Recursos de placa que condicionan los controladores
 
 * **UFS.** El FDT del equipo identifica `mediatek,mt8183-ufshci` en `0x11270000` (longitud `0x2300`) y la PHY en `0x11fa0000`. El host declara SPI 104, ocho relojes (`ufs`, `ufs_tick`, `ufs_axi`, `unipro_tick`, `unipro_mbist`, `aes_top`, `aes_infra`, `aes_bclk`), tres resets y suministros `vcc`/`vccq2`. El transporte de laboratorio presupone un controlador en exclusiva y una región DMA coherente. El modelo PCI de la VM proporciona esa región. Para el MT6779 faltan la secuencia de potencia y enlace del fabricante, las restricciones DMA y la retirada segura del controlador. [Referencia OPPO de UFS](https://github.com/oppo-source/android_kernel_oppo_mt6779/tree/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/scsi/ufs)
@@ -274,5 +289,7 @@ bash scripts/test_qemu_hardware.sh
 QEMU_RAM_GAP_RELOCATE=1 bash scripts/test_qemu_hardware.sh
 python scripts/inspect_lk_memory.py /ruta/privada/runtime.dtb /ruta/privada/iomem.txt --dynamic-coverage --replay-linux --ssmr-log /ruta/privada/registro-kernel.txt
 ```
+
+Para contrastar también la reserva del SCP, añadir `--scp-log /ruta/privada/registro-scp` a la orden del comparador. Acepta registros de texto o binarios y devuelve solo el intervalo corroborado para ese controlador.
 
 Los ensayos de microSD física y el arranque histórico de WinPE permanecen documentados. Se conserva el perfil de cuatro bits a 13 MHz durante la consolidación. [microSD y WinPE](MICROSD.md) · [Orden de trabajo](ROADMAP.md)

@@ -18,7 +18,7 @@ args=(-cpu cortex-a76 -smp 2 -m 6144M -accel tcg -nodefaults -display none -nic 
 qemu-system-aarch64 -machine "$machine,dumpdtb=generated.dtb" "${args[@]}"
 # QEMU pads its dump. Pack it before handing it back for the EFI stub to extend.
 dtc -q -I dtb -O dtb -o baseline.dtb generated.dtb
-for policy in baseline reserved reusable; do
+for policy in baseline reserved reusable low_gaps_held; do
     if [[ "$policy" != baseline ]]; then
         cp baseline.dtb "$policy.dtb"
         parent=/reserved-memory
@@ -36,6 +36,17 @@ for policy in baseline reserved reusable; do
             fdtput "$policy.dtb" "$node" reusable
         fi
     fi
+    if [[ "$policy" == low_gaps_held ]]; then
+        # Same reusable high pool. Withhold the last 10 MiB of each 16 MiB
+        # block independently, matching the 31 conditional first-rank spans.
+        for ((block=0xa0000000; block<0xbf000000; block+=0x1000000)); do
+            base=$(printf '%x' "$((block + 0x600000))")
+            node="/reserved-memory/low-gap@$base"
+            fdtput -c "$policy.dtb" "$node"
+            fdtput -t x "$policy.dtb" "$node" reg 0 "$base" 0 a00000
+            fdtput "$policy.dtb" "$node" no-map
+        done
+    fi
     timeout 180 qemu-system-aarch64 -machine "$machine" "${args[@]}" -no-reboot \
         -bios "$firmware" -dtb "$policy.dtb" -kernel "$kernel" -initrd initrd.gz \
         -append 'console=ttyAMA0 rdinit=/init acpi=off nokaslr panic=-1' -serial "file:$policy.log"
@@ -51,10 +62,15 @@ def counters(policy):
     if ("EFI stub: Exiting boot services..." not in text or
             not re.search(r"efi: EFI v[0-9.]+ by [^\n]*EDK II", text)):
         raise ValueError(f"{policy}: Linux did not identify EDK II")
-    if "failed to reserve memory for node 'test-pool@" in text:
-        raise ValueError(f"{policy}: Linux could not reserve the test pool")
+    if re.search(r"failed to reserve memory for node|BUG:|Kernel panic|Bad page state", text, re.I):
+        raise ValueError(f"{policy}: Linux reported a reservation or kernel error")
+    observed = [(int(a, 16), int(b, 16) + 1) for a, b in re.findall(
+        r"OF: reserved mem: 0x([0-9a-f]+)\.\.0x([0-9a-f]+) \(10240 KiB\) nomap [^\n]*low-gap@", text)]
+    expected = [(base + 0x600000, base + 0x1000000) for base in range(0xa0000000, 0xbf000000, 0x1000000)]
+    if sorted(observed) != (expected if policy == "low_gaps_held" else []):
+        raise ValueError(f"{policy}: unexpected low no-map reservations")
     matches = re.findall(r"OS MEMORY kernel=[^\s]+ arch=aarch64 page=4096 policy=(\w+) total_kib=(\d+) cma_kib=(\d+)", text)
-    if len(matches) != 1 or matches[0][0] != policy:
+    if len(matches) != 1 or matches[0][0] != ("reusable" if policy == "low_gaps_held" else policy):
         raise ValueError(f"{policy}: unexpected device tree or memory report")
     return tuple(map(int, matches[0][1:]))
 
@@ -68,5 +84,10 @@ for comparison, total in (("baseline", baseline[0]), ("reusable", reusable[0])):
     gain = total - reserved[0]
     if abs(gain - pool_kib) > pool_kib // 100:
         raise ValueError(f"{comparison}: MemTotal differs from reserved by {gain} KiB")
-print("PASS Linux MemTotal and CMA compared after three EFI boots")
+held = counters("low_gaps_held")
+gain = reusable[0] - held[0]
+expected_kib = 31 * 10 * 1024
+if held[1] != reusable[1] or abs(expected_kib - gain) > expected_kib // 100:
+    raise ValueError(f"Unexpected low RAM gain ({gain} KiB) or changed CMA")
+print(f"PASS Linux recovered {gain} KiB in 31 low spans with unchanged CMA ({held[1]} KiB)")
 PY

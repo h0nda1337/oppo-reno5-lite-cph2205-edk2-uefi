@@ -195,16 +195,38 @@ def request_coverage(nodes, ranks, fixed):
     return coverage
 
 
-def dynamic_coverage(nodes, ranks, fixed, candidates):
+def low_cma_only_ranges(outside_low_requests, cma_coverage, first_rank, excluded):
+    """Pages that only CMA could reach, excluding its observed and declared areas."""
+    low = intersect(outside_low_requests, [first_rank])
+    only_cma = intersect(cma_coverage, subtract(low, excluded))
+    return complete_pages(merge_ranges(only_cma))
+
+
+def dynamic_coverage(nodes, ranks, fixed, candidates, named_cma=None):
     """Board-specific upper bound. Only permanent fixed ranges constrain placement."""
     coverage = request_coverage(nodes, ranks, fixed)
-    cma = coverage.pop(CMA_NAME)
-    occupied = [span for ranges in coverage.values() for span in ranges]
+    cma = coverage[CMA_NAME]
+    occupied = [span for name, ranges in coverage.items() if name != CMA_NAME for span in ranges]
     outside_low = subtract(candidates, merge_ranges(occupied))
     outside_all = subtract(outside_low, cma)
-    return {"outside_five_no_map_bytes": sum(b-a for a, b in outside_low),
-            "outside_all_six_bytes": sum(b-a for a, b in outside_all),
-            "outside_all_six_ranges": [{"base": hex(a), "end_exclusive": hex(b)} for a, b in outside_all]}
+    report = {"outside_five_no_map_bytes": sum(b-a for a, b in outside_low),
+              "outside_all_six_bytes": sum(b-a for a, b in outside_all),
+              "outside_all_six_ranges": [{"base": hex(a), "end_exclusive": hex(b)} for a, b in outside_all]}
+    if named_cma is not None:
+        props = nodes["/reserved-memory/" + CMA_NAME]
+        phandle = props.get("phandle", b"")
+        consumer = nodes.get("/ssmr", {})
+        if (len(phandle) != 4 or int.from_bytes(phandle, "big") in (0, 0xffffffff) or
+                consumer.get("memory-region") != phandle or consumer.get("compatible") != b"mediatek,trusted_mem\0" or
+                consumer.get("status") not in (None, b"ok\0", b"okay\0") or
+                len(props.get("alloc-range", b"")) != 16 or subtract([named_cma], cma)):
+            raise ValueError("Cannot match the SSMR observation to the board profile")
+        declared = interval(*struct.unpack(">QQ", props["alloc-range"]))
+        spans = low_cma_only_ranges(outside_low, cma, min(ranks), [named_cma, declared])
+        report["first_rank_conditional_on_ssmr"] = {
+            "bytes": sum(b-a for a, b in spans),
+            "ranges": [{"base": hex(a), "end_exclusive": hex(b)} for a, b in spans]}
+    return report
 
 
 def historical_ssmr(log, props, iomem, ranks):
@@ -247,6 +269,20 @@ def descending_layout(available, requests):
         else:
             return None
     return tuple(sorted(layout.items()))
+
+
+def corroborate_scp(log, replay):
+    """Require the named stock driver's physical base and size to match the unique replay."""
+    prefix = rb"\[SCP\] scp_reserve_memory_ioremap is called, "
+    records = re.findall(prefix + rb"(0x[\da-fA-F]+), (0x[\da-fA-F]+)(?!\w)", log)
+    observed = {interval(int(base, 16), int(size, 16)) for base, size in records}
+    placements = [entry for entry in replay.get("placements", []) if entry["request"] == "reserve-memory-scp_share"]
+    if replay["matching_layouts"] != 1 or len(placements) != 1 or len(observed) != 1:
+        raise ValueError("Missing or ambiguous SCP mapping or reconstructed layout")
+    entry = placements[0]
+    if observed.pop() != (int(entry["base"], 16), int(entry["end_exclusive"], 16)):
+        raise ValueError("Stock SCP mapping disagrees with reconstructed placement")
+    return {"base": entry["base"], "end_exclusive": entry["end_exclusive"]}
 
 
 def replay_layouts(available, requests, holes, cma_ram, named_cma=None):
@@ -444,7 +480,7 @@ def released_buffer_report(nodes, owners, ranks, protected, fixed_no_map, iomem,
                 retained_owners=len(owners)-len(buffers), buffers=rows)
 
 
-def inspect(raw, iomem, ssmr_log=None, *, analyze_dynamic=False, replay=False, release_log=None):
+def inspect(raw, iomem, ssmr_log=None, *, analyze_dynamic=False, replay=False, release_log=None, scp_log=None):
     nodes = parse_fdt(raw)
     if nodes["/"]["compatible"] != b"mediatek,MT6779\0":
         raise ValueError("Unexpected platform")
@@ -510,18 +546,19 @@ def inspect(raw, iomem, ssmr_log=None, *, analyze_dynamic=False, replay=False, r
     if release_log is not None:
         report['lk_releases'] = released_buffer_report(nodes, owners, ranks, protected, fixed_no_map,
                                                        iomem, release_log, image, ramdisk)
-    if analyze_dynamic:
-        report["dynamic_coverage"] = dynamic_coverage(nodes, ranks, fixed_no_map, pages)
+    named_cma = None
     if ssmr_log is not None:
-        report["historical_ssmr"] = historical_ssmr(
+        ssmr = historical_ssmr(
             ssmr_log, nodes["/reserved-memory/ssmr-reserved-cma_memory"], iomem, ranks)
-    if replay:
-        named_cma = None
-        if ssmr_log is not None:
-            ssmr = report["historical_ssmr"]
-            named_cma = (int(ssmr["base"], 16), int(ssmr["end_exclusive"], 16))
+        report["historical_ssmr"] = ssmr
+        named_cma = (int(ssmr["base"], 16), int(ssmr["end_exclusive"], 16))
+    if analyze_dynamic:
+        report["dynamic_coverage"] = dynamic_coverage(nodes, ranks, fixed_no_map, pages, named_cma)
+    if replay or scp_log is not None:
         report["linux_replay"] = replay_linux(nodes, ranks, free, owners, active_fixed, fixed_no_map,
                                               [*header_reserves, dt[0], ramdisk], iomem, named_cma, pages)
+        if scp_log is not None:
+            report["historical_scp"] = corroborate_scp(scp_log, report["linux_replay"])
     return report
 
 
@@ -534,10 +571,12 @@ def main():
     parser.add_argument("--replay-linux", action="store_true",
                         help="Compare top-down allocation orders with the captured Linux resource tree")
     parser.add_argument("--lk-release-log", type=Path, help="Private LK log with the final mblock release sequence")
+    parser.add_argument("--scp-log", type=Path, help="Check the reconstruction against the stock SCP mapping record")
     args = parser.parse_args()
     releases = args.lk_release_log.read_text(errors="replace") if args.lk_release_log else None
     log = args.ssmr_log.read_text(errors="replace") if args.ssmr_log else None
-    print(json.dumps(inspect(args.dtb.read_bytes(), args.iomem.read_text(), log,
+    scp = args.scp_log.read_bytes() if args.scp_log else None
+    print(json.dumps(inspect(args.dtb.read_bytes(), args.iomem.read_text(), log, scp_log=scp,
                              analyze_dynamic=args.dynamic_coverage, replay=args.replay_linux, release_log=releases), indent=2))
 
 

@@ -3,9 +3,8 @@ import struct
 import unittest
 
 from inspect_lk_memory import (BOOT_BUFFERS, CMA_NAME, DynamicRequest, account_candidates, check_lk_release_log,
-                               descending_layout, final_lk_owners, historical_ssmr,
-                               intersect, linux_ram, lk_layout, possible_allocations, replay_layouts,
-                               subtract)
+                               corroborate_scp, descending_layout, final_lk_owners, historical_ssmr, intersect,
+                               linux_ram, lk_layout, low_cma_only_ranges, possible_allocations, replay_layouts, subtract)
 
 
 def fixture():
@@ -22,6 +21,26 @@ def fixture():
 
 
 class LkMemoryTests(unittest.TestCase):
+    def test_first_rank_cma_comparison_keeps_full_pages_outside_both_exclusions(self):
+        page = 4096
+        candidates = [(0, 2 * page), (3 * page + 1, 5 * page), (6 * page, 14 * page)]
+        excluded = [(6 * page + 1, 9 * page), (11 * page, 12 * page)]
+        result = low_cma_only_ranges(candidates, [(page, 15 * page)], (0, 13 * page), excluded)
+        self.assertEqual(result, [(page, 2 * page), (4 * page, 5 * page),
+                                  (9 * page, 11 * page), (12 * page, 13 * page)])
+
+    def test_scp_observation_must_identify_one_matching_mapping(self):
+        replay = {"matching_layouts": 1, "placements": [
+            {"request": "reserve-memory-scp_share", "base": "0x1000", "end_exclusive": "0x3000"}]}
+        msg = b"[SCP] scp_reserve_memory_ioremap is called, 0x1000, 0x2000"
+        self.assertEqual(corroborate_scp(msg + b"\n" + msg + b"\0", replay)["end_exclusive"], "0x3000")
+        for bad in [b"", msg.replace(b"[SCP]", b"[other]"), msg.replace(b"0x2000", b"0x2001"),
+                    msg + b"\n" + msg.replace(b"0x1000", b"0x1001")]:
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                corroborate_scp(bad, replay)
+        with self.assertRaises(ValueError):
+            corroborate_scp(msg, {**replay, "matching_layouts": 2})
+
     def test_dynamic_coverage_against_independent_byte_enumeration(self):
         # Adjacent ranks form one continuous allocation domain. A fixed hole
         # breaks that domain even when it removes a single byte.
