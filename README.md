@@ -6,7 +6,7 @@ La fase 2 optimizará MSDC1 una vez validada la primera. Los nuevos intentos de
 WinPE y Windows 11 ARM64 quedan suspendidos hasta completar ambas fases.
 [Roadmap y criterios de aceptación](docs/ROADMAP.md)
 
-**Linux ARM64 arrancó por EDK2 en el CPH2205.** Desde la microSD, Linux reportó **3 307 060 KiB (3,154 GiB)** de RAM utilizable con EFI y ACPI. La aplicación EFI integrada había medido **3 489 936 KiB (3,328 GiB)** al salir de los servicios de arranque. El objetivo sigue siendo alcanzar los **5 746 096 KiB** que reportó Android de fábrica. [Medición física y desglose](docs/HARDWARE_VALIDATION.md#memtotal-de-linux-en-el-cph2205)
+**Linux ARM64 arrancó por EDK2 en el CPH2205.** En un mismo arranque desde microSD con EFI y ACPI, Linux leyó **3 489 924 KiB** de RAM de propósito general en el mapa EFI y reportó **3 307 056 KiB (3,154 GiB)** en `MemTotal`. Esto equivale al **57,6 %** de los **5 746 096 KiB** utilizables que reportó Android de fábrica. [Medición física y desglose](docs/HARDWARE_VALIDATION.md#mapa-efi-y-memtotal-en-el-mismo-arranque)
 
 **RAM en el OPPO, 8 de diciembre de 2026.** SEC leyó los dos rangos físicos que suman 6 GiB. El inventario mostró 14 bloques libres de LK, 23 reservas de propietarios y seis solicitudes dinámicas. Los valores reproducen el análisis en PC y QEMU ARM64. Después, el asignador UEFI entregó dos páginas de 4 KiB, una por debajo y otra por encima de 4 GiB. El OPPO mostró `RAM PAGE RESULT=PASS` tras verificar los patrones y liberar ambas. [Prueba de dos páginas](docs/HARDWARE_VALIDATION.md#laboratorio-de-dos-páginas-en-dxe)
 
