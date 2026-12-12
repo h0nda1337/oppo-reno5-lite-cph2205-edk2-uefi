@@ -30,7 +30,7 @@ def screen_lines(screen, glyphs, line_count=7):
 
     lines = []
     for line in range(line_count):
-        y = height // 4 + 10 * line * scale
+        y = min(height // 4, height - 99 * scale) + 10 * line * scale
         text = []
         for column in range(min(32, (width // scale - 2) // 6)):
             x = (2 + 6 * column) * scale

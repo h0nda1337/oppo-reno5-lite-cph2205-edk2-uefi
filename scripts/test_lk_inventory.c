@@ -4,9 +4,44 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "qemu-hardware/linux-cma-geometry.h"
 
 static const OPPO_MEMORY_RANGE image = {0x40080000, 0x800000};
 static const OPPO_MEMORY_RANGE pool = {0x43000000, 0x4000000};
+
+static EFI_MEMORY_DESCRIPTOR descriptor(UINT32 type, OPPO_MEMORY_RANGE r)
+{
+  assert((r.Base & EFI_PAGE_MASK) == 0 && (r.Length & EFI_PAGE_MASK) == 0);
+  return (EFI_MEMORY_DESCRIPTOR){.Type = type, .PhysicalStart = r.Base,
+                                .NumberOfPages = r.Length / EFI_PAGE_SIZE};
+}
+
+static void check_candidate_geometry(void)
+{
+  EFI_MEMORY_DESCRIPTOR map[26];
+  struct linux_efi_kib report = {0};
+  for (unsigned i = 0; i < 25; ++i)
+    map[i] = descriptor(EfiConventionalMemory, (OPPO_MEMORY_RANGE){0xa0000000ULL + i * SIZE_16MB, 6 * SIZE_1MB});
+  project_candidates(map, 24, &report);
+  assert(report.candidate_absent == 317440 && report.candidate_reachable == 0);
+  project_candidates(map, 25, &report);
+  assert(report.candidate_absent == 317440 && report.candidate_reachable == 256000);
+  // Explicitly reserved pages in the proposed tail stay reserved. A single
+  // page breaks the only 25-block run, regardless of descriptor ordering.
+  map[25] = descriptor(EfiReservedMemoryType, (OPPO_MEMORY_RANGE){0xa0600000, EFI_PAGE_SIZE});
+  project_candidates(map, 26, &report);
+  assert(report.candidate_absent == 317436 && report.candidate_reachable == 0);
+  map[25].Type = EfiRuntimeServicesData; // non-reserved types overestimate possible CMA
+  project_candidates(map, 26, &report);
+  assert(report.candidate_absent == 317436 && report.candidate_reachable == 256000);
+  // A pool can reach a single tail from beyond either end of the group.
+  const UINT64 starts[] = {0x88000000, 0xbe000000};
+  for (unsigned i = 0; i < 2; ++i) {
+    map[0] = descriptor(EfiConventionalMemory, (OPPO_MEMORY_RANGE){starts[i], OPPO_SSMR_SIZE});
+    project_candidates(map, 1, &report);
+    assert(report.candidate_absent == 307200 && report.candidate_reachable == 10240);
+  }
+}
 
 static void rejected(const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDOFF *handoff,
                      const OPPO_EARLY_MEMORY_PLAN *early)
@@ -254,6 +289,16 @@ static void run(const char *path, int capture)
       }
     }
     assert(os.Count == 7 && low / 1024 == 796368 && high / 1024 == 2621712);
+    // Model the reviewed OS RAM extents from this FDT, plus image and pool.
+    // The Linux diagnostic makes its own measurement against the final EFI map.
+    EFI_MEMORY_DESCRIPTOR modeled[9];
+    for (UINTN j = 0; j < os.Count; j++) modeled[j] = descriptor(EfiConventionalMemory, os.Free[j]);
+    modeled[7] = descriptor(EfiBootServicesCode, image);
+    modeled[8] = descriptor(EfiConventionalMemory, pool);
+    struct linux_efi_kib geometry = {0};
+    project_candidates(modeled, ARRAY_SIZE(modeled), &geometry);
+    assert(geometry.candidate_absent == 317440 && geometry.candidate_reachable == 0);
+    puts("Captured plan model: 317440 KiB of proposed tails absent; projected CMA reach 0 KiB.");
     printf("Captured FDT: OS plan %zu extents, %llu low + %llu high = %llu KiB additional RAM.\n",
            (size_t)os.Count, (unsigned long long)(low / 1024), (unsigned long long)(high / 1024),
            (unsigned long long)(os.TotalBytes / 1024));
@@ -288,6 +333,7 @@ static void run(const char *path, int capture)
 int main(int argc, char **argv)
 {
   assert(argc == 2 || argc == 3);
+  check_candidate_geometry();
   run(argv[1], 0);
   if (argc == 3) run(argv[2], 1);
   return 0;

@@ -15,12 +15,13 @@ from test_ram_handoff_qemu import read_guest_report
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def build_reservation_fixture(work, size_mib, executable):
+def build_reservation_fixture(work, size_mib, executable, fence_candidates=False):
     headers = Path(os.environ.get('EDK2_HEADERS', ROOT / 'third_party/edk2')) / 'MdePkg/Include'
     obj = work / 'reserve.obj'
     subprocess.run(['clang', '--target=aarch64-w64-windows-gnu', '-std=gnu11', '-ffreestanding',
                     '-fno-stack-protector', '-mgeneral-regs-only', '-fshort-wchar', '-O2',
                     '-Wall', '-Wextra', '-Werror', f'-DTEST_RESERVE_MIB={size_mib}',
+                    f'-DTEST_FENCE_CANDIDATES={int(fence_candidates)}',
                     '-I', str(headers), '-I', str(headers / 'AArch64'),
                     '-I', str(ROOT / 'OppoReno5LitePkg/Include'), '-c',
                     str(ROOT / 'scripts/qemu-hardware/ssmr-reservation.c'), '-o', str(obj)], check=True)
@@ -28,9 +29,11 @@ def build_reservation_fixture(work, size_mib, executable):
                     '/nodefaultlib', f'/out:{executable}', str(obj)], check=True)
 
 
-def measure(media, memory, firmware, reserve_mib=None):
+def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False):
     if reserve_mib is not None and not 0 <= reserve_mib <= 400:
         raise ValueError('SSMR fixture size must be between 0 and 400 MiB')
+    if fence_candidates and not reserve_mib:
+        raise ValueError('Select a positive high reservation for the fenced fixture')
     header = (ROOT / 'OppoReno5LitePkg/Include/OppoLinuxRamBoot.h').read_text()
 
     def setting(name):
@@ -45,8 +48,9 @@ def measure(media, memory, firmware, reserve_mib=None):
             shutil.copyfile(media / 'EFI/OPPO/RAMLAB' / filename, dest / filename)
         command = 'fs0:' + setting('OPPO_LINUX_RAM_PATH') + ' ' + setting('OPPO_LINUX_RAM_OPTIONS')
         if reserve_mib:
-            build_reservation_fixture(work, reserve_mib, esp / 'RESERVE.EFI')
-            command = 'fs0:\\RESERVE.EFI\r\n' + command
+            build_reservation_fixture(work, reserve_mib, esp / 'RESERVE.EFI', fence_candidates)
+            command = ('fs0:\\RESERVE.EFI\r\nif %lasterror% eq 0 then\r\n' +
+                       command + '\r\nendif\r\nreset -s')
         (esp / 'startup.nsh').write_bytes((command + '\r\n').encode('ascii'))
         args = ['qemu-system-aarch64', '-machine', 'virt,gic-version=3,acpi=on',
                 '-accel', 'tcg', '-cpu', 'cortex-a76', '-smp', '2', '-m', str(memory),
@@ -57,7 +61,7 @@ def measure(media, memory, firmware, reserve_mib=None):
                 '-qmp', f'unix:{work}/qmp,server=on,wait=off']
         try:
             lines = read_guest_report(args, work, lambda items: 'RESET IN 60 SECONDS' in items[6:],
-                                      280, line_count=8)
+                                      280, line_count=10)
         except Exception:
             serial = work / 'serial.log'
             if serial.exists():
@@ -82,6 +86,19 @@ def measure(media, memory, firmware, reserve_mib=None):
             reserved_kib = int(match[1])
         if reserve_mib is not None and reserved_kib != reserve_mib * 1024:
             raise ValueError(lines)
+        projection = {}
+        if lines[7].startswith('GAPS ') or fence_candidates:
+            for key, label, row in [('candidate_absent_kib', 'GAPS ABSENT', 7),
+                                    ('cma_reach_union_kib', 'CMA REACH UNION', 8)]:
+                match = re.fullmatch(label + r' KIB (\d+)', lines[row])
+                if not match:
+                    raise ValueError(lines)
+                projection[key] = int(match[1])
+            if lines[9] != 'RESET IN 60 SECONDS':
+                raise ValueError(lines)
+            if memory >= 3072 and (projection['candidate_absent_kib'] != 0 or
+                    projection['cma_reach_union_kib'] != (0 if fence_candidates else 317440)):
+                raise ValueError(lines)
         # The virt board starts RAM at 1 GiB and straddles the 4 GiB boundary.
         low_limit = min(memory, 3072) * 1024
         high_limit = (max(memory - 3072, 0) - (reserve_mib or 0)) * 1024
@@ -90,7 +107,8 @@ def measure(media, memory, firmware, reserve_mib=None):
                 not (0 <= cma <= total and (memory - (reserve_mib or 0) - 512) * 1024 <= total <= efi)):
             raise ValueError(lines)
         return dict(guest_mib=memory, efi_low_kib=low, efi_high_kib=high,
-                    efi_total_kib=efi, memtotal_kib=total, cma_kib=cma, ssmr_reserved_kib=reserved_kib)
+                    efi_total_kib=efi, memtotal_kib=total, cma_kib=cma, ssmr_reserved_kib=reserved_kib,
+                    **projection)
 
 
 if __name__ == '__main__':
@@ -98,6 +116,8 @@ if __name__ == '__main__':
     parser.add_argument('media', type=Path)
     parser.add_argument('--memory-mib', type=int, default=4096)
     parser.add_argument('--reserve-ssmr-mib', type=int, help='model 0..400 MiB of EFI reserved memory')
+    parser.add_argument('--fence-candidates', action='store_true',
+                        help='reserve one EFI page before each proposed 10 MiB interval in QEMU')
     parser.add_argument('--code', type=Path, default=Path('/usr/share/AAVMF/AAVMF_CODE.fd'))
     args = parser.parse_args()
-    print(json.dumps(measure(args.media, args.memory_mib, args.code, args.reserve_ssmr_mib)))
+    print(json.dumps(measure(args.media, args.memory_mib, args.code, args.reserve_ssmr_mib, args.fence_candidates)))

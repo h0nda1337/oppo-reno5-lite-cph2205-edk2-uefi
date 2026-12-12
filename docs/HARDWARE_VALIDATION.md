@@ -334,6 +334,21 @@ En los tres casos con área asignada, el dispositivo virtual solicitó y liberó
 
 Para reproducir los cuatro controles de enlace y estas cuatro pruebas adicionales, ejecutar `bash scripts/test_linux_cma_consumer.sh /ruta/Image /ruta/headers-arm64 --efi-reservation`. Esta opción utiliza también Clang, LLD y los encabezados de EDK2 en `third_party/edk2` o en `EDK2_HEADERS`. Los resultados corresponden al dispositivo sintético de QEMU. En el OPPO queda pendiente medir la asignación del controlador de placa en el arranque que entregue los 310 MiB.
 
+### Alcance de una CMA contigua según el mapa EFI
+
+El diagnóstico de Linux calcula qué franjas podría alcanzar una solicitud de 400 MiB alineada a 16 MiB si se añadieran las 31 franjas candidatas al mapa EFI de ese arranque. Trabaja sobre una copia de los descriptores. Conserva los huecos exteriores y las reservas EFI explícitas. Para calcular un límite superior, admite todos los demás tipos de descriptor, incluso memoria de runtime y MMIO. El cálculo solo consulta metadatos.
+
+* `GAPS ABSENT KIB` cuenta las páginas candidatas que carecen de descriptor. Una página con descriptor reservado queda fuera de esta cuenta y sigue bloqueando la proyección.
+* `CMA REACH UNION KIB` cuenta los KiB candidatos que podría cubrir al menos una ubicación posible. Una asignación necesita 25 bloques contiguos completos de 16 MiB. La unión cuenta cada franja una vez e incluye ubicaciones que se excluyen entre sí.
+
+| Entrada del cálculo | Candidatos sin descriptor | Unión alcanzable |
+| --- | ---: | ---: |
+| Modelo en PC de las siete extensiones del plan obtenido del FDT del CPH2205, la imagen y el pool inicial | 317 440 KiB | 0 KiB |
+| Linux en QEMU con 7 GiB y la reserva EFI alta de 400 MiB | 0 KiB | 317 440 KiB |
+| Mismo control en QEMU, reservando además una página al comienzo de cada uno de los 31 bloques bajos | 0 KiB | 0 KiB |
+
+Se comprobó el modelo del FDT en el host con ASan/UBSan y en AArch64 emulado. En ambas máquinas virtuales completas se leyeron los contadores en el framebuffer de Linux y se verificó el reinicio. Los dos contadores nuevos todavía requieren lectura en el **mapa EFI final del teléfono**. Una unión de cero excluiría una asignación contigua posterior que respete ese mapa proyectado. La propiedad de las páginas antes de esa entrega sigue requiriendo evidencia de la placa.
+
 ### Recursos de placa que condicionan los controladores
 
 * **UFS.** El FDT del equipo identifica `mediatek,mt8183-ufshci` en `0x11270000` (longitud `0x2300`) y la PHY en `0x11fa0000`. El host declara SPI 104, ocho relojes (`ufs`, `ufs_tick`, `ufs_axi`, `unipro_tick`, `unipro_mbist`, `aes_top`, `aes_infra`, `aes_bclk`), tres resets y suministros `vcc`/`vccq2`. El transporte de laboratorio presupone un controlador en exclusiva y una región DMA coherente. El modelo PCI de la VM proporciona esa región. Para el MT6779 faltan la secuencia de potencia y enlace del fabricante, las restricciones DMA y la retirada segura del controlador. [Referencia OPPO de UFS](https://github.com/oppo-source/android_kernel_oppo_mt6779/tree/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/scsi/ufs)

@@ -7,6 +7,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/klog.h>
+#include "linux-efi-map.h"
+#include "linux-cma-geometry.h"
 
 static char *trim(char *text)
 {
@@ -83,8 +85,7 @@ static int descriptor(char *line, EFI_MEMORY_DESCRIPTOR *out)
     return 0;
 }
 
-static int count_map(char *log, size_t length, OPPO_OS_MEMORY_TOTALS *totals,
-                     unsigned long long *reserved_kib)
+static int count_map(char *log, size_t length, struct linux_efi_kib *report)
 {
     unsigned long long size = 0, stride = 0, version = 0;
     size_t count = 0, expected = 0;
@@ -122,8 +123,9 @@ static int count_map(char *log, size_t length, OPPO_OS_MEMORY_TOTALS *totals,
                 goto done;
         }
     }
+    OPPO_OS_MEMORY_TOTALS totals;
     if (map && count == expected &&
-        OppoCountOsMemory(map, count * sizeof(*map), sizeof(*map), version, totals) == EFI_SUCCESS) {
+        OppoCountOsMemory(map, count * sizeof(*map), sizeof(*map), version, &totals) == EFI_SUCCESS) {
         // The validated descriptors are page-aligned, bounded and disjoint.
         UINT64 reserved = 0;
         for (size_t i = 0; i < count; ++i) {
@@ -135,7 +137,10 @@ static int count_map(char *log, size_t length, OPPO_OS_MEMORY_TOTALS *totals,
             if (end > start)
                 reserved += end - start;
         }
-        *reserved_kib = reserved >> 10;
+        struct linux_efi_kib result = {.low = totals.LowBytes >> 10, .high = totals.HighBytes >> 10,
+                                       .ssmr_reserved = reserved >> 10};
+        project_candidates(map, count, &result);
+        *report = result;
         status = 0;
     }
 done:
@@ -143,8 +148,7 @@ done:
     return status;
 }
 
-int read_linux_efi_kib(unsigned long long *low, unsigned long long *high,
-                       unsigned long long *reserved_kib)
+int read_linux_efi_kib(struct linux_efi_kib *report)
 {
     /* Commands 10 and 3 report the ring buffer size and take a non-consuming snapshot. */
     int capacity = klogctl(10, NULL, 0);
@@ -156,13 +160,8 @@ int read_linux_efi_kib(unsigned long long *low, unsigned long long *high,
     int length = klogctl(3, log, capacity);
     int status = -1;
     if (length > 0) {
-        OPPO_OS_MEMORY_TOTALS totals;
         log[length] = 0;
-        status = count_map(log, length, &totals, reserved_kib);
-        if (!status) {
-            *low = totals.LowBytes >> 10;
-            *high = totals.HighBytes >> 10;
-        }
+        status = count_map(log, length, report);
     }
     free(log);
     return status;

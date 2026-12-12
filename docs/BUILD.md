@@ -332,6 +332,7 @@ python3 scripts/test_linux_ram_screen.py "$media" --memory-mib 6144
 for mib in 0 200 400; do
   python3 scripts/test_linux_ram_screen.py "$media" --memory-mib 7168 --reserve-ssmr-mib "$mib"
 done
+python3 scripts/test_linux_ram_screen.py "$media" --memory-mib 7168 --reserve-ssmr-mib 400 --fence-candidates
 ```
 
 El FD se genera en `.build/native/sd-linux-ram-lab/OPPONATIVE.fd`. La preparación de los archivos requiere GCC cruzado para AArch64 con libc estática, cpio, gzip y Python 3. El kernel necesita soporte integrado para EFI, ACPI, el framebuffer EFI, devtmpfs e initramfs comprimido con gzip. El script deja `LINUX.EFI` e `INITRD.GZ` en el árbol de salida del PC.

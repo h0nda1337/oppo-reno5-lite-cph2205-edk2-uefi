@@ -8,8 +8,7 @@
 #include <unistd.h>
 
 #ifdef MEASURE_EFI_RESERVATION
-int read_linux_efi_kib(unsigned long long *low, unsigned long long *high,
-                       unsigned long long *reserved_kib);
+#include "../linux-efi-map.h"
 #endif
 
 static void load_module(const char *path)
@@ -35,11 +34,11 @@ int main(int argc, char **argv)
     }
     if (measure_map) {
 #ifdef MEASURE_EFI_RESERVATION
-        unsigned long long low, high, reserved;
-        if (read_linux_efi_kib(&low, &high, &reserved))
+        struct linux_efi_kib map;
+        if (read_linux_efi_kib(&map))
             puts("FAIL reading EFI map");
         else
-            printf("EFI MAP RESERVED KIB %llu\n", reserved);
+            printf("EFI MAP RESERVED KIB %llu\n", map.ssmr_reserved);
 #else
         puts("FAIL EFI reservation reader not built");
 #endif

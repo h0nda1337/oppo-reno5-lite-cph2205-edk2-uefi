@@ -11,9 +11,8 @@
 #define MOUNT_FLAGS (MS_RDONLY | MS_NOSUID | MS_NODEV | MS_NOEXEC)
 
 #ifdef HAVE_FRAMEBUFFER_REPORT
+#include "linux-efi-map.h"
 int show_linux_ram(const char *report);
-int read_linux_efi_kib(unsigned long long *low, unsigned long long *high,
-                       unsigned long long *reserved_kib);
 #endif
 static int on_screen;
 
@@ -86,18 +85,19 @@ int main(int argc, char **argv)
             access("/sys/firmware/acpi/tables/APIC", R_OK) ||
             access("/sys/firmware/acpi/tables/GTDT", R_OK))
             stop("FAIL ACPI TABLES");
-        char report[256];
+        char report[384];
         if (map_report) {
-            unsigned long long low, high, reserved;
+            struct linux_efi_kib map;
             if (sysconf(_SC_PAGESIZE) != 4096 || sysconf(_SC_NPROCESSORS_ONLN) != 1)
                 stop("FAIL LINUX RAM PROFILE");
-            if (read_linux_efi_kib(&low, &high, &reserved))
+            if (read_linux_efi_kib(&map))
                 stop("FAIL EFI MAP");
             snprintf(report, sizeof(report),
                      "LINUX EFI RAM MEASURED\nEFI LOW KIB %llu\nEFI HIGH KIB %llu\n"
                      "EFI TOTAL KIB %llu\nMEMTOTAL KIB %llu\nCMA KIB %llu\n"
-                     "SSMR RESERVED KIB %llu\nRESET IN 60 SECONDS",
-                     low, high, low + high, total, cma, reserved);
+                     "SSMR RESERVED KIB %llu\nGAPS ABSENT KIB %llu\nCMA REACH UNION KIB %llu\nRESET IN 60 SECONDS",
+                     map.low, map.high, map.low + map.high, total, cma, map.ssmr_reserved,
+                     map.candidate_absent, map.candidate_reachable);
         } else {
             snprintf(report, sizeof(report),
                      "LINUX RAM MEASURED\nMEMTOTAL KIB %llu\nCMA KIB %llu\nPAGE BYTES %ld\n"
