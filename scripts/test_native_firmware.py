@@ -6,7 +6,7 @@ from uuid import UUID
 
 from inspect_native_firmware import (FD_BASE, FD_SIZE, FV_START, REQUIRED, inspect,
     ENTRY_PROBE_MARKER, MMU_PROBE_MARKER, NATIVE_LAB_MARKER, NATIVE_MEMORY_LAB_MARKER, ACPI_PROFILE_LAB_MARKER, ACPI_INSTALL_LAB_MARKER, CPU_PROFILE_LAB_MARKER, CPU_START_LAB_MARKER, PCD_DRIVER_GUID,
-    OS_RAM_SEC_MARKER, RAM_PAGE_SEC_MARKER, RAM_PAGE_BDS_MARKER, RAM_SWEEP_SEC_MARKER, RAM_SWEEP_BDS_MARKER,
+    RAM_HANDOFF_APP_GUID, RAM_HANDOFF_BDS_MARKER, OS_RAM_SEC_MARKER, RAM_PAGE_SEC_MARKER, RAM_PAGE_BDS_MARKER, RAM_SWEEP_SEC_MARKER, RAM_SWEEP_BDS_MARKER,
     RAM_GAP_SEC_MARKER, RAM_GAP_BDS_MARKER, require_entry_probe, require_native_lab, SD_ACPI_BOOT_LAB_MARKER, DISPLAY_PROBE_MARKER, LK_MEMORY_PROBE_MARKER)
 
 
@@ -33,7 +33,7 @@ def file_fixture(identifier, kind, section_type, payload, depex=None):
 
 
 def fixture(probe=False, mmu=False, lab=False, pcd_depex=b'\x06\x08', pcd_present=True,
-            lab_marker=NATIVE_LAB_MARKER, sd=False, display=False, memory=False, ram_sec=b''):
+            lab_marker=NATIVE_LAB_MARKER, sd=False, display=False, memory=False, ram_sec=b'', app_type=None, subsystem=10):
     raw = bytearray(b'\xff' * FD_SIZE)
     raw[:64] = b'\0' * 64
     struct.pack_into('<IIQQ', raw, 0, 0x14000400, 0xd503201f, 0x80000, FD_SIZE)
@@ -71,6 +71,14 @@ def fixture(probe=False, mmu=False, lab=False, pcd_depex=b'\x06\x08', pcd_presen
         data = file_fixture(PCD_DRIVER_GUID, 7, 0x10, pe_fixture(), pcd_depex)
         raw[position:position + len(data)] = data
         position = (position + len(data) + 7) & ~7
+    if app_type is not None:
+        pe = pe_fixture() + bytearray(72)
+        struct.pack_into('<H', pe, 64 + 20, 112)
+        struct.pack_into('<H', pe, 64 + 24, 0x20b)
+        struct.pack_into('<H', pe, 64 + 92, subsystem)
+        data = file_fixture(RAM_HANDOFF_APP_GUID, app_type, 0x10, pe)
+        raw[position:position + len(data)] = data
+        position = (position + len(data) + 7) & ~7
     if sd:
         data = file_fixture('056d7218-2168-44b9-9784-a28349858cc2', 7, 0x10, pe_fixture())
         raw[position:position + len(data)] = data
@@ -78,6 +86,16 @@ def fixture(probe=False, mmu=False, lab=False, pcd_depex=b'\x06\x08', pcd_presen
 
 
 class NativeFirmwareTests(unittest.TestCase):
+    def test_embedded_ram_handoff_requires_its_app_and_no_storage(self):
+        params = dict(lab=True, ram_sec=OS_RAM_SEC_MARKER, lab_marker=RAM_HANDOFF_BDS_MARKER, app_type=9)
+        report = require_native_lab(fixture(**params))
+        self.assertTrue(report['ram_handoff_lab'] and report['os_lk_ram_lab'])
+        self.assertEqual(report['reset_request_after_seconds'], 90)
+        for changes in [dict(app_type=None), dict(app_type=7), dict(sd=True), dict(ram_sec=b''),
+                        dict(lab_marker=NATIVE_LAB_MARKER), dict(subsystem=11)]:
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                require_native_lab(fixture(**(params | changes)))
+
     def test_os_ram_requires_sd_and_long_deadline(self):
         for marker in (NATIVE_MEMORY_LAB_MARKER, NATIVE_MEMORY_LAB_MARKER + SD_ACPI_BOOT_LAB_MARKER):
             raw = fixture(lab=True, ram_sec=OS_RAM_SEC_MARKER, lab_marker=marker, sd=True)

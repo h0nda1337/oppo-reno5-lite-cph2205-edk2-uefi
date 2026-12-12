@@ -34,7 +34,9 @@ RAM_SWEEP_BDS_MARKER = b'OPPO_BDS_RAM_SWEEP_300S_V1\0'
 OS_RAM_SEC_MARKER = b'OPPO_SEC_OS_LK_RAM_V1\0'
 RAM_GAP_SEC_MARKER = b'OPPO_SEC_LK_DYNAMIC_GAPS_V1\0'
 RAM_GAP_BDS_MARKER = b'OPPO_BDS_RAM_GAPS_300S_V1\0'
-LAB_DEADLINES = {RAM_GAP_BDS_MARKER: 300, NATIVE_LAB_MARKER: 90, RAM_SWEEP_BDS_MARKER: 300, NATIVE_MEMORY_LAB_MARKER: 1800}
+RAM_HANDOFF_APP_GUID = '0bc9ff81-016b-41be-984a-fe88a0018d14'
+RAM_HANDOFF_BDS_MARKER = b'OPPO_BDS_EFI_RAM_HANDOFF_90S_V1\0'
+LAB_DEADLINES = {RAM_HANDOFF_BDS_MARKER: 90, RAM_GAP_BDS_MARKER: 300, NATIVE_LAB_MARKER: 90, RAM_SWEEP_BDS_MARKER: 300, NATIVE_MEMORY_LAB_MARKER: 1800}
 PCD_DRIVER_GUID = '80cf7257-87ab-47f9-a3fe-d50b76d89541'
 REQUIRED = {
     '2bf0a605-3974-4d50-b19b-e0b1a6a4667e': ('original-sec', 3),
@@ -230,9 +232,28 @@ def require_native_lab(raw):
     if (gap_sec != gap_bds or
             (gap_sec and (sd_present or acpi or install or cpu or start or combined or ram_sec or sweep_sec))):
         raise ValueError('RAM gap lab requires matching isolated SEC and BDS markers')
-    if os_ram and (os_ram != 1 or ram_sec or gap_sec or sweep_sec or not sd_present or
-                   report['reset_request_after_seconds'] != 1800):
+    handoff = present[0] == RAM_HANDOFF_BDS_MARKER
+    app = next((item for item in report['files'] if item['guid'] == RAM_HANDOFF_APP_GUID), None)
+    if handoff != (app is not None):
+        raise ValueError('Embedded handoff app and BDS mode must match')
+    if handoff:
+        if (os_ram != 1 or sd_present or combined or acpi or install or cpu or start or
+                ram_sec or gap_sec or sweep_sec or app['type'] != 9):
+            raise ValueError('Embedded RAM handoff requires the isolated LK memory profile')
+        sections = [section for section in app['sections'] if section['type'] == 0x10]
+        if len(sections) != 1:
+            raise ValueError('Expected one executable in the handoff app')
+        section = sections[0]
+        data = raw[section['offset']:section['offset'] + section['size']]
+        pe = struct.unpack_from('<I', data, 60)[0]
+        if (len(data) < pe + 94 or struct.unpack_from('<H', data, pe + 20)[0] < 70 or
+                struct.unpack_from('<H', data, pe + 24)[0] != 0x20b or
+                struct.unpack_from('<H', data, pe + 92)[0] != 10):
+            raise ValueError('Expected a PE32+ EFI application')
+    elif os_ram and (os_ram != 1 or ram_sec or gap_sec or sweep_sec or not sd_present or
+                     report['reset_request_after_seconds'] != 1800):
         raise ValueError('LK OS memory requires SD boot and the extended memory profile')
+    report['ram_handoff_lab'] = handoff
     report['os_lk_ram_lab'] = bool(os_ram)
     report['ram_sweep_no_os_lab'] = bool(sweep_sec)
     report['ram_gap_no_os_lab'] = bool(gap_sec)

@@ -7,6 +7,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+STATIC BOOLEAN mHandoff;
+#define _PCD_GET_MODE_BOOL_PcdNativeRamHandoffLab mHandoff
+#define _PCD_GET_MODE_BOOL_PcdNativeRamPageLab FALSE
+#define _PCD_GET_MODE_BOOL_PcdNativeRamSweepLab FALSE
+#define _PCD_GET_MODE_BOOL_PcdNativeRamGapLab FALSE
 STATIC BOOLEAN mSdRead,mSdBoot,mSdFast,mSdAcpi;
 #define _PCD_GET_MODE_BOOL_PcdNativeSdReadLab mSdRead
 #define _PCD_GET_MODE_BOOL_PcdNativeSdBootLab mSdBoot
@@ -53,7 +58,7 @@ STATIC UINTN mScenario, mAllocated, mFreed, mStarts, mUnloads, mClosed;
 STATIC BOOLEAN mTimerAttempted, mSetTimer, mApplicationAlive, mEventFired;
 STATIC UINTN mModeSets, mClears;
 STATIC BOOLEAN ExpectConsole(VOID) { return mScenario<5 || mScenario==12; }
-STATIC BOOLEAN ExpectShellStart(VOID) { return !mAcpiLab && !mSdRead && ExpectConsole(); }
+STATIC BOOLEAN ExpectShellStart(VOID) { return !mAcpiLab && !mSdRead && (ExpectConsole() || mHandoff); }
 
 BOOLEAN EFIAPI DebugPrintEnabled(VOID) { return TRUE; }
 BOOLEAN EFIAPI DebugPrintLevelEnabled(UINTN Level) { (VOID)Level;return TRUE; }
@@ -77,6 +82,8 @@ EFI_DEVICE_PATH_PROTOCOL *EFIAPI AppendDevicePathNode(CONST EFI_DEVICE_PATH_PROT
                                                     CONST EFI_DEVICE_PATH_PROTOCOL *Node)
 {
   assert(Path==&mPath && Node->Type==MEDIA_DEVICE_PATH && Node->SubType==MEDIA_PIWG_FW_FILE_DP);
+  assert(memcmp(&((CONST MEDIA_FW_VOL_FILEPATH_DEVICE_PATH *)Node)->FvFileName,
+                mHandoff ? &mRamFile : &mShellFile, sizeof(EFI_GUID))==0);
   EFI_DEVICE_PATH_PROTOCOL *copy=Allocate(sizeof(MEDIA_FW_VOL_FILEPATH_DEVICE_PATH)+4);
   memcpy(copy,Node,sizeof(MEDIA_FW_VOL_FILEPATH_DEVICE_PATH));return copy;
 }
@@ -163,14 +170,14 @@ STATIC EFI_STATUS EFIAPI Crc(VOID *Data, UINTN Bytes, UINT32 *Result)
 STATIC EFI_STATUS EFIAPI ReadSection(CONST EFI_FIRMWARE_VOLUME2_PROTOCOL *This, CONST EFI_GUID *File,
  EFI_SECTION_TYPE Type, UINTN Instance, VOID **Buffer, UINTN *Bytes, UINT32 *Authentication)
 {
-  assert(This==&mVolume && memcmp(File,&mShellFile,sizeof(*File))==0 && Type==EFI_SECTION_PE32 && Instance==0);
+  assert(This==&mVolume && memcmp(File,mHandoff ? &mRamFile : &mShellFile,sizeof(*File))==0 && Type==EFI_SECTION_PE32 && Instance==0);
   *Buffer=Allocate(16);*Bytes=16;*Authentication=0;return EFI_SUCCESS;
 }
 STATIC EFI_STATUS EFIAPI Load(BOOLEAN Policy, EFI_HANDLE Parent, EFI_DEVICE_PATH_PROTOCOL *Path,
                               VOID *Source, UINTN Bytes, EFI_HANDLE *Image)
 {
   assert(!Policy && Parent==(EFI_HANDLE)(UINTN)0x100 && Path && Source && Bytes==16);
-  assert(mModeSets==1 && mClears==1 && gST->ConOut==&mOut && mTextMode.Mode==2);
+  if (!mHandoff) assert(mModeSets==1 && mClears==1 && gST->ConOut==&mOut && mTextMode.Mode==2);
   *Image=(EFI_HANDLE)(UINTN)3;mApplicationAlive=TRUE;return EFI_SUCCESS;
 }
 STATIC EFI_STATUS EFIAPI Start(EFI_HANDLE Image, UINTN *Bytes, CHAR16 **Data)
@@ -209,9 +216,10 @@ int main(void)
   mInfo.HorizontalResolution=1080;mInfo.VerticalResolution=2400;
   mOut.ClearScreen=Clear;mOut.OutputString=Output;mOut.QueryMode=Query;mOut.SetMode=SetMode;
   mVolume.ReadSection=ReadSection;
-  for(mMemoryCase=0;mMemoryCase<7;mMemoryCase++)for(mScenario=0;mScenario<14;mScenario++) {
-    mExtraMemory=(BOOLEAN)(mMemoryCase==1 || mMemoryCase>=5);mAcpiLab=(BOOLEAN)(mMemoryCase>=2 && mMemoryCase<=4);
-    mSdRead=mSdBoot=mSdFast=mSdAcpi=(BOOLEAN)(mMemoryCase>=5);mPlatformCalls=mSdCalls=0;
+  for(mMemoryCase=0;mMemoryCase<8;mMemoryCase++)for(mScenario=0;mScenario<14;mScenario++) {
+    mHandoff=(BOOLEAN)(mMemoryCase==7);
+    mExtraMemory=(BOOLEAN)(mMemoryCase==1 || mMemoryCase==5 || mMemoryCase==6);mAcpiLab=(BOOLEAN)(mMemoryCase>=2 && mMemoryCase<=4);
+    mSdRead=mSdBoot=mSdFast=mSdAcpi=(BOOLEAN)(mMemoryCase==5 || mMemoryCase==6);mPlatformCalls=mSdCalls=0;
     mAcpiInstall=(BOOLEAN)(mMemoryCase==3);mAcpiCalls=0;
     mCpuLab=(BOOLEAN)(mMemoryCase==4);
     mAllocated=mFreed=mStarts=mUnloads=mClosed=0;
@@ -237,6 +245,7 @@ int main(void)
     assert(mCounterDeadlineReady==(mScenario!=4) && mSystem.Hdr.CRC32==0x1234);
     if(mCounterDeadlineReady)assert(mCounterTicks==13000000ULL*(mExtraMemory ? 1800ULL : 90ULL));
   }
+  mHandoff=FALSE;
   mSdRead=mSdBoot=mSdFast=mSdAcpi=FALSE;
   mCpuLab=TRUE;
   mAcpiLab=TRUE;mExtraMemory=TRUE;assert(!LabIdentityValid());
@@ -249,6 +258,6 @@ int main(void)
   for(UINTN i=0;i<ARRAY_SIZE(required);i++){*required[i]=FALSE;assert(!LabIdentityValid());*required[i]=TRUE;}
   BOOLEAN *denied[]={&mAcpiLab,&mAcpiInstall,&mCpuLab};
   for(UINTN i=0;i<ARRAY_SIZE(denied);i++){*denied[i]=TRUE;assert(!LabIdentityValid());*denied[i]=FALSE;}
-  puts("Original BDS:98 host scenarios; combined ACPI gate success/failure before SD, isolated labs, console/deadline and incompatible-mode checks passed sanitizers; no hardware test.");
+  puts("Original BDS:112 host scenarios including the embedded EFI app; combined ACPI gate success/failure before SD, isolated labs, console/deadline and incompatible-mode checks passed sanitizers; no hardware test.");
   return 0;
 }

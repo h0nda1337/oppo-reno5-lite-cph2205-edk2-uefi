@@ -63,6 +63,7 @@
   gOppoNativeTokenSpaceGuid.PcdNativeSdFastReadLab
   gOppoNativeTokenSpaceGuid.PcdNativeSdReadLab
   gOppoNativeTokenSpaceGuid.PcdNativeSdBootLab
+  gOppoNativeTokenSpaceGuid.PcdNativeRamHandoffLab
   gOppoNativeTokenSpaceGuid.PcdNativeOsRamLab
   gOppoNativeTokenSpaceGuid.PcdNativeExtraMemoryLab
   gOppoNativeTokenSpaceGuid.PcdNativeEntryProbe

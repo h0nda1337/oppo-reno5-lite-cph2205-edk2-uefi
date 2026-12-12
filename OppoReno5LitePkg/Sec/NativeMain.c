@@ -269,9 +269,16 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
   ARM_SMC_ARGS Args;
   UINT64 Fdt = Entry->Fdt;
   EFI_STATUS Status;
+  if (FeaturePcdGet (PcdNativeRamHandoffLab) &&
+      (!FeaturePcdGet (PcdNativeOsRamLab) || FeaturePcdGet (PcdNativeSdReadLab) ||
+       FeaturePcdGet (PcdNativeSdBootLab) || FeaturePcdGet (PcdNativeExtraMemoryLab) ||
+       FeaturePcdGet (PcdNativeRamPageLab) || FeaturePcdGet (PcdNativeAcpiProfileLab) ||
+       FeaturePcdGet (PcdNativeEntryProbe) || FeaturePcdGet (PcdNativeDisplayProbe) ||
+       FeaturePcdGet (PcdNativeLkMemoryProbe) || FeaturePcdGet (PcdNativeMmuProbe))) Stop ();
   if (FeaturePcdGet (PcdNativeOsRamLab) &&
-      (!FeaturePcdGet (PcdNativeExtraMemoryLab) || !FeaturePcdGet (PcdNativeSdBootLab) ||
-       ArmGetPhysicalAddressBits () < 33)) Stop ();
+      (ArmGetPhysicalAddressBits () < 33 ||
+       (!FeaturePcdGet (PcdNativeRamHandoffLab) &&
+        (!FeaturePcdGet (PcdNativeExtraMemoryLab) || !FeaturePcdGet (PcdNativeSdBootLab))))) Stop ();
   if (FeaturePcdGet (PcdNativeRamGapLab) && !FeaturePcdGet (PcdNativeRamSweepLab)) Stop ();
   if (FeaturePcdGet (PcdNativeRamSweepLab) && !FeaturePcdGet (PcdNativeRamPageLab)) Stop ();
   if (FeaturePcdGet (PcdNativeRamPageLab) &&
@@ -349,8 +356,9 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
   if (Status != EFI_SUCCESS || !State.Handoff.NativePanelFound ||
       !State.Handoff.NativeFramebufferCoveredByReservation ||
       State.Handoff.NativeFramebuffer.Base != OPPO_NATIVE_FB_BASE) Stop ();
-  if (FeaturePcdGet (PcdNativeExtraMemoryLab)) {
-    if (!FeaturePcdGet (PcdNativeSdBootLab) || !State.SdProfile) Stop ();
+  if (FeaturePcdGet (PcdNativeExtraMemoryLab) || FeaturePcdGet (PcdNativeRamHandoffLab)) {
+    if (!FeaturePcdGet (PcdNativeRamHandoffLab) &&
+        (!FeaturePcdGet (PcdNativeSdBootLab) || !State.SdProfile)) Stop ();
     if (FeaturePcdGet (PcdNativeOsRamLab)) {
       STATIC CONST volatile CHAR8 Identity[] = "OPPO_SEC_OS_LK_RAM_V1";
       if (Identity[0] != 'O') Stop ();

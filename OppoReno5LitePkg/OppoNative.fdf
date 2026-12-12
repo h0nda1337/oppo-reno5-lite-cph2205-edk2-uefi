@@ -61,6 +61,9 @@ FV = OPPOROOT
   INF FatPkg/EnhancedFatDxe/Fat.inf
 !endif
   INF OppoReno5LitePkg/Drivers/OppoBdsDxe/OppoBdsDxe.inf
+!if $(OPPO_RAM_HANDOFF_LAB) == TRUE
+  INF OppoReno5LitePkg/Applications/RamHandoff/RamHandoff.inf
+!endif
   INF ShellPkg/Application/Shell/Shell.inf
 
 [Rule.Common.SEC]

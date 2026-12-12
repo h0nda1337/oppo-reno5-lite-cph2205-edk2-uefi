@@ -24,6 +24,7 @@
   DEFINE OPPO_SD_BOOT_LAB = FALSE
   DEFINE OPPO_SD_POWER_LAB = FALSE
   DEFINE OPPO_EXTRA_MEMORY_LAB = FALSE
+  DEFINE OPPO_RAM_HANDOFF_LAB = FALSE
   DEFINE OPPO_OS_RAM_LAB = FALSE
   DEFINE OPPO_SD_FAST_READ_LAB = FALSE
   DEFINE OPPO_ACPI_PROFILE_LAB = FALSE
@@ -135,6 +136,7 @@
   gOppoNativeTokenSpaceGuid.PcdNativeSdReadLab|$(OPPO_SD_READ_LAB)
   gOppoNativeTokenSpaceGuid.PcdNativeSdBootLab|$(OPPO_SD_BOOT_LAB)
   gOppoNativeTokenSpaceGuid.PcdNativeSdPowerLab|$(OPPO_SD_POWER_LAB)
+  gOppoNativeTokenSpaceGuid.PcdNativeRamHandoffLab|$(OPPO_RAM_HANDOFF_LAB)
   gOppoNativeTokenSpaceGuid.PcdNativeOsRamLab|$(OPPO_OS_RAM_LAB)
   gOppoNativeTokenSpaceGuid.PcdNativeExtraMemoryLab|$(OPPO_EXTRA_MEMORY_LAB)
   gOppoNativeTokenSpaceGuid.PcdNativeSdFastReadLab|$(OPPO_SD_FAST_READ_LAB)
@@ -207,6 +209,9 @@
     <LibraryClasses>
       DebugLib|OppoReno5LitePkg/Library/OppoDebugLib/OppoDebugLib.inf
   }
+!if $(OPPO_RAM_HANDOFF_LAB) == TRUE
+  OppoReno5LitePkg/Applications/RamHandoff/RamHandoff.inf
+!endif
   ShellPkg/Application/Shell/Shell.inf {
     <LibraryClasses>
       DebugLib|OppoReno5LitePkg/Library/OppoDebugLib/OppoDebugLib.inf

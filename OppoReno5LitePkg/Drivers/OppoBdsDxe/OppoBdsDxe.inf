@@ -56,6 +56,7 @@
   gEfiEndOfDxeEventGroupGuid
   gEfiEventReadyToBootGuid
 [FeaturePcd]
+  gOppoNativeTokenSpaceGuid.PcdNativeRamHandoffLab
   gOppoNativeTokenSpaceGuid.PcdNativeRamGapLab
   gOppoNativeTokenSpaceGuid.PcdNativeRamSweepLab
   gOppoNativeTokenSpaceGuid.PcdNativeRamPageLab

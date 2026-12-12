@@ -34,6 +34,12 @@ STATIC UINT32 DeadlineSeconds (VOID)
 
 STATIC BOOLEAN LabIdentityValid (VOID)
 {
+  if (FeaturePcdGet (PcdNativeRamHandoffLab)) {
+    STATIC CONST volatile CHAR8 Identity[] = "OPPO_BDS_EFI_RAM_HANDOFF_90S_V1";
+    return Identity[0] == 'O' && !FeaturePcdGet (PcdNativeSdReadLab) &&
+           !FeaturePcdGet (PcdNativeSdBootLab) && !FeaturePcdGet (PcdNativeExtraMemoryLab) &&
+           !FeaturePcdGet (PcdNativeAcpiProfileLab) && !FeaturePcdGet (PcdNativeRamPageLab);
+  }
   if (FeaturePcdGet (PcdNativeRamPageLab)) {
     if (FeaturePcdGet (PcdNativeSdReadLab) || FeaturePcdGet (PcdNativeSdBootLab) ||
         FeaturePcdGet (PcdNativeExtraMemoryLab) || FeaturePcdGet (PcdNativeAcpiProfileLab) ||
@@ -65,6 +71,7 @@ STATIC BOOLEAN LabIdentityValid (VOID)
     return (BOOLEAN)(Identity[0] == 'O');
   }
 }
+STATIC EFI_GUID mRamFile = {0x0bc9ff81, 0x016b, 0x41be, {0x98, 0x4a, 0xfe, 0x88, 0xa0, 0x01, 0x8d, 0x14}};
 STATIC EFI_GUID mShellFile = {0x7c04a583, 0x9e3e, 0x4f1c, {0xad, 0x65, 0xe0, 0x52, 0x68, 0xd0, 0xb4, 0xd1}};
 STATIC BOOLEAN mCounterDeadlineReady;
 STATIC UINT64 mCounterStart, mCounterTicks;
@@ -164,7 +171,8 @@ STATIC EFI_STATUS ProbeProtocol (EFI_GUID *Guid, CONST CHAR8 *Name)
 
 STATIC VOID EFIAPI Entry (EFI_BDS_ARCH_PROTOCOL *This)
 {
-  EFI_HANDLE *Handles, Shell;
+  EFI_HANDLE *Handles, Application;
+  EFI_GUID *ApplicationFile = FeaturePcdGet (PcdNativeRamHandoffLab) ? &mRamFile : &mShellFile;
   UINTN Count, Index;
   EFI_STATUS Status;
   EFI_STATUS ConsoleStatus = EFI_NOT_FOUND, HiiDatabase, HiiFont, HiiString;
@@ -269,7 +277,7 @@ STATIC VOID EFIAPI Entry (EFI_BDS_ARCH_PROTOCOL *This)
     if (Platform == EFI_SUCCESS) OppoSdReadLab (mImage);
   }
   // Do not invoke Shell with an uninitialized graphical text console.
-  Status = (FeaturePcdGet (PcdNativeSdReadLab) || FeaturePcdGet (PcdNativeAcpiProfileLab)) ? EFI_ABORTED : EFI_ERROR (ConsoleStatus) ? ConsoleStatus :
+  Status = (FeaturePcdGet (PcdNativeSdReadLab) || FeaturePcdGet (PcdNativeAcpiProfileLab)) ? EFI_ABORTED : (EFI_ERROR (ConsoleStatus) && !FeaturePcdGet (PcdNativeRamHandoffLab)) ? ConsoleStatus :
     gBS->LocateHandleBuffer (ByProtocol, &gEfiFirmwareVolume2ProtocolGuid, NULL, &Count, &Handles);
   if (Status == EFI_SUCCESS) {
     for (Index = 0; Index < Count; Index++) {
@@ -279,28 +287,29 @@ STATIC VOID EFIAPI Entry (EFI_BDS_ARCH_PROTOCOL *This)
       UINT32 Authentication;
       if (gBS->HandleProtocol (Handles[Index], &gEfiFirmwareVolume2ProtocolGuid, (VOID **)&Volume) != EFI_SUCCESS)
         continue;
-      Status = Volume->ReadSection (Volume, &mShellFile, EFI_SECTION_PE32, 0, &Image, &Bytes, &Authentication);
+      Status = Volume->ReadSection (Volume, ApplicationFile, EFI_SECTION_PE32, 0, &Image, &Bytes, &Authentication);
       if (Status != EFI_SUCCESS) continue;
       MEDIA_FW_VOL_FILEPATH_DEVICE_PATH File;
       EFI_DEVICE_PATH_PROTOCOL *Path;
       File.Header.Type = MEDIA_DEVICE_PATH; File.Header.SubType = MEDIA_PIWG_FW_FILE_DP;
-      SetDevicePathNodeLength (&File.Header, sizeof (File)); File.FvFileName = mShellFile;
+      SetDevicePathNodeLength (&File.Header, sizeof (File)); File.FvFileName = *ApplicationFile;
       Path = AppendDevicePathNode (DevicePathFromHandle (Handles[Index]), &File.Header);
-      Status = Path == NULL ? EFI_OUT_OF_RESOURCES : gBS->LoadImage (FALSE, mImage, Path, Image, Bytes, &Shell);
+      Status = Path == NULL ? EFI_OUT_OF_RESOURCES : gBS->LoadImage (FALSE, mImage, Path, Image, Bytes, &Application);
       if (Path != NULL) FreePool (Path);
       FreePool (Image);
       if (Status == EFI_SUCCESS) {
-        DEBUG ((DEBUG_INFO, "BDS starting Shell application\n"));
-        Status = gBS->StartImage (Shell, NULL, NULL);
+        DEBUG ((DEBUG_INFO, "BDS starting FV application\n"));
+        Status = gBS->StartImage (Application, NULL, NULL);
         // The generic DXE core unloads an application when StartImage returns.
-        DEBUG ((DEBUG_INFO, "BDS Shell StartImage returned: %r\n", Status));
+        DEBUG ((DEBUG_INFO, "BDS FV StartImage returned: %r\n", Status));
       }
       break;
     }
     FreePool (Handles);
   }
   if (!EFI_ERROR (ConsoleStatus))
-    gST->ConOut->OutputString (gST->ConOut, FeaturePcdGet (PcdNativeAcpiProfileLab) ?
+    gST->ConOut->OutputString (gST->ConOut, FeaturePcdGet (PcdNativeRamHandoffLab) ?
+      L"EFI handoff diagnostic failed to take control.\r\n" : FeaturePcdGet (PcdNativeAcpiProfileLab) ?
       (FeaturePcdGet (PcdNativeCpuStartLab) ? L"CPU start/off lab finished; see results.\r\n" :
        FeaturePcdGet (PcdNativeCpuProfileLab) ? L"Read-only CPU profile lab complete.\r\n" :
        FeaturePcdGet (PcdNativeAcpiInstallLab) ? L"ACPI install lab complete.\r\n" :

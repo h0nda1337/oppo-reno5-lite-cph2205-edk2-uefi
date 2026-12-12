@@ -307,6 +307,17 @@ EDK2_SOURCE=/ruta/a/edk2 NATIVE_SD_BOOT_LAB=1 NATIVE_SD_POWER_LAB=1 \
 
 El FD queda en `.build/native/sd-boot-os-ram-lab/OPPONATIVE.fd`. Si se añade `NATIVE_SD_ACPI_BOOT_LAB=1`, la salida es `.build/native/sd-acpi-boot-os-ram-lab/OPPONATIVE.fd`. El inspector distingue la política de RAM y la opción ACPI. El manifiesto privado comprueba ambas contra el firmware. [Intervalos y validación](HARDWARE_VALIDATION.md#ram-baja-y-alta-en-el-perfil-de-arranque-desde-microsd)
 
+## Medición de RAM al salir de los servicios de arranque EFI
+
+El perfil `NATIVE_RAM_HANDOFF_LAB=1` integra la aplicación AArch64 `RamHandoff` en el volumen de firmware y utiliza el mismo plan de páginas de LK que el perfil de arranque desde microSD. BDS carga la aplicación por su GUID. La medición funciona con la microSD retirada.
+
+```sh
+EDK2_SOURCE=/ruta/a/edk2 NATIVE_RAM_HANDOFF_LAB=1 bash scripts/build_native_firmware.sh
+python3 scripts/test_ram_handoff_qemu.py /ruta/a/edk2/.build/OppoNative/RELEASE_GCC/AARCH64/RamHandoff.efi
+```
+
+El FD queda en `.build/native/ram-handoff-lab/OPPONATIVE.fd`. La prueba en Linux necesita QEMU AArch64 y AAVMF. Lee los siete renglones del framebuffer virtual, comprueba la suma de las clases de memoria y espera el reinicio. La opción `--memory-mib` permite cambiar la RAM de la máquina virtual.
+
 ## Laboratorio de instalación ACPI
 
 ```console

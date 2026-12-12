@@ -14,7 +14,7 @@
 
 **Objetivo de RAM para el SO.** Alcanzar en el sistema arrancado mediante EDK2 los **5 746 096 KiB (5,480 GiB)** de RAM utilizable que Android de fábrica reportó en `MemTotal`. Para cerrar la fase, registrar en el CPH2205 el mapa EFI aceptado al salir de los servicios de arranque y el total físico utilizable que reconozca el sistema arrancado mediante EDK2. Comparar ambas medidas con la referencia y atribuir las diferencias a propietarios, reservas y memoria del propio SO. [Desglose de los 6 GiB](HARDWARE_VALIDATION.md#ram-para-el-sistema-operativo)
 
-El perfil de arranque desde microSD puede usar páginas de ambos lados de 4 GiB. En PC, la captura del OPPO aportó 3 418 080 KiB adicionales al plan de ese perfil. Falta medirlos en el arranque físico del cargador. [Plan de RAM para aplicaciones EFI](HARDWARE_VALIDATION.md#ram-baja-y-alta-en-el-perfil-de-arranque-desde-microsd)
+El perfil de arranque desde microSD puede usar páginas de ambos lados de 4 GiB. En PC, la captura del OPPO aportó 3 418 080 KiB adicionales al plan de ese perfil. La aplicación EFI integrada confirmó en el CPH2205 una entrega de 3 489 936 KiB (3,328 GiB) después de salir de los servicios de arranque. Queda medir la RAM utilizable dentro del sistema operativo y contrastarla con Android. [Plan de RAM para aplicaciones EFI](HARDWARE_VALIDATION.md#ram-baja-y-alta-en-el-perfil-de-arranque-desde-microsd)
 
 En QEMU, Linux ARM64 ya arrancó por EFI y midió su RAM utilizable con una región de 400 MiB reservada o reutilizable. La medición equivalente en el teléfono sigue pendiente. [Comparación de `MemTotal` en tres arranques](HARDWARE_VALIDATION.md#ram-contabilizada-por-linux-tras-un-arranque-efi)
 

@@ -170,6 +170,25 @@ El perfil opcional `NATIVE_OS_RAM_LAB=1` permite que una aplicación EFI cargada
 
 **Alcance físico.** Los dos barridos previos del teléfono comprobaron con patrones 3 409 340 KiB en esas direcciones. Los 8 740 KiB de diferencia corresponden a páginas ocupadas durante aquellos barridos. La distribución de páginas ocupadas puede cambiar al cargar otra aplicación. Sigue pendiente medir el mapa que reciba el cargador y la RAM que contabilice el SO en un arranque físico con este perfil. [Compilación del perfil](BUILD.md#ram-baja-y-alta-para-aplicaciones-efi-en-microsd)
 
+### RAM entregada a una aplicación EFI integrada
+
+BDS carga `RamHandoff` desde el volumen de firmware con el perfil `NATIVE_RAM_HANDOFF_LAB=1`. SEC utiliza el plan de siete intervalos descrito arriba. La aplicación obtiene el mapa EFI, cuenta páginas de uso general con atributo WB y llama a `ExitBootServices` con la clave de esa lectura. Si la clave caduca, repite la lectura y el recuento. Tras la aceptación dibuja los resultados directamente en el framebuffer y solicita un reinicio en frío a los 60 segundos.
+
+**QEMU AArch64 con AAVMF.** El ejecutable de la prueba coincidió byte por byte con el incluido en el FD del CPH2205. Se leyeron los valores en la pantalla emulada y se observó el evento de reinicio solicitado por el invitado en ambos arranques.
+
+| RAM de QEMU | Baja (KiB) | Alta (KiB) | Convencional (KiB) | Servicios de arranque (KiB) | Cargador (KiB) | Total (KiB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 5 GiB | 3 145 728 | 2 088 436 | 5 209 332 | 24 688 | 144 | 5 234 164 |
+| 6 GiB | 3 145 728 | 3 137 012 | 6 257 908 | 24 688 | 144 | 6 282 740 |
+
+**Ejecución física en el CPH2205.** La fotografía de la pantalla muestra `EFI HANDOFF ACCEPTED` y **3 489 936 KiB (3,328 GiB)**. La aplicación del volumen de firmware llegó al punto posterior a `ExitBootServices`. Ambas sumas del mapa coinciden.
+
+| Baja (KiB) | Alta (KiB) | Convencional (KiB) | Servicios de arranque (KiB) | Cargador (KiB) | Total (KiB) |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 870 336 | 2 619 600 | 3 478 772 | 11 020 | 144 | 3 489 936 |
+
+Baja y alta dividen el mismo total en el límite de 4 GiB. Las otras tres columnas lo dividen por tipo EFI. El sistema operativo puede conservar parte de esas páginas para su cargador y sus estructuras internas. La comparación con los 5 746 096 KiB de Android requiere medir la memoria dentro del sistema arrancado.
+
 ### RAM contabilizada por Linux tras un arranque EFI
 
 Se arrancó Linux ARM64 `6.12.117+deb13-arm64` mediante AAVMF de Debian (`2025.02-8+deb13u1`) en una máquina `virt` de QEMU 10.0.13 con 6 144 MiB. Se usaron el mismo kernel, el mismo initramfs y páginas de 4 KiB en los tres arranques. Un programa en el invitado leyó `MemTotal` y `CmaTotal` de `/proc/meminfo` después de `ExitBootServices()`. La única variable fue cómo el árbol de dispositivos describía un intervalo de 400 MiB a partir de la dirección física del invitado `0x140000000`.

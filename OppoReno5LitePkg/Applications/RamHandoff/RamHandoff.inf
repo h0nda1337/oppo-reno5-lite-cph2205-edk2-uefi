@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: BSD-2-Clause
+[Defines]
+  INF_VERSION = 0x0001001B
+  BASE_NAME = RamHandoff
+  FILE_GUID = 0bc9ff81-016b-41be-984a-fe88a0018d14
+  MODULE_TYPE = UEFI_APPLICATION
+  ENTRY_POINT = RamHandoffMain
+
+[Sources]
+  RamHandoff.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  OppoReno5LitePkg/OppoReno5LitePkg.dec
+
+[LibraryClasses]
+  BaseLib
+  OppoFrameBufferLib
+  OppoMemoryPlanLib
+  PrintLib
+  TimerLib
+  UefiApplicationEntryPoint
+
+[Protocols]
+  gEfiGraphicsOutputProtocolGuid
