@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 import time
 
-def screen_lines(screen, glyphs):
+def screen_lines(screen, glyphs, line_count=7):
     # QMP screendump writes an 8-bit binary PPM by default.
     with screen.open('rb') as source:
         if source.readline().strip() != b'P6':
@@ -29,7 +29,7 @@ def screen_lines(screen, glyphs):
         return pixels[start:start + 3] == bytes((255, 255, 255))
 
     lines = []
-    for line in range(7):
+    for line in range(line_count):
         y = height // 4 + 10 * line * scale
         text = []
         for column in range(min(32, (width // scale - 2) // 6)):
@@ -55,7 +55,7 @@ def qmp_command(stream, command, **params):
     return qmp_reply(stream)
 
 
-def read_guest_report(command, work, complete, boot_timeout):
+def read_guest_report(command, work, complete, boot_timeout, line_count=7):
     font = (Path(__file__).resolve().parents[1] /
             'OppoReno5LitePkg/Include/Library/OppoGlyphs.h').read_text()
     glyphs = {tuple(map(int, rows.split(','))): char
@@ -76,7 +76,7 @@ def read_guest_report(command, work, complete, boot_timeout):
                     shot = work / 'screen.ppm'
                     while time.monotonic() < deadline:
                         if 'return' in qmp_command(stream, 'screendump', filename=str(shot)):
-                            lines = screen_lines(shot, glyphs)
+                            lines = screen_lines(shot, glyphs, line_count)
                             if lines:
                                 if lines[0].startswith('FAIL ') or lines[0] == 'EFI HANDOFF FAILED':
                                     raise ValueError(lines)

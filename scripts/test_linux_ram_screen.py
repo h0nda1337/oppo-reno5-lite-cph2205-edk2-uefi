@@ -3,9 +3,11 @@
 """Boot the removable-media files via the AAVMF Shell, read Linux fb0 and check reset."""
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import tempfile
 
 from test_ram_handoff_qemu import read_guest_report
@@ -13,7 +15,22 @@ from test_ram_handoff_qemu import read_guest_report
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def measure(media, memory, firmware):
+def build_reservation_fixture(work, size_mib, executable):
+    headers = Path(os.environ.get('EDK2_HEADERS', ROOT / 'third_party/edk2')) / 'MdePkg/Include'
+    obj = work / 'reserve.obj'
+    subprocess.run(['clang', '--target=aarch64-w64-windows-gnu', '-std=gnu11', '-ffreestanding',
+                    '-fno-stack-protector', '-mgeneral-regs-only', '-fshort-wchar', '-O2',
+                    '-Wall', '-Wextra', '-Werror', f'-DTEST_RESERVE_MIB={size_mib}',
+                    '-I', str(headers), '-I', str(headers / 'AArch64'),
+                    '-I', str(ROOT / 'OppoReno5LitePkg/Include'), '-c',
+                    str(ROOT / 'scripts/qemu-hardware/ssmr-reservation.c'), '-o', str(obj)], check=True)
+    subprocess.run(['lld-link', '/machine:arm64', '/entry:ReserveMain', '/subsystem:efi_application',
+                    '/nodefaultlib', f'/out:{executable}', str(obj)], check=True)
+
+
+def measure(media, memory, firmware, reserve_mib=None):
+    if reserve_mib is not None and not 0 <= reserve_mib <= 400:
+        raise ValueError('SSMR fixture size must be between 0 and 400 MiB')
     header = (ROOT / 'OppoReno5LitePkg/Include/OppoLinuxRamBoot.h').read_text()
 
     def setting(name):
@@ -27,6 +44,9 @@ def measure(media, memory, firmware):
         for filename in ('LINUX.EFI', 'INITRD.GZ'):
             shutil.copyfile(media / 'EFI/OPPO/RAMLAB' / filename, dest / filename)
         command = 'fs0:' + setting('OPPO_LINUX_RAM_PATH') + ' ' + setting('OPPO_LINUX_RAM_OPTIONS')
+        if reserve_mib:
+            build_reservation_fixture(work, reserve_mib, esp / 'RESERVE.EFI')
+            command = 'fs0:\\RESERVE.EFI\r\n' + command
         (esp / 'startup.nsh').write_bytes((command + '\r\n').encode('ascii'))
         args = ['qemu-system-aarch64', '-machine', 'virt,gic-version=3,acpi=on',
                 '-accel', 'tcg', '-cpu', 'cortex-a76', '-smp', '2', '-m', str(memory),
@@ -36,7 +56,8 @@ def measure(media, memory, firmware):
                 '-device', 'virtio-blk-pci,drive=esp,bootindex=1',
                 '-qmp', f'unix:{work}/qmp,server=on,wait=off']
         try:
-            lines = read_guest_report(args, work, lambda items: items[-1] == 'RESET IN 60 SECONDS', 280)
+            lines = read_guest_report(args, work, lambda items: 'RESET IN 60 SECONDS' in items[6:],
+                                      280, line_count=8)
         except Exception:
             serial = work / 'serial.log'
             if serial.exists():
@@ -52,21 +73,31 @@ def measure(media, memory, firmware):
             counts[label] = int(match[1])
         low, high, efi = counts['EFI LOW'], counts['EFI HIGH'], counts['EFI TOTAL']
         total, cma = counts['MEMTOTAL'], counts['CMA']
+        # Older media ended on row seven and did not measure reserved coverage.
+        reserved_kib = None
+        if lines[6] != 'RESET IN 60 SECONDS':
+            match = re.fullmatch(r'SSMR RESERVED KIB (\d+)', lines[6])
+            if not match:
+                raise ValueError(lines)
+            reserved_kib = int(match[1])
+        if reserve_mib is not None and reserved_kib != reserve_mib * 1024:
+            raise ValueError(lines)
         # The virt board starts RAM at 1 GiB and straddles the 4 GiB boundary.
         low_limit = min(memory, 3072) * 1024
-        high_limit = max(memory - 3072, 0) * 1024
+        high_limit = (max(memory - 3072, 0) - (reserve_mib or 0)) * 1024
         if (low + high != efi or not 0 <= low_limit - low < 32 * 1024 or
                 not 0 <= high_limit - high < 32 * 1024 or
-                not (0 <= cma <= total and (memory - 512) * 1024 <= total <= efi)):
+                not (0 <= cma <= total and (memory - (reserve_mib or 0) - 512) * 1024 <= total <= efi)):
             raise ValueError(lines)
         return dict(guest_mib=memory, efi_low_kib=low, efi_high_kib=high,
-                    efi_total_kib=efi, memtotal_kib=total, cma_kib=cma)
+                    efi_total_kib=efi, memtotal_kib=total, cma_kib=cma, ssmr_reserved_kib=reserved_kib)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('media', type=Path)
     parser.add_argument('--memory-mib', type=int, default=4096)
+    parser.add_argument('--reserve-ssmr-mib', type=int, help='model 0..400 MiB of EFI reserved memory')
     parser.add_argument('--code', type=Path, default=Path('/usr/share/AAVMF/AAVMF_CODE.fd'))
     args = parser.parse_args()
-    print(json.dumps(measure(args.media, args.memory_mib, args.code)))
+    print(json.dumps(measure(args.media, args.memory_mib, args.code, args.reserve_ssmr_mib)))

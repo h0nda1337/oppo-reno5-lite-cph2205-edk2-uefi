@@ -12,7 +12,8 @@
 
 #ifdef HAVE_FRAMEBUFFER_REPORT
 int show_linux_ram(const char *report);
-int read_linux_efi_kib(unsigned long long *low, unsigned long long *high);
+int read_linux_efi_kib(unsigned long long *low, unsigned long long *high,
+                       unsigned long long *reserved_kib);
 #endif
 static int on_screen;
 
@@ -87,15 +88,16 @@ int main(int argc, char **argv)
             stop("FAIL ACPI TABLES");
         char report[256];
         if (map_report) {
-            unsigned long long low, high;
+            unsigned long long low, high, reserved;
             if (sysconf(_SC_PAGESIZE) != 4096 || sysconf(_SC_NPROCESSORS_ONLN) != 1)
                 stop("FAIL LINUX RAM PROFILE");
-            if (read_linux_efi_kib(&low, &high))
+            if (read_linux_efi_kib(&low, &high, &reserved))
                 stop("FAIL EFI MAP");
             snprintf(report, sizeof(report),
                      "LINUX EFI RAM MEASURED\nEFI LOW KIB %llu\nEFI HIGH KIB %llu\n"
-                     "EFI TOTAL KIB %llu\nMEMTOTAL KIB %llu\nCMA KIB %llu\nRESET IN 60 SECONDS",
-                     low, high, low + high, total, cma);
+                     "EFI TOTAL KIB %llu\nMEMTOTAL KIB %llu\nCMA KIB %llu\n"
+                     "SSMR RESERVED KIB %llu\nRESET IN 60 SECONDS",
+                     low, high, low + high, total, cma, reserved);
         } else {
             snprintf(report, sizeof(report),
                      "LINUX RAM MEASURED\nMEMTOTAL KIB %llu\nCMA KIB %llu\nPAGE BYTES %ld\n"

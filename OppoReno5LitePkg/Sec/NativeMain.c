@@ -181,6 +181,11 @@ STATIC VOID EFIAPI ContinueBoot (VOID *Context, VOID *Unused)
                          (VOID *)(UINTN)Plan->Pool.Base, (VOID *)(UINTN)OPPO_NATIVE_DEBUG_BASE);
   if (Hobs == NULL || PrePeiSetHobList (Hobs) != EFI_SUCCESS) Stop ();
   BuildResourceDescriptorHob (EFI_RESOURCE_SYSTEM_MEMORY, Attributes, Plan->Pool.Base, Plan->Pool.Length);
+  if (FeaturePcdGet (PcdNativeOsRamLab)) {
+    // The live LK plan verified the entire historical SSMR interval. Describe
+    // the firmware exclusion to the OS without mapping or testing its pages.
+    BuildResourceDescriptorHob (EFI_RESOURCE_MEMORY_RESERVED, 0, OPPO_SSMR_BASE, OPPO_SSMR_SIZE);
+  }
   for (Index = 0; Index < State->Extra.Count; Index++) {
     OPPO_MEMORY_RANGE R = State->Extra.Free[Index];
     BuildResourceDescriptorHob (EFI_RESOURCE_SYSTEM_MEMORY, Attributes, R.Base, R.Length);

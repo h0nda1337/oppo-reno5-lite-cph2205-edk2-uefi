@@ -83,7 +83,8 @@ static int descriptor(char *line, EFI_MEMORY_DESCRIPTOR *out)
     return 0;
 }
 
-static int count_map(char *log, size_t length, OPPO_OS_MEMORY_TOTALS *totals)
+static int count_map(char *log, size_t length, OPPO_OS_MEMORY_TOTALS *totals,
+                     unsigned long long *reserved_kib)
 {
     unsigned long long size = 0, stride = 0, version = 0;
     size_t count = 0, expected = 0;
@@ -122,14 +123,28 @@ static int count_map(char *log, size_t length, OPPO_OS_MEMORY_TOTALS *totals)
         }
     }
     if (map && count == expected &&
-        OppoCountOsMemory(map, count * sizeof(*map), sizeof(*map), version, totals) == EFI_SUCCESS)
+        OppoCountOsMemory(map, count * sizeof(*map), sizeof(*map), version, totals) == EFI_SUCCESS) {
+        // The validated descriptors are page-aligned, bounded and disjoint.
+        UINT64 reserved = 0;
+        for (size_t i = 0; i < count; ++i) {
+            if (map[i].Type != EfiReservedMemoryType)
+                continue;
+            UINT64 end = map[i].PhysicalStart + EFI_PAGES_TO_SIZE(map[i].NumberOfPages);
+            UINT64 start = MAX(map[i].PhysicalStart, OPPO_SSMR_BASE);
+            end = MIN(end, OPPO_SSMR_BASE + OPPO_SSMR_SIZE);
+            if (end > start)
+                reserved += end - start;
+        }
+        *reserved_kib = reserved >> 10;
         status = 0;
+    }
 done:
     free(map);
     return status;
 }
 
-int read_linux_efi_kib(unsigned long long *low, unsigned long long *high)
+int read_linux_efi_kib(unsigned long long *low, unsigned long long *high,
+                       unsigned long long *reserved_kib)
 {
     /* Commands 10 and 3 report the ring buffer size and take a non-consuming snapshot. */
     int capacity = klogctl(10, NULL, 0);
@@ -143,7 +158,7 @@ int read_linux_efi_kib(unsigned long long *low, unsigned long long *high)
     if (length > 0) {
         OPPO_OS_MEMORY_TOTALS totals;
         log[length] = 0;
-        status = count_map(log, length, &totals);
+        status = count_map(log, length, &totals, reserved_kib);
         if (!status) {
             *low = totals.LowBytes >> 10;
             *high = totals.HighBytes >> 10;

@@ -329,11 +329,16 @@ EDK2_SOURCE=/ruta/a/edk2 NATIVE_SD_BOOT_LAB=1 NATIVE_SD_POWER_LAB=1 \
 media=$(EDK2_HEADERS=/ruta/a/edk2 bash scripts/prepare_linux_ram_media.sh /ruta/al/Image)
 python3 scripts/test_linux_ram_screen.py "$media" --memory-mib 4096
 python3 scripts/test_linux_ram_screen.py "$media" --memory-mib 6144
+for mib in 0 200 400; do
+  python3 scripts/test_linux_ram_screen.py "$media" --memory-mib 7168 --reserve-ssmr-mib "$mib"
+done
 ```
 
 El FD se genera en `.build/native/sd-linux-ram-lab/OPPONATIVE.fd`. La preparación de los archivos requiere GCC cruzado para AArch64 con libc estática, cpio, gzip y Python 3. El kernel necesita soporte integrado para EFI, ACPI, el framebuffer EFI, devtmpfs e initramfs comprimido con gzip. El script deja `LINUX.EFI` e `INITRD.GZ` en el árbol de salida del PC.
 
 La prueba arranca esos archivos desde FAT con AAVMF, QEMU AArch64 y las opciones del perfil del teléfono. Con `efi=debug`, Linux registra los descriptores del mapa que recibió al arrancar. El programa comprueba la versión, el tamaño y la cantidad de descriptores, aplica el mismo recuento de RAM de propósito general que `RamHandoff` y lee `MemTotal` y `CmaTotal` de `/proc/meminfo`. Comprueba las tablas ACPI y presenta ambas mediciones en la pantalla `LINUX EFI RAM MEASURED`. Un mapa incompleto produce `FAIL EFI MAP`. QEMU verifica la pantalla y el reinicio solicitado por el invitado tras 60 segundos.
+
+El contador `SSMR RESERVED KIB` suma las páginas que Linux recibió con tipo `EfiReservedMemoryType` dentro de `[0x1a6000000, 0x1bf000000)`. Para reproducirlo en QEMU, la opción `--reserve-ssmr-mib` requiere clang y lld-link cuando el tamaño es positivo. El script compila una aplicación EFI auxiliar en el disco temporal del invitado. Esta pide las páginas por dirección antes de cargar Linux. El valor cero sirve como control. El perfil del OPPO construye su descriptor en SEC después de validar la cobertura en la tabla de LK del arranque.
 
 ## Laboratorio de instalación ACPI
 

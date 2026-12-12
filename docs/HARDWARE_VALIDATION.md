@@ -270,6 +270,34 @@ Los 31 intervalos suman **317 440 KiB**. Una CMA móvil de 400 MiB podría solap
 
 La diferencia medida en el invitado fue de **316 840 KiB**. En el teléfono la última medición física sigue siendo **3 307 056 KiB** con el perfil de siete intervalos.
 
+### Reserva de SSMR en el mapa EFI que recibe Linux
+
+El perfil de RAM para sistemas operativos comprueba que las tablas de LK de ese arranque cubren por completo el intervalo histórico de SSMR, `[0x1a6000000, 0x1bf000000)`. SEC lo describe como recurso reservado en un HOB. El diagnóstico de Linux cuenta los KiB con tipo `EfiReservedMemoryType` dentro de ese intervalo. El contador mide la exclusión en el mapa que recibió el kernel. La ubicación que emplea el controlador de memoria de confianza es una comprobación aparte. En Android, ese controlador obtiene la reserva mediante la propiedad `memory-region` del árbol de dispositivos. [Consulta de la reserva en el controlador de OPPO](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/misc/mediatek/trusted_mem/ssmr/memory_ssmr.c#L367-L393)
+
+**QEMU ARM64 con AAVMF, ACPI y 7 GiB.** Una aplicación EFI de prueba solicitó páginas reservadas en la base histórica antes de arrancar Linux. El control arrancó directamente desde la Shell. Se leyeron los contadores en la pantalla del invitado y se observó su reinicio en las tres ejecuciones.
+
+| Reserva solicitada | Reserva leída por Linux (KiB) | EFI general alta (KiB) | EFI general total (KiB) | Linux `MemTotal` (KiB) |
+| --- | ---: | ---: | ---: | ---: |
+| 0 MiB | 0 | 4 185 580 | 7 331 308 | 7 088 480 |
+| 200 MiB | 204 800 | 3 980 780 | 7 126 508 | 6 884 080 |
+| 400 MiB | 409 600 | 3 775 980 | 6 921 708 | 6 679 680 |
+
+Los tres arranques registraron 3 145 728 KiB de RAM EFI baja y 65 536 KiB de CMA de Linux. En el PC se compiló e inspeccionó el firmware ARM64. El planificador ejecutado con la captura del teléfono entregó los siete intervalos ya revisados.
+
+**Ejecución física en el CPH2205.** La primera fotografía muestra que EDK2 instaló ACPI y abrió el kernel ARM64 desde la microSD con cuatro bits a 13 MHz. La segunda muestra `SSMR RESERVED KIB 409600`. Linux recibió los 400 MiB completos de ese intervalo como memoria EFI reservada.
+
+| Contador del mismo arranque físico | KiB |
+| --- | ---: |
+| EFI general baja | 870 336 |
+| EFI general alta | 2 619 588 |
+| EFI general total | 3 489 924 |
+| Linux `MemTotal` | 3 307 056 |
+| Linux `CmaTotal` | 65 536 |
+
+El mapa EFI de propósito general y el total utilizable de Linux coincidieron con los del arranque físico anterior. Los 310 MiB candidatos del primer banco siguen pendientes de validación. Esta ejecución demuestra la exclusión que recibió el kernel. La coordinación con el propietario de la memoria y la prueba de las páginas adicionales son pasos posteriores.
+
+La prueba comenzó con 82 % de batería. Fastboot confirmó la escritura del recovery original y Android completó el arranque con 83 %. Tras montarse la microSD se verificaron los hashes de los dos archivos temporales, se retiraron y se comprobó el cargador EFI que ya estaba en la tarjeta.
+
 ### Recursos de placa que condicionan los controladores
 
 * **UFS.** El FDT del equipo identifica `mediatek,mt8183-ufshci` en `0x11270000` (longitud `0x2300`) y la PHY en `0x11fa0000`. El host declara SPI 104, ocho relojes (`ufs`, `ufs_tick`, `ufs_axi`, `unipro_tick`, `unipro_mbist`, `aes_top`, `aes_infra`, `aes_bclk`), tres resets y suministros `vcc`/`vccq2`. El transporte de laboratorio presupone un controlador en exclusiva y una región DMA coherente. El modelo PCI de la VM proporciona esa región. Para el MT6779 faltan la secuencia de potencia y enlace del fabricante, las restricciones DMA y la retirada segura del controlador. [Referencia OPPO de UFS](https://github.com/oppo-source/android_kernel_oppo_mt6779/tree/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/scsi/ufs)

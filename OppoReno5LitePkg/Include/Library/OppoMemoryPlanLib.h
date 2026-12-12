@@ -8,6 +8,10 @@
 #include <Uefi.h>
 #include <Library/OppoHandoffLib.h>
 
+// High CMA interval reported by the CPH2205 stock SSMR driver.
+#define OPPO_SSMR_BASE  0x1a6000000ULL
+#define OPPO_SSMR_SIZE  0x19000000ULL
+
 typedef struct {
   OPPO_MEMORY_RANGE Image;
   OPPO_MEMORY_RANGE Pool;

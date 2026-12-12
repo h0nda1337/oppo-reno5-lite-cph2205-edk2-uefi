@@ -1,6 +1,6 @@
 /** @file Shared framebuffer layout for the EFI and Linux RAM measurements.
   The caller supplies a validated, writable RGBX/BGRX surface of at least
-  192 x 128 pixels. Reports use up to seven lines of thirty characters.
+  192 x 128 pixels. Reports use up to eight lines of thirty characters.
   SPDX-License-Identifier: BSD-2-Clause
 **/
 #ifndef OPPO_RAM_REPORT_H
@@ -15,7 +15,7 @@ STATIC VOID OppoDrawRamReport (OPPO_FB_CONTEXT *Screen, CONST CHAR8 *Text)
   UINTN Scale = MIN (4U, MIN (Screen->Layout.Width / (32 * 6), Screen->Layout.Height / 128));
   UINTN Left = 2 * Scale, X = Left, Y = Screen->Layout.Height / 4;
   OppoFbBlt (Screen, &Black, sizeof (Black), EfiBltVideoFill, 0, 0, 0, Y - Scale,
-             Screen->Layout.Width, 70 * Scale, 0);
+             Screen->Layout.Width, 80 * Scale, 0);
   for (; *Text != 0; Text++) {
     if (*Text == '\r') continue;
     if (*Text == '\n') {
