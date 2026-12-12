@@ -319,6 +319,21 @@ El ensayo se reproduce en PC con `bash scripts/test_linux_cma_consumer.sh /ruta/
 
 **Comprobación de compilación para MT6779.** La rama pública Android 13 del F19 anuncia Linux 4.19.191, la misma versión base que se identificó en la imagen original de recovery del CPH2205. Al preparar esa rama con la configuración del teléfono, `olddefconfig` se detuvo en `arch/arm64/kernel/rootguard/Kconfig`. El enlace apunta a `vendor/oplus/kernel/secureguard/rootguard/` y el repositorio complementario de esa revisión carece del directorio. Queda pendiente la compilación del observador para el kernel del teléfono. [Kernel de referencia](https://github.com/oppo-source/android_kernel_oppo_mt6779/tree/235dfa346382bc864a73f37d2753cd491a072570) · [Árbol complementario de OPPO](https://github.com/oppo-source/android_kernel_modules_oppo_mt6779/tree/254995e7a3b5c911836c70ffea7f7c5fec55369a/vendor/oplus/kernel)
 
+### Reserva EFI y ubicación de la CMA en el mismo arranque virtual
+
+En QEMU ARM64 con 7 GiB, AAVMF y Linux 6.12.117, la aplicación EFI apartó 400 MiB en la dirección alta usada en la captura de Android. Linux leyó su mapa EFI y el observador consultó el área CMA asignada al dispositivo virtual en ese mismo arranque. El control arrancó sin la reserva EFI. Se mantuvieron el kernel, el initramfs y la segunda área CMA de 16 MiB en las cuatro pruebas.
+
+| Solicitud de 400 MiB del dispositivo virtual | Reserva EFI alta medida | Base asignada al dispositivo | `CmaTotal` | Solapamiento con los 310 MiB candidatos |
+| --- | ---: | --- | ---: | ---: |
+| Solo la ventana alta, control | 0 MiB | `0x1a6000000` | 480 MiB | 0 MiB |
+| Solo la ventana alta, con reserva EFI | 400 MiB | Falló la asignación del área | 80 MiB | Sin asignación que comparar |
+| Ventana alta y alternativa baja | 400 MiB | `0xa1000000` | 480 MiB | 250 MiB |
+| Sin restricción de ubicación | 400 MiB | `0x1de000000` | 480 MiB | 0 MiB |
+
+En los tres casos con área asignada, el dispositivo virtual solicitó y liberó 64 KiB dentro de ella. La alternativa baja coincidió con 25 de los 31 intervalos candidatos. La alternativa sin restricción quedó por encima de la dirección final de la RAM del CPH2205. Ambas ubicaciones dieron los mismos contadores de reserva EFI y de CMA total en el invitado. La base asignada permite distinguir qué páginas se solapan.
+
+Para reproducir los cuatro controles de enlace y estas cuatro pruebas adicionales, ejecutar `bash scripts/test_linux_cma_consumer.sh /ruta/Image /ruta/headers-arm64 --efi-reservation`. Esta opción utiliza también Clang, LLD y los encabezados de EDK2 en `third_party/edk2` o en `EDK2_HEADERS`. Los resultados corresponden al dispositivo sintético de QEMU. En el OPPO queda pendiente medir la asignación del controlador de placa en el arranque que entregue los 310 MiB.
+
 ### Recursos de placa que condicionan los controladores
 
 * **UFS.** El FDT del equipo identifica `mediatek,mt8183-ufshci` en `0x11270000` (longitud `0x2300`) y la PHY en `0x11fa0000`. El host declara SPI 104, ocho relojes (`ufs`, `ufs_tick`, `ufs_axi`, `unipro_tick`, `unipro_mbist`, `aes_top`, `aes_infra`, `aes_bclk`), tres resets y suministros `vcc`/`vccq2`. El transporte de laboratorio presupone un controlador en exclusiva y una región DMA coherente. El modelo PCI de la VM proporciona esa región. Para el MT6779 faltan la secuencia de potencia y enlace del fabricante, las restricciones DMA y la retirada segura del controlador. [Referencia OPPO de UFS](https://github.com/oppo-source/android_kernel_oppo_mt6779/tree/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/scsi/ufs)

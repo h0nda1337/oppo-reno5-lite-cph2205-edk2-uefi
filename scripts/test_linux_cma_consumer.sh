@@ -7,6 +7,19 @@ kernel=$(realpath "${1:?Pass an ARM64 EFI-stub Image}")
 headers=$(realpath "${2:?Pass its prepared ARM64 kernel headers}")
 firmware=$(realpath "${AAVMF_CODE:-/usr/share/AAVMF/AAVMF_CODE.fd}")
 src="$PWD/scripts/qemu-hardware"
+root="$PWD"
+if [[ $# -gt 3 || ($# -eq 3 && $3 != --efi-reservation) ]]; then
+    echo "Usage: $0 Image kernel-headers [--efi-reservation]" >&2
+    exit 2
+fi
+map_flags=()
+if [[ ${3:-} == --efi-reservation ]]; then
+    edk2=$(realpath "${EDK2_HEADERS:-third_party/edk2}")
+    map_flags=(-DMEASURE_EFI_RESERVATION -std=gnu11 -fshort-wchar
+               -I"$edk2/MdePkg/Include" -I"$edk2/MdePkg/Include/AArch64"
+               -I"$root/OppoReno5LitePkg/Include" "$src/linux-efi-map.c"
+               "$root/OppoReno5LitePkg/Library/OppoMemoryPlanLib/OsMemoryMap.c")
+fi
 mkdir -p .build/hardware
 work=$(mktemp -d "$PWD/.build/hardware/cma-consumer.XXXXXXXX")
 printf 'QEMU test results in %s\n' "$work"
@@ -17,7 +30,7 @@ cat "$src/cma-consumer/Kbuild" "$observer/Kbuild" > "$work/module/Kbuild"
 cd "$work"
 make -s -j2 -C "$headers" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- M="$work/module" modules
 cp module/{lab_cma_consumer,ram_owner_observer}.ko root/
-aarch64-linux-gnu-gcc -O2 -Wall -Wextra -Werror -static "$src/cma-consumer/load-test.c" -o root/init
+aarch64-linux-gnu-gcc -O2 -Wall -Wextra -Werror -static "${map_flags[@]}" "$src/cma-consumer/load-test.c" -o root/init
 aarch64-linux-gnu-gcc -O2 -Wall -Wextra -Werror -static "$src/linux-memory-init.c" -o root/memory-init
 (cd root && printf '%s\n' init memory-init lab_cma_consumer.ko ram_owner_observer.ko proc sys dev | cpio -o --quiet -H newc) | gzip -n > initrd.gz
 
@@ -81,3 +94,7 @@ if len(set(cma)) != 1 or cma[0] < (400 + 16) * 1024:
     raise SystemExit(f"CMA pools were not comparable across boots: {cma}")
 print(f"PASS distinguished high, low, missing link and missing driver with the same CmaTotal ({cma[0]} KiB)")
 PY
+
+if [[ ${3:-} == --efi-reservation ]]; then
+    EDK2_HEADERS="$edk2" python3 "$root/scripts/test_linux_efi_cma.py" "$kernel" "$work" --code "$firmware"
+fi
