@@ -42,14 +42,25 @@ def measure(media, memory, firmware):
             if serial.exists():
                 print(serial.read_text(errors='replace')[-1200:])
             raise
-        if (lines[0] != 'LINUX RAM MEASURED' or lines[3:6] !=
-                ['PAGE BYTES 4096', 'ONLINE CPUS 1', 'BOOT EFI ACPI']):
+        if lines[0] != 'LINUX EFI RAM MEASURED':
             raise ValueError(lines)
-        total = int(re.fullmatch(r'MEMTOTAL KIB (\d+)', lines[1])[1])
-        cma = int(re.fullmatch(r'CMA KIB (\d+)', lines[2])[1])
-        if not (0 <= cma <= total and (memory - 512) * 1024 <= total < memory * 1024):
+        counts = {}
+        for label, line in zip(('EFI LOW', 'EFI HIGH', 'EFI TOTAL', 'MEMTOTAL', 'CMA'), lines[1:6], strict=True):
+            match = re.fullmatch(label + r' KIB (\d+)', line)
+            if not match:
+                raise ValueError(lines)
+            counts[label] = int(match[1])
+        low, high, efi = counts['EFI LOW'], counts['EFI HIGH'], counts['EFI TOTAL']
+        total, cma = counts['MEMTOTAL'], counts['CMA']
+        # The virt board starts RAM at 1 GiB and straddles the 4 GiB boundary.
+        low_limit = min(memory, 3072) * 1024
+        high_limit = max(memory - 3072, 0) * 1024
+        if (low + high != efi or not 0 <= low_limit - low < 32 * 1024 or
+                not 0 <= high_limit - high < 32 * 1024 or
+                not (0 <= cma <= total and (memory - 512) * 1024 <= total <= efi)):
             raise ValueError(lines)
-        return dict(guest_mib=memory, memtotal_kib=total, cma_kib=cma)
+        return dict(guest_mib=memory, efi_low_kib=low, efi_high_kib=high,
+                    efi_total_kib=efi, memtotal_kib=total, cma_kib=cma)
 
 
 if __name__ == '__main__':

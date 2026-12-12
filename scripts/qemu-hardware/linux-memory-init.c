@@ -12,6 +12,7 @@
 
 #ifdef HAVE_FRAMEBUFFER_REPORT
 int show_linux_ram(const char *report);
+int read_linux_efi_kib(unsigned long long *low, unsigned long long *high);
 #endif
 static int on_screen;
 
@@ -43,7 +44,8 @@ int main(int argc, char **argv)
     if (getpid() != 1) {
         return 1;
     }
-    on_screen = argc == 2 && !strcmp(argv[1], "ram-screen");
+    int map_report = argc == 2 && !strcmp(argv[1], "ram-map");
+    on_screen = map_report || (argc == 2 && !strcmp(argv[1], "ram-screen"));
     if (on_screen && mount("devtmpfs", "/dev", "devtmpfs", MS_NOSUID | MS_NOEXEC, NULL) &&
         access("/dev/console", F_OK)) {
         stop("FAIL DEVICES");
@@ -84,10 +86,22 @@ int main(int argc, char **argv)
             access("/sys/firmware/acpi/tables/GTDT", R_OK))
             stop("FAIL ACPI TABLES");
         char report[256];
-        snprintf(report, sizeof(report),
-                 "LINUX RAM MEASURED\nMEMTOTAL KIB %llu\nCMA KIB %llu\nPAGE BYTES %ld\n"
-                 "ONLINE CPUS %ld\nBOOT EFI ACPI\nRESET IN 60 SECONDS",
-                 total, cma, sysconf(_SC_PAGESIZE), sysconf(_SC_NPROCESSORS_ONLN));
+        if (map_report) {
+            unsigned long long low, high;
+            if (sysconf(_SC_PAGESIZE) != 4096 || sysconf(_SC_NPROCESSORS_ONLN) != 1)
+                stop("FAIL LINUX RAM PROFILE");
+            if (read_linux_efi_kib(&low, &high))
+                stop("FAIL EFI MAP");
+            snprintf(report, sizeof(report),
+                     "LINUX EFI RAM MEASURED\nEFI LOW KIB %llu\nEFI HIGH KIB %llu\n"
+                     "EFI TOTAL KIB %llu\nMEMTOTAL KIB %llu\nCMA KIB %llu\nRESET IN 60 SECONDS",
+                     low, high, low + high, total, cma);
+        } else {
+            snprintf(report, sizeof(report),
+                     "LINUX RAM MEASURED\nMEMTOTAL KIB %llu\nCMA KIB %llu\nPAGE BYTES %ld\n"
+                     "ONLINE CPUS %ld\nBOOT EFI ACPI\nRESET IN 60 SECONDS",
+                     total, cma, sysconf(_SC_PAGESIZE), sysconf(_SC_NPROCESSORS_ONLN));
+        }
         puts(report);
         fflush(stdout);
         if (show_linux_ram(report))

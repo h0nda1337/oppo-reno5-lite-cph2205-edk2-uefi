@@ -228,6 +228,19 @@ El teléfono entró en la prueba con 73 % de batería. Fastboot confirmó la res
 
 Linux alcanzó el **57,6 %** del `MemTotal` de fábrica. La diferencia frente a Android es de **2 439 036 KiB (2,326 GiB)**. Para reducirla hay que identificar qué intervalos adicionales puede entregar LK en cada arranque y conservar las páginas reservadas.
 
+En una comprobación adicional del FDT en PC, usar **todas** las reservas fijas activas como barreras para las seis solicitudes dinámicas dio los mismos 10 248 KiB que el cálculo con las reservas fijas `no-map`. Incluir también la primera página de la imagen nativa en `0x40080000` añadiría 512 KiB justo por debajo. El port entrega la imagen como `EfiBootServicesCode`. El SO puede reutilizar esas páginas después de `ExitBootServices`, por lo que ese supuesto no sirve como garantía permanente para ampliar el perfil actual.
+
+### Mapa EFI y MemTotal en el mismo arranque
+
+El perfil de Linux desde microSD activa `efi=debug`. El kernel ARM64 registra los parámetros del mapa EFI y sus descriptores durante el arranque. El diagnóstico lee ese registro, comprueba que contiene todos los descriptores y los cuenta con `OppoCountOsMemory`, la función que usa la aplicación EFI integrada. Compara los resultados con `MemTotal` del mismo kernel. La salida pública contiene únicamente los contadores. [Lectura del mapa en Linux ARM64](https://github.com/torvalds/linux/blob/v6.12/drivers/firmware/efi/efi-init.c#L147-L194) · [Parámetros que registra el kernel](https://github.com/torvalds/linux/blob/v6.12/drivers/firmware/efi/fdtparams.c#L56-L76)
+
+| RAM de QEMU | EFI bajo (KiB) | EFI alto (KiB) | EFI total (KiB) | MemTotal (KiB) | Diferencia (KiB) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 4 GiB | 3 145 728 | 1 039 852 | 4 185 580 | 4 004 204 | 181 376 |
+| 6 GiB | 3 145 728 | 3 137 004 | 6 282 732 | 6 058 344 | 224 388 |
+
+AAVMF arrancó los archivos desde FAT. El test leyó los contadores del framebuffer y observó el reinicio del invitado en las dos configuraciones. En ambas, Linux incluyó 65 536 KiB de CMA en `MemTotal`. El incremento de 2 GiB del invitado apareció íntegramente en la parte alta de EFI. La diferencia de la última columna mide cuánta RAM separa ambas cuentas. Atribuirla a un uso concreto del kernel requiere evidencia adicional. La comparación simultánea en el CPH2205 queda pendiente de ejecución física.
+
 ### Recursos de placa que condicionan los controladores
 
 * **UFS.** El FDT del equipo identifica `mediatek,mt8183-ufshci` en `0x11270000` (longitud `0x2300`) y la PHY en `0x11fa0000`. El host declara SPI 104, ocho relojes (`ufs`, `ufs_tick`, `ufs_axi`, `unipro_tick`, `unipro_mbist`, `aes_top`, `aes_infra`, `aes_bclk`), tres resets y suministros `vcc`/`vccq2`. El transporte de laboratorio presupone un controlador en exclusiva y una región DMA coherente. El modelo PCI de la VM proporciona esa región. Para el MT6779 faltan la secuencia de potencia y enlace del fabricante, las restricciones DMA y la retirada segura del controlador. [Referencia OPPO de UFS](https://github.com/oppo-source/android_kernel_oppo_mt6779/tree/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/scsi/ufs)

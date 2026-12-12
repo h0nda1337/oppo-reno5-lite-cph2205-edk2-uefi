@@ -333,7 +333,7 @@ python3 scripts/test_linux_ram_screen.py "$media" --memory-mib 6144
 
 El FD se genera en `.build/native/sd-linux-ram-lab/OPPONATIVE.fd`. La preparación de los archivos requiere GCC cruzado para AArch64 con libc estática, cpio, gzip y Python 3. El kernel necesita soporte integrado para EFI, ACPI, el framebuffer EFI, devtmpfs e initramfs comprimido con gzip. El script deja `LINUX.EFI` e `INITRD.GZ` en el árbol de salida del PC.
 
-La prueba arranca esos archivos desde FAT con AAVMF, QEMU AArch64 y las opciones del perfil del teléfono. El programa lee `/proc/meminfo`, comprueba las tablas ACPI y muestra los contadores en el framebuffer de Linux. QEMU verifica la pantalla y el reinicio solicitado por el invitado tras 60 segundos.
+La prueba arranca esos archivos desde FAT con AAVMF, QEMU AArch64 y las opciones del perfil del teléfono. Con `efi=debug`, Linux registra los descriptores del mapa que recibió al arrancar. El programa comprueba la versión, el tamaño y la cantidad de descriptores, aplica el mismo recuento de RAM de propósito general que `RamHandoff` y lee `MemTotal` y `CmaTotal` de `/proc/meminfo`. Comprueba las tablas ACPI y presenta ambas mediciones en la pantalla `LINUX EFI RAM MEASURED`. Un mapa incompleto produce `FAIL EFI MAP`. QEMU verifica la pantalla y el reinicio solicitado por el invitado tras 60 segundos.
 
 ## Laboratorio de instalación ACPI
 

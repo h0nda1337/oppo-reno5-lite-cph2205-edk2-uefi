@@ -27,6 +27,7 @@ PY
 aarch64-linux-gnu-gcc -std=gnu11 -O2 -Wall -Wextra -Werror -static -fshort-wchar \
     -DHAVE_FRAMEBUFFER_REPORT -I"$edk2/MdePkg/Include" -I"$edk2/MdePkg/Include/AArch64" \
     -IOppoReno5LitePkg/Include scripts/qemu-hardware/linux-memory-{init,screen}.c \
+    scripts/qemu-hardware/linux-efi-map.c OppoReno5LitePkg/Library/OppoMemoryPlanLib/OsMemoryMap.c \
     OppoReno5LitePkg/Library/OppoFrameBufferLib/OppoFrameBufferLib.c -o "$work/initrd/init"
 (cd "$work/initrd" && printf '%s\n' init proc sys dev | cpio --quiet -o -H newc) \
     | gzip -n > "$work/EFI/OPPO/RAMLAB/INITRD.GZ"
