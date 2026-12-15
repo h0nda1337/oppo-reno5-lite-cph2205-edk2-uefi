@@ -35,18 +35,22 @@ static const char *message_start(const char *p)
         "memblock_alloc_try_nid:", "memblock_phys_alloc_range:", "memblock_phys_alloc_try_nid:",
     };
     while (*p == ' ' || *p == '\t') p++;
+    /* MTK's enhanced printk prefix starts with an IRQ/UART state.
+     * The first boot records can start with "-(0)[0:swapper/0]".
+     * Strip only a recognized state immediately before the CPU field. */
+    if ((*p == '-' || *p == '.') && p[1] == '(') p++;
     if (*p == '(') {
-        p++;
-        if (!isdigit((unsigned char)*p)) return NULL;
-        while (isdigit((unsigned char)*p)) p++;
-        if (*p != ')') return NULL;
-        p++;
+        if (p[1] < '0' || p[1] > '7' || p[2] != ')') return NULL;
+        p += 3;
     }
     while (*p == ' ' || *p == '\t') p++;
     if (*p == '[' && isdigit((unsigned char)p[1])) {
-        const char *end = strchr(p, ']');
-        if (!end || end - p > 64 || !memchr(p, ':', (size_t)(end - p))) return NULL;
-        p = end + 1;
+        size_t header = strcspn(p, "\r\n]");
+        const char *pid = p + 1;
+        if (header > 64 || p[header] != ']') return NULL;
+        while (isdigit((unsigned char)*pid)) pid++;
+        if (*pid != ':' || pid + 1 >= p + header) return NULL;
+        p += header + 1;
     }
     while (*p == ' ' || *p == '\t') p++;
     for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++)
@@ -78,9 +82,10 @@ static int feed_record(struct trace *t, FILE *out, const char *line)
     t->last = sequence;
     t->records++;
     if (priority > 7) return 0;
-    if (!strchr(end, '\n')) return -1;
+    const char *newline = strchr(end, '\n');
+    if (!newline) return -1;
     const char *msg = message_start(end + 1);
-    if (!msg) return 0;
+    if (!msg || msg >= newline) return 0;
     size_t length = strcspn(msg, "\r\n");
     if (length > 512) return -1;
     /* A symbol name is sufficient. Drop any instruction offset and extent. */

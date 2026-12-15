@@ -439,6 +439,18 @@ El ensayo de transporte comprueba el filtro con ASan y UBSan en el host y repite
 
 La compilación normal usa `.build/diagnostic`. La segunda usa `.build/diagnostic-memory` y exige `OPPO-DIAG/2`. Ambos ejecutables rechazan el arranque accidental como proceso ordinario. Para analizar una [captura privada](RECOVERY_DIAGNOSTICS.md#traza-opcional-de-memoria) ya recibida, ejecutar `python3 -B scripts/inspect_sparse_trace.py "$CAPTURE"`. Los archivos completos se conservan fuera del repositorio.
 
+## Análisis de la traza del recovery
+
+Desde la raíz del repositorio, con `CAPTURE` apuntando fuera del árbol público al directorio verificado del segundo ensayo, se puede reproducir el [balance de la placa](HARDWARE_VALIDATION.md#reservas-del-kernel-de-recovery-en-el-cph2205) sin conectar el teléfono.
+
+```bash
+python3 -B -m unittest discover -s scripts -p 'test_sparse_trace.py'
+python3 -B scripts/inspect_sparse_trace.py "$CAPTURE" | \
+  diff -u evidence/linux-recovery-ram-cph2205-2026-12-15.json -
+```
+
+El analizador coteja el FDT, los contadores, los recursos y la traza de un único arranque. Rechaza secuencias truncadas, asignaciones parciales, liberaciones sin reserva y cambios en la cuenta de páginas. El primer ensayo solo es apto para `--profile-only`. Los casos sintéticos y los cuatro arranques de QEMU se pueden ejecutar sin las capturas privadas.
+
 ## Comprobación de conectividad y coprocesadores
 
 Las pruebas sintéticas se ejecutan desde la raíz sin conectar el teléfono. Para repetir el contraste con capturas, usar el FDT compacto de recovery en `DTB`, el árbol de recursos de Linux en `IOMEM` y los registros de arranque en `SSMR_LOG` y `LK_LOG`. El argumento opcional `--scp-log` acepta un registro independiente del controlador SCP de fábrica. Mantener estos archivos en privado.

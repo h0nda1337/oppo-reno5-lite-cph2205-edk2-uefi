@@ -1,0 +1,97 @@
+{
+  "MemTotal": 5956240,
+  "CmaTotal": 409600,
+  "admitted_kib": 0,
+  "selected_records": 332,
+  "ssmr": {
+    "base": "0x1a6000000",
+    "end_exclusive": "0x1bf000000"
+  },
+  "ssmr_attachment_seq": 1619,
+  "matching_layouts": 1,
+  "placement_observations": {
+    "consys-reserve-memory": {
+      "operation": "remove",
+      "sequence": 30,
+      "base": "0xbe000000",
+      "end_exclusive": "0xbe400000"
+    },
+    "reserve-memory-adsp_share": {
+      "operation": "remove",
+      "sequence": 31,
+      "base": "0x7e800000",
+      "end_exclusive": "0x7f800000"
+    },
+    "reserve-memory-scp_share": {
+      "operation": "remove",
+      "sequence": 26,
+      "base": "0x8f000000",
+      "end_exclusive": "0x8f380000"
+    },
+    "reserve-memory-sspm_share": {
+      "operation": "remove",
+      "sequence": 36,
+      "base": "0x9faf0000",
+      "end_exclusive": "0xa0000000"
+    },
+    "ssmr-reserved-cma_memory": {
+      "operation": "reserve",
+      "sequence": 33,
+      "base": "0x1a6000000",
+      "end_exclusive": "0x1bf000000"
+    },
+    "wifi-reserve-memory": {
+      "operation": "remove",
+      "sequence": 27,
+      "base": "0xbf000000",
+      "end_exclusive": "0xbf600000"
+    }
+  },
+  "scope": "Linux recovery allocation only. No pages admitted to EDK2.",
+  "boot": {
+    "installed_kib": 6291456,
+    "removed_kib": 172296,
+    "present_kib": 6119160,
+    "available_at_boot_kib": 5544716,
+    "reserved_at_boot_kib": 164844,
+    "cma_kib": 409600,
+    "init_section_kib": 1600,
+    "initrd_whole_pages_kib": 324,
+    "boot_seq": 393,
+    "initrd_free_seq": 1383,
+    "predicted_memtotal_kib": 5956240,
+    "residual_kib": 0
+  },
+  "high": {
+    "reserved_page_unions": [
+      {
+        "base": "0x19fc00000",
+        "end_exclusive": "0x1bf000000"
+      },
+      {
+        "base": "0x1bf044000",
+        "end_exclusive": "0x1bffff000"
+      }
+    ],
+    "reserved_kib": 528108,
+    "hash_request_seq": 380,
+    "adjacent_hash_kib": 4096,
+    "above_ssmr_reserved_kib": 16108,
+    "last_fixed_page_kib": 4
+  },
+  "sparse_caller": "sparse_buffer_init",
+  "last_record_seq": 5692,
+  "sparse": {
+    "base": "0x1a0000000",
+    "end_exclusive": "0x1a6000000"
+  },
+  "cma": {
+    "base": "0x1a6000000",
+    "end_exclusive": "0x1bf000000"
+  },
+  "sparse_kib": 98304,
+  "cma_kib": 409600,
+  "request_seq": 272,
+  "reservation_seq": 273,
+  "resource_extra_kib": 4096
+}

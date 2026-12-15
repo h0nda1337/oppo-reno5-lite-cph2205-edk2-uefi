@@ -126,6 +126,10 @@ El receptor `receive_diagnostic.py` con `--trace-memory` acepta solo `OPPO-DIAG/
 
 Para atribuir la franja se exigen el inicio de la secuencia, un solo solicitante, la reserva inmediatamente consecutiva, los límites exactos, la CMA adyacente y la cobertura de `/proc/iomem`. En el CPH2205 también se exigen las etiquetas de recovery, los argumentos previstos, el enlace del consumidor de SSMR, sus mensajes consecutivos y una colocación compatible de las seis reservas. La ausencia de un mensaje de coprocesador no demuestra inactividad. Los datos completos del FDT, el mapa, las trazas y los paquetes de diagnóstico son privados.
 
+El [formato de OPPO](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/kernel/printk/printk.c#L673-L686) puede anteponer un [indicador de estado](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/kernel/printk/printk.c#L2050-L2057) al número de CPU. El colector acepta guion o punto justo antes de `(0)` a `(7)` y valida el encabezado opcional de proceso en la misma línea. Con 84 mensajes de QEMU y el prefijo simulado `-(0)[0:swapper/0]`, el filtro antiguo seleccionó cero y el corregido seleccionó 84. El punto produjo el mismo resultado. Con espacio ambos conservaron los 84.
+
+La [comprobación en el teléfono](HARDWARE_VALIDATION.md#reservas-del-kernel-de-recovery-en-el-cph2205) también exige que cada una de las seis solicitudes coincida con una única operación en la traza y que los totales concuerden con el mapa de recursos y `MemTotal`. El modo `--profile-only` conserva la comprobación parcial de SSMR para capturas antiguas.
+
 ## Límites de las próximas pruebas
 
 Los diagnósticos OEM permanecen suspendidos. Las siguientes fases requieren una

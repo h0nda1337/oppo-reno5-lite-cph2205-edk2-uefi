@@ -19,7 +19,102 @@ def frame(*rows):
 GOOD = frame(CMA, POOL, REQUEST, SPAN)
 
 
+def placement_fixture():
+    placements, data = [], {}
+    for seq, name in enumerate((trace.lk.CMA_NAME, trace.lk.SSPM_NAME, trace.dsp.ADSP_REQUEST,
+                                trace.dsp.SCP_REQUEST, 'consys-reserve-memory', 'wifi-reserve-memory')):
+        base = 0x80000000 + seq * 0x200000
+        placements.append(dict(request=name, base=hex(base), end_exclusive=hex(base + 0x100000)))
+        op = 'reserve' if seq == 0 else 'remove'
+        data[seq] = f'memblock_{op}: [{base:#x}-{base+0xfffff:#x}] {trace.DYNAMIC}'
+    return placements, data
+
+
+INITRD = (0x50000000, 0x50051001)
+PARENTS = [(False, 'System RAM', (0x40000000, 0x1bffff000))]
+COUNTERS = {'MemTotal': 6291452 - 150000 + 1600 + 324, 'CmaTotal': 409600}
+BOOT_DATA = {
+    1: 'memblock_remove: [0x50000000-0x50051fff] arm64_memblock_init',
+    2: 'memblock_add: [0x50000000-0x50051fff] arm64_memblock_init',
+    3: 'memblock_reserve: [0x50000000-0x50051fff] arm64_memblock_init',
+    4: 'memblock_reserve: [0x50000000-0x50051000] arm64_memblock_init',
+    5: 'memblock_remove: [0x1bffff000-0x1bfffffff] early_init_dt_reserve_memory_arch',
+    6: 'Memory: 5731852K/6291452K available (1K kernel code, 1K rwdata, 1K rodata, '
+       '1600K init, 1K bss, 150000K reserved, 409600K cma-reserved)',
+    7: 'memblock_free: [0x50000000-0x50051000] free_initrd_mem',
+}
+
+
 class SparseTests(unittest.TestCase):
+    def test_six_exact_placements_only(self):
+        placements, data = placement_fixture()
+        report = trace.match_placements(data, placements)
+        self.assertEqual(report[trace.lk.CMA_NAME]['operation'], 'reserve')
+        self.assertEqual(report['consys-reserve-memory']['sequence'], 4)
+        for bad in (placements[:-1], placements + placements[1:2], placements[:-1] + placements[:1],
+                    placements[:1] + [dict(placements[0], request=placements[1]['request'])] + placements[2:]):
+            with self.assertRaises(ValueError):
+                trace.match_placements(data, bad)
+        for key, text in ((1, data[1].replace('remove', 'reserve')), (0, data[0].replace('reserve:', 'remove:')),
+                          (1, data[1].replace(trace.DYNAMIC, trace.FIXED)), (1, data[1].replace('fff]', 'ffe]')),
+                          (6, data[1]), (6, data[2].replace('0x804', '0x814')),
+                          (6, 'memblock_free: [0x800fffff-0x80100000] test'), (0, 'unexpected')):
+            with self.subTest(line=text), self.assertRaises(ValueError):
+                trace.match_placements({**data, key: text}, placements)
+
+    def test_boot_counter_closure_includes_cma_once(self):
+        result = trace.boot_totals(BOOT_DATA, PARENTS, INITRD, COUNTERS)
+        self.assertEqual(result['residual_kib'], 0)
+        self.assertEqual(result['initrd_whole_pages_kib'], 324)
+        self.assertEqual(result['removed_kib'], 4)
+        for key in BOOT_DATA:
+            with self.subTest(seq=key), self.assertRaises(ValueError):
+                trace.boot_totals({k: v for k, v in BOOT_DATA.items() if k != key}, PARENTS, INITRD, COUNTERS)
+        for data, tree, initrd, counters in (
+                ({**BOOT_DATA, 8: BOOT_DATA[6]}, PARENTS, INITRD, COUNTERS),
+                ({**BOOT_DATA, 6: BOOT_DATA[7], 7: BOOT_DATA[6]}, PARENTS, INITRD, COUNTERS),
+                ({**BOOT_DATA, 6: BOOT_DATA[6].replace('5731852', '5731853')}, PARENTS, INITRD, COUNTERS),
+                (BOOT_DATA, [(False, 'System RAM', trace.DRAM)], INITRD, COUNTERS),
+                (BOOT_DATA, PARENTS, (INITRD[0], INITRD[1] + 1), COUNTERS),
+                (BOOT_DATA, PARENTS, INITRD, dict(COUNTERS, CmaTotal=0)),
+                (BOOT_DATA, PARENTS, INITRD, dict(COUNTERS, MemTotal=COUNTERS['MemTotal'] + 4))):
+            with self.assertRaises(ValueError):
+                trace.boot_totals(data, tree, initrd, counters)
+
+    def test_high_reuse_rounds_only_live_allocations(self):
+        rows = {
+            1: 'memblock_reserve: [0x1bf000001-0x1bf002ffe] alloc',
+            2: 'memblock_free: [0x1bf001000-0x1bf001fff] release',
+            3: 'memblock_reserve: [0x1bf002fff-0x1bf002fff] other',
+        }
+        spans = [(0x1bf000000, 0x1bf001000), (0x1bf002000, 0x1bf003000)]
+        tree = PARENTS + [(True, 'reserved', span) for span in spans]
+        self.assertEqual(trace.high_reservations(rows, tree), spans)
+        self.assertEqual(trace.high_reservations(
+            {**rows, 4: rows[2].replace('free', 'reserve')},
+            tree + [(True, 'reserved', (0x1bf001000, 0x1bf002000))]), [(0x1bf000000, 0x1bf003000)])
+        for bad, bad_tree in ((rows[1], tree), (rows[2], tree), ('ignored', tree[:-1]),
+                              ('ignored', tree + tree[-1:]), ('ignored', tree + [(True, 'device', spans[0])]),
+                              ('memblock_reserve: [0xfffff000-0x100000000] straddling', tree)):
+            with self.assertRaises(ValueError):
+                trace.high_reservations({**rows, 4: bad}, bad_tree)
+
+    def test_adjacent_hash_must_match_request(self):
+        rows = {5: BOOT_DATA[5], **trace.records(GOOD)}
+        rows.update({
+            44: 'memblock_virt_alloc_try_nid_nopanic: 4194304 bytes align=0x0 nid=-1 '
+                'from=0x0 max_addr=0x0 alloc_large_system_hash',
+            45: 'memblock_reserve: [0x19fc00000-0x19fffffff] memblock_virt_alloc_internal',
+            46: 'memblock_reserve: [0x1bf044001-0x1bfffefff] other',
+        })
+        tree = PARENTS + [(True, 'reserved', (0x19fc00000, 0x1bf000000)),
+                          (True, 'reserved', (0x1bf044000, 0x1bffff000))]
+        self.assertEqual(trace.high_report(rows, tree)['above_ssmr_reserved_kib'], 16108)
+        with self.assertRaises(ValueError):
+            trace.high_report({**rows, 44: rows[44].replace('alloc_large_system_hash', 'setup_log_buf')}, tree)
+        with self.assertRaises(ValueError):
+            trace.high_report({**rows, 5: rows[5].replace(trace.FIXED, trace.DYNAMIC)}, tree)
+
     def test_adjacent_and_nested_valid(self):
         report = trace.inspect(GOOD, TREE)
         self.assertEqual((report['request_seq'], report['reservation_seq']), (35, 36))

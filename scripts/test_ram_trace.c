@@ -3,6 +3,36 @@
 #include "ram_trace.c"
 #include <assert.h>
 
+static void test_mtk_prefix(void)
+{
+    char *data = NULL;
+    size_t size = 0;
+    struct trace t = {0};
+    FILE *out = open_memstream(&data, &size);
+    assert(out);
+    assert(!feed_record(&t, out, "6,2,4,-;-(0)[0:swapper/0]memblock_virt_alloc_try_nid_raw: 100663296 bytes align=0x1000 nid=0 from=0x40000000 max_addr=0x0 sparse_init_nid+0x1/0x2\n"));
+    assert(!feed_record(&t, out, "6,3,4,-;-(0)[0:swapper/0]memblock_reserve: [0x1a0000000-0x1a5ffffff] memblock_virt_alloc_internal+0x1/0x2\n"));
+    assert(!feed_record(&t, out, "6,4,6,-;.(1)[0:swapper/1]    memblock_free: [0x1-0x2] do_free\n"));
+    assert(!feed_record(&t, out, "6,5,7,-;-(7)[1:swapper/0][SCP] scp_reserve_memory_ioremap is called, 0x20, 0x10\n"));
+    assert(!feed_record(&t, out, "6,6,8,-;-(8)[0:bad]Memory: rejected\n"));
+    assert(!feed_record(&t, out, "6,7,9,-;-(0)[0:broken\n]Memory: rejected\n"));
+    assert(!feed_record(&t, out, "6,8,10,-;-(0)[0a:bad]Memory: rejected\n"));
+    assert(!feed_record(&t, out, "6,9,11,-;!(0)[0:bad]Memory: rejected\n"));
+    assert(!feed_record(&t, out, "6,10,12,-;-Memory: rejected\n"));
+    assert(!feed_record(&t, out, "6,11,13,-;-(\n"));
+    assert(!feed_record(&t, out, "6,12,14,-;-(0)[1:unrelated]task memblock_free: rejected\n"));
+    assert(!feed_record(&t, out, "6,13,15,-;-(0)[0:swapper/0]Reserved memory: created CMA memory pool at 0x1a6000000, size 400 MiB\n"));
+    assert(!fclose(out));
+    assert(t.records == 12 && t.selected == 5 && size == t.bytes);
+    assert(!strcmp(data,
+        "2 memblock_virt_alloc_try_nid_raw: 100663296 bytes align=0x1000 nid=0 from=0x40000000 max_addr=0x0 sparse_init_nid\n"
+        "3 memblock_reserve: [0x1a0000000-0x1a5ffffff] memblock_virt_alloc_internal\n"
+        "4 memblock_free: [0x1-0x2] do_free\n"
+        "5 [SCP] scp_reserve_memory_ioremap is called, 0x20, 0x10\n"
+        "13 Reserved memory: created CMA memory pool at 0x1a6000000, size 400 MiB\n"));
+    free(data);
+}
+
 int main(void)
 {
     char *data = NULL;
@@ -10,6 +40,7 @@ int main(void)
     struct trace t = {0};
     FILE *out = open_memstream(&data, &size);
     assert(out && getpid() != 1 && collect_ram_trace(out) == -1);
+    test_mtk_prefix();
     assert(!feed_record(&t, out, "6,0,123,-;private console output\n"));
     assert(!feed_record(&t, out, "14,1,124,-;memblock_reserve: user data\n"));
     assert(!feed_record(&t, out, "6,2,125,-; (7)[1:swapper/0]  memblock_reserve: [0x8-0x9] init+0x2/0xf\n SUBSYSTEM=test\n"));
