@@ -97,6 +97,17 @@ def linux_tail_fixture(**overrides):
 
 
 class NativeFirmwareTests(unittest.TestCase):
+    def test_linux_tail_rejects_pre_exclusion_builds_and_mixed_pairs(self):
+        sec, bds = b'OPPO_SEC_LINUX_TAILS_V2\0', b'OPPO_BDS_LINUX_TAILS_V2\0'
+        raw = linux_tail_fixture()
+        for stale in ((sec,), (bds,), (sec, bds)):
+            candidate = raw
+            for marker in stale:
+                self.assertEqual(candidate.count(marker), 1)
+                candidate = candidate.replace(marker, marker.replace(b'_V2', b'_V1'))
+            with self.subTest(stale=stale), self.assertRaises(ValueError):
+                require_native_lab(candidate)
+
     def test_linux_tail_requires_complete_profile_and_matching_markers(self):
         raw = linux_tail_fixture()
         report = require_native_lab(raw)

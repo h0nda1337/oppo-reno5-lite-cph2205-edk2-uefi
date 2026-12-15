@@ -17,13 +17,14 @@ smp="$root/OppoReno5LitePkg/Drivers/OppoBdsDxe"
 "${cc[@]}" -c "$smp/AArch64/SecondaryEntry.S" -o secondary.obj
 "${cc[@]}" -c "$smp/CpuStart.c" -o start.obj
 "${cc[@]}" -DOPPO_QEMU_SSPM_SWEEP -c "$smp/RamPageLab.c" -o memory.obj
+"${cc[@]}" -c "$smp/RamExclusions.c" -o excluded.obj
 "${cc[@]}" -c "$root/OppoReno5LitePkg/Library/OppoMemoryPlanLib/OsMemoryMap.c" -o osmap.obj
 "${cc[@]}" -c "$src/ufs.c" -o ufs.obj
 "${cc[@]}" -c "$root/OppoReno5LitePkg/Library/OppoUfsReadLib/OppoUfsReadLib.c" -o transport.obj
 "${cc[@]}" -c "$src/child.c" -o child.obj
 lld-link /machine:arm64 /entry:ChildMain /subsystem:efi_application /nodefaultlib /out:TEST.EFI child.obj
 lld-link /machine:arm64 /entry:ProbeMain /subsystem:efi_application /nodefaultlib \
-  /out:BOOTAA64.EFI probe.obj memory.obj osmap.obj secondary.obj start.obj ufs.obj transport.obj
+  /out:BOOTAA64.EFI probe.obj memory.obj excluded.obj osmap.obj secondary.obj start.obj ufs.obj transport.obj
 truncate -s 64M esp.fat
 mkfs.fat -F 16 esp.fat >/dev/null
 mmd -i esp.fat ::EFI ::EFI/BOOT
@@ -64,6 +65,7 @@ python3 "$src/run.py" qemu-system-aarch64 -machine "$machine" "${args[@]}" \
   -drive if=none,id=media,format=raw,file=usb.img,readonly=on \
   -device usb-storage,bus=xhci.0,port=1.3,drive=media,bootindex=1
 grep -Eq '^PASS RAM tails: .* KiB: 317436$' result.txt
+grep -Fq 'PASS stage-one translation: mapped RAM and unmapped guest address' result.txt
 grep -Eq '^PASS simulated SSPM: .* KiB: 322368$' result.txt
 if [[ "$memory" == 6208M ]]; then
   grep -Fxq 'RAM gaps low/high/occupied KiB: 9972/272/4' result.txt

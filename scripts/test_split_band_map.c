@@ -11,10 +11,11 @@
 static CHAR16 mode[] = L"0";
 static CHAR16 *argv[] = {L"RESERVE.EFI", mode};
 static EFI_SHELL_PARAMETERS_PROTOCOL parameters = {.Argv = argv, .Argc = 2};
-static EFI_MEMORY_DESCRIPTOR entries[128];
+static EFI_MEMORY_DESCRIPTOR entries[129];
 static UINTN count;
 static UINT64 cursor, move_guard;
-static enum { Normal, Duplicate, Missing, BadCache, Runtime, Specific, Persistent, Overflow, Reverse } mutation;
+static enum { Normal, Duplicate, Missing, BadCache, Runtime, Specific, Persistent, Overflow,
+              RuntimeFixed, RuntimeGuard, MissingFixed, WrongFixed, Reverse } mutation;
 
 static EFI_STATUS EFIAPI get_args(EFI_HANDLE image, EFI_GUID *guid, VOID **args)
 {
@@ -38,6 +39,10 @@ static EFI_STATUS EFIAPI allocate(EFI_ALLOCATE_TYPE where, EFI_MEMORY_TYPE type,
                                  EFI_PHYSICAL_ADDRESS *address)
 {
   UINT64 base = *address;
+  if (base == 0x7fac0000) {
+    assert(!count && pages == SIZE_1MB / EFI_PAGE_SIZE && type == EfiReservedMemoryType);
+    return EFI_SUCCESS;
+  }
   assert(where == AllocateAddress && cursor <= base && pages);
   if (base == move_guard) base += EFI_PAGE_SIZE;
   if (cursor < base) append(base, EfiConventionalMemory);
@@ -48,16 +53,21 @@ static EFI_STATUS EFIAPI allocate(EFI_ALLOCATE_TYPE where, EFI_MEMORY_TYPE type,
 static EFI_STATUS EFIAPI get_map(UINTN *bytes, EFI_MEMORY_DESCRIPTOR *map, UINTN *key,
                                UINTN *stride, UINT32 *version)
 {
-  assert(cursor == 0xa0000000 && count * sizeof(*map) <= *bytes);
+  assert(cursor == 0xa0000000 && count < ARRAY_SIZE(entries) && (count + 1) * sizeof(*map) <= *bytes);
+  if (mutation != MissingFixed)
+    entries[count++] = (EFI_MEMORY_DESCRIPTOR){.Type = mutation == WrongFixed ? EfiLoaderData : EfiReservedMemoryType,
+      .PhysicalStart = 0x7fac0000, .NumberOfPages = SIZE_1MB / EFI_PAGE_SIZE};
   *key = 1;
   *stride = sizeof(*map);
   *version = EFI_MEMORY_DESCRIPTOR_VERSION;
   *bytes = count * *stride;
   for (UINTN i = 0; i < count; i++) map[i] = entries[mutation == Reverse ? count - 1 - i : i];
   if (mutation == Duplicate) map[4] = map[0]; // Equal size and type, one gap and one overlap.
-  if (mutation == Missing) *bytes -= *stride;
+  if (mutation == Missing) map[0].NumberOfPages--; // One page absent inside the low band.
   if (mutation == BadCache) map[1].Attribute = EFI_MEMORY_UC;
   if (mutation == Runtime) map[1].Attribute |= EFI_MEMORY_RUNTIME;
+  if (mutation == RuntimeFixed) map[count-1].Attribute |= EFI_MEMORY_RUNTIME;
+  if (mutation == RuntimeGuard) map[0].Attribute |= EFI_MEMORY_RUNTIME;
   if (mutation == Specific) map[1].Attribute |= EFI_MEMORY_SP;
   if (mutation == Persistent) map[1].Attribute |= EFI_MEMORY_NV;
   if (mutation == Overflow) map[2].NumberOfPages = MAX_UINT64;
@@ -81,7 +91,7 @@ int main(void)
     mutation = Reverse;
     assert(simulate() == EFI_SUCCESS);
   }
-  for (mutation = Duplicate; mutation <= Overflow; mutation++)
+  for (mutation = Duplicate; mutation <= WrongFixed; mutation++)
     assert(simulate() == EFI_COMPROMISED_DATA);
   mutation = Normal;
   for (UINTN i = 0; i < 31; i++) {

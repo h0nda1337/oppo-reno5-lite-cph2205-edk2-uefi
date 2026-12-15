@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
 #include <Library/OppoFrameBufferLib.h>
+#include <Library/OppoRamReport.h>
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -114,11 +115,32 @@ static void measured_geometry(void)
   free(pixels);
 }
 
+static void ram_report_layout(void)
+{
+  // Minimum supported surface, initially white so a missing clear is visible.
+  UINT32 pixels[128][192];
+  OPPO_FB_LAYOUT layout = {192, 128, 192 * 4, 0, 16, TRUE};
+  OPPO_FB_CONTEXT context;
+  assert(OppoFbInitialize(&context, pixels, sizeof pixels, &layout));
+  memset(pixels, 0xff, sizeof pixels);
+  OppoDrawRamReport(&context, "LINUX TAILS MEASURED\n1\n2\n3\n4\n5\n6\n7\n8\n"
+                              "SSPM FIXED KIB 1024\nSSPM BAND KIB 0\nRESET IN 60 SECONDS");
+  assert(pixels[7][0] == 0xffffffff && pixels[8][0] == 0xff000000);
+  assert(pixels[99][3] == 0xffffffff && pixels[109][3] == 0xffffffff);
+  assert(pixels[119][2] == 0xffffffff && pixels[127][191] == 0xff000000);
+  // The ten-line RAMLAB report and one-line failures keep their original Y.
+  OppoDrawRamReport(&context, "LINUX EFI RAM MEASURED\n1\n2\n3\n4\n5\n6\n7\n8\nRESET IN 60 SECONDS");
+  assert(pixels[29][2] == 0xffffffff && pixels[119][2] == 0xffffffff);
+  OppoDrawRamReport(&context, "FAIL EFI MAP");
+  assert(pixels[29][2] == 0xffffffff && pixels[119][2] == 0xff000000);
+}
+
 int main(void)
 {
   color_and_bounds();
   overlap_rectangles();
   measured_geometry();
+  ram_report_layout();
   puts("Four BLT operations, all small overlap rectangles, color order, alpha, pitch and bounds passed on host.");
   return 0;
 }

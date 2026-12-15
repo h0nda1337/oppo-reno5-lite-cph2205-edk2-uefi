@@ -328,6 +328,7 @@ static void sspm_rejected(const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDOFF *ha
   memcpy(&result, &saved, sizeof result);
   assert(OppoReviewLkSspm(view, handoff, early, &result) != EFI_SUCCESS);
   assert(memcmp(&saved, &result, sizeof result) == 0);
+  linux_tail_rejected(view, handoff, early);
 }
 
 static void sspm_capture(UINT8 *raw, const OPPO_FDT_VIEW *view,
@@ -455,9 +456,22 @@ static void linux_tail_synthetic(UINT8 *raw, UINTN bytes, OPPO_FDT_VIEW *view)
   assert(OppoInspectHandoff(raw, bytes, 0x57300000, &handoff) == EFI_SUCCESS);
   assert(OppoPlanEarlyMemory(&handoff, image, pool, TRUE, &early) == EFI_SUCCESS);
   recovery_synthetic(raw, view, &handoff, &early);
-  check_linux_tail_plan(view, &handoff, &early);
-  // The synthetic layout admits the current Linux plan but lacks the SSPM owner.
+  // Absence of a matching LK owner must block the Linux profile even
+  // with a valid no-map FDT reservation and 31 complete tails.
   sspm_rejected(view, &handoff, &early);
+  UINT8 *owner = blocks + 3096 + 152;
+  write_le(blocks + 3088, 2, 4);
+  memset(owner, 0, 152);
+  write_le(owner, 0x7fac0000, 8);
+  write_le(owner + 8, SIZE_1MB, 8);
+  memcpy(owner + 20, "SSPM-reserved", sizeof("SSPM-reserved"));
+  check_linux_tail_plan(view, &handoff, &early);
+  owner[16] = 1;
+  sspm_rejected(view, &handoff, &early);
+  owner[16] = 0;
+  write_le(tee, 0x91600001, 8);
+  sspm_rejected(view, &handoff, &early);
+  write_le(tee, 0x1bff80001ULL, 8);
   linux_tail_rejected(NULL, &handoff, &early);
   linux_tail_rejected(view, NULL, &early);
   linux_tail_rejected(view, &handoff, NULL);

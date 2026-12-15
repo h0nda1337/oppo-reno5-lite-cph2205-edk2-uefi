@@ -28,9 +28,7 @@ def screen_lines(screen, glyphs, line_count=7):
         start = (y * width + x) * 3
         return pixels[start:start + 3] == bytes((255, 255, 255))
 
-    lines = []
-    for line in range(line_count):
-        y = min(height // 4, height - 99 * scale) + 10 * line * scale
+    def read_line(y):
         text = []
         for column in range(min(32, (width // scale - 2) // 6)):
             x = (2 + 6 * column) * scale
@@ -38,8 +36,16 @@ def screen_lines(screen, glyphs, line_count=7):
                              if white(x + bit * scale, y + row * scale))
                          for row in range(7))
             text.append(glyphs.get(rows, '?'))
-        lines.append(''.join(text).rstrip())
-    return lines
+        return ''.join(text).rstrip()
+
+    top = min(height // 4, height - (119 if line_count > 10 else 99) * scale)
+    # A single-line failure still has the short report's position.
+    short_top = min(height // 4, height - 99 * scale)
+    if short_top != top:
+        first = read_line(short_top)
+        if first.startswith('FAIL ') or first == 'EFI HANDOFF FAILED':
+            return [first]
+    return [read_line(top + 10 * line * scale) for line in range(line_count)]
 
 
 def qmp_reply(stream):

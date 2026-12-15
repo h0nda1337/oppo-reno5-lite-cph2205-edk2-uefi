@@ -13,6 +13,7 @@
   CpuStart.c
   CpuStartLab.c
   RamPageLab.c
+  RamExclusions.c
   AcpiBoot.c
 [Sources.AARCH64]
   AArch64/CpuRegisters.S

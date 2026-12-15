@@ -118,7 +118,7 @@ def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, r
                 '-qmp', f'unix:{work}/qmp,server=on,wait=off']
         try:
             lines = read_guest_report(args, work, lambda items: 'RESET IN 60 SECONDS' in items[6:],
-                                      280, line_count=10)
+                                      280, line_count=12 if tails else 10)
         except Exception:
             serial = work / 'serial.log'
             if serial.exists():
@@ -146,18 +146,26 @@ def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, r
         projection = {}
         if tails or lines[7].startswith('GAPS ') or fence_candidates or reserve_first_tail:
             counter = ('tail_efi_kib', 'TAIL EFI', 7) if tails else ('candidate_absent_kib', 'GAPS ABSENT', 7)
-            for key, label, row in [counter, ('cma_reach_union_kib', 'CMA REACH UNION', 8)]:
+            counters = [counter, ('cma_reach_union_kib', 'CMA REACH UNION', 8)]
+            if tails:
+                counters.extend([('sspm_fixed_kib', 'SSPM FIXED', 9), ('sspm_band_kib', 'SSPM BAND', 10)])
+            for key, label, row in counters:
                 match = re.fullmatch(label + r' KIB (\d+)', lines[row])
                 if not match:
                     raise ValueError(lines)
                 projection[key] = int(match[1])
-            if lines[9] != 'RESET IN 60 SECONDS':
+            if lines[11 if tails else 9] != 'RESET IN 60 SECONDS':
                 raise ValueError(lines)
             check_candidate_counts(memory, projection, fence_candidates, reserve_first_tail)
             if tails and (reserved_kib is None or projection['tail_efi_kib'] > low):
                 raise ValueError(lines)
+            # virt RAM starts at 1 GiB. Reserving a piece of the 2..2.5 GiB
+            # band changes its type but leaves its descriptor present.
+            if tails and (projection['sspm_fixed_kib'] != (1024 if split_band is not None else 0) or
+                          projection['sspm_band_kib'] != min(512, max(0, memory - 1024)) * 1024):
+                raise ValueError(f'Unexpected SSPM coverage in virt guest: {projection}')
         # The virt board starts RAM at 1 GiB and straddles the 4 GiB boundary.
-        withheld = (512 * 1024 - SPLIT_KIB[split_band]) if split_band is not None else 0
+        withheld = ((512 + 1) * 1024 - SPLIT_KIB[split_band]) if split_band is not None else 0
         low_limit = (min(memory, 3072) - (10 if reserve_first_tail else 0)) * 1024 - withheld
         high_limit = (max(memory - 3072, 0) - (reserve_mib or 0)) * 1024
         if (low + high != efi or not 0 <= low_limit - low < 32 * 1024 or
@@ -178,7 +186,8 @@ def compare_split_band(*args):
     for mode, result in runs.items():
         if result.pop('inputs') != inputs:
             raise ValueError(f'Changed measurement inputs in {mode}')
-        for key in ('cma_kib', 'ssmr_reserved_kib', 'tail_efi_kib', 'cma_reach_union_kib'):
+        for key in ('cma_kib', 'ssmr_reserved_kib', 'tail_efi_kib', 'cma_reach_union_kib',
+                    'sspm_fixed_kib', 'sspm_band_kib'):
             if result[key] != control[key]:
                 raise ValueError(f'Changed control {key}: {runs}')
         for key in ('efi_low_kib', 'efi_high_kib', 'efi_total_kib', 'memtotal_kib'):

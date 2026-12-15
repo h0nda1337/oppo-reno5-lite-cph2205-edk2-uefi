@@ -28,6 +28,13 @@ STATIC EFI_STATUS SplitBand (EFI_HANDLE Image, EFI_BOOT_SERVICES *Boot)
   UINTN Size = sizeof (Map), Key, Stride;
   UINT32 Version;
 
+  // The guest models EFI ownership only. AAVMF has no physical SSPM.
+  EFI_PHYSICAL_ADDRESS Fixed = OPPO_SSPM_FIXED_BASE;
+  Status = Boot->AllocatePages (AllocateAddress, EfiReservedMemoryType,
+           EFI_SIZE_TO_PAGES (OPPO_SSPM_FIXED_SIZE), &Fixed);
+  if (EFI_ERROR (Status)) return Status;
+  if (Fixed != OPPO_SSPM_FIXED_BASE) return EFI_COMPROMISED_DATA;
+
   for (UINTN Index = 0; Index < 32; ++Index) {
     BOOLEAN Included = Mode == 2 || (Mode == 1 && Index >= 17 && Index < 31);
     EFI_PHYSICAL_ADDRESS Block = 0x80000000ULL + Index * SIZE_16MB, Base = Block;
@@ -57,21 +64,26 @@ STATIC EFI_STATUS SplitBand (EFI_HANDLE Image, EFI_BOOT_SERVICES *Boot)
   // against the proposed pieces. Equal totals alone could hide a moved guard.
   UINTN First = Mode == 1 ? OPPO_SSPM_PILOT_FIRST : 0;
   UINTN Count = Mode == 2 ? OPPO_SSPM_PIECE_COUNT : Mode == 1 ? OPPO_SSPM_PILOT_COUNT : 0;
-  UINTN Usable = 0, Covered = 0;
+  UINTN Usable = 0, Covered = 0, FixedBytes = 0;
   for (UINTN Offset = 0; Offset < Size; Offset += Stride) {
     EFI_MEMORY_DESCRIPTOR *D = (VOID *)((UINT8 *)Map + Offset);
     if (!D->NumberOfPages || (D->PhysicalStart & EFI_PAGE_MASK) ||
         D->NumberOfPages > ((MAX_UINT64 - D->PhysicalStart) >> EFI_PAGE_SHIFT))
       return EFI_COMPROMISED_DATA;
-    UINT64 Start = MAX (D->PhysicalStart, 0x80000000ULL);
-    UINT64 End = MIN (D->PhysicalStart + EFI_PAGES_TO_SIZE (D->NumberOfPages), 0xa0000000ULL);
-    if (Start >= End) continue;
+    UINT64 Limit = D->PhysicalStart + EFI_PAGES_TO_SIZE (D->NumberOfPages);
+    UINT64 Start = MAX (D->PhysicalStart, OPPO_SSPM_BAND_BASE);
+    UINT64 End = MIN (Limit, OPPO_SSPM_BAND_BASE + OPPO_SSPM_BAND_SIZE);
     for (UINTN Other = 0; Other < Offset; Other += Stride) {
       EFI_MEMORY_DESCRIPTOR *Previous = (VOID *)((UINT8 *)Map + Other);
-      if (Previous->PhysicalStart < End &&
-          Previous->PhysicalStart + EFI_PAGES_TO_SIZE (Previous->NumberOfPages) > Start)
+      if (Previous->PhysicalStart < Limit &&
+          Previous->PhysicalStart + EFI_PAGES_TO_SIZE (Previous->NumberOfPages) > D->PhysicalStart)
         return EFI_COMPROMISED_DATA;
     }
+    if (D->PhysicalStart < Fixed + OPPO_SSPM_FIXED_SIZE && Limit > Fixed) {
+      if (D->Type != EfiReservedMemoryType || (D->Attribute & EFI_MEMORY_RUNTIME)) return EFI_COMPROMISED_DATA;
+      FixedBytes += MIN (Limit, Fixed + OPPO_SSPM_FIXED_SIZE) - MAX (D->PhysicalStart, Fixed);
+    }
+    if (Start >= End) continue;
     Covered += End - Start;
     UINT64 Expected = 0;
     for (UINTN I = 0; I < Count; I++) {
@@ -80,7 +92,7 @@ STATIC EFI_STATUS SplitBand (EFI_HANDLE Image, EFI_BOOT_SERVICES *Boot)
       if (Right > Left) Expected += Right - Left;
     }
     if (D->Type == EfiReservedMemoryType || D->Type == EfiUnusableMemory) {
-      if (Expected) return EFI_COMPROMISED_DATA;
+      if (Expected || (D->Attribute & EFI_MEMORY_RUNTIME)) return EFI_COMPROMISED_DATA;
       continue;
     }
     if (D->Type != EfiConventionalMemory || !(D->Attribute & EFI_MEMORY_WB) ||
@@ -89,7 +101,8 @@ STATIC EFI_STATUS SplitBand (EFI_HANDLE Image, EFI_BOOT_SERVICES *Boot)
     Usable += End - Start;
   }
   UINTN ExpectedKiB = Mode == 2 ? 322372 : Mode == 1 ? 143304 : 0;
-  return Covered == SIZE_512MB && Usable == ExpectedKiB * 1024 ? EFI_SUCCESS : EFI_COMPROMISED_DATA;
+  return FixedBytes == OPPO_SSPM_FIXED_SIZE && Covered == OPPO_SSPM_BAND_SIZE &&
+         Usable == ExpectedKiB * 1024 ? EFI_SUCCESS : EFI_COMPROMISED_DATA;
 }
 #endif
 

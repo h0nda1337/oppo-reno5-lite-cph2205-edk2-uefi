@@ -11,6 +11,7 @@
 #include <IndustryStandard/ArmStdSmc.h>
 
 #include "CpuStart.h"
+#include "RamExclusions.h"
 static EFI_BOOT_SERVICES *Boot;
 static EFI_RUNTIME_SERVICES *Runtime;
 static EFI_GUID UsbGuid = EFI_USB_IO_PROTOCOL_GUID;
@@ -240,6 +241,11 @@ EFI_STATUS EFIAPI ProbeMain (EFI_HANDLE Image, EFI_SYSTEM_TABLE *Table)
   OPPO_RAM_PAGE_RESULT Ram;
   CONST CHAR8 *RamError = OppoVerifyRamPages (Table, &Ram);
   if (RamError != NULL) { Report ("FAIL RAM: "); Fail (RamError); }
+  // Both guest RAM layouts end below 8 GiB. Neither probe reads the target.
+  if ((OppoRamReadPar (Ram.Page[0]) & 1) || (OppoRamReadPar (Ram.Page[1]) & 1) ||
+      !OppoTranslationAbsent (OppoRamReadPar (0x200000000ULL)))
+    Fail ("FAIL guest address translation check\n");
+  Report ("PASS stage-one translation: mapped RAM and unmapped guest address\n");
   Report ("PASS low and high RAM: HOB, GCD, UEFI map, WB translation, two patterns, release\n");
   STATIC OPPO_ADDITIONAL_MEMORY_PLAN Plan = {
     .Free = {{OPPO_RAM_LAB_LOW, 0x02000000}, {OPPO_RAM_LAB_HIGH, 0x01000000},

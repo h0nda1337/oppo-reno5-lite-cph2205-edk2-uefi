@@ -128,12 +128,16 @@ static int count_map(char *log, size_t length, struct linux_efi_kib *report)
     if (map && count == expected &&
         OppoCountOsMemory(map, count * sizeof(*map), sizeof(*map), version, &totals) == EFI_SUCCESS) {
         // The validated descriptors are page-aligned, bounded and disjoint.
-        UINT64 reserved = 0, tail_bytes = 0;
+        UINT64 reserved = 0, tail_bytes = 0, sspm_fixed = 0, sspm_band = 0;
         for (size_t i = 0; i < count; ++i) {
             UINT64 start = map[i].PhysicalStart;
             UINT64 end = start + EFI_PAGES_TO_SIZE(map[i].NumberOfPages);
-            if (map[i].Type == EfiReservedMemoryType) {
+            // The band should have no descriptors at all on the board, even
+            // Reserved or MMIO. Only non-runtime Reserved counts as withheld.
+            sspm_band += overlap(start, end, OPPO_SSPM_BAND_BASE, OPPO_SSPM_BAND_BASE + OPPO_SSPM_BAND_SIZE);
+            if (map[i].Type == EfiReservedMemoryType && !(map[i].Attribute & EFI_MEMORY_RUNTIME)) {
                 reserved += overlap(start, end, OPPO_SSMR_BASE, OPPO_SSMR_BASE + OPPO_SSMR_SIZE);
+                sspm_fixed += overlap(start, end, OPPO_SSPM_FIXED_BASE, OPPO_SSPM_FIXED_BASE + OPPO_SSPM_FIXED_SIZE);
                 continue;
             }
             // Descriptor coverage alone includes runtime, MMIO and unusable
@@ -149,7 +153,8 @@ static int count_map(char *log, size_t length, struct linux_efi_kib *report)
             }
         }
         struct linux_efi_kib result = {.low = totals.LowBytes >> 10, .high = totals.HighBytes >> 10,
-                                       .ssmr_reserved = reserved >> 10, .tail_efi = tail_bytes >> 10};
+                                       .ssmr_reserved = reserved >> 10, .tail_efi = tail_bytes >> 10,
+                                       .sspm_fixed = sspm_fixed >> 10, .sspm_band = sspm_band >> 10};
         project_candidates(map, count, &result);
         *report = result;
         status = 0;

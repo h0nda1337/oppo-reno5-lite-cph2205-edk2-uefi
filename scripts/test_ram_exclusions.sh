@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: BSD-2-Clause
+set -euo pipefail
+cd "$(dirname "$0")/.."
+out=.build/ram-exclusions
+mkdir -p "$out"
+edk2="${EDK2_HEADERS:?Set EDK2_HEADERS to reviewed EDK2 sources}"
+driver=OppoReno5LitePkg/Drivers/OppoBdsDxe
+flags=(-std=c11 -Wall -Wextra -Werror -fshort-wchar -I"$edk2/MdePkg/Include"
+       -IOppoReno5LitePkg/Include -I"$driver")
+sources=("$driver/RamExclusions.c" scripts/test_ram_exclusions.c)
+gcc "${flags[@]}" -I"$edk2/MdePkg/Include/X64" -g -O1 -fsanitize=address,undefined \
+  -fno-omit-frame-pointer "${sources[@]}" -o "$out/host"
+"$out/host"
+aarch64-linux-gnu-gcc "${flags[@]}" -I"$edk2/MdePkg/Include/AArch64" -O2 -mstrict-align \
+  -static "${sources[@]}" -o "$out/arm64"
+qemu-aarch64 "$out/arm64"

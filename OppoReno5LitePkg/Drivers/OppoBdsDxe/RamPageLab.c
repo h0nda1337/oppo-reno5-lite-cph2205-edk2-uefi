@@ -8,6 +8,7 @@
 #include <Guid/HobList.h>
 #include <Protocol/Cpu.h>
 #include <OppoRamPageLab.h>
+#include "RamExclusions.h"
 
 STATIC UINT64 mStorage[8192];
 STATIC UINTN mBytes, mStride;
@@ -107,6 +108,32 @@ STATIC BOOLEAN CheckHobs (CONST EFI_HOB_GENERIC_HEADER *Header, UINT64 Limit, UI
     }
     Cursor += Size;
   }
+}
+
+// Request an address translation only. Never load from an excluded range.
+UINT64 OppoRamReadPar (UINT64 Page)
+{
+  UINT64 Level, Par;
+  __asm__ volatile ("mrs %0, CurrentEL" : "=r"(Level));
+  if (Level == 4)
+    __asm__ volatile ("at s1e1r, %1\n isb\n mrs %0, par_el1" : "=r"(Par) : "r"(Page) : "memory");
+  else if (Level == 8)
+    __asm__ volatile ("at s1e2r, %1\n isb\n mrs %0, par_el1" : "=r"(Par) : "r"(Page) : "memory");
+  else
+    return 0; // Not a translation fault.
+  return Par;
+}
+
+CONST CHAR8 *OppoCheckLinuxRamExclusions (EFI_SYSTEM_TABLE *St, UINT64 *LastAddress)
+{
+  EFI_DXE_SERVICES *Dxe = ConfigTable (St, &mDxeGuid);
+  CONST EFI_HOB_GENERIC_HEADER *Hobs = ConfigTable (St, &mHobGuid);
+  if (!RefreshMap (St->BootServices, NULL) ||
+      OppoCheckLinuxTailMap ((CONST VOID *)mStorage, mBytes, mStride,
+                             EFI_MEMORY_DESCRIPTOR_VERSION) != EFI_SUCCESS) return "pre-sweep map";
+  CONST EFI_MEMORY_DESCRIPTOR *Container = FindAddress ((UINTN)Hobs);
+  if (!Hobs || !Container) return "missing HOB container";
+  return OppoCheckRamExclusions (Hobs, MapEnd (Container), Dxe, OppoRamReadPar, LastAddress);
 }
 
 STATIC BOOLEAN CheckTranslation (UINT64 Page)

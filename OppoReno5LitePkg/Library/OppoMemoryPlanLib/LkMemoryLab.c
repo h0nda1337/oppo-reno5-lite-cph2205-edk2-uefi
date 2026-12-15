@@ -283,7 +283,7 @@ EFI_STATUS EFIAPI OppoReviewLkReservations (
 STATIC EFI_STATUS EFIAPI CountSspmBand (OPPO_MEMORY_RANGE Range, VOID *Context)
 {
   OPPO_LK_SSPM_REVIEW *Result = Context;
-  OPPO_MEMORY_RANGE Band = {0x80000000, 0x20000000};
+  OPPO_MEMORY_RANGE Band = {OPPO_SSPM_BAND_BASE, OPPO_SSPM_BAND_SIZE};
   OPPO_MEMORY_RANGE Part = Intersection (Range, Band);
   if (!Part.Length) return EFI_SUCCESS;
   Result->FreeBandBytes += Part.Length;
@@ -310,14 +310,15 @@ EFI_STATUS EFIAPI OppoReviewLkSspm (
   if (!RecoveryModemProfile (View) || !DynamicProfile (View, Handoff, TRUE) ||
       !TextIs (View, Shared, "compatible", "mediatek,reserve-memory-sspm_share") ||
       !NodeEnabled (View, Fixed) || !TextIs (View, Fixed, "compatible", "mediatek,SSPM-reserved") ||
-      !WindowIs (View, Fixed, "reg", 0x7fac0000, SIZE_1MB) ||
+      !WindowIs (View, Fixed, "reg", OPPO_SSPM_FIXED_BASE, OPPO_SSPM_FIXED_SIZE) ||
       !Property (View, Fixed, "no-map", 0, &Data) || !Absent (View, Fixed, "reusable"))
     return EFI_ACCESS_DENIED;
   EFI_STATUS Status = OppoVisitLkFreePages (View, Handoff, Early, CountSspmBand, &Result, &Inventory);
   if (Status != EFI_SUCCESS) return Status;
   if (!BoardRanksMatch (&Inventory) || Inventory.SspmOwnerCount != 1 || Inventory.SspmOwnerMapped ||
-      Inventory.SspmFirmware.Base != 0x7fac0000 || Inventory.SspmFirmware.Length != SIZE_1MB ||
-      Result.FreeBandBytes != 0x20000000 || Result.PilotBytes != 143304ULL * 1024 ||
+      Inventory.SspmFirmware.Base != OPPO_SSPM_FIXED_BASE ||
+      Inventory.SspmFirmware.Length != OPPO_SSPM_FIXED_SIZE ||
+      Result.FreeBandBytes != OPPO_SSPM_BAND_SIZE || Result.PilotBytes != 143304ULL * 1024 ||
       Result.FullBytes != 322372ULL * 1024) return EFI_ACCESS_DENIED;
   *Review = Result;
   return EFI_SUCCESS;
@@ -481,6 +482,19 @@ EFI_STATUS EFIAPI OppoPlanLkLinuxTailMemory (
     return EFI_INVALID_PARAMETER;
   EFI_STATUS Status = CheckTailMemory (View, Handoff, Early, TRUE);
   if (Status != EFI_SUCCESS) return Status;
+  // The same boot must show the unmapped SSPM owner and the full free
+  // band. Keep the latter out of both HOBs and translation tables.
+  OPPO_LK_SSPM_REVIEW Sspm;
+  Status = OppoReviewLkSspm (View, Handoff, Early, &Sspm);
+  if (Status != EFI_SUCCESS) return Status;
+  BOOLEAN FixedExcluded = FALSE;
+  for (UINTN I = 0; I < Early->ProtectedCount; I++) {
+    OPPO_MEMORY_RANGE R = Early->Protected[I];
+    if (R.Base == OPPO_SSPM_FIXED_BASE && R.Length == OPPO_SSPM_FIXED_SIZE &&
+        Early->ProtectedType[I] == EfiReservedMemoryType && !Early->ProtectedWriteBack[I])
+      FixedExcluded = TRUE;
+  }
+  if (!FixedExcluded) return EFI_ACCESS_DENIED;
   Status = OppoPlanLkOsMemory (View, Handoff, Early, &Combined);
   if (Status != EFI_SUCCESS) return Status;
   if (Combined.Count != ARRAY_SIZE (mLinuxControl) || Combined.TotalBytes != 3418080ULL * 1024)

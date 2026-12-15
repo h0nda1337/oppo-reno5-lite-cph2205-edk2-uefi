@@ -340,11 +340,15 @@ El comparador acepta archivos locales de un arranque anterior. Las rutas a las c
 
 ```sh
 python3 scripts/inspect_lk_memory.py "$DTB" "$IOMEM" --dynamic-coverage --ssmr-log "$SSMR_LOG"
+python3 scripts/inspect_sspm_boot.py "$PRELOADER_STRINGS"
+python3 scripts/test_sspm_boot.py
 EDK2_HEADERS=/ruta/a/edk2 bash scripts/test_lk_inventory.sh "$DTB"
 EDK2_SOURCE=/ruta/a/edk2 NATIVE_LK_MEMORY_PROBE=1 bash scripts/build_native_firmware.sh
 ```
 
 Buscar `sspm_fixed_owner_matches` y `dynamic_coverage.split_tails_conditional_on_sspm`. El comparador omite la proyección cuando no puede cotejar las reservas. En el FD de inventario, las líneas `LK SSPM PROFILE` y `LK SSPM BAND` exponen el resultado antes de la solicitud de reinicio a los diez segundos. El inventario no inicia Linux ni necesita microSD. [Qué comprueban los contadores](HARDWARE_VALIDATION.md#inventario-de-sspm-y-perfil-de-recovery)
+
+El análisis histórico es opcional. `PRELOADER_STRINGS` debe apuntar a un archivo privado de texto UTF-8 que conserve la secuencia de mensajes del preloader hasta LK y las tablas completas. El programa comprueba los dos bancos y la cobertura de cada tabla, y devuelve sólo un resumen. Con datos incompletos o incompatibles devuelve `rejected`. Las pruebas sintéticas funcionan sin archivos del teléfono.
 
 ## Medición de las 31 franjas en Linux
 
@@ -361,7 +365,7 @@ for flags in "--fence-candidates" "--fence-candidates --reserve-first-tail" ""; 
 done
 ```
 
-El FD se genera en `.build/native/sd-linux-tail-lab/OPPONATIVE.fd`. Los dos archivos de la tarjeta se preparan en `EFI/OPPO/TAILS`. El inspector comprueba la pareja de marcadores de SEC y BDS, la ruta de Linux y el argumento `-- ram-tails`. La prueba en QEMU usa AAVMF y reservas sintéticas. Para interpretar la pantalla hay que contrastar los contadores con [las condiciones del diagnóstico](HARDWARE_VALIDATION.md#entrega-de-las-31-franjas-a-linux).
+El FD se genera en `.build/native/sd-linux-tail-lab/OPPONATIVE.fd`. Los dos archivos de la tarjeta se preparan en `EFI/OPPO/TAILS`. El inspector exige la pareja de marcadores V2 de SEC y BDS, la ruta de Linux y el argumento `-- ram-tails`. Regenerar el initramfs para ver los dos contadores de SSPM. El FD por sí solo no actualiza la pantalla de Linux. Para interpretar los doce renglones hay que contrastar las [mediciones físicas anteriores](HARDWARE_VALIDATION.md#entrega-de-las-31-franjas-a-linux) y las [exclusiones esperadas](HARDWARE_VALIDATION.md#exclusiones-de-sspm-y-ssmr).
 
 ## Simulación de la zona de SSPM
 
@@ -370,6 +374,10 @@ Desde la raíz del proyecto, con los archivos de `TAILS` preparados en `$media` 
 ```sh
 export EDK2_HEADERS=/ruta/a/edk2
 bash scripts/test_lk_inventory.sh ${DTB:+"$DTB"}
+bash scripts/test_ram_exclusions.sh
+bash scripts/test_bds.sh
+bash scripts/test_sd_read.sh
+bash scripts/build_framebuffer_lib.sh
 for layout in 0 1; do
   QEMU_RAM_GAP_RELOCATE=$layout bash scripts/test_qemu_hardware.sh
 done

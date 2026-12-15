@@ -12,6 +12,7 @@ def comparison(**changes):
         low = 2619456 + extra
         high = 3775976 - (4 if split_band == 'full' else 0)
         data = dict(inputs={'RESERVE.EFI': 'same'}, cma_kib=65536, ssmr_reserved_kib=409600,
+                    sspm_fixed_kib=1024, sspm_band_kib=524288,
                     tail_efi_kib=317440, cma_reach_union_kib=0, efi_low_kib=low,
                     efi_high_kib=high, efi_total_kib=low + high, memtotal_kib=6154424 + extra)
         if split_band == 'full':
@@ -34,6 +35,7 @@ class SplitBandTests(unittest.TestCase):
     def test_reject_changed_inputs_reservations_and_counts(self):
         for change in [
             dict(inputs={'RESERVE.EFI': 'different'}), dict(ssmr_reserved_kib=0),
+            dict(sspm_fixed_kib=1020), dict(sspm_band_kib=524284),
             dict(cma_kib=0), dict(cma_reach_union_kib=4), dict(tail_efi_kib=317436),
             dict(efi_low_kib=2941824, efi_high_kib=3775976),  # Same total, wrong band.
             dict(efi_high_kib=3775968, efi_total_kib=6717796), dict(efi_total_kib=6717804),

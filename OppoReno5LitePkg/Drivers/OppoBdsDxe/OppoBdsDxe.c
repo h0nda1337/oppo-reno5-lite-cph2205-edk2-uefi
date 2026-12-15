@@ -35,7 +35,7 @@ STATIC UINT32 DeadlineSeconds (VOID)
 STATIC BOOLEAN LabIdentityValid (VOID)
 {
   if (FeaturePcdGet (PcdNativeLinuxTailLab)) {
-    STATIC CONST volatile CHAR8 Identity[] = "OPPO_BDS_LINUX_TAILS_V1";
+    STATIC CONST volatile CHAR8 Identity[] = "OPPO_BDS_LINUX_TAILS_V2";
     if (Identity[0] != 'O' || !FeaturePcdGet (PcdNativeLinuxRamLab) ||
         !FeaturePcdGet (PcdNativeSdAcpiBootLab) || FeaturePcdGet (PcdNativeRamHandoffLab) ||
         FeaturePcdGet (PcdNativeRamPageLab) || FeaturePcdGet (PcdNativeRamSweepLab) ||
@@ -253,12 +253,14 @@ STATIC VOID EFIAPI Entry (EFI_BDS_ARCH_PROTOCOL *This)
     if (Hob != NULL && GET_GUID_HOB_DATA_SIZE (Hob) == sizeof (*Plan) &&
         GetNextGuidHob (&gOppoRamSweepPlanGuid, GET_NEXT_HOB (Hob)) == NULL)
       Plan = GET_GUID_HOB_DATA (Hob);
-    OPPO_RAM_SWEEP_RESULT Sweep;
+    OPPO_RAM_SWEEP_RESULT Sweep = {0};
     BOOLEAN GapsOnly = FeaturePcdGet (PcdNativeRamGapLab);
     BOOLEAN LinuxTails = FeaturePcdGet (PcdNativeLinuxTailLab);
     BOOLEAN TailsOnly = LinuxTails || FeaturePcdGet (PcdNativeRamTailLab);
-    CONST CHAR8 *Error = TailsOnly ? OppoVerifyRamTails (gST, Plan, &Sweep) :
-                         GapsOnly ? OppoVerifyRamGaps (gST, Plan, &Sweep) : OppoVerifyRamPlan (gST, Plan, &Sweep);
+    CONST CHAR8 *Error = LinuxTails ? OppoCheckLinuxRamExclusions (gST, &Sweep.LastAddress) : NULL;
+    if (!Error)
+      Error = TailsOnly ? OppoVerifyRamTails (gST, Plan, &Sweep) :
+              GapsOnly ? OppoVerifyRamGaps (gST, Plan, &Sweep) : OppoVerifyRamPlan (gST, Plan, &Sweep);
     CONST CHAR8 *Label = TailsOnly ? "RAM TAILS" : GapsOnly ? "RAM GAPS" : "RAM SWEEP";
     // Linux may use the entire extension. A partial sweep is insufficient.
     if (LinuxTails && !Error &&

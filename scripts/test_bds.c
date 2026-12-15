@@ -37,9 +37,9 @@ STATIC UINTN mMemoryCase;
 STATIC UINTN mPlatformCalls,mSdCalls;
 enum {
   TailOk=8, TailMissingHob, TailShortHob, TailDuplicateHob, TailVerifyError,
-  TailShortPlan, TailPartial, TailHigh, TailOccupied, TailEnd
+  TailShortPlan, TailPartial, TailHigh, TailOccupied, TailExcluded, TailEnd
 };
-STATIC UINTN mTailStalls,mHobCalls,mVerifyCalls;
+STATIC UINTN mTailStalls,mHobCalls,mVerifyCalls,mExclusionCalls;
 EFI_STATUS OppoAcpiPrepareForOs(VOID) {assert(mSdAcpi && mSdCalls==0);mPlatformCalls++;return mMemoryCase==6?EFI_COMPROMISED_DATA:EFI_SUCCESS;}
 VOID OppoSdReadLab(EFI_HANDLE Parent)
 {
@@ -94,6 +94,14 @@ VOID *EFIAPI GetNextGuidHob(CONST EFI_GUID *Guid,CONST VOID *Start)
 {
   assert(Guid==&gOppoRamSweepPlanGuid && Start==&mTailHob+1);
   return mMemoryCase==TailDuplicateHob?&mTailHob:NULL;
+}
+CONST CHAR8 *OppoCheckLinuxRamExclusions(EFI_SYSTEM_TABLE *System,UINT64 *Last)
+{
+  assert(System==&mSystem && mLinuxTail && !mSdCalls && mHobCalls==1 && !mVerifyCalls && Last);
+  mExclusionCalls++;
+  if(mMemoryCase!=TailExcluded)return NULL;
+  *Last=0x91600000;
+  return "excluded MMU";
 }
 CONST CHAR8 *OppoVerifyRamTails(EFI_SYSTEM_TABLE *System,CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
                                OPPO_RAM_SWEEP_RESULT *Result)
@@ -266,7 +274,8 @@ STATIC EFI_STATUS EFIAPI Stall(UINTN Microseconds)
 {
   assert(Microseconds==100000);
   if(mLinuxTail && mTailStalls<(mMemoryCase==TailOk?50U:600U)) {
-    assert(!mSdCalls && !mPlatformCalls && mVerifyCalls==1);
+    assert(!mSdCalls && !mPlatformCalls && mExclusionCalls==1);
+    assert(mVerifyCalls==(UINTN)(mMemoryCase!=TailExcluded));
     mTailStalls++;
     return EFI_SUCCESS;
   }
@@ -292,7 +301,7 @@ int main(void)
   for(mMemoryCase=0;mMemoryCase<TailEnd;mMemoryCase++)for(mScenario=0;mScenario<14;mScenario++) {
     mHandoff=(BOOLEAN)(mMemoryCase==7);
     mLinuxRam=mLinuxTail=(BOOLEAN)(mMemoryCase>=TailOk);
-    mTailStalls=mHobCalls=mVerifyCalls=0;
+    mTailStalls=mHobCalls=mVerifyCalls=mExclusionCalls=0;
     mSdRead=mSdBoot=mSdFast=mSdAcpi=(BOOLEAN)(mMemoryCase==5 || mMemoryCase==6 || mLinuxTail);
     mExtraMemory=(BOOLEAN)(mMemoryCase==1 || mSdAcpi);
     mAcpiLab=(BOOLEAN)(mMemoryCase>=2 && mMemoryCase<=4);
@@ -313,7 +322,8 @@ int main(void)
     assert(mTimerAttempted && mStarts==(ExpectShellStart()?1U:0U) && mUnloads==0 && mFreed==mAllocated);
     assert((mSystem.ConOut==&mOut)==ExpectConsole());
     assert(mAcpiCalls==((mAcpiLab && ExpectConsole())?1U:0U));
-    assert(mHobCalls==(UINTN)mLinuxTail && mVerifyCalls==(UINTN)mLinuxTail);
+    assert(mHobCalls==(UINTN)mLinuxTail && mExclusionCalls==(UINTN)mLinuxTail);
+    assert(mVerifyCalls==(UINTN)(mLinuxTail && mMemoryCase!=TailExcluded));
     assert(mTailStalls==(mLinuxTail?(mMemoryCase==TailOk?50U:600U):0U));
     assert(mPlatformCalls==((mSdAcpi && mMemoryCase<=TailOk && ExpectConsole())?1U:0U));
     assert(mSdCalls==(((mMemoryCase==5 || mMemoryCase==TailOk) && ExpectConsole())?1U:0U));

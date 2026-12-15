@@ -1,0 +1,62 @@
+/* SPDX-License-Identifier: BSD-2-Clause */
+/* Exercise the guest's actual log parser without a kernel log or device. */
+#define _GNU_SOURCE
+#include "qemu-hardware/linux-efi-map.c"
+#include <assert.h>
+
+static int parse(const char *entries, struct linux_efi_kib *report)
+{
+    char log[1024];
+    unsigned int bytes = 0;
+    for (const char *p = entries; *p; ++p)
+        if (*p == '\n')
+            bytes += 48;
+    int length = snprintf(log, sizeof(log),
+                          "efi: MemMap Size: 0x%x\nefi: MemMap Desc. Size: 0x30\n"
+                          "efi: MemMap Desc. Version: 0x1\nefi: Processing EFI memory map:\n%s",
+                          bytes, entries);
+    assert(length > 0 && (size_t)length < sizeof(log));
+    return count_map(log, length, report);
+}
+
+int main(void)
+{
+    struct linux_efi_kib map;
+    // Board geometry. Split and extend beyond both edges of the fixed
+    // reservation. Leave the band empty with descriptors on either side.
+    assert(!parse("efi: 0x7fb40000-0x7fbc0fff [Reserved|UC]\n"
+                  "efi: 0x7fabf000-0x7fb3ffff [Reserved|WB]\n"
+                  "efi: 0x7ffff000-0x7fffffff [Boot Data|WB]\n"
+                  "efi: 0xa0000000-0xa00fffff [MMIO|UC]\n", &map));
+    assert(map.sspm_fixed == 1024 && map.sspm_band == 0 && map.low == 4);
+
+    // One fixed page has the wrong type. One reserved page leaks into the band.
+    assert(!parse("efi: 0x7fac0000-0x7fbbefff [Reserved|WB]\n"
+                  "efi: 0x7fbbf000-0x7fbbffff [Conventional|WB]\n"
+                  "efi: 0x7ffff000-0x80000fff [Reserved|UC]\n", &map));
+    assert(map.sspm_fixed == 1020 && map.sspm_band == 4 && map.low == 4);
+
+    // A missing fixed reservation is distinct from a descriptor-free band.
+    assert(!parse("efi: 0x9ffff000-0xa0000fff [MMIO|UC]\n"
+                  "efi: 0x80000000-0x80000fff [Runtime Code|RUN|WB]\n", &map));
+    assert(map.sspm_fixed == 0 && map.sspm_band == 8 && map.low == 0);
+
+    // virt always has descriptors covering the band, including withheld pages.
+    assert(!parse("efi: 0x40000000-0xbfffffff [Conventional|WB]\n", &map));
+    assert(map.sspm_fixed == 0 && map.sspm_band == 524288);
+    assert(!parse("efi: 0x7fac0000-0x7fbbffff [Reserved|WB]\n"
+                  "efi: 0x80000000-0x8fffffff [Reserved|WB]\n"
+                  "efi: 0x90000000-0x9fffffff [Conventional|WB]\n", &map));
+    assert(map.sspm_fixed == 1024 && map.sspm_band == 524288 && map.low == 262144);
+
+    // Reserved type alone must not hide an active runtime mapping.
+    assert(!parse("efi: 0x7fac0000-0x7fbbffff [Reserved|RUN|WB]\n"
+                  "efi: 0x1a6000000-0x1beffffff [Reserved|attr=0x8000000000000000]\n", &map));
+    assert(map.sspm_fixed == 0 && map.ssmr_reserved == 0);
+
+    // Never accept overlapping entries that would double-count coverage.
+    assert(parse("efi: 0x7fac0000-0x7fb3ffff [Reserved|WB]\n"
+                 "efi: 0x7fac0000-0x7fb3ffff [Reserved|WB]\n", &map) < 0);
+    puts("Linux EFI map: fixed SSPM coverage and band descriptors checked.");
+    return 0;
+}

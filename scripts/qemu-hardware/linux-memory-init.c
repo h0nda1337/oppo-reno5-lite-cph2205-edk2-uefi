@@ -96,7 +96,7 @@ int main(int argc, char **argv)
             access("/sys/firmware/acpi/tables/APIC", R_OK) ||
             access("/sys/firmware/acpi/tables/GTDT", R_OK))
             stop("FAIL ACPI TABLES");
-        char report[384];
+        char report[448];
         if (map_report) {
             struct linux_efi_kib map;
             if (sysconf(_SC_PAGESIZE) != 4096 || sysconf(_SC_NPROCESSORS_ONLN) != 1)
@@ -107,14 +107,19 @@ int main(int argc, char **argv)
                 stop("FAIL SSMR PROFILE");
             if (read_linux_efi_kib(&map))
                 stop("FAIL EFI MAP");
+            char sspm[96] = "";
+            if (tails)
+                snprintf(sspm, sizeof(sspm), "SSPM FIXED KIB %llu\nSSPM BAND KIB %llu\n",
+                         map.sspm_fixed, map.sspm_band);
             snprintf(report, sizeof(report),
                      "%s\nEFI LOW KIB %llu\nEFI HIGH KIB %llu\n"
                      "EFI TOTAL KIB %llu\nMEMTOTAL KIB %llu\nCMA KIB %llu\n"
-                     "SSMR RESERVED KIB %llu\n%s KIB %llu\nCMA REACH UNION KIB %llu\nRESET IN 60 SECONDS",
+                     "SSMR RESERVED KIB %llu\n%s KIB %llu\nCMA REACH UNION KIB %llu\n"
+                     "%sRESET IN 60 SECONDS",
                      tails ? "LINUX TAILS MEASURED" : "LINUX EFI RAM MEASURED",
                      map.low, map.high, map.low + map.high, total, cma, map.ssmr_reserved,
                      tails ? "TAIL EFI" : "GAPS ABSENT", tails ? map.tail_efi : map.candidate_absent,
-                     map.candidate_reachable);
+                     map.candidate_reachable, sspm);
         } else {
             snprintf(report, sizeof(report),
                      "LINUX RAM MEASURED\nMEMTOTAL KIB %llu\nCMA KIB %llu\nPAGE BYTES %ld\n"

@@ -120,6 +120,12 @@ STATIC VOID BootFromSd (EFI_HANDLE Parent, EFI_HANDLE Medium)
   if (EFI_ERROR (Status)) {FreePool (Path); return;}
   SnapshotMemory (&Flow);
   OppoDebugRecordBootFlow (&Flow);
+  if (FeaturePcdGet (PcdNativeLinuxTailLab) && Flow.MapStatus != EFI_SUCCESS) {
+    // Loading the EFI image may allocate pages from this very map.
+    DEBUG ((DEBUG_ERROR, "LINUX TAIL EFI MAP REJECTED BEFORE LOADIMAGE %r\n", Flow.MapStatus));
+    FreePool (Path);
+    return;
+  }
   // Let the firmware load from the SD filesystem so its security policy and
   // the loaded image's device/path identity remain effective. No memory blob.
   Status = gBS->LoadImage (FALSE, Parent, Path, NULL, 0, &Child);

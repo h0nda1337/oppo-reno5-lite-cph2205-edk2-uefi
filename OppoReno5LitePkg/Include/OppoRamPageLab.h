@@ -58,6 +58,10 @@ CONST CHAR8 *OppoVerifyRamPlan (EFI_SYSTEM_TABLE *System, CONST OPPO_ADDITIONAL_
 CONST CHAR8 *OppoVerifyRamGaps (EFI_SYSTEM_TABLE *System, CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
                                OPPO_RAM_SWEEP_RESULT *Result);
 
+/** Check excluded HOBs, GCD, EFI descriptors and stage-one translations
+    before claiming any pages for the Linux diagnostic. */
+CONST CHAR8 *OppoCheckLinuxRamExclusions (EFI_SYSTEM_TABLE *System, UINT64 *LastAddress);
+
 /** Require the complete, ordered set of 31 low tails from this boot's SEC. */
 CONST CHAR8 *OppoVerifyRamTails (EFI_SYSTEM_TABLE *System, CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
                                 OPPO_RAM_SWEEP_RESULT *Result);
@@ -68,8 +72,9 @@ CONST CHAR8 *OppoVerifySspmProjection (EFI_SYSTEM_TABLE *System, CONST OPPO_ADDI
                                       OPPO_RAM_SWEEP_RESULT *Result);
 #endif
 
-/** Require the high reservation, 31 usable tails and all intervening fences
-    in the Linux diagnostic's pre-StartImage map. Never consumes a map key. */
+/** Require fixed SSPM and high SSMR reservations, an absent low SSPM band,
+    31 usable tails and their fences before loading and starting Linux.
+    Never consumes a map key. */
 EFI_STATUS EFIAPI OppoCheckLinuxTailMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN Bytes,
                                         UINTN Stride, UINT32 Version);
 

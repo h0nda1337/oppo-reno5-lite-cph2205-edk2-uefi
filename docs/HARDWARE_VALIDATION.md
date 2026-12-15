@@ -435,6 +435,24 @@ El modelo sólo incluye los intervalos indicados dentro de los 512 MiB. Fuera de
 
 **Límite de la evidencia.** El código de inventario sólo cuenta los intervalos. No los lee, no los escribe y no crea descriptores para ellos. La sonda exige el perfil de recovery, la reserva fija de SSPM sin mapeo, las seis solicitudes conocidas y la cobertura de la zona completa tras las exclusiones. En la captura se esperan `LK SSPM PROFILE=SUCCESS` y `LK SSPM BAND=524288 PILOT=143304 FULL=322372 KiB`. La geometría limita futuras asignaciones del SO. Por sí sola no descarta que el coprocesador ya activo esté usando memoria. [Reproducción en PC](BUILD.md#inventario-de-sspm-y-módem-en-sec)
 
+### Exclusiones de SSPM y SSMR
+
+**Evidencia histórica del teléfono.** El [verificador de registros del preloader](../scripts/inspect_sspm_boot.py) encontró ocho secuencias completas hasta LK, siete con la etiqueta de arranque normal y una con la de arranque anómalo. Se descartó un saludo de LK aislado. El archivo puede contener copias de un mismo arranque. En las ocho secuencias el preloader reservó 1 MiB fijo, inició SSPM y después enumeró un bloque libre de 1 047 552 KiB en `[0x80000000, 0xbff00000)`. El analizador coteja los dos bancos completos. Tolera líneas de asignación genéricas truncadas anteriores a la reserva y exige límites legibles a partir de ella. El registro describe las asignaciones del preloader. No permite determinar qué direcciones consultaba SSPM por su cuenta.
+
+**Control V2 de las 31 franjas.** El perfil `sd-linux-tail-lab` ahora exige en SEC el mismo inventario de SSPM de la sonda y la reserva fija sin mapeo. Antes de escribir patrones, BDS comprueba la lista de HOB, el mapa global de direcciones de DXE (GCD), los descriptores EFI y la traducción de cada dirección de identidad. Las tres regiones deben cumplir estas condiciones.
+
+| Región | HOB de recurso | GCD | Mapa EFI |
+| --- | --- | --- | --- |
+| SSPM fijo, 1 MiB | Una reserva exacta | Reservado | Reservado sin atributo runtime |
+| Banda baja, 512 MiB | Ausente | Inexistente | Sin descriptor de ningún tipo |
+| SSMR alto, 400 MiB | Una reserva exacta | Reservado | Reservado sin atributo runtime |
+
+Ninguna región admite un HOB de asignación ni el atributo runtime activo en GCD. Para las 233 728 páginas, BDS solicita traducciones con `AT` sin leer el contenido de las direcciones excluidas. Sólo acepta fallos de traducción de primera etapa en los niveles 0 a 3, según los [campos de PAR_EL1](https://www.df.lth.se/~getz/ARM/SysReg/AArch64-par_el1.html). Un fallo de permisos detiene el ensayo. Esta consulta comprueba las direcciones de identidad de la CPU en ese instante. Quedan fuera de su alcance otros alias virtuales, los accesos de otros dispositivos y las tablas posteriores del SO.
+
+El perfil vuelve a comprobar el mapa EFI antes de `LoadImage` y después de la carga, antes de `StartImage`. Si ese segundo control falla, BDS solicita descargar el ejecutable sin iniciarlo. Linux reconstruye el mapa final a partir de `efi=debug`. En la nueva pantalla de doce líneas, `SSPM FIXED` cuenta los KiB reservados sin atributo runtime dentro del MiB fijo. `SSPM BAND` cuenta **todos** los KiB con descriptor en los 512 MiB, incluso los reservados. En el teléfono se esperan respectivamente **1 024 y 0 KiB**. La [medición física anterior](#entrega-de-las-31-franjas-a-linux) precede a estos controles.
+
+**Comprobaciones en PC y QEMU.** Se probaron HOB y mapas sintéticos, incluidos solapamientos de un byte, cambios de tipo, huecos de una página y reservas marcadas para runtime. En x64 y en QEMU de espacio de usuario ARM64 se recorrieron las 233 728 páginas simuladas y se comprobaron las 1 024 combinaciones de los diez bits bajos del resultado de traducción. En dos máquinas AAVMF, la instrucción `AT` distinguió dos páginas de RAM asignadas de una dirección sin traducción a 8 GiB. La geometría completa del teléfono se probó con datos sintéticos. [Cómo reproducirlo](BUILD.md#simulación-de-la-zona-de-sspm)
+
 ### Simulación de 28 y 63 intervalos en RAM baja
 
 **Capacidad del plan.** La estructura admite 101 intervalos de RAM adicional y mantiene el límite independiente de 64 reservas de arranque. El ensayo en PC y en QEMU de espacio de usuario AArch64 exige el control exacto de 38 extensiones, con 3 735 520 KiB adicionales. Al incorporar 28 o 63 intervalos se obtienen 66 o 101 entradas ordenadas con 3 878 824 o 4 057 892 KiB respectivamente. Estas sumas excluyen la memoria inicial de EDK2. La prueba rechaza el desplazamiento de una sola página en cualquiera de las 38 extensiones. Con una tabla de LK fragmentada, el planificador acepta 101 entradas y rechaza la entrada 102 sin modificar la salida anterior.
@@ -443,7 +461,7 @@ El modelo sólo incluye los intervalos indicados dentro de los 512 MiB. Fuera de
 
 | Perfil | Bytes de los 16 384 iniciales | Margen en bytes |
 | --- | ---: | ---: |
-| `lk-memory-probe` | 11 600 | 4 784 |
+| `lk-memory-probe` | 11 488 | 4 896 |
 | `ram-tail-lab` | 11 696 | 4 688 |
 | `sd-linux-tail-lab` | 11 856 | 4 528 |
 
@@ -455,13 +473,15 @@ En la pila posterior de 64 KiB, `ContinueBoot` dispone de 179 descriptores de 32
 
 | Escenario virtual | EFI baja (KiB) | EFI alta (KiB) | Total EFI (KiB) | MemTotal (KiB) | Ganancia de MemTotal (KiB) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Zona completa excluida | 2 619 456 | 3 775 976 | 6 395 432 | 6 154 424 | 0 |
-| 28 intervalos | 2 762 760 | 3 775 976 | 6 538 736 | 6 297 444 | 143 020 |
-| 63 intervalos | 2 941 828 | 3 775 972 | 6 717 800 | 6 476 152 | 321 728 |
+| Zona completa excluida | 2 618 432 | 3 775 976 | 6 394 408 | 6 153 400 | 0 |
+| 28 intervalos | 2 761 736 | 3 775 976 | 6 537 712 | 6 296 420 | 143 020 |
+| 63 intervalos | 2 940 804 | 3 775 972 | 6 716 776 | 6 475 128 | 321 728 |
 
 La RAM baja de EFI aumentó exactamente 143 304 y 322 372 KiB. En el último caso EFI alta disminuyó 4 KiB por una causa aún sin determinar. Es una medición separada del barrido con la página ocupada. Los tres arranques terminaron en reinicio con `CMA` de 65 536 KiB, `SSMR RESERVED` de 409 600 KiB, `TAIL EFI` de 317 440 KiB y `CMA REACH UNION` de cero. Estos dos últimos contadores se refieren a las 31 franjas del control físico. La máquina virtual carece del SSPM del teléfono. Su resultado no acredita la disponibilidad de las páginas candidatas en el CPH2205. [Reproducción](BUILD.md#simulación-de-la-zona-de-sspm)
 
-**Control con 6 400 MiB virtuales.** Linux midió 5 381 816 KiB con la zona excluida, 5 524 836 KiB con 28 intervalos y 5 703 544 KiB con 63. Las ganancias respectivas de 143 020 y 321 728 KiB coincidieron con las de la máquina de 7 168 MiB. La diferencia de una página de RAM alta en el conjunto completo también se repitió.
+**Control con 6 400 MiB virtuales.** Linux midió 5 380 792 KiB con la zona excluida, 5 523 812 KiB con 28 intervalos y 5 702 520 KiB con 63. Las ganancias respectivas de 143 020 y 321 728 KiB coincidieron con las de la máquina de 7 168 MiB. La diferencia de una página de RAM alta en el conjunto completo también se repitió.
+
+**Contadores de SSPM.** Los seis arranques reservaron también el MiB fijo de SSPM. Linux mostró 1 024 KiB en `SSPM FIXED` y 524 288 KiB en `SSPM BAND`. AAVMF conserva descriptores incluso en las zonas excluidas. El control de 7 168 MiB sin la opción `--compare-split-band` mostró 0 y 524 288 KiB respectivamente, con 6 677 688 KiB en `MemTotal`. Las ganancias de ambos grupos siguen iguales a las de la [comparación previa sin ese MiB reservado](https://github.com/h0nda1337/oppo-reno5-lite-cph2205-edk2-uefi/commit/eacb706ac3f0fd93a6c84d1ef5fc306dc505652d).
 
 **Pruebas negativas en PC.** El comprobador aceptó los tres mapas en orden ascendente y descendente. Rechazó los 31 desplazamientos individuales de una página de separación incluso cuando el total seguía siendo correcto. También detectó descriptores duplicados, ausentes o desbordados, memoria sin caché de escritura diferida y páginas marcadas como runtime, de uso específico o persistentes.
 

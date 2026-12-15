@@ -384,7 +384,7 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
       STATIC CONST volatile CHAR8 Identity[] = "OPPO_SEC_OS_LK_RAM_V1";
       if (Identity[0] != 'O') Stop ();
       if (FeaturePcdGet (PcdNativeLinuxTailLab)) {
-        STATIC CONST volatile CHAR8 TailIdentity[] = "OPPO_SEC_LINUX_TAILS_V1";
+        STATIC CONST volatile CHAR8 TailIdentity[] = "OPPO_SEC_LINUX_TAILS_V2";
         if (TailIdentity[0] != 'O') Stop ();
         Status = OppoPlanLkLinuxTailMemory (&View, &State.Handoff, &State.Plan, &State.Extra, &mLinuxTails);
       } else {

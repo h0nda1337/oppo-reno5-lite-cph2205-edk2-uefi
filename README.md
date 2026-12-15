@@ -16,6 +16,8 @@ WinPE y Windows 11 ARM64 quedan suspendidos hasta completar ambas fases.
 
 **Simulación de RAM baja en QEMU.** Con 7 GiB virtuales, Linux ganó 143 020 KiB de `MemTotal` al exponer 28 intervalos y 321 728 KiB al exponer los 63, que incluyen los anteriores. El firmware del OPPO mantiene estas páginas fuera de su mapa de RAM utilizable. Falta comprobar el inventario durante el arranque y descartar que el coprocesador SSPM ya las use. [Comparación de los tres arranques virtuales](docs/HARDWARE_VALIDATION.md#simulación-de-28-y-63-intervalos-en-ram-baja)
 
+**Reservas de RAM en el diagnóstico de Linux.** La nueva compilación comprueba que sigan fuera de uso el MiB fijo de SSPM, los 512 MiB del área en estudio y los 400 MiB de SSMR. Linux muestra dos contadores adicionales para contrastar el mapa recibido. Estas comprobaciones se ensayaron en PC y QEMU. Sigue pendiente su validación física. [Controles y límites de la prueba](docs/HARDWARE_VALIDATION.md#exclusiones-de-sspm-y-ssmr)
+
 **Resultado físico del 8 de diciembre de 2026.** El núcleo de arranque respondió.
 La prueba del primer secundario, afinidad `0x100`, agotó su plazo. Se restauró el
 recovery original y se verificó Android por ADB. [Foto y resultados](docs/HARDWARE_VALIDATION.md)

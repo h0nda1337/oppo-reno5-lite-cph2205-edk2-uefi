@@ -12,6 +12,13 @@
 #define OPPO_SSMR_BASE  0x1a6000000ULL
 #define OPPO_SSMR_SIZE  0x19000000ULL
 
+// The fixed SSPM firmware is a no-map owner. The separate low band is
+// deliberately absent from the CPH2205 Linux tails diagnostic.
+#define OPPO_SSPM_FIXED_BASE  0x7fac0000ULL
+#define OPPO_SSPM_FIXED_SIZE  SIZE_1MB
+#define OPPO_SSPM_BAND_BASE   0x80000000ULL
+#define OPPO_SSPM_BAND_SIZE   SIZE_512MB
+
 typedef struct {
   OPPO_MEMORY_RANGE Image;
   OPPO_MEMORY_RANGE Pool;
@@ -186,7 +193,8 @@ EFI_STATUS EFIAPI OppoPlanLkOsMemory (
   );
 
 /** Guarded Linux diagnostic only. Require the exact seven reviewed OS ranges,
-    static OS protections and all 31 independently checked tails in this boot.
+    static OS protections, the current SSPM inventory with its no-map owner
+    and all 31 independently checked tails in this boot.
     Return the sorted union in Plan and the tails alone in Tails. The caller
     must still check the final EFI map for SSMR and movable CMA exclusions.
     Outputs must not overlap. Failure leaves both unchanged. */
