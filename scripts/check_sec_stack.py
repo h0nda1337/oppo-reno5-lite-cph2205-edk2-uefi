@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: BSD-2-Clause
+"""Bound CPH2205 SEC stack depth before InternalSwitchStackAsm, from GNU objdump -d.
+
+Use the unstripped AArch64 OppoSec.dll of the selected release build. This is a
+host check of SP adjustments. It does not measure actual hardware usage.
+Assumes compiler ABI compliance (no stores below SP), intact control flow,
+the reviewed visitor ABI and debug guards below, and no asynchronous handlers.
+Entry.S provides 16 KiB including its 64-byte handoff. ContinueBoot uses a
+different stack and is deliberately outside this check.
+"""
+import argparse
+from functools import cache
+from pathlib import Path
+import re
+
+STACK_BYTES = 16 * 1024
+LABEL = re.compile(r'^([0-9a-f]+) <([^>]+)>:$')
+INSTRUCTION = re.compile(r'^\s*([0-9a-f]+):\s+[0-9a-f]{8}\s+(\S+)\s*(.*)$')
+DIRECT = re.compile(r'(?:b|bl|b\.\w+|cbnz|cbz|tbz|tbnz)$')
+TARGET = re.compile(r'([0-9a-f]+) <[^>]+>$')
+VISITORS = {
+    # Callback argument register, indirect branch register, accepted symbols.
+    'Scan': ('x5', 'x2', {'VisitNode'}),
+    'OppoVisitLkFreePages': ('x3', 'x3', {'CountLinuxMatches', 'Collect', 'CountSspmBand'}),
+}
+
+
+def measure(text):
+    """Return peak bytes, a path to that peak, and the number of functions visited."""
+    if 'file format elf64-littleaarch64' not in text:
+        raise ValueError('Expected AArch64 ELF disassembly')
+    code, labels, targets = {}, {}, set()
+    owner = None
+    for line in text.splitlines():
+        if line.startswith('Disassembly of section '):
+            owner = None
+        if match := LABEL.match(line):
+            owner = int(match[1], 16)
+            if owner in labels:
+                raise ValueError(f'Duplicate symbol address {owner:x}')
+            labels[owner] = match[2]
+        elif owner is not None and (match := INSTRUCTION.match(line.partition('//')[0].strip())):
+            pc, op, operands = int(match[1], 16), match[2], match[3].strip()
+            if pc in code:
+                raise ValueError(f'Duplicate instruction at {pc:x}')
+            code[pc] = owner, op, operands
+            if DIRECT.fullmatch(op) and (dest := TARGET.search(operands)):
+                targets.add(int(dest[1], 16))
+
+    def literal(site, register):
+        # Only constant materializations in the same straight-line block.
+        # GCC uses MOV for large frames and ADRP + ADD for visitor pointers.
+        pc, offset = site, 0
+        while pc not in targets and pc - 4 in code and code[pc - 4][0] == code[site][0]:
+            pc -= 4
+            _, op, args = code[pc]
+            if DIRECT.fullmatch(op) or op in ('blr', 'br', 'ret'):
+                break
+            if not re.search(r'\b[wx]' + register[1:] + r'\b', args):
+                continue
+            if op == 'mov' and (m := re.fullmatch(rf'{register}, #(0x[0-9a-f]+)', args)):
+                return int(m[1], 16) + offset
+            if op in ('adr', 'adrp') and args.startswith(register + ', ') and (m := TARGET.search(args)):
+                return int(m[1], 16) + offset
+            if op == 'add' and (m := re.fullmatch(rf'{register}, {register}, #(0x[0-9a-f]+)', args)):
+                offset += int(m[1], 16)
+                continue
+            break
+        raise ValueError(f'Unknown {register} at {site:x}')
+
+    def adjustment(pc, op, args):
+        if op in ('sub', 'add') and args.startswith('sp, sp, '):
+            value = args.removeprefix('sp, sp, ')
+            if re.fullmatch(r'x\d+', value):
+                delta = literal(pc, value)
+            elif m := re.fullmatch(r'#(0x[0-9a-f]+)(, lsl #12)?', value):
+                delta = int(m[1], 16) << (12 if m[2] else 0)
+            else:
+                raise ValueError(f'Unknown SP delta at {pc:x}')
+            return delta if op == 'sub' else -delta
+        if op in ('stp', 'str') and (m := re.search(r'\[sp, #-(\d+)\]!$', args)):
+            return int(m[1])
+        if op in ('ldp', 'ldr') and (m := re.search(r'\[sp\], #(\d+)$', args)):
+            return -int(m[1])
+        if (re.match(r'w?sp\b', args) or re.search(r'\[sp(?:, [^]]+)?\][!,]|\[sp, #-', args)
+                or op.startswith(('.', 'br', 'blr', 'eret', 'ret')) or args.startswith(('spsel,', 'sp_el'))):
+            raise ValueError(f'Unsupported code at {pc:x}: {op} {args}')
+        return 0
+
+    def visitor_at(pc, callee):
+        if callee not in VISITORS:
+            return None
+        reg, _, allowed = VISITORS[callee]
+        callback = literal(pc, reg)
+        if callback and labels.get(callback) not in allowed:
+            raise ValueError(f'Unknown visitor at {pc:x}')
+        return callback
+
+    seen, active = set(), set()
+
+    @cache
+    def analyze(entry, visitor=None, debug=frozenset()):
+        name = labels[entry]
+        key = entry, visitor, debug
+        if key in active:
+            raise ValueError(f'Unexpected recursion in {name}')
+        active.add(key)
+        seen.add(name)
+        # OppoDebugLib suppresses nested assertions and printing. EDK2 PrintLib
+        # expands GUID, time and status via one inner integer-only format.
+        kind = name.split('.')[0]
+        nested = kind in debug
+        if kind in ('DebugPrint', 'DebugAssert', 'BasePrintLibSPrint', 'Character'):
+            debug = debug | {kind}
+        peak, path = 0, (name,)
+        stack_initialized = False
+        pending, depths = [(entry, 0)], {}
+        while pending:
+            pc, depth = pending.pop()
+            if pc in depths:
+                if depth != depths[pc]:
+                    raise ValueError(f'Inconsistent stack height at {pc:x}')
+                continue
+            if pc not in code or code[pc][0] != entry:
+                raise ValueError(f'Unexpected fallthrough or missing instruction at {pc:x} in {name}')
+            depths[pc] = depth
+            _, op, args = code[pc]
+            if op == 'ret':
+                if args or depth:
+                    raise ValueError(f'Unexpected return at {pc:x}')
+                continue
+            if op == 'mov' and args == 'sp, x3' and name == 'InternalSwitchStackAsm':
+                stack_initialized = True
+                continue
+            if name == 'OppoSecEntry' and (op, args) in (('msr', 'spsel, #0x1'), ('mov', 'sp, x9')):
+                if depth or stack_initialized:
+                    raise ValueError('Unexpected SEC stack initialization')
+                stack_initialized = op == 'mov'
+                if stack_initialized:
+                    top = literal(pc, 'x9')
+                    if top < STACK_BYTES or top % 16:
+                        raise ValueError('Invalid SEC stack top')
+                pending.append((pc + 4, depth))
+                continue
+            if op == 'blr':
+                if name not in VISITORS or args != VISITORS[name][1] or visitor is None:
+                    raise ValueError(f'Unknown indirect call at {pc:x} in {name}')
+                if not visitor:  # NULL callback, the call is guarded by the visitor API.
+                    pending.append((pc + 4, depth))
+                    continue
+                dest = visitor
+            elif DIRECT.fullmatch(op):
+                if not (m := TARGET.search(args)):
+                    raise ValueError(f'Unresolved branch at {pc:x}')
+                dest = int(m[1], 16)
+                if op != 'bl' and dest in code and code[dest][0] == entry:
+                    pending.append((dest, depth))
+                    if op != 'b':
+                        pending.append((pc + 4, depth))
+                    continue
+            else:
+                depth += adjustment(pc, op, args)
+                if depth < 0 or depth % 16:
+                    raise ValueError(f'Invalid stack height at {pc:x}')
+                if depth > peak:
+                    peak, path = depth, (f'{name}({depth})',)
+                pending.append((pc + 4, depth))
+                continue
+
+            # A direct call, an indirect visitor or a tail branch into a callee.
+            if dest not in labels:
+                raise ValueError(f'Unknown call target {dest:x} at {pc:x}')
+            callee = labels[dest]
+            if name == 'OppoSecEntry' and op == 'bl' and (callee != 'OppoSecMain' or depth != 64):
+                raise ValueError('Unexpected SEC handoff')
+            # The only recursion in Character expands a tab as spaces.
+            if callee == name and kind == 'Character' and literal(pc, 'w0') != 32:
+                raise ValueError(f'Unknown Character recursion at {pc:x}')
+            called = callee.split('.')[0]
+            suppressed = (nested and kind == 'DebugAssert' and called in ('DebugPrint', 'CpuDeadLoop') or
+                          nested and kind == 'DebugPrint' and called in ('BasePrintLibSPrintMarker', 'Write') or
+                          nested and kind == 'Character' and callee == name or
+                          called == 'BasePrintLibSPrint' and 'BasePrintLibSPrint' in debug)
+            if not suppressed:
+                used, chain = analyze(dest, visitor_at(pc, callee), debug)
+                if depth + used > peak:
+                    peak, path = depth + used, (f'{name}({depth})', *chain)
+            if op == 'b' or (op == 'bl' and (name == 'OppoSecEntry' or
+                             callee in ('InternalSwitchStackAsm', 'ObserveAndReset', 'EntryProbe'))):
+                continue
+            pending.append((pc + 4, depth))
+        if name in ('OppoSecEntry', 'InternalSwitchStackAsm') and not stack_initialized:
+            raise ValueError(f'Stack initialization missing in {name}')
+        active.remove(key)
+        return peak, path
+
+    entries = [addr for addr, name in labels.items() if name == 'OppoSecEntry']
+    if len(entries) != 1:
+        raise ValueError('Expected one OppoSecEntry')
+    peak, path = analyze(entries[0])
+    if 'OppoSecMain' not in seen:
+        raise ValueError('SEC entry did not call OppoSecMain')
+    return peak, path, len(seen)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('disassembly', type=Path, nargs='+')
+    args = parser.parse_args()
+    for source in args.disassembly:
+        try:
+            peak, path, count = measure(source.read_text(encoding='utf-8'))
+        except ValueError as error:
+            parser.error(f'{source}: {error}')
+        print(f'{source}: {count} functions, {peak}/{STACK_BYTES} bytes, {STACK_BYTES-peak} bytes spare')
+        print(' -> '.join(path))
+        if peak > STACK_BYTES:
+            parser.error('SEC stack budget exceeded')
+
+
+if __name__ == '__main__':
+    main()

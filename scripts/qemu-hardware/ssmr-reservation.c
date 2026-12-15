@@ -6,6 +6,93 @@ STATIC_ASSERT ((TEST_RESERVE_MIB > 0 || TEST_RESERVE_FIRST_TAIL) &&
                TEST_RESERVE_MIB * SIZE_1MB <= OPPO_SSMR_SIZE,
                "Reservation must fit within the SSMR interval");
 
+#if TEST_SPLIT_BAND
+#include <Protocol/ShellParameters.h>
+
+STATIC_ASSERT (TEST_RESERVE_MIB == 400 && TEST_FENCE_CANDIDATES && !TEST_RESERVE_FIRST_TAIL,
+               "Use the same high reservation and original tail fences in all controls");
+
+// The same EFI binary runs all three cases. The only input that changes is
+// the single digit passed by the shell: 0 withholds the band, 1 is the pilot,
+// 2 enables all 63 pieces. Verify the actual map before returning to Shell.
+STATIC EFI_STATUS SplitBand (EFI_HANDLE Image, EFI_BOOT_SERVICES *Boot)
+{
+  EFI_GUID Guid = EFI_SHELL_PARAMETERS_PROTOCOL_GUID;
+  EFI_SHELL_PARAMETERS_PROTOCOL *Args = NULL;
+  EFI_STATUS Status = Boot->HandleProtocol (Image, &Guid, (VOID **)&Args);
+  if (EFI_ERROR (Status) || Args == NULL || Args->Argc != 2 || !Args->Argv ||
+      !Args->Argv[1] || Args->Argv[1][0] < '0' || Args->Argv[1][0] > '2' || Args->Argv[1][1])
+    return EFI_INVALID_PARAMETER;
+  UINTN Mode = Args->Argv[1][0] - '0';
+  STATIC EFI_MEMORY_DESCRIPTOR Map[1024];
+  UINTN Size = sizeof (Map), Key, Stride;
+  UINT32 Version;
+
+  for (UINTN Index = 0; Index < 32; ++Index) {
+    BOOLEAN Included = Mode == 2 || (Mode == 1 && Index >= 17 && Index < 31);
+    EFI_PHYSICAL_ADDRESS Block = 0x80000000ULL + Index * SIZE_16MB, Base = Block;
+    Status = Boot->AllocatePages (AllocateAddress, EfiReservedMemoryType,
+             EFI_SIZE_TO_PAGES (Included ? 6 * SIZE_1MB : SIZE_16MB), &Base);
+    if (EFI_ERROR (Status)) return Status;
+    if (!Included) continue;
+    if (Index == 31) {
+      Base = 0x9faf0000; // Historical shared SSPM exclusion.
+      Status = Boot->AllocatePages (AllocateAddress, EfiReservedMemoryType,
+               EFI_SIZE_TO_PAGES (0x510000), &Base);
+    } else {
+      // AAVMF rounds Reserved allocations up to 64 KiB. Unusable excludes
+      // exactly one 4 KiB page from Linux and the general-purpose EFI total.
+      Base = Block + 11 * SIZE_1MB;
+      Status = Boot->AllocatePages (AllocateAddress, EfiUnusableMemory, 1, &Base);
+    }
+    if (EFI_ERROR (Status)) return Status;
+  }
+
+  Status = Boot->GetMemoryMap (&Size, Map, &Key, &Stride, &Version);
+  if (EFI_ERROR (Status)) return Status;
+  if (Stride < sizeof (*Map) || Stride % sizeof (UINT64) || Size % Stride ||
+      Size > sizeof (Map) || Version != EFI_MEMORY_DESCRIPTOR_VERSION)
+    return EFI_COMPROMISED_DATA;
+  // Independent of the allocation loop, compare each byte of coverage
+  // against the proposed pieces. Equal totals alone could hide a moved guard.
+  UINTN First = Mode == 1 ? OPPO_SSPM_PILOT_FIRST : 0;
+  UINTN Count = Mode == 2 ? OPPO_SSPM_PIECE_COUNT : Mode == 1 ? OPPO_SSPM_PILOT_COUNT : 0;
+  UINTN Usable = 0, Covered = 0;
+  for (UINTN Offset = 0; Offset < Size; Offset += Stride) {
+    EFI_MEMORY_DESCRIPTOR *D = (VOID *)((UINT8 *)Map + Offset);
+    if (!D->NumberOfPages || (D->PhysicalStart & EFI_PAGE_MASK) ||
+        D->NumberOfPages > ((MAX_UINT64 - D->PhysicalStart) >> EFI_PAGE_SHIFT))
+      return EFI_COMPROMISED_DATA;
+    UINT64 Start = MAX (D->PhysicalStart, 0x80000000ULL);
+    UINT64 End = MIN (D->PhysicalStart + EFI_PAGES_TO_SIZE (D->NumberOfPages), 0xa0000000ULL);
+    if (Start >= End) continue;
+    for (UINTN Other = 0; Other < Offset; Other += Stride) {
+      EFI_MEMORY_DESCRIPTOR *Previous = (VOID *)((UINT8 *)Map + Other);
+      if (Previous->PhysicalStart < End &&
+          Previous->PhysicalStart + EFI_PAGES_TO_SIZE (Previous->NumberOfPages) > Start)
+        return EFI_COMPROMISED_DATA;
+    }
+    Covered += End - Start;
+    UINT64 Expected = 0;
+    for (UINTN I = 0; I < Count; I++) {
+      OPPO_MEMORY_RANGE Piece = OppoSspmPiece (First + I);
+      UINT64 Left = MAX (Start, Piece.Base), Right = MIN (End, Piece.Base + Piece.Length);
+      if (Right > Left) Expected += Right - Left;
+    }
+    if (D->Type == EfiReservedMemoryType || D->Type == EfiUnusableMemory) {
+      if (Expected) return EFI_COMPROMISED_DATA;
+      continue;
+    }
+    if (D->Type != EfiConventionalMemory || !(D->Attribute & EFI_MEMORY_WB) ||
+        (D->Attribute & (EFI_MEMORY_RUNTIME | EFI_MEMORY_SP | EFI_MEMORY_NV)) || Expected != End - Start)
+      return EFI_COMPROMISED_DATA;
+    Usable += End - Start;
+  }
+  UINTN ExpectedKiB = Mode == 2 ? 322372 : Mode == 1 ? 143304 : 0;
+  return Covered == SIZE_512MB && Usable == ExpectedKiB * 1024 ? EFI_SUCCESS : EFI_COMPROMISED_DATA;
+}
+#endif
+
 EFI_STATUS EFIAPI ReserveMain (EFI_HANDLE Image, EFI_SYSTEM_TABLE *System)
 {
   EFI_PHYSICAL_ADDRESS Base;
@@ -28,6 +115,9 @@ EFI_STATUS EFIAPI ReserveMain (EFI_HANDLE Image, EFI_SYSTEM_TABLE *System)
     Base = Block;
     Status = System->BootServices->AllocatePages (AllocateAddress, EfiReservedMemoryType, 1, &Base);
   }
+#endif
+#if TEST_SPLIT_BAND
+  if (!EFI_ERROR (Status)) Status = SplitBand (Image, System->BootServices);
 #endif
   return Status;
 }

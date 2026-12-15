@@ -208,7 +208,12 @@ CONST CHAR8 *OppoVerifyRamPages (EFI_SYSTEM_TABLE *St, OPPO_RAM_PAGE_RESULT *Res
 // descriptor clipped to one authorized SEC extent; gaps are never coalesced.
 STATIC OPPO_MEMORY_RANGE mSweepRuns[256];
 
-typedef enum { SweepWindows, SweepGaps, SweepTails } SWEEP_MODE;
+typedef enum {
+  SweepWindows, SweepGaps, SweepTails,
+#ifdef OPPO_QEMU_SSPM_SWEEP
+  SweepSspm,
+#endif
+} SWEEP_MODE;
 
 STATIC BOOLEAN InSweepWindow (OPPO_MEMORY_RANGE R, SWEEP_MODE Mode, UINTN Index)
 {
@@ -217,6 +222,12 @@ STATIC BOOLEAN InSweepWindow (OPPO_MEMORY_RANGE R, SWEEP_MODE Mode, UINTN Index)
     OPPO_MEMORY_RANGE Expected = OppoRamTail (Index);
     return R.Base == Expected.Base && R.Length == Expected.Length;
   }
+#ifdef OPPO_QEMU_SSPM_SWEEP
+  if (Mode == SweepSspm) {
+    OPPO_MEMORY_RANGE Expected = OppoSspmPiece (Index);
+    return R.Base == Expected.Base && R.Length == Expected.Length;
+  }
+#endif
   if (Mode == SweepGaps) {
     for (UINTN I = 0; I < ARRAY_SIZE (mOppoRamGapWindows); I++) {
       OPPO_MEMORY_RANGE Window = mOppoRamGapWindows[I];
@@ -246,6 +257,9 @@ STATIC CONST CHAR8 *CollectSweepRuns (CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan, S
   UINT64 PrevEnd = 0, Total = 0, FreeBytes[2] = {0, 0};
   if (!Plan->Count || Plan->Count > ARRAY_SIZE (Plan->Free)) return "plan count";
   if (Mode == SweepTails && Plan->Count != OPPO_RAM_TAIL_COUNT) return "tail count";
+#ifdef OPPO_QEMU_SSPM_SWEEP
+  if (Mode == SweepSspm && Plan->Count != OPPO_SSPM_PIECE_COUNT) return "piece count";
+#endif
   for (UINTN I = 0; I < Plan->Count; I++) {
     OPPO_MEMORY_RANGE R = Plan->Free[I];
     if (!InSweepWindow (R, Mode, I) || R.Base < PrevEnd) return "plan bounds";
@@ -418,3 +432,11 @@ CONST CHAR8 *OppoVerifyRamTails (EFI_SYSTEM_TABLE *St, CONST OPPO_ADDITIONAL_MEM
 {
   return VerifyRam (St, Plan, SweepTails, Result);
 }
+
+#ifdef OPPO_QEMU_SSPM_SWEEP
+CONST CHAR8 *OppoVerifySspmProjection (EFI_SYSTEM_TABLE *St, CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
+                                      OPPO_RAM_SWEEP_RESULT *Result)
+{
+  return VerifyRam (St, Plan, SweepSspm, Result);
+}
+#endif

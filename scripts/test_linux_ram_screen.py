@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: BSD-2-Clause
 """Boot the removable-media files via the AAVMF Shell, read Linux fb0 and check reset."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -13,9 +15,11 @@ import tempfile
 from test_ram_handoff_qemu import read_guest_report
 
 ROOT = Path(__file__).resolve().parents[1]
+SPLIT_KIB = {'withheld': 0, 'pilot': 143304, 'full': 322372}
 
 
-def build_reservation_fixture(work, size_mib, executable, fence_candidates=False, reserve_first_tail=False):
+def build_reservation_fixture(work, size_mib, executable, fence_candidates=False, reserve_first_tail=False,
+                              split_band=False):
     headers = Path(os.environ.get('EDK2_HEADERS', ROOT / 'third_party/edk2')) / 'MdePkg/Include'
     obj = work / 'reserve.obj'
     subprocess.run(['clang', '--target=aarch64-w64-windows-gnu', '-std=gnu11', '-ffreestanding',
@@ -23,11 +27,12 @@ def build_reservation_fixture(work, size_mib, executable, fence_candidates=False
                     '-Wall', '-Wextra', '-Werror', f'-DTEST_RESERVE_MIB={size_mib}',
                     f'-DTEST_FENCE_CANDIDATES={int(fence_candidates)}',
                     f'-DTEST_RESERVE_FIRST_TAIL={int(reserve_first_tail)}',
+                    f'-DTEST_SPLIT_BAND={int(split_band)}',
                     '-I', str(headers), '-I', str(headers / 'AArch64'),
                     '-I', str(ROOT / 'OppoReno5LitePkg/Include'), '-c',
                     str(ROOT / 'scripts/qemu-hardware/ssmr-reservation.c'), '-o', str(obj)], check=True)
     subprocess.run(['lld-link', '/machine:arm64', '/entry:ReserveMain', '/subsystem:efi_application',
-                    '/nodefaultlib', f'/out:{executable}', str(obj)], check=True)
+                    '/nodefaultlib', '/timestamp:0', f'/out:{executable}', str(obj)], check=True)
 
 
 def check_candidate_counts(memory, projection, fence_candidates, reserve_first_tail):
@@ -63,7 +68,12 @@ def check_candidate_counts(memory, projection, fence_candidates, reserve_first_t
 
 
 def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, reserve_first_tail=False,
-            tails=False):
+            tails=False, split_band=None):
+    if split_band is not None and memory < 6144:
+        raise ValueError('Split band needs at least 6144 MiB for the high SSMR reservation and firmware')
+    if split_band is not None and (split_band not in SPLIT_KIB or not tails or reserve_mib != 400 or
+                                   not fence_candidates or reserve_first_tail):
+        raise ValueError('Split band requires --tails --reserve-ssmr-mib 400 --fence-candidates only')
     if reserve_mib is not None and not 0 <= reserve_mib <= 400:
         raise ValueError('SSMR fixture size must be between 0 and 400 MiB')
     if fence_candidates and not reserve_mib:
@@ -85,9 +95,18 @@ def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, r
             shutil.copyfile(media / folder / filename, dest / filename)
         profile = 'OPPO_LINUX_TAIL' if tails else 'OPPO_LINUX_RAM'
         command = 'fs0:' + setting(profile + '_PATH') + ' ' + setting(profile + '_OPTIONS')
+        comparison = {}
         if reserve_mib or reserve_first_tail:
-            build_reservation_fixture(work, reserve_mib or 0, esp / 'RESERVE.EFI', fence_candidates, reserve_first_tail)
-            command = ('fs0:\\RESERVE.EFI\r\nif %lasterror% eq 0 then\r\n' +
+            fixture = esp / 'RESERVE.EFI'
+            build_reservation_fixture(work, reserve_mib or 0, fixture, fence_candidates, reserve_first_tail,
+                                      split_band is not None)
+            option = ''
+            if split_band is not None:
+                option = ' ' + str(tuple(SPLIT_KIB).index(split_band))
+                comparison['inputs'] = {
+                    path.name: {'bytes': path.stat().st_size, 'sha256': hashlib.sha256(path.read_bytes()).hexdigest()}
+                    for path in (dest / 'LINUX.EFI', dest / 'INITRD.GZ', fixture)}
+            command = ('fs0:\\RESERVE.EFI' + option + '\r\nif %lasterror% eq 0 then\r\n' +
                        command + '\r\nendif\r\nreset -s')
         (esp / 'startup.nsh').write_bytes((command + '\r\n').encode('ascii'))
         args = ['qemu-system-aarch64', '-machine', 'virt,gic-version=3,acpi=on',
@@ -138,21 +157,52 @@ def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, r
             if tails and (reserved_kib is None or projection['tail_efi_kib'] > low):
                 raise ValueError(lines)
         # The virt board starts RAM at 1 GiB and straddles the 4 GiB boundary.
-        low_limit = (min(memory, 3072) - (10 if reserve_first_tail else 0)) * 1024
+        withheld = (512 * 1024 - SPLIT_KIB[split_band]) if split_band is not None else 0
+        low_limit = (min(memory, 3072) - (10 if reserve_first_tail else 0)) * 1024 - withheld
         high_limit = (max(memory - 3072, 0) - (reserve_mib or 0)) * 1024
         if (low + high != efi or not 0 <= low_limit - low < 32 * 1024 or
                 not 0 <= high_limit - high < 32 * 1024 or
-                not (0 <= cma <= total and (memory - (reserve_mib or 0) - 512) * 1024 <= total <= efi)):
+                not (0 <= cma <= total and (memory - (reserve_mib or 0) - 512) * 1024 - withheld <= total <= efi)):
             raise ValueError(lines)
         return dict(guest_mib=memory, efi_low_kib=low, efi_high_kib=high,
                     efi_total_kib=efi, memtotal_kib=total, cma_kib=cma, ssmr_reserved_kib=reserved_kib,
-                    **projection)
+                    **projection, **comparison)
+
+
+def compare_split_band(*args):
+    """Hold back 512 MiB and expose two subsets in otherwise identical virt guests."""
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        runs = dict(zip(SPLIT_KIB, pool.map(lambda mode: measure(*args, split_band=mode), SPLIT_KIB), strict=True))
+    control = runs['withheld']
+    inputs = control['inputs']
+    for mode, result in runs.items():
+        if result.pop('inputs') != inputs:
+            raise ValueError(f'Changed measurement inputs in {mode}')
+        for key in ('cma_kib', 'ssmr_reserved_kib', 'tail_efi_kib', 'cma_reach_union_kib'):
+            if result[key] != control[key]:
+                raise ValueError(f'Changed control {key}: {runs}')
+        for key in ('efi_low_kib', 'efi_high_kib', 'efi_total_kib', 'memtotal_kib'):
+            if result[key] % 4:
+                raise ValueError(f'Non-page-aligned {key} in {mode}')
+            result['delta_' + key] = result[key] - control[key]
+        # Only the low band changes. Report any high-memory difference and
+        # allow at most one 4 KiB page outside it in the final Linux EFI map.
+        if (result['delta_efi_low_kib'] != SPLIT_KIB[mode] or
+                result['delta_efi_high_kib'] not in (-4, 0, 4) or
+                result['delta_efi_total_kib'] != SPLIT_KIB[mode] + result['delta_efi_high_kib'] or
+                (mode != 'withheld' and not 0 < result['delta_memtotal_kib'] <= SPLIT_KIB[mode])):
+            raise ValueError(f'Unexpected {mode} memory delta: {runs}')
+    if runs['full']['memtotal_kib'] <= runs['pilot']['memtotal_kib']:
+        raise ValueError(f'Full band did not improve on pilot: {runs}')
+    return dict(inputs=inputs, runs=runs)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('media', type=Path)
     parser.add_argument('--tails', action='store_true', help='boot the dedicated 31-tail Linux measurement')
+    parser.add_argument('--compare-split-band', action='store_true',
+                        help='compare withholding the low 512 MiB band with 28 and 63 exposed pieces')
     parser.add_argument('--memory-mib', type=int, default=4096)
     parser.add_argument('--reserve-ssmr-mib', type=int, help='model 0..400 MiB of EFI reserved memory')
     parser.add_argument('--fence-candidates', action='store_true',
@@ -161,5 +211,6 @@ if __name__ == '__main__':
                         help='reserve the first 10 MiB candidate itself in the disposable QEMU guest')
     parser.add_argument('--code', type=Path, default=Path('/usr/share/AAVMF/AAVMF_CODE.fd'))
     args = parser.parse_args()
-    print(json.dumps(measure(args.media, args.memory_mib, args.code, args.reserve_ssmr_mib,
-                             args.fence_candidates, args.reserve_first_tail, args.tails)))
+    run = compare_split_band if args.compare_split_band else measure
+    print(json.dumps(run(args.media, args.memory_mib, args.code, args.reserve_ssmr_mib,
+                         args.fence_candidates, args.reserve_first_tail, args.tails)))

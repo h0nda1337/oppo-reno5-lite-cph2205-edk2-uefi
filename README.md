@@ -14,7 +14,7 @@ WinPE y Windows 11 ARM64 quedan suspendidos hasta completar ambas fases.
 
 **RAM en el OPPO, 14 de diciembre de 2026.** El primer [barrido aislado](docs/HARDWARE_VALIDATION.md#barrido-aislado-de-las-31-franjas) dejó fuera 4 376 KiB ocupados. En la prueba conjunta, `RAM TAILS PASS` confirmó la verificación y liberación de los **310 MiB completos** antes de iniciar Linux. Los 400 MiB de SSMR permanecieron reservados. La ampliación se limita al [perfil de diagnóstico de Linux](docs/BUILD.md#medición-de-las-31-franjas-en-linux).
 
-**Siguiente comprobación, en PC.** La sonda de inventario distingue el firmware de SSPM de la memoria compartida que solicita Android. El modelo identifica un grupo inicial de 143 304 KiB y un conjunto de 322 372 KiB que lo incluye. Ninguna de estas páginas se ha agregado al mapa EFI. [Condiciones y límites de la proyección](docs/HARDWARE_VALIDATION.md#inventario-de-sspm-y-perfil-de-recovery)
+**Simulación de RAM baja en QEMU.** Con 7 GiB virtuales, Linux ganó 143 020 KiB de `MemTotal` al exponer 28 intervalos y 321 728 KiB al exponer los 63, que incluyen los anteriores. El firmware del OPPO mantiene estas páginas fuera de su mapa de RAM utilizable. Falta comprobar el inventario durante el arranque y descartar que el coprocesador SSPM ya las use. [Comparación de los tres arranques virtuales](docs/HARDWARE_VALIDATION.md#simulación-de-28-y-63-intervalos-en-ram-baja)
 
 **Resultado físico del 8 de diciembre de 2026.** El núcleo de arranque respondió.
 La prueba del primer secundario, afinidad `0x100`, agotó su plazo. Se restauró el

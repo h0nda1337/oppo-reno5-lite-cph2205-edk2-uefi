@@ -431,9 +431,39 @@ Se verificaron los hashes de los dos archivos temporales de la microSD. La prueb
 | Grupo inicial, bloques 17 a 30 desde el bloque 0 | 28 | 14 | 143 304 | 143 304 |
 | Conjunto completo, incluido el grupo inicial | 63 | 31 | 322 372 | 317 316 |
 
-El modelo sólo incluye los intervalos indicados dentro de los 512 MiB. Fuera de esa zona acepta toda la DRAM excepto las exclusiones fijas `no-map` y los 400 MiB de SSMR. Con las separaciones, ninguna de las seis solicitudes cabe en una posición que toque las páginas candidatas. El ensayo negativo repone cada página por separado y comprueba que SSPM vuelve a alcanzar la franja afectada. El grupo inicial y las 38 extensiones ya probadas agotarían las 66 entradas del plan.
+El modelo sólo incluye los intervalos indicados dentro de los 512 MiB. Fuera de esa zona acepta toda la DRAM excepto las exclusiones fijas `no-map` y los 400 MiB de SSMR. Con las separaciones, ninguna de las seis solicitudes cabe en una posición que toque las páginas candidatas. El ensayo negativo repone cada página por separado y comprueba que SSPM vuelve a alcanzar la franja afectada.
 
 **Límite de la evidencia.** El código de inventario sólo cuenta los intervalos. No los lee, no los escribe y no crea descriptores para ellos. La sonda exige el perfil de recovery, la reserva fija de SSPM sin mapeo, las seis solicitudes conocidas y la cobertura de la zona completa tras las exclusiones. En la captura se esperan `LK SSPM PROFILE=SUCCESS` y `LK SSPM BAND=524288 PILOT=143304 FULL=322372 KiB`. La geometría limita futuras asignaciones del SO. Por sí sola no descarta que el coprocesador ya activo esté usando memoria. [Reproducción en PC](BUILD.md#inventario-de-sspm-y-módem-en-sec)
+
+### Simulación de 28 y 63 intervalos en RAM baja
+
+**Capacidad del plan.** La estructura admite 101 intervalos de RAM adicional y mantiene el límite independiente de 64 reservas de arranque. El ensayo en PC y en QEMU de espacio de usuario AArch64 exige el control exacto de 38 extensiones, con 3 735 520 KiB adicionales. Al incorporar 28 o 63 intervalos se obtienen 66 o 101 entradas ordenadas con 3 878 824 o 4 057 892 KiB respectivamente. Estas sumas excluyen la memoria inicial de EDK2. La prueba rechaza el desplazamiento de una sola página en cualquiera de las 38 extensiones. Con una tabla de LK fragmentada, el planificador acepta 101 entradas y rechaza la entrada 102 sin modificar la salida anterior.
+
+**Pila y tabla de SEC.** El análisis estático del código AArch64 compilado dio los siguientes máximos para las rutas revisadas hasta el cambio de pila. Incluyen los 64 bytes de la entrada. El cálculo supone el convenio de llamadas de esta compilación, los visitantes permitidos y las protecciones de recursión de depuración. Excluye los manejadores asíncronos y el código posterior al cambio de pila.
+
+| Perfil | Bytes de los 16 384 iniciales | Margen en bytes |
+| --- | ---: | ---: |
+| `lk-memory-probe` | 11 600 | 4 784 |
+| `ram-tail-lab` | 11 696 | 4 688 |
+| `sd-linux-tail-lab` | 11 856 | 4 528 |
+
+En la pila posterior de 64 KiB, `ContinueBoot` dispone de 179 descriptores de 32 bytes. Caben hasta 65 protecciones, 101 intervalos adicionales, la imagen, la memoria inicial, el framebuffer, tres regiones del GIC y del temporizador de vigilancia, seis regiones de SD y el terminador. La revisión comprueba capacidad. Queda pendiente verificar en la placa la construcción efectiva de tablas para un mapa más amplio.
+
+**Barrido en QEMU con AAVMF.** En máquinas de 6 144 y 6 208 MiB se probaron dos patrones sobre los 63 intervalos. Se conservaron 34 páginas de control completas, una en cada separación, una en el prefijo excluido, una al comienzo del hueco histórico de SSPM y una ocupada dentro del primer intervalo. Esta última explica que se verificaran y liberaran 322 368 de 322 372 KiB. El ensayo rechazó una separación invadida y un plan incompleto. Los perfiles nativos excluyen tanto el código de unión experimental como el de barrido de estas páginas.
+
+**Linux en QEMU con AAVMF, 7 168 MiB.** El mismo kernel, initramfs y ejecutable EFI se usaron en los tres arranques. Un argumento seleccionó qué páginas conservar de los 512 MiB. La aplicación cotejó cada descriptor de esa zona con los intervalos calculados antes de volver a la Shell. Las separaciones de 4 KiB usaron `EfiUnusableMemory` sólo en la máquina virtual porque AAVMF redondea las asignaciones de `EfiReservedMemoryType` a 64 KiB. Los demás huecos usaron `EfiReservedMemoryType`.
+
+| Escenario virtual | EFI baja (KiB) | EFI alta (KiB) | Total EFI (KiB) | MemTotal (KiB) | Ganancia de MemTotal (KiB) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Zona completa excluida | 2 619 456 | 3 775 976 | 6 395 432 | 6 154 424 | 0 |
+| 28 intervalos | 2 762 760 | 3 775 976 | 6 538 736 | 6 297 444 | 143 020 |
+| 63 intervalos | 2 941 828 | 3 775 972 | 6 717 800 | 6 476 152 | 321 728 |
+
+La RAM baja de EFI aumentó exactamente 143 304 y 322 372 KiB. En el último caso EFI alta disminuyó 4 KiB por una causa aún sin determinar. Es una medición separada del barrido con la página ocupada. Los tres arranques terminaron en reinicio con `CMA` de 65 536 KiB, `SSMR RESERVED` de 409 600 KiB, `TAIL EFI` de 317 440 KiB y `CMA REACH UNION` de cero. Estos dos últimos contadores se refieren a las 31 franjas del control físico. La máquina virtual carece del SSPM del teléfono. Su resultado no acredita la disponibilidad de las páginas candidatas en el CPH2205. [Reproducción](BUILD.md#simulación-de-la-zona-de-sspm)
+
+**Control con 6 400 MiB virtuales.** Linux midió 5 381 816 KiB con la zona excluida, 5 524 836 KiB con 28 intervalos y 5 703 544 KiB con 63. Las ganancias respectivas de 143 020 y 321 728 KiB coincidieron con las de la máquina de 7 168 MiB. La diferencia de una página de RAM alta en el conjunto completo también se repitió.
+
+**Pruebas negativas en PC.** El comprobador aceptó los tres mapas en orden ascendente y descendente. Rechazó los 31 desplazamientos individuales de una página de separación incluso cuando el total seguía siendo correcto. También detectó descriptores duplicados, ausentes o desbordados, memoria sin caché de escritura diferida y páginas marcadas como runtime, de uso específico o persistentes.
 
 ### Recursos de placa que condicionan los controladores
 

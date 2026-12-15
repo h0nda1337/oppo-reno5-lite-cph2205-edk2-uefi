@@ -54,6 +54,56 @@ static VOID ReportKib (UINT64 Bytes)
   Report (Cursor);
 }
 
+// Sentinels use fixed offsets independent of the firmware geometry helper.
+static VOID CheckSspmProjection (EFI_SYSTEM_TABLE *Table)
+{
+  EFI_BOOT_SERVICES *Boot = Table->BootServices;
+  STATIC OPPO_ADDITIONAL_MEMORY_PLAN Pieces;
+  OPPO_RAM_SWEEP_RESULT Sweep;
+  for (UINTN I = 0; I < OPPO_SSPM_PIECE_COUNT; I++) {
+    Pieces.Free[Pieces.Count++] = OppoSspmPiece (I);
+    Pieces.TotalBytes += Pieces.Free[I].Length;
+  }
+  if (Pieces.Count != 63 || Pieces.TotalBytes != 322372ULL * 1024 ||
+      !OppoVerifyRamPlan (Table, &Pieces, &Sweep) || !OppoVerifyRamGaps (Table, &Pieces, &Sweep) ||
+      !OppoVerifyRamTails (Table, &Pieces, &Sweep))
+    Fail ("FAIL SSPM simulation bounds or isolation\n");
+
+  EFI_PHYSICAL_ADDRESS Pages[34];
+  for (UINTN I = 0; I < 31; I++) Pages[I] = 0x80b00000ULL + I * 0x1000000;
+  Pages[31] = 0x805ff000; // Excluded prefix.
+  Pages[32] = 0x9faf0000; // Historical shared memory.
+  Pages[33] = 0x80601000; // Occupied inside the first piece.
+  for (UINTN I = 0; I < ARRAY_SIZE (Pages); I++) {
+    EFI_PHYSICAL_ADDRESS Address = Pages[I];
+    if (EFI_ERROR (Boot->AllocatePages (AllocateAddress, EfiLoaderData, 1, &Address)) || Address != Pages[I])
+      Fail ("FAIL SSPM simulation sentinel setup\n");
+    volatile UINT64 *Words = (volatile UINT64 *)(UINTN)Address;
+    for (UINTN J = 0; J < EFI_PAGE_SIZE / sizeof (*Words); J++) Words[J] = Address + J;
+  }
+  Pieces.Free[1].Base -= EFI_PAGE_SIZE;
+  if (!OppoVerifySspmProjection (Table, &Pieces, &Sweep)) Fail ("FAIL SSPM accepted missing guard\n");
+  Pieces.Free[1].Base += EFI_PAGE_SIZE;
+  Pieces.Count--;
+  Pieces.TotalBytes -= Pieces.Free[Pieces.Count].Length;
+  if (!OppoVerifySspmProjection (Table, &Pieces, &Sweep)) Fail ("FAIL SSPM accepted missing piece\n");
+  Pieces.TotalBytes += Pieces.Free[Pieces.Count].Length;
+  Pieces.Count++;
+
+  CONST CHAR8 *Error = OppoVerifySspmProjection (Table, &Pieces, &Sweep);
+  if (Error) { Report ("FAIL SSPM simulation: "); Fail (Error); }
+  if (Sweep.VerifiedLowBytes != Pieces.TotalBytes - EFI_PAGE_SIZE || Sweep.VerifiedHighBytes ||
+      Sweep.OccupiedBytes != EFI_PAGE_SIZE) Fail ("FAIL SSPM simulation accounting\n");
+  for (UINTN I = 0; I < ARRAY_SIZE (Pages); I++) {
+    volatile UINT64 *Words = (volatile UINT64 *)(UINTN)Pages[I];
+    for (UINTN J = 0; J < EFI_PAGE_SIZE / sizeof (*Words); J++)
+      if (Words[J] != Pages[I] + J) Fail ("FAIL SSPM simulation sentinel changed\n");
+    if (EFI_ERROR (Boot->FreePages (Pages[I], 1))) Fail ("FAIL SSPM simulation sentinel release\n");
+  }
+  Report ("PASS simulated SSPM: 63 spans, two patterns, 34 sentinels preserved, releases. KiB: ");
+  ReportKib (Sweep.VerifiedLowBytes); Report ("\n");
+}
+
 static VOID ExpectedGapCoverage (UINT64 *Low, UINT64 *High)
 {
   UINTN Bytes = sizeof (MapStorage), Key, Stride;
@@ -281,6 +331,7 @@ EFI_STATUS EFIAPI ProbeMain (EFI_HANDLE Image, EFI_SYSTEM_TABLE *Table)
       Fail ("FAIL occupied page or tail margin changed\n");
   Report ("PASS RAM tails: 31 spans, two patterns, margin and occupied page preserved, releases. KiB: ");
   ReportKib (Sweep.VerifiedLowBytes); Report ("\n");
+  CheckSspmProjection (Table);
   CheckCpus ();
   EFI_EVENT Tick;
   UINTN EventIndex;

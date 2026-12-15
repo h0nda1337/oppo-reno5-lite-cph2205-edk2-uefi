@@ -18,7 +18,7 @@ def run(argv):
             [*argv, "-qmp", f"unix:{sockpath},server=on,wait=off"],
             stdout=log, stderr=subprocess.STDOUT,
         ) as proc:
-            deadline = time.monotonic() + 120
+            deadline = time.monotonic() + 240
 
             def wait_for(ready):
                 while not ready():

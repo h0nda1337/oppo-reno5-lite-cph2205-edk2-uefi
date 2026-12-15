@@ -287,19 +287,10 @@ STATIC EFI_STATUS EFIAPI CountSspmBand (OPPO_MEMORY_RANGE Range, VOID *Context)
   OPPO_MEMORY_RANGE Part = Intersection (Range, Band);
   if (!Part.Length) return EFI_SUCCESS;
   Result->FreeBandBytes += Part.Length;
-  for (UINTN I = 0; I < 32; I++) {
-    UINT64 Base = 0x80600000ULL + I * SIZE_16MB;
-    UINT64 Bytes;
-    if (I == 31) {
-      // Stop at the historical shared memory hole.
-      Bytes = Intersection (Part, (OPPO_MEMORY_RANGE){Base, 0x9faf0000ULL - Base}).Length;
-    } else {
-      // Neither side of the missing page can fit the 0x510000 request.
-      OPPO_MEMORY_RANGE First = {Base, 0x500000};
-      OPPO_MEMORY_RANGE Second = {Base + 0x500000 + EFI_PAGE_SIZE, 0x500000 - EFI_PAGE_SIZE};
-      Bytes = Intersection (Part, First).Length + Intersection (Part, Second).Length;
-      if (I >= 17) Result->PilotBytes += Bytes;
-    }
+  for (UINTN I = 0; I < OPPO_SSPM_PIECE_COUNT; I++) {
+    UINT64 Bytes = Intersection (Part, OppoSspmPiece (I)).Length;
+    if (I >= OPPO_SSPM_PILOT_FIRST && I < OPPO_SSPM_PILOT_FIRST + OPPO_SSPM_PILOT_COUNT)
+      Result->PilotBytes += Bytes;
     Result->FullBytes += Bytes;
   }
   return EFI_SUCCESS;
@@ -471,18 +462,19 @@ EFI_STATUS EFIAPI OppoPlanLkOsMemory (
   return PlanMemory (View, Handoff, Early, OsWindowsAndGaps, Plan);
 }
 
+// Pin the measured control even if the general OS policy later expands.
+STATIC CONST OPPO_MEMORY_RANGE mLinuxControl[] = {
+  {0x7fa41000, 0x7f000}, {0xbf600000, 0x900000}, {0xbff40000, 0x30000},
+  {0xbfff0000, 0xf000}, {0xd0000000, 0x2fff6000}, {0x100000000ULL, 0xa0000000},
+  {0x1bf000000ULL, 0x44000}
+};
+
 EFI_STATUS EFIAPI OppoPlanLkLinuxTailMemory (
   CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff,
   CONST OPPO_EARLY_MEMORY_PLAN *Early, OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
   OPPO_ADDITIONAL_MEMORY_PLAN *Tails
   )
 {
-  // Pin the measured control even if the general OS policy later expands.
-  STATIC CONST OPPO_MEMORY_RANGE Control[] = {
-    {0x7fa41000, 0x7f000}, {0xbf600000, 0x900000}, {0xbff40000, 0x30000},
-    {0xbfff0000, 0xf000}, {0xd0000000, 0x2fff6000}, {0x100000000ULL, 0xa0000000},
-    {0x1bf000000ULL, 0x44000}
-  };
   OPPO_ADDITIONAL_MEMORY_PLAN Combined;
   UINTN A = (UINTN)Plan, B = (UINTN)Tails;
   if (Plan == NULL || Tails == NULL || (A > B ? A - B : B - A) < sizeof (*Plan))
@@ -491,10 +483,10 @@ EFI_STATUS EFIAPI OppoPlanLkLinuxTailMemory (
   if (Status != EFI_SUCCESS) return Status;
   Status = OppoPlanLkOsMemory (View, Handoff, Early, &Combined);
   if (Status != EFI_SUCCESS) return Status;
-  if (Combined.Count != ARRAY_SIZE (Control) || Combined.TotalBytes != 3418080ULL * 1024)
+  if (Combined.Count != ARRAY_SIZE (mLinuxControl) || Combined.TotalBytes != 3418080ULL * 1024)
     return EFI_ACCESS_DENIED;
   for (UINTN I = 0; I < Combined.Count; I++)
-    if (Combined.Free[I].Base != Control[I].Base || Combined.Free[I].Length != Control[I].Length)
+    if (Combined.Free[I].Base != mLinuxControl[I].Base || Combined.Free[I].Length != mLinuxControl[I].Length)
       return EFI_ACCESS_DENIED;
 
   // All tails lie between control ranges 0 and 1. Expand in place to keep
@@ -514,3 +506,44 @@ EFI_STATUS EFIAPI OppoPlanLkLinuxTailMemory (
   SetTailPlan (Tails);
   return EFI_SUCCESS;
 }
+
+#ifdef OPPO_HOST_SSPM_PROJECTION
+EFI_STATUS EFIAPI OppoProjectSspmMemory (
+  CONST OPPO_ADDITIONAL_MEMORY_PLAN *Control, BOOLEAN Pilot,
+  OPPO_ADDITIONAL_MEMORY_PLAN *Projection
+  )
+{
+  STATIC_ASSERT (ARRAY_SIZE (mLinuxControl) + OPPO_RAM_TAIL_COUNT + OPPO_SSPM_PIECE_COUNT
+                 <= OPPO_MAX_ADDITIONAL_RANGES, "Insufficient projection capacity");
+  UINTN A = (UINTN)Control, B = (UINTN)Projection;
+  if (!Control || !Projection || Pilot > TRUE || (A > B ? A - B : B - A) < sizeof (*Control))
+    return EFI_INVALID_PARAMETER;
+  if (Control->Count != ARRAY_SIZE (mLinuxControl) + OPPO_RAM_TAIL_COUNT ||
+      Control->TotalBytes != 3735520ULL * 1024) return EFI_ACCESS_DENIED;
+  for (UINTN I = 0; I < Control->Count; I++) {
+    OPPO_MEMORY_RANGE Expected = I == 0 ? mLinuxControl[0] :
+      I <= OPPO_RAM_TAIL_COUNT ? OppoRamTail (I - 1) : mLinuxControl[I - OPPO_RAM_TAIL_COUNT];
+    if (Control->Free[I].Base != Expected.Base || Control->Free[I].Length != Expected.Length)
+      return EFI_ACCESS_DENIED;
+  }
+
+  OPPO_ADDITIONAL_MEMORY_PLAN Combined = {0};
+  UINTN First = Pilot ? OPPO_SSPM_PILOT_FIRST : 0;
+  UINTN Count = Pilot ? OPPO_SSPM_PILOT_COUNT : OPPO_SSPM_PIECE_COUNT;
+  UINT64 End = 0;
+  for (UINTN I = 0; I < Control->Count + Count; I++) {
+    OPPO_MEMORY_RANGE R = I == 0 ? Control->Free[0] :
+      I <= Count ? OppoSspmPiece (First + I - 1) : Control->Free[I - Count];
+    if (R.Base < End || !R.Length || ((R.Base | R.Length) & (EFI_PAGE_SIZE - 1)) ||
+        R.Length > MAX_UINT64 - R.Base || Intersection (R, mSsmr).Length)
+      return EFI_ACCESS_DENIED;
+    End = R.Base + R.Length;
+    Combined.Free[Combined.Count++] = R;
+    Combined.TotalBytes += R.Length;
+  }
+  if (Combined.TotalBytes != (Pilot ? 3878824ULL : 4057892ULL) * 1024)
+    return EFI_ACCESS_DENIED;
+  *Projection = Combined;
+  return EFI_SUCCESS;
+}
+#endif

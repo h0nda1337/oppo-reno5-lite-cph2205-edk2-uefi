@@ -13,10 +13,10 @@ cc=(clang --target=aarch64-w64-windows-gnu -std=gnu11 -ffreestanding -fno-stack-
     -mgeneral-regs-only -fshort-wchar -Wall -Wextra -Werror -O2
     -I"$root/OppoReno5LitePkg/Include" -I"$edk2/MdePkg/Include" -I"$edk2/MdePkg/Include/AArch64")
 smp="$root/OppoReno5LitePkg/Drivers/OppoBdsDxe"
-"${cc[@]}" -I"$smp" -c "$src/probe.c" -o probe.obj
+"${cc[@]}" -DOPPO_QEMU_SSPM_SWEEP -I"$smp" -c "$src/probe.c" -o probe.obj
 "${cc[@]}" -c "$smp/AArch64/SecondaryEntry.S" -o secondary.obj
 "${cc[@]}" -c "$smp/CpuStart.c" -o start.obj
-"${cc[@]}" -c "$smp/RamPageLab.c" -o memory.obj
+"${cc[@]}" -DOPPO_QEMU_SSPM_SWEEP -c "$smp/RamPageLab.c" -o memory.obj
 "${cc[@]}" -c "$root/OppoReno5LitePkg/Library/OppoMemoryPlanLib/OsMemoryMap.c" -o osmap.obj
 "${cc[@]}" -c "$src/ufs.c" -o ufs.obj
 "${cc[@]}" -c "$root/OppoReno5LitePkg/Library/OppoUfsReadLib/OppoUfsReadLib.c" -o transport.obj
@@ -64,6 +64,7 @@ python3 "$src/run.py" qemu-system-aarch64 -machine "$machine" "${args[@]}" \
   -drive if=none,id=media,format=raw,file=usb.img,readonly=on \
   -device usb-storage,bus=xhci.0,port=1.3,drive=media,bootindex=1
 grep -Eq '^PASS RAM tails: .* KiB: 317436$' result.txt
+grep -Eq '^PASS simulated SSPM: .* KiB: 322368$' result.txt
 if [[ "$memory" == 6208M ]]; then
   grep -Fxq 'RAM gaps low/high/occupied KiB: 9972/272/4' result.txt
 fi

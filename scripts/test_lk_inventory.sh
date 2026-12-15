@@ -80,7 +80,8 @@ ssmr {
 DTS
 dtc -Wno-unit_address_vs_reg -I dts -O dtb "$out/synthetic.dts" -o "$out/synthetic.dtb"
 edk2="${EDK2_HEADERS:?Set EDK2_HEADERS to reviewed EDK2 sources}"
-flags=(-std=c11 -Wall -Wextra -Werror -fshort-wchar -I"$edk2/MdePkg/Include" -IOppoReno5LitePkg/Include)
+flags=(-std=c11 -Wall -Wextra -Werror -fshort-wchar -DOPPO_HOST_SSPM_PROJECTION
+  -I"$edk2/MdePkg/Include" -IOppoReno5LitePkg/Include)
 libs=OppoReno5LitePkg/Library
 sources=("$libs/OppoMemoryPlanLib/LkMemoryLab.c" "$libs/OppoMemoryPlanLib/LkInventory.c" "$libs/OppoMemoryPlanLib/OppoMemoryPlanLib.c"
   "$libs/OppoHandoffLib/OppoHandoffLib.c" "$libs/OppoFdtLib/OppoFdtLib.c"
@@ -88,6 +89,9 @@ sources=("$libs/OppoMemoryPlanLib/LkMemoryLab.c" "$libs/OppoMemoryPlanLib/LkInve
 gcc "${flags[@]}" -I"$edk2/MdePkg/Include/X64" -g -O1 -fsanitize=address,undefined \
   -fno-omit-frame-pointer "${sources[@]}" -o "$out/host"
 "$out/host" "$out/synthetic.dtb" "$@"
+gcc "${flags[@]}" -I"$edk2/MdePkg/Include/X64" -DNO_MSABI_VA_FUNCS -g -O1 -fsanitize=address,undefined \
+  -fno-omit-frame-pointer scripts/test_split_band_map.c -o "$out/split-band"
+"$out/split-band"
 aarch64-linux-gnu-gcc "${flags[@]}" -I"$edk2/MdePkg/Include/AArch64" -O2 -mstrict-align \
   -static "${sources[@]}" -o "$out/arm64"
 qemu-aarch64 "$out/arm64" "$out/synthetic.dtb" "$@"

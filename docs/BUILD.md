@@ -363,6 +363,36 @@ done
 
 El FD se genera en `.build/native/sd-linux-tail-lab/OPPONATIVE.fd`. Los dos archivos de la tarjeta se preparan en `EFI/OPPO/TAILS`. El inspector comprueba la pareja de marcadores de SEC y BDS, la ruta de Linux y el argumento `-- ram-tails`. La prueba en QEMU usa AAVMF y reservas sintéticas. Para interpretar la pantalla hay que contrastar los contadores con [las condiciones del diagnóstico](HARDWARE_VALIDATION.md#entrega-de-las-31-franjas-a-linux).
 
+## Simulación de la zona de SSPM
+
+Desde la raíz del proyecto, con los archivos de `TAILS` preparados en `$media` como en el apartado anterior, ejecutar las siguientes pruebas en PC. La captura privada `$DTB` es opcional. Sin ella, la prueba de LK utiliza los datos sintéticos.
+
+```sh
+export EDK2_HEADERS=/ruta/a/edk2
+bash scripts/test_lk_inventory.sh ${DTB:+"$DTB"}
+for layout in 0 1; do
+  QEMU_RAM_GAP_RELOCATE=$layout bash scripts/test_qemu_hardware.sh
+done
+for mib in 6400 7168; do
+  python3 scripts/test_linux_ram_screen.py "$media" --tails --memory-mib "$mib" \
+    --reserve-ssmr-mib 400 --fence-candidates --compare-split-band
+done
+```
+
+La prueba de LK activa `OPPO_HOST_SSPM_PROJECTION` sólo en los binarios de ensayo. El laboratorio de AAVMF compila `OPPO_QEMU_SSPM_SWEEP` únicamente en la aplicación de QEMU. La comparación de Linux arranca tres máquinas virtuales en paralelo, cada una con una copia temporal de los mismos archivos. El resultado incluye los SHA-256 y las diferencias frente al control. Se exige el cambio exacto de RAM baja, se admite como máximo una página de variación en RAM alta y se comprueban el reinicio y los contadores de reserva. [Valores medidos](HARDWARE_VALIDATION.md#simulación-de-28-y-63-intervalos-en-ram-baja)
+
+Para comprobar la pila inicial, conservar la salida de GNU objdump después de compilar **cada perfil** y antes de construir el siguiente. Usar el `OppoSec.dll` con símbolos del mismo árbol de EDK2 que produjo el FD. Ejemplo para el perfil de Linux con las 31 franjas.
+
+```sh
+edk2=/ruta/a/edk2
+sec="$edk2/.build/OppoNative/RELEASE_GCC/AARCH64/OppoReno5LitePkg/Sec/OppoSec/DEBUG/OppoSec.dll"
+dis=.build/native/sd-linux-tail-lab/sec.dis
+aarch64-linux-gnu-objdump -d "$sec" > "$dis"
+python3 scripts/check_sec_stack.py "$dis"
+```
+
+El verificador sigue los saltos, las llamadas directas y los visitantes conocidos hasta el cambio de pila. Rechaza destinos desconocidos, alturas inconsistentes y resultados superiores a 16 KiB. Si otra versión del compilador produce una secuencia no admitida, revisar el ensamblado antes de aceptar la cifra.
+
 ## Medición de MemTotal en Linux desde microSD
 
 Este perfil carga un kernel ARM64 con EFI stub y un initramfs con un programa de medición. Ambos residen en `EFI/OPPO/RAMLAB` en la microSD. La ruta de WinPE sigue disponible para su propio perfil de arranque. El firmware conserva el mapa de LK y el perfil MSDC1 de cuatro bits a 13 MHz. Para aislar la medición de la RAM, Linux arranca con un solo núcleo.

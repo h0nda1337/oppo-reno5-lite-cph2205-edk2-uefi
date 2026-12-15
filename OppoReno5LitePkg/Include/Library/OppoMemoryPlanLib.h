@@ -23,8 +23,12 @@ typedef struct {
   UINT32 EmptyNodesIgnored;
 } OPPO_EARLY_MEMORY_PLAN;
 
+// Seven control ranges, 31 measured tails and up to 63 simulated pieces.
+// This limit is independent of the fixed FDT reservation table.
+#define OPPO_MAX_ADDITIONAL_RANGES  101U
+
 typedef struct {
-  OPPO_MEMORY_RANGE Free[OPPO_MAX_BOOT_RESERVATIONS + 2];
+  OPPO_MEMORY_RANGE Free[OPPO_MAX_ADDITIONAL_RANGES];
   UINTN Count;
   UINT64 TotalBytes;
 } OPPO_ADDITIONAL_MEMORY_PLAN;
@@ -116,6 +120,32 @@ typedef struct {
   UINT64 PilotBytes;
   UINT64 FullBytes;
 } OPPO_LK_SSPM_REVIEW;
+
+#define OPPO_SSPM_PIECE_COUNT  63U
+#define OPPO_SSPM_PILOT_FIRST  34U
+#define OPPO_SSPM_PILOT_COUNT  28U
+
+// Arithmetic only. Leave the first 6 MiB of each block out and split
+// the next 10 MiB so a 0x510000 request cannot fit on either side.
+STATIC inline OPPO_MEMORY_RANGE OppoSspmPiece (UINTN Index)
+{
+  if (Index >= OPPO_SSPM_PIECE_COUNT) return (OPPO_MEMORY_RANGE){0, 0};
+  UINT64 Base = 0x80600000ULL + (Index / 2) * SIZE_16MB;
+  if (Index == OPPO_SSPM_PIECE_COUNT - 1)
+    return (OPPO_MEMORY_RANGE){Base, 0x9faf0000ULL - Base};
+  if (Index & 1)
+    return (OPPO_MEMORY_RANGE){Base + 0x500000 + EFI_PAGE_SIZE, 0x500000 - EFI_PAGE_SIZE};
+  return (OPPO_MEMORY_RANGE){Base, 0x500000};
+}
+
+#ifdef OPPO_HOST_SSPM_PROJECTION
+/** Simulation only. Model a sorted union with the exact measured Linux
+    control. No ownership is implied. Failure leaves Projection unchanged. */
+EFI_STATUS EFIAPI OppoProjectSspmMemory (
+  IN CONST OPPO_ADDITIONAL_MEMORY_PLAN *Control, IN BOOLEAN Pilot,
+  OUT OPPO_ADDITIONAL_MEMORY_PLAN *Projection
+  );
+#endif
 
 /** Read-only recovery inventory. Count proposals inside the SSPM allocation
     window, never turn them into RAM descriptors or touch their contents. */

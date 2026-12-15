@@ -180,13 +180,123 @@ static void linux_tail_rejected(const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDO
   assert(memcmp(&plan, &before, sizeof plan) == 0 && memcmp(&tails, &saved, sizeof tails) == 0);
 }
 
+static void projection_rejected(const OPPO_ADDITIONAL_MEMORY_PLAN *control)
+{
+  OPPO_ADDITIONAL_MEMORY_PLAN output, saved;
+  memset(&saved, 0x5a, sizeof saved);
+  memcpy(&output, &saved, sizeof output);
+  for (unsigned pilot = 0; pilot < 2; pilot++) {
+    assert(OppoProjectSspmMemory(control, (BOOLEAN)pilot, &output) != EFI_SUCCESS);
+    assert(memcmp(&output, &saved, sizeof output) == 0);
+  }
+}
+
+// PC model only. Passing a plan into this calculation does not demonstrate
+// ownership of the proposed addresses or authorize mapping their contents.
+static void check_sspm_projection(const OPPO_ADDITIONAL_MEMORY_PLAN *control)
+{
+  OPPO_ADDITIONAL_MEMORY_PLAN output, changed, before;
+  memcpy(&before, control, sizeof before);
+  assert(OPPO_SSPM_PIECE_COUNT == 63 && OPPO_SSPM_PILOT_FIRST == 34 && OPPO_SSPM_PILOT_COUNT == 28);
+  assert(OPPO_MAX_ADDITIONAL_RANGES == ARRAY_SIZE(output.Free) && ARRAY_SIZE(output.Free) == 101);
+  for (UINTN i = 0; i < 63; i++) {
+    OPPO_MEMORY_RANGE piece = OppoSspmPiece(i);
+    UINT64 start = 0x80600000ULL + (i / 2) * SIZE_16MB;
+    assert(piece.Base == start + (i % 2 ? 0x501000 : 0));
+    assert(piece.Length == (i == 62 ? 0x4f0000 : i % 2 ? 0x4ff000 : 0x500000));
+  }
+  const UINTN invalid[] = {63, 64, MAX_UINTN};
+  for (UINTN i = 0; i < ARRAY_SIZE(invalid); i++) {
+    OPPO_MEMORY_RANGE piece = OppoSspmPiece(invalid[i]);
+    assert(!piece.Base && !piece.Length);
+  }
+  for (unsigned pilot = 0; pilot < 2; pilot++) {
+    UINTN first = pilot ? 34 : 0, count = pilot ? 28 : 63;
+    assert(OppoProjectSspmMemory(control, (BOOLEAN)pilot, &output) == EFI_SUCCESS);
+    assert(memcmp(control, &before, sizeof before) == 0);
+    assert(output.Count == (pilot ? 66U : 101U));
+    assert(output.TotalBytes == (pilot ? 3878824ULL : 4057892ULL) * 1024);
+    UINT64 end = 0, sum = 0;
+    for (UINTN i = 0; i < output.Count; i++) {
+      OPPO_MEMORY_RANGE r = output.Free[i];
+      OPPO_MEMORY_RANGE expected = i == 0 ? control->Free[0] :
+        i <= count ? OppoSspmPiece(first + i - 1) : control->Free[i - count];
+      assert(r.Base == expected.Base && r.Length == expected.Length);
+      assert(r.Base >= end && r.Length && r.Length <= MAX_UINT64 - r.Base);
+      end = r.Base + r.Length;
+      sum += r.Length;
+    }
+    assert(sum == output.TotalBytes);
+    projection_rejected(&output); // No second expansion of a projected map.
+  }
+
+  projection_rejected(NULL);
+  assert(OppoProjectSspmMemory(control, FALSE, NULL) != EFI_SUCCESS);
+  memset(&output, 0x5a, sizeof output);
+  memcpy(&changed, &output, sizeof changed);
+  assert(OppoProjectSspmMemory(control, (BOOLEAN)2, &output) == EFI_INVALID_PARAMETER);
+  assert(memcmp(&output, &changed, sizeof output) == 0);
+  // Moving even one control range, with count, order and total preserved,
+  // must be rejected just like an explicit overlap or a missing page.
+  for (UINTN i = 0; i < control->Count; i++) {
+    changed = *control;
+    changed.Free[i].Base += EFI_PAGE_SIZE;
+    projection_rejected(&changed);
+  }
+  changed = *control;
+  changed.Count--;
+  projection_rejected(&changed);
+  changed.Count = MAX_UINTN;
+  projection_rejected(&changed);
+  changed = *control;
+  changed.TotalBytes += EFI_PAGE_SIZE;
+  projection_rejected(&changed);
+  changed = *control;
+  changed.Free[1].Length -= EFI_PAGE_SIZE;
+  changed.TotalBytes -= EFI_PAGE_SIZE;
+  projection_rejected(&changed);
+  changed.Free[2].Length += EFI_PAGE_SIZE;
+  changed.TotalBytes += EFI_PAGE_SIZE;
+  projection_rejected(&changed); // Different spans with the original total.
+  changed = *control;
+  changed.Free[1].Base = 0x91600000;
+  projection_rejected(&changed);
+  changed = *control;
+  changed.Free[1] = control->Free[2];
+  projection_rejected(&changed);
+  changed.Free[2] = control->Free[1];
+  projection_rejected(&changed);
+
+  // Test both partial overlap directions with an otherwise valid control.
+  _Alignas(OPPO_ADDITIONAL_MEMORY_PLAN) UINT8 storage[sizeof before + sizeof(UINT64)];
+  for (unsigned i = 0; i < 3; i++) {
+    void *src = storage + (i == 1 ? sizeof(UINT64) : 0);
+    void *dst = storage + (i == 2 ? sizeof(UINT64) : 0);
+    UINT8 saved[sizeof storage];
+    memset(storage, 0xa5, sizeof storage);
+    memcpy(src, control, sizeof before);
+    memcpy(saved, storage, sizeof saved);
+    for (unsigned pilot = 0; pilot < 2; pilot++) {
+      assert(OppoProjectSspmMemory(src, (BOOLEAN)pilot, dst) != EFI_SUCCESS);
+      assert(memcmp(storage, saved, sizeof saved) == 0);
+    }
+  }
+}
+
 static void check_linux_tail_plan(const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDOFF *handoff,
                                   const OPPO_EARLY_MEMORY_PLAN *early)
 {
+  static const OPPO_MEMORY_RANGE original[] = {
+    {0x7fa41000, 0x7f000}, {0xbf600000, 0x900000}, {0xbff40000, 0x30000},
+    {0xbfff0000, 0xf000}, {0xd0000000, 0x2fff6000}, {0x100000000ULL, 0xa0000000},
+    {0x1bf000000ULL, 0x44000}
+  };
   OPPO_ADDITIONAL_MEMORY_PLAN combined, tails, control;
   assert(OppoPlanLkOsMemory(view, handoff, early, &control) == EFI_SUCCESS);
   assert(OppoPlanLkLinuxTailMemory(view, handoff, early, &combined, &tails) == EFI_SUCCESS);
-  assert(control.Count == 7 && control.TotalBytes == 3418080ULL * 1024);
+  assert(control.Count == ARRAY_SIZE(original) && control.TotalBytes == 3418080ULL * 1024);
+  for (UINTN i = 0; i < control.Count; i++)
+    assert(control.Free[i].Base == original[i].Base && control.Free[i].Length == original[i].Length);
   assert(tails.Count == 31 && tails.TotalBytes == 317440ULL * 1024);
   assert(combined.Count == 38 && combined.TotalBytes == 3735520ULL * 1024);
   UINT64 end = 0, total = 0;
@@ -207,6 +317,7 @@ static void check_linux_tail_plan(const OPPO_FDT_VIEW *view, const OPPO_BOOT_HAN
     }
   }
   assert(total == combined.TotalBytes && c == control.Count && t == tails.Count);
+  check_sspm_projection(&combined);
 }
 
 static void sspm_rejected(const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDOFF *handoff,
@@ -379,17 +490,27 @@ static void linux_tail_synthetic(UINT8 *raw, UINTN bytes, OPPO_FDT_VIEW *view)
   check_tail_plan(view, &handoff, &early);
   linux_tail_rejected(view, &handoff, &early);
   write_le(blocks + 112, 0x7f000, 8);
-  // Excessive fragmentation of the low control window exhausts the planner.
-  write_le(blocks, 69, 4);
-  write_le(blocks + 56, 0xd0040000, 8);
-  write_le(blocks + 64, 0x2ffc0000, 8);
-  for (UINTN i = 0; i < 64; i++) {
+  // Split the low control window until the plan is exactly full. One
+  // additional LK row must fail without overwriting that successful plan.
+  const UINTN extra = ARRAY_SIZE(plan.Free) - 7;
+  assert(5 + extra + 1 <= 128);
+  for (UINTN i = 0; i <= extra; i++) {
     UINT8 *row = blocks + 8 + (5 + i) * 24;
     write_le(row, 0xd0000000ULL + i * EFI_PAGE_SIZE, 8);
     write_le(row + 8, EFI_PAGE_SIZE, 8);
     write_le(row + 16, 1, 4);
   }
+  write_le(blocks, 5 + extra, 4);
+  write_le(blocks + 56, 0xd0000000ULL + extra * EFI_PAGE_SIZE, 8);
+  write_le(blocks + 64, 0x30000000 - extra * EFI_PAGE_SIZE, 8);
+  assert(OppoPlanLkOsMemory(view, &handoff, &early, &plan) == EFI_SUCCESS);
+  assert(plan.Count == ARRAY_SIZE(plan.Free) && plan.TotalBytes == 3418080ULL * 1024);
+  memcpy(&saved, &plan, sizeof saved);
+  write_le(blocks, 5 + extra + 1, 4);
+  write_le(blocks + 56, 0xd0000000ULL + (extra + 1) * EFI_PAGE_SIZE, 8);
+  write_le(blocks + 64, 0x30000000 - (extra + 1) * EFI_PAGE_SIZE, 8);
   assert(OppoPlanLkOsMemory(view, &handoff, &early, &plan) == EFI_OUT_OF_RESOURCES);
+  assert(memcmp(&plan, &saved, sizeof saved) == 0);
   linux_tail_rejected(view, &handoff, &early);
 }
 
@@ -680,6 +801,7 @@ static void run(const char *path, int capture)
     check_tail_plan(&view, &handoff, &early);
     puts("Captured FDT: isolated plan covers all 31 tails, 317440 KiB, mask 0x7fffffff.");
     check_linux_tail_plan(&view, &handoff, &early);
+    puts("Captured FDT model only: 66 pilot / 101 full ranges, 3878824 / 4057892 KiB additional RAM.");
     sspm_capture(raw, &view, &handoff, &early);
     puts("Captured FDT: guarded Linux plan = 38 sorted extents, 3735520 KiB, excluding high SSMR.");
     printf("Captured FDT: %u free claims, ADSP overlaps LK logo; low %llu / high %llu candidate bytes.\n",
