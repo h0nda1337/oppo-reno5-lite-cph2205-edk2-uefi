@@ -410,6 +410,26 @@ python3 -B -m unittest discover -s scripts -p 'test_sspm_layout.py'
 
 Los dos primeros comandos requieren los archivos privados. Las pruebas públicas usan la transcripción del arranque EFI, los informes sin identificadores y entradas sintéticas. Se comprueban la partición por páginas, el residuo de la cuenta, el perfil de compilación del kernel de fábrica y los cambios de tamaño o dirección de SSPM. Los cálculos no alteran el mapa de EDK2.
 
+## Escenarios de video y ciclos de CMA
+
+La [comprobación de la configuración de SSMR](HARDWARE_VALIDATION.md#uso-previsto-de-los-400-mib-de-ssmr) lee las copias locales, la captura de recovery y los dos registros de inicio históricos del CPH2205. El informe omite el contenido de los registros. Las pruebas unitarias generan entradas sintéticas.
+
+```sh
+python3 -B scripts/inspect_ssmr_features.py "$BACKUPS" "$CAPTURE" "$BOOT_LOG_A" "$BOOT_LOG_B"
+python3 -B -m unittest discover -s scripts -p 'test_ssmr_features.py'
+python3 -B -m unittest discover -s scripts -p 'test_cma_cycle_checks.py'
+```
+
+El [ensayo de asignación en QEMU](HARDWARE_VALIDATION.md#ciclos-de-asignación-de-cma-en-qemu) requiere un kernel ARM64 de páginas de 4 KiB con EFI, CMA y carga y descarga de módulos. Usar las cabeceras de compilación de la misma versión, con `Module.symvers`. Se probó con Debian `6.12.117+deb13-arm64`. Se necesitan las herramientas de compilación cruzada con prefijo `aarch64-linux-gnu-`, Clang, LLD, `dtc` con utilidades FDT, `cpio`, `gzip`, QEMU y AAVMF con Shell. El argumento opcional `--code` selecciona otra ruta para `AAVMF_CODE.fd`.
+
+```sh
+export EDK2_HEADERS="$PWD/third_party/edk2"
+bash scripts/test_linux_cma_cycle.sh "$KERNEL" "$HEADERS" --memory-mib 7168 --smp 2 --jobs 2
+bash scripts/test_linux_cma_cycle.sh "$KERNEL" "$HEADERS" --memory-mib 6400 --smp 8 --jobs 2
+```
+
+Cada comando compila dos módulos exclusivos del invitado, prepara siete árboles de prueba y guarda los registros de consola y `results.json` en un directorio nuevo de `.build/hardware/cma-cycle.*/guest.*`. Para comparar ambas máquinas con las mismas imágenes, usar el directorio `cma-cycle.*` del primer comando como `FIXTURE` al ejecutar `python3 -B scripts/test_linux_cma_cycle.py "$KERNEL" "$FIXTURE" --memory-mib 6400 --smp 8`. La función `summarize` exige las mismas huellas de AAVMF, kernel, initramfs y las dos aplicaciones EFI en los informes comparados. Los binarios se usan exclusivamente en QEMU.
+
 ## Ensayo de los primeros 256 MiB del segundo banco
 
 El perfil `NATIVE_LINUX_RANK_LAB` amplía el de 96 MiB y usa una ruta privada distinta. Compilar en PC con el árbol revisado de EDK2, un `Image` ARM64 con stub EFI y la captura de recovery. La lectura de imágenes originales se explica en la sección siguiente.

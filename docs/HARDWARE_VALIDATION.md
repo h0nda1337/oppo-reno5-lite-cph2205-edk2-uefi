@@ -590,6 +590,31 @@ En la traza del kernel original, la operación 36 retiró `[0x9faf0000, 0xa00000
 
 El código de referencia de OPPO [obtiene la base de la reserva dinámica](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/sspm/sspm_reservedmem.c#L71-L86), [define las ocho entradas](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/sspm/sspm_reservedmem_define_mt6779.h#L13-L54) e [inicializa las reservas antes del servicio de plataforma](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/sspm/sspm_mt6779.c#L65-L93). Durante esa inicialización [envía la dirección y tamaño del primer bloque y comprueba la respuesta](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/sspm/sspm_plt.c#L92-L156). La traza usada aquí acredita la reserva de Linux. Falta observar el intercambio con el coprocesador y determinar qué accede a la banda antes de que se inicie el controlador. [Reproducción en PC](BUILD.md#cuenta-de-la-ram-restante-y-tabla-de-sspm)
 
+### Uso previsto de los 400 MiB de SSMR
+
+**Evidencia del CPH2205.** El [análisis de fábrica](../evidence/ssmr-features-2026-12-15.json) cruza el kernel de `boot` y `recovery`, el árbol de dispositivos y 23 mensajes de cada uno de dos registros históricos de Android en modo 0. Ambos registros pertenecen a intentos de arranque que fallaron después de la inicialización observada. La captura de recovery con traza corresponde a otro arranque.
+
+De las nueve funciones tabuladas, el perfil habilita dos. SVP solicita 256 MiB para video protegido y WFD indica 80 MiB para proyección inalámbrica. Se registraron 336 MiB en el escenario de video y cero en los otros cuatro escenarios. El controlador identificó la reserva dinámica de 400 MiB en `[0x1a6000000, 0x1bf000000)`. **Los 64 MiB de diferencia siguen dentro de la reserva.** La inicialización acredita la configuración. Queda por observar una solicitud de uso y la posterior devolución en el CPH2205.
+
+El código publicado de OPPO permite contrastar el [cálculo de escenarios](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/trusted_mem/ssmr/memory_ssmr.c#L290-L339), la [asignación](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/trusted_mem/ssmr/memory_ssmr.c#L568-L633) y la [devolución](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/trusted_mem/ssmr/memory_ssmr.c#L691-L729). En el [gestor de la región](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/trusted_mem/region_mgr.c#L27-L104), el servicio de confianza interviene en la entrega y debe confirmar la liberación antes de devolver las páginas. En la placa se conserva el intervalo completo con tipo EFI reservado.
+
+### Ciclos de asignación de CMA en QEMU
+
+**Simulación con AAVMF y Linux ARM64 6.12.117.** Se hicieron [14 arranques](../evidence/ssmr-cycle-qemu-2026-12-15.json) para medir un área virtual de 400 MiB en la misma dirección. El invitado usó un árbol QEMU `virt` con ACPI desactivado. Su dispositivo sintético solo admite el área alta exacta. El experimento mide la asignación en Linux, sin transferencias de un periférico ni intervención de un servicio de confianza.
+
+| Invitado | `MemTotal` con tipo EFI reservado | Con `EfiLoaderData` | Con memoria convencional | Diferencia útil |
+| --- | ---: | ---: | ---: | ---: |
+| 7 168 MiB y 2 CPU | 6 682 740 KiB | 7 091 540 KiB | 7 091 540 KiB | +408 800 KiB |
+| 6 400 MiB y 8 CPU | 5 909 304 KiB | 6 318 104 KiB | 6 318 104 KiB | +408 800 KiB |
+
+El tipo EFI reservado impidió la asignación del área alta. Quedaron 81 920 KiB de CMA por otras áreas del invitado. Con `EfiLoaderData` la asignación de firmware cubrió el intervalo hasta la salida de los servicios de arranque. Linux creó el área alta, igual que en el control con memoria convencional. El total de CMA subió a 491 520 KiB. La diferencia útil de **399,2 MiB** se limita a la simulación.
+
+- Se pidieron dos búferes simultáneos de 256 y 80 MiB en dos rondas. Se escribió y leyó una palabra por página en 86 016 páginas, se verificó el enlace del controlador y se comprobó la devolución en orden inverso. Otro arranque invirtió el orden de las solicitudes.
+- En el caso de fallo deliberado tras la primera solicitud se observó la devolución automática de los 256 MiB en ambas rondas. La tercera ronda de cada caso válido, incluido el de fallo deliberado, consiguió de nuevo los 400 MiB contiguos en la dirección original y verificó las 102 400 páginas con el mismo muestreo.
+- La reserva permanente, un enlace al área baja o la ausencia de enlace impidieron la adquisición en las tres rondas.
+
+En la primera ronda con `EfiLoaderData` y dos CPU, `CmaFree` pasó de 488 448 a 144 384 KiB y luego a 474 984 KiB. El kernel informa un [contador global](https://github.com/gregkh/linux/blob/v6.12.117/fs/proc/meminfo.c#L143-L146) y gestiona la [liberación dentro de cada área](https://github.com/gregkh/linux/blob/v6.12.117/mm/cma.c#L518-L546). La prueba de reutilización fue volver a adquirir el intervalo completo. El cambio del contador por sí solo no identifica al consumidor de las demás páginas. [Cómo reproducir la prueba](BUILD.md#escenarios-de-video-y-ciclos-de-cma)
+
 ### Segundo banco y dos reservas temporales en PC
 
 El perfil experimental `sd-linux-rank-lab` conserva los [controles del ensayo de 96 MiB](#linux-con-los-96-mib-altos-en-el-cph2205). Su única ampliación de RAM es el intervalo `[0xc0000000, 0xd0000000)`. El plan de SEC suma 4 095 968 KiB en 40 intervalos. Ese total describe los intervalos adicionales de SEC y no equivale a `MemTotal`.

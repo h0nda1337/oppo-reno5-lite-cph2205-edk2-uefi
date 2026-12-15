@@ -26,7 +26,7 @@ CONFIG = dict(MTK_PLATFORM='"mt6779"', OF_RESERVED_MEM='y', MTK_TINYSYS_SSPM_SUP
               MTK_GMO_RAM_OPTIMIZE=None, MTK_MET_MEM_ALLOC=None)
 
 
-def check_config(kernel):
+def check_config(kernel, symbols=CONFIG):
     """Check the selected layout against the actual kernel's embedded configuration."""
     start, end = b'IKCFG_ST', b'IKCFG_ED'
     if kernel.count(start) != 1 or kernel.count(end) != 1 or kernel.index(end) <= kernel.index(start):
@@ -40,7 +40,7 @@ def check_config(kernel):
     if not stream.eof or stream.unused_data or stream.unconsumed_tail or b'\0' in raw:
         raise ValueError('Malformed or oversized embedded configuration')
     lines = raw.decode('ascii').splitlines()
-    for name, expected in CONFIG.items():
+    for name, expected in symbols.items():
         symbol = 'CONFIG_' + name
         entries = [line for line in lines if line.startswith((symbol + '=', '# ' + symbol + ' '))]
         if entries != [f'# {symbol} is not set' if expected is None else f'{symbol}={expected}']:

@@ -1,0 +1,22 @@
+{
+  "scope": "Stock image metadata, historical Android init logs and separate recovery capture.",
+  "boot_mode_of_logs": 0,
+  "files_checked": 2,
+  "messages_per_log": 23,
+  "sspm_platform_ready_message": true,
+  "feature_entries": 9,
+  "schemes": 5,
+  "configured_kib": {
+    "svp": 262144,
+    "wfd": 81920
+  },
+  "video_scenario_kib": 344064,
+  "shared_pool_kib": 409600,
+  "unassigned_by_scenario_kib": 65536,
+  "observed_pool": {
+    "base": "0x1a6000000",
+    "end_exclusive": "0x1bf000000"
+  },
+  "observed_checkout_and_return": false,
+  "added_kib": 0
+}

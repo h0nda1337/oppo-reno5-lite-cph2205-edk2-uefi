@@ -23,7 +23,7 @@ HIGH_KIB = {'high-withheld': 0, 'high-half': 49152, 'high-full': 98304}
 
 
 def build_reservation_fixture(work, size_mib, executable, fence_candidates=False, reserve_first_tail=False,
-                              split_band=False, prefixes=False, high_gap=False, rank=False):
+                              split_band=False, prefixes=False, high_gap=False, rank=False, cma_loader=False):
     headers = Path(os.environ.get('EDK2_HEADERS', ROOT / 'third_party/edk2')) / 'MdePkg/Include'
     obj = work / 'reserve.obj'
     subprocess.run(['clang', '--target=aarch64-w64-windows-gnu', '-std=gnu11', '-ffreestanding',
@@ -33,6 +33,7 @@ def build_reservation_fixture(work, size_mib, executable, fence_candidates=False
                     f'-DTEST_RESERVE_FIRST_TAIL={int(reserve_first_tail)}',
                     f'-DTEST_SPLIT_BAND={int(split_band)}', f'-DTEST_PREFIX_MIB={int(prefixes)}',
                     f'-DTEST_HIGH_GAP={int(high_gap or rank)}', f'-DTEST_RANK={int(rank)}',
+                    f'-DTEST_CMA_LOADER={int(cma_loader)}',
                     '-I', str(headers), '-I', str(headers / 'AArch64'),
                     '-I', str(ROOT / 'OppoReno5LitePkg/Include'), '-c',
                     str(ROOT / 'scripts/qemu-hardware/ssmr-reservation.c'), '-o', str(obj)], check=True)

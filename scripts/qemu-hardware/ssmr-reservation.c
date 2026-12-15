@@ -249,8 +249,19 @@ EFI_STATUS EFIAPI ReserveMain (EFI_HANDLE Image, EFI_SYSTEM_TABLE *System)
   (VOID)Image;
 #if TEST_RESERVE_MIB > 0
   Base = OPPO_SSMR_BASE;
+#if TEST_CMA_LOADER
+  // QEMU-only: keep the synthetic pool out of the firmware allocator
+  // until the guest's EFI stub exits boot services.
+  STATIC_ASSERT (TEST_RESERVE_MIB == 400 && !TEST_FENCE_CANDIDATES &&
+                 !TEST_SPLIT_BAND && !TEST_RESERVE_FIRST_TAIL,
+                 "The CMA guest uses the full high area in isolation");
+  Status = System->BootServices->AllocatePages (AllocateAddress, EfiLoaderData,
+           EFI_SIZE_TO_PAGES (OPPO_SSMR_SIZE), &Base);
+  if (!EFI_ERROR (Status) && Base != OPPO_SSMR_BASE) return EFI_COMPROMISED_DATA;
+#else
   Status = System->BootServices->AllocatePages (AllocateAddress, EfiReservedMemoryType,
            EFI_SIZE_TO_PAGES (TEST_RESERVE_MIB * SIZE_1MB), &Base);
+#endif
 #endif
 #if TEST_RESERVE_FIRST_TAIL
   if (!EFI_ERROR (Status)) {

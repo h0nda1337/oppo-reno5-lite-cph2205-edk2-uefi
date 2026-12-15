@@ -10,6 +10,8 @@ WinPE y Windows 11 ARM64 quedan suspendidos hasta completar ambas fases.
 
 **Límite del perfil actual.** Al mantener SSMR y las demás reservas de recovery, [el máximo teórico queda 39 100 KiB por debajo de Android](docs/HARDWARE_VALIDATION.md#límite-con-ssmr-reservado) antes de descontar el coste del sistema. El kernel de fábrica incorpora los 400 MiB de SSMR como CMA reutilizable. Su uso en otro sistema exige coordinación con el propietario.
 
+**Reserva de video.** La [configuración del CPH2205](docs/HARDWARE_VALIDATION.md#uso-previsto-de-los-400-mib-de-ssmr) asigna 336 MiB al escenario de video dentro de los 400 MiB. En [14 arranques de QEMU](docs/HARDWARE_VALIDATION.md#ciclos-de-asignación-de-cma-en-qemu), un controlador virtual verificó la devolución y reasignación completa del área. La medición física sigue en 3,787 GiB.
+
 **Comparación con la simulación.** Los [doce arranques de Linux en QEMU](docs/HARDWARE_VALIDATION.md#segundo-banco-y-dos-reservas-temporales-en-pc) habían anticipado 255,5 MiB útiles. El OPPO obtuvo 4 MiB menos. La [prueba del control alto](docs/HARDWARE_VALIDATION.md#linux-con-los-96-mib-altos-en-el-cph2205) había alcanzado 3 713 804 KiB.
 
 **Primer intento con los 96 MiB.** El OPPO [verificó los 96 MiB adicionales y los 310 MiB de control](docs/HARDWARE_VALIDATION.md#barrido-alto-en-el-cph2205). ACPI utilizó la última página alta después del barrido y el control del mapa detuvo la carga de Linux. La [segunda versión del ensayo](docs/HARDWARE_VALIDATION.md#reserva-alta-durante-la-carga-de-linux) conserva la franja durante la publicación de ACPI y la carga de la imagen.

@@ -1,0 +1,251 @@
+{
+  "scope": "AAVMF and QEMU only; no platform security service or device DMA.",
+  "hashes": {
+    "LINUX.EFI": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+    "INITRD.GZ": "ed8a8642df65093c5b45a4f4701bd671fff1c43ca539573c81c3e239ad025b04",
+    "HOLD.EFI": "29472475e23de5dedbf848a5ddd743f2d4765095c47b833a0dabce55eb79b955",
+    "BLOCK.EFI": "cd3e91f77eaa5295a1e9b24e7a776587d5b89286054bc2f4efec2a9015c21a4a",
+    "AAVMF": "5d3147294c56ce8cb636c57c181776a89bc7ba254274c35698dc5795758052d3"
+  },
+  "base": "0x1a6000000",
+  "size_kib": 409600,
+  "kernel": "6.12.117+deb13-arm64",
+  "profiles": [
+    {
+      "memory_mib": 7168,
+      "cpus": 2,
+      "loader_vs_blocked_kib": 408800,
+      "loader_rounds": [
+        {
+          "free_kib": [
+            488448,
+            144384,
+            474984
+          ],
+          "dma": [
+            "0x1a6000000",
+            "0x1b6000000"
+          ]
+        },
+        {
+          "free_kib": [
+            475008,
+            144384,
+            474984
+          ],
+          "dma": [
+            "0x1a6000000",
+            "0x1b6000000"
+          ]
+        },
+        {
+          "free_kib": [
+            474984,
+            78848,
+            473948
+          ],
+          "dma": [
+            "0x1a6000000"
+          ]
+        }
+      ],
+      "cases": {
+        "control": {
+          "pool_efi_type": "Conventional",
+          "total_kib": 7091540,
+          "cma_kib": 491520,
+          "borrowed_by_round": [
+            2,
+            2,
+            1
+          ],
+          "reacquired_kib": 409600
+        },
+        "blocked": {
+          "pool_efi_type": "Reserved",
+          "total_kib": 6682740,
+          "cma_kib": 81920,
+          "borrowed_by_round": [
+            0,
+            0,
+            0
+          ],
+          "reacquired_kib": 0
+        },
+        "loader": {
+          "pool_efi_type": "Loader Data",
+          "total_kib": 7091540,
+          "cma_kib": 491520,
+          "borrowed_by_round": [
+            2,
+            2,
+            1
+          ],
+          "reacquired_kib": 409600
+        },
+        "reverse": {
+          "pool_efi_type": "Loader Data",
+          "total_kib": 7091540,
+          "cma_kib": 491520,
+          "borrowed_by_round": [
+            2,
+            2,
+            1
+          ],
+          "reacquired_kib": 409600
+        },
+        "abort": {
+          "pool_efi_type": "Loader Data",
+          "total_kib": 7091540,
+          "cma_kib": 491520,
+          "borrowed_by_round": [
+            1,
+            1,
+            1
+          ],
+          "reacquired_kib": 409600
+        },
+        "wrong": {
+          "pool_efi_type": "Loader Data",
+          "total_kib": 7091540,
+          "cma_kib": 491520,
+          "borrowed_by_round": [
+            0,
+            0,
+            0
+          ],
+          "reacquired_kib": 0
+        },
+        "missing": {
+          "pool_efi_type": "Loader Data",
+          "total_kib": 7091540,
+          "cma_kib": 491520,
+          "borrowed_by_round": [
+            0,
+            0,
+            0
+          ],
+          "reacquired_kib": 0
+        }
+      }
+    },
+    {
+      "memory_mib": 6400,
+      "cpus": 8,
+      "loader_vs_blocked_kib": 408800,
+      "loader_rounds": [
+        {
+          "free_kib": [
+            488448,
+            144384,
+            483224
+          ],
+          "dma": [
+            "0x1a6000000",
+            "0x1b6000000"
+          ]
+        },
+        {
+          "free_kib": [
+            483224,
+            144384,
+            487176
+          ],
+          "dma": [
+            "0x1a6000000",
+            "0x1b6000000"
+          ]
+        },
+        {
+          "free_kib": [
+            487176,
+            78848,
+            483392
+          ],
+          "dma": [
+            "0x1a6000000"
+          ]
+        }
+      ],
+      "cases": {
+        "control": {
+          "pool_efi_type": "Conventional",
+          "total_kib": 6318104,
+          "cma_kib": 491520,
+          "borrowed_by_round": [
+            2,
+            2,
+            1
+          ],
+          "reacquired_kib": 409600
+        },
+        "blocked": {
+          "pool_efi_type": "Reserved",
+          "total_kib": 5909304,
+          "cma_kib": 81920,
+          "borrowed_by_round": [
+            0,
+            0,
+            0
+          ],
+          "reacquired_kib": 0
+        },
+        "loader": {
+          "pool_efi_type": "Loader Data",
+          "total_kib": 6318104,
+          "cma_kib": 491520,
+          "borrowed_by_round": [
+            2,
+            2,
+            1
+          ],
+          "reacquired_kib": 409600
+        },
+        "reverse": {
+          "pool_efi_type": "Loader Data",
+          "total_kib": 6318108,
+          "cma_kib": 491520,
+          "borrowed_by_round": [
+            2,
+            2,
+            1
+          ],
+          "reacquired_kib": 409600
+        },
+        "abort": {
+          "pool_efi_type": "Loader Data",
+          "total_kib": 6318108,
+          "cma_kib": 491520,
+          "borrowed_by_round": [
+            1,
+            1,
+            1
+          ],
+          "reacquired_kib": 409600
+        },
+        "wrong": {
+          "pool_efi_type": "Loader Data",
+          "total_kib": 6318104,
+          "cma_kib": 491520,
+          "borrowed_by_round": [
+            0,
+            0,
+            0
+          ],
+          "reacquired_kib": 0
+        },
+        "missing": {
+          "pool_efi_type": "Loader Data",
+          "total_kib": 6318108,
+          "cma_kib": 491520,
+          "borrowed_by_round": [
+            0,
+            0,
+            0
+          ],
+          "reacquired_kib": 0
+        }
+      }
+    }
+  ]
+}
