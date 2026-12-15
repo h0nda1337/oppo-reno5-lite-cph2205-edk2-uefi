@@ -397,6 +397,20 @@ Para reproducir el cálculo del [control físico del 14 de diciembre](HARDWARE_V
 python3 scripts/linux_ram_accounting.py < evidence/linux-ram-accounting-cph2205-2026-12-14.txt
 ```
 
+## Comprobación de conectividad y coprocesadores
+
+Las pruebas sintéticas se ejecutan desde la raíz sin conectar el teléfono. Para repetir el contraste con capturas, usar el FDT compacto de recovery en `DTB`, el árbol de recursos de Linux en `IOMEM` y los registros de arranque en `SSMR_LOG` y `LK_LOG`. El argumento opcional `--scp-log` acepta un registro independiente del controlador SCP de fábrica. Mantener estos archivos en privado.
+
+```sh
+python3 -B -m unittest discover -s scripts -p 'test_*memory.py'
+python3 -B scripts/inspect_connectivity_memory.py "$DTB" "$IOMEM" --ssmr-log "$SSMR_LOG"
+python3 -B scripts/inspect_dsp_memory.py "$DTB" "$IOMEM" "$LK_LOG" --scp-log "$SCP_LOG"
+EDK2_HEADERS=/ruta/a/edk2 bash scripts/test_lk_inventory.sh "$DTB"
+EDK2_SOURCE=/ruta/a/edk2 NATIVE_LK_MEMORY_PROBE=1 bash scripts/build_native_firmware.sh
+```
+
+Los informes de Python usan bytes. En el [inventario de SEC](HARDWARE_VALIDATION.md#inventario-de-conectividad-y-coprocesadores), `LK CONSUMER PROFILE` resume la revisión del FDT y la cobertura de LK. Si coincide, las líneas siguientes detallan el estado de las solicitudes y las cantidades en KiB. Este perfil termina en SEC. No inicia Linux ni cambia el plan de memoria.
+
 ## Simulación de la zona de SSPM
 
 Desde la raíz del proyecto, con los archivos de `TAILS` preparados en `$media` como en el apartado anterior, ejecutar las siguientes pruebas en PC. La captura privada `$DTB` es opcional. Sin ella, la prueba de LK utiliza los datos sintéticos.

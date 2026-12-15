@@ -18,14 +18,43 @@ def u32(data, offset=0):
 
 
 def parse_fdt(data):
+    return _parse_fdt(data, compact=False)
+
+
+def parse_recovery_fdt(data):
+    """Require a compact v17 recovery capture with unambiguous nodes and properties."""
+    return _parse_fdt(data, compact=True)
+
+
+def check_recovery_tags(nodes):
+    """Match the CPH2205 recovery boot mode and both copies of the modem tags."""
+    chosen = nodes.get('/chosen', {})
+    if (chosen.get('atag,boot') != struct.pack('<4I', 3, 0x41000802, 2, 2)
+            or chosen.get('atag,mdinfo') != struct.pack('<3I', 3, 0x41000806, 0)):
+        raise ValueError('Missing recovery boot tags')
+    for path in ('/chosen', '/mddriver'):
+        if nodes.get(path, {}).get('ccci,modem_info_v2') != bytes(48):
+            raise ValueError('Unexpected modem info')
+    for path, props in nodes.items():
+        if (path.startswith('/chosen@') or 'ccci,modem_info' in props
+                or ('ccci,modem_info_v2' in props and path not in ('/chosen', '/mddriver'))
+                or (path != '/chosen' and {'atag,boot', 'atag,mdinfo'}.intersection(props))):
+            raise ValueError('Ambiguous recovery markers')
+
+
+def _parse_fdt(data, *, compact):
     if len(data) < 40 or u32(data) != FDT_MAGIC:
         raise ValueError('Invalid FDT header')
     total, structs, strings = u32(data, 4), u32(data, 8), u32(data, 12)
     strings_size, structs_size = u32(data, 32), u32(data, 36)
     if total > len(data) or structs + structs_size > total or strings + strings_size > total:
         raise ValueError('Invalid FDT block bounds')
+    if compact and (u32(data, 20) != 17 or structs < 40 or structs % 4 or total != len(data)
+                    or structs + structs_size != strings or strings + strings_size != total):
+        raise ValueError('Expected a compact v17 recovery FDT')
     pos, end = structs, structs + structs_size
     stack, nodes = [], {}
+    parents = set()
     while pos < end:
         token = u32(data, pos)
         pos += 4
@@ -34,8 +63,15 @@ def parse_fdt(data):
             if name_end < 0:
                 raise ValueError('Unterminated node name')
             name = data[pos:name_end].decode('ascii')
+            if compact and (bool(stack) != bool(name) or '/' in name):
+                raise ValueError('Ambiguous recovery node name')
+            if compact and stack:
+                parents.add('/' + '/'.join(stack[1:]))
             stack.append(name)
-            nodes['/' + '/'.join(stack[1:])] = {}
+            path = '/' + '/'.join(stack[1:])
+            if compact and path in nodes:
+                raise ValueError('Duplicate recovery node')
+            nodes[path] = {}
             pos = (name_end + 4) & ~3
         elif token == 2:
             if not stack:
@@ -50,13 +86,21 @@ def parse_fdt(data):
             if name_end < 0:
                 raise ValueError('Unterminated property name')
             name = data[strings + name_offset:name_end].decode('ascii')
-            nodes['/' + '/'.join(stack[1:])][name] = data[pos:pos + length]
+            path = '/' + '/'.join(stack[1:])
+            props = nodes[path]
+            if compact and (not name or name in props or path in parents):
+                raise ValueError('Empty, duplicate or misplaced recovery property')
+            props[name] = data[pos:pos + length]
             pos = (pos + length + 3) & ~3
         elif token == 4:
+            if compact:
+                raise ValueError('Unexpected recovery FDT padding token')
             continue
         elif token == 9:
             if stack:
                 raise ValueError('Unbalanced FDT structure')
+            if compact and ('/' not in nodes or pos != end):
+                raise ValueError('Missing recovery root or trailing structure data')
             return nodes
         else:
             raise ValueError('Unknown FDT token')

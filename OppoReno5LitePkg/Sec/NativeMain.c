@@ -476,6 +476,18 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
       DEBUG ((DEBUG_INFO, "LK SSPM BAND=%Lu PILOT=%Lu FULL=%Lu KiB\n",
               Sspm.FreeBandBytes / 1024, Sspm.PilotBytes / 1024, Sspm.FullBytes / 1024));
     }
+#ifdef OPPO_LK_CONSUMER_INVENTORY
+    OPPO_LK_CONSUMER_REVIEW Consumers;
+    Status = OppoReviewLkConsumers (&View, &State.Handoff, &State.Plan, &Consumers);
+    DEBUG ((DEBUG_INFO, "LK CONSUMER PROFILE=%r\n", Status));
+    if (Status == EFI_SUCCESS) {
+      DEBUG ((DEBUG_INFO, "FDT SCP ADSP DISABLED, REQUESTS PRESENT. WIFI CONSYS LINKED\n"));
+      DEBUG ((DEBUG_INFO, "LK BAND=%Lu PREFIX=%Lu GUARDS=%Lu KiB\n",
+              Consumers.BandBytes / 1024, Consumers.PrefixBytes / 1024, Consumers.GuardBytes / 1024));
+      DEBUG ((DEBUG_INFO, "LK HISTORICAL=%Lu SCP=%Lu KiB. DMA UNKNOWN\n",
+              Consumers.HistoricalBytes / 1024, Consumers.ScpBytes / 1024));
+    }
+#endif
     DEBUG ((DEBUG_INFO, "LK END INVENTORY. NO HIGH PAGE MAPPED OR ACCESSED\n"));
     EntryProbe (Entry);
   }

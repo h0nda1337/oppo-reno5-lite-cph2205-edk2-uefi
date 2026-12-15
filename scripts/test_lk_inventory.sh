@@ -33,6 +33,26 @@ cat > "$out/synthetic.dts" <<'DTS'
   };
   mddriver { ccci,modem_info_v2 = <0 0 0 0 0 0 0 0 0 0 0 0>; };
   unused@0 { };
+  soc {
+    #address-cells = <2>;
+    #size-cells = <2>;
+    ranges;
+    scp@10500000 {
+      compatible = "mediatek,scp"; reg = <0 0x10500000 0 0x80000>;
+      status = [64 69 73 61 62 6c 65 64]; core_1 = "enable";
+      scp_mem_key = "mediatek,reserve-memory-scp_share";
+    };
+    adsp@10600000 {
+      compatible = "mediatek,audio_dsp"; reg = <0 0x10600000 0 0x10000>;
+      status = [64 69 73 61 62 6c 65 64];
+    };
+    wifi@18000000 {
+      compatible = "mediatek,wifi"; memory-region = <&wifi_pool>;
+    };
+    consys@18002000 {
+      compatible = "mediatek,mt6779-consys"; status = "okay"; memory-region = <&consys_pool>;
+    };
+  };
 /* SPDX-License-Identifier: BSD-2-Clause */
 /* Synthetic DT fragment for the CPH2205 diagnostic policy tests. */
 reserved-memory {
@@ -50,19 +70,23 @@ reserved-memory {
     no-map; status = "okay"; size = <0 0x510000>; alignment = <0 0x10000>;
     alloc-ranges = <0 0x40000000 0 0x60000000>;
   };
-  consys-reserve-memory {
+  consys_pool: consys-reserve-memory {
+    compatible = "mediatek,consys-reserve-memory";
     no-map; test-flag; size = <0 0x400000>; alignment = <0 0x1000000>;
     alloc-ranges = <0 0x40000000 0 0x80000000>;
   };
   reserve-memory-adsp_share {
+    compatible = "mediatek,reserve-memory-adsp_share";
     no-map; size = <0 0x1000000>; alignment = <0 0x10000>;
     alloc-ranges = <0 0x40000000 0 0x40000000>;
   };
   reserve-memory-scp_share {
+    compatible = "mediatek,reserve-memory-scp_share";
     no-map; size = <0 0x380000>; alignment = <0 0x1000000>;
     alloc-ranges = <0 0x40000000 0 0x50000000>;
   };
-  wifi-reserve-memory {
+  wifi_pool: wifi-reserve-memory {
+    compatible = "shared-dma-pool";
     no-map; size = <0 0x600000>; alignment = <0 0x1000000>;
     alloc-ranges = <0 0x40000000 0 0x80000000>;
   };
@@ -81,9 +105,10 @@ ssmr {
   psci { compatible = "arm,psci-1.0"; method = "smc"; phandle = <0x1235>; };
 };
 DTS
-dtc -Wno-unit_address_vs_reg -I dts -O dtb "$out/synthetic.dts" -o "$out/synthetic.dtb"
+# LK writes the two disabled DSP statuses as eight raw bytes without a NUL.
+dtc -Wno-unit_address_vs_reg -Wno-status_is_string -I dts -O dtb "$out/synthetic.dts" -o "$out/synthetic.dtb"
 edk2="${EDK2_HEADERS:?Set EDK2_HEADERS to reviewed EDK2 sources}"
-flags=(-std=c11 -Wall -Wextra -Werror -fshort-wchar -DOPPO_HOST_SSPM_PROJECTION
+flags=(-std=c11 -Wall -Wextra -Werror -fshort-wchar -DOPPO_HOST_SSPM_PROJECTION -DOPPO_LK_CONSUMER_INVENTORY
   -I"$edk2/MdePkg/Include" -IOppoReno5LitePkg/Include)
 libs=OppoReno5LitePkg/Library
 sources=("$libs/OppoMemoryPlanLib/LkMemoryLab.c" "$libs/OppoMemoryPlanLib/LkInventory.c" "$libs/OppoMemoryPlanLib/OppoMemoryPlanLib.c"

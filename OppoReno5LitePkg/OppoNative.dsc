@@ -38,7 +38,11 @@
 !include MdePkg/MdeLibs.dsc.inc
 
 [BuildOptions]
+!if $(OPPO_LK_MEMORY_PROBE) == TRUE
+  GCC:*_*_*_CC_FLAGS = -fno-jump-tables -DOPPO_LK_CONSUMER_INVENTORY
+!else
   GCC:*_*_*_CC_FLAGS = -fno-jump-tables
+!endif
   GCC:*_*_*_DLINK_FLAGS = -z common-page-size=0x1000
 
 [BuildOptions.common.EDKII.DXE_RUNTIME_DRIVER]

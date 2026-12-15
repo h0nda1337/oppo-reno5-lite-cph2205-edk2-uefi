@@ -483,6 +483,28 @@ Las 31 franjas aportaron 317 440 KiB. El alcance calculado de CMA fue cero. Se c
 
 **Restauración.** El teléfono inició y terminó con 98 % de batería. Tras volver a Android se verificó el SHA-256 del respaldo original. Fastboot confirmó su escritura en recovery y ADB confirmó el arranque de ColorOS. Se comprobaron los dos archivos temporales antes de retirarlos y el hash del cargador previo de la microSD coincidió. No se releyó la partición tras la escritura.
 
+### Inventario de conectividad y coprocesadores
+
+**Análisis en PC con capturas anteriores del CPH2205.** El [comparador de ADSP y SCP](../scripts/inspect_dsp_memory.py) identificó dos secuencias completas de recovery y una interrumpida antes de la entrega al kernel por un error de descompresión. El registro puede repetir secuencias. En las completas, LK indicó que deshabilitó SCP, omitió la carga del módem y de ADSP y devolvió el búfer del logotipo. En el FDT de recovery, los dos coprocesadores tienen `status` de ocho bytes con el valor `disabled`, sin terminador. Persisten las dos solicitudes dinámicas `no-map`.
+
+De las 720 permutaciones de las seis solicitudes se obtuvieron dos distribuciones. Sólo una coincide con el árbol de recursos histórico de Linux. En ella ADSP ocupa los 16 MiB del búfer inicial del logotipo, en `[0x7e800000, 0x7f800000)`. Un registro independiente del controlador SCP confirma los 3 584 KiB en `[0x8f000000, 0x8f380000)`. Las capturas proceden de momentos distintos. Esta reconstrucción no acredita que las reservas estén libres para otro sistema.
+
+El [comparador de conectividad](../scripts/inspect_connectivity_memory.py) resolvió las referencias `memory-region` a sus proveedores y encontró un consumidor por reserva en el FDT. El modelo aparta los primeros 6 MiB de los bloques que comienzan en `0xbe000000` y `0xbf000000` para cubrir ambos órdenes históricos. En los 30 bloques anteriores se estudia qué partes de los prefijos propuestos podría alcanzar cada solicitud alineada a 16 MiB.
+
+| Alcance potencial sobre los prefijos en KiB | Wi-Fi | consys |
+| --- | ---: | ---: |
+| Antes de excluir los primeros 64 KiB de cada bloque | 182 400 | 120 960 |
+| Con las 30 exclusiones | 0 | 0 |
+| Al retirar una sola exclusión, en cada uno de los 30 ensayos | 6 080 | 4 032 |
+
+Los dos conjuntos se solapan. Cada cifra es la unión de ubicaciones posibles para una solicitud. El cálculo supone que las exclusiones se respetan y sólo modela estas dos solicitudes. Sigue pendiente descartar otros accesos, incluido DMA autónomo.
+
+**Inventario nativo probado en PC.** En el FDT archivado, `OppoReviewLkConsumers` contó 514 048 KiB libres según LK tras las exclusiones fijas en `[0xa0000000, 0xbf600000)`. El total comprende 317 440 KiB de las 31 franjas conocidas, 182 400 KiB de prefijos propuestos, 1 920 KiB de separación y los 12 288 KiB apartados para ambos órdenes históricos. La comprobación exige también el intervalo del logotipo y los 3 584 KiB correspondientes a SCP fuera de esa banda. Valida los enlaces esperados y la unicidad de los proveedores. La búsqueda de otros consumidores por referencia se realiza en PC.
+
+Las pruebas cubrieron 15 exclusiones de un byte y 42 cambios de propiedades, tanto con un FDT sintético como con la captura. En x86-64 con ASan y UBSan y en AArch64 con QEMU de usuario, el inventario rechazó las alteraciones y conservó la salida anterior. El perfil sólo lee las tablas y termina en SEC. Esta versión del inventario aún no se ha ejecutado en el teléfono. [Pasos de reproducción](BUILD.md#comprobación-de-conectividad-y-coprocesadores)
+
+**Separación de perfiles.** La compilación incluye la nueva comprobación sólo en `lk-memory-probe`. El análisis estático estimó un uso máximo de la pila inicial de SEC de 11 648 de 16 384 bytes en ese perfil y 11 856 en `sd-linux-tail-lab`. Los 8 MiB del FD de Linux recompilado coincidieron byte por byte con el FD del [control físico](#cuenta-de-ram-en-el-cph2205). Su SHA-256 es `ca7cf49e5aa6035346ff8f11760c0bd7eb0166da556d04b954fcbd7b634a6349`.
+
 ### Simulación de 28 y 63 intervalos en RAM baja
 
 **Capacidad del plan.** La estructura admite 101 intervalos de RAM adicional y mantiene el límite independiente de 64 reservas de arranque. El ensayo en PC y en QEMU de espacio de usuario AArch64 exige el control exacto de 38 extensiones, con 3 735 520 KiB adicionales. Al incorporar 28 o 63 intervalos se obtienen 66 o 101 entradas ordenadas con 3 878 824 o 4 057 892 KiB respectivamente. Estas sumas excluyen la memoria inicial de EDK2. La prueba rechaza el desplazamiento de una sola página en cualquiera de las 38 extensiones. Con una tabla de LK fragmentada, el planificador acepta 101 entradas y rechaza la entrada 102 sin modificar la salida anterior.

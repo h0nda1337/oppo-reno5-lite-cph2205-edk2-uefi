@@ -9,7 +9,7 @@ from itertools import permutations
 from pathlib import Path
 from typing import NamedTuple
 
-from inspect_platform import parse_fdt, reg_ranges
+from inspect_platform import check_recovery_tags, parse_fdt, reg_ranges
 from inspect_runtime import reservations
 
 
@@ -299,11 +299,9 @@ def split_tail_projection(nodes, ranks, fixed, candidates, named_cma, lk_free, c
 def prefix_projection(nodes, ranks, fixed, candidates, named_cma, lk_free, control):
     """Model future aligned requests only. LK cannot establish device inactivity."""
     # Match the recovery modem tags used by the native tail diagnostic.
-    chosen = nodes.get("/chosen", {})
-    if ("/chosen@0" in nodes or chosen.get("atag,boot") != struct.pack("<4I", 3, 0x41000802, 2, 2) or
-            chosen.get("atag,mdinfo") != struct.pack("<3I", 3, 0x41000806, 0) or
-            any("ccci,modem_info" in n or n.get("ccci,modem_info_v2") != bytes(48)
-                for n in (chosen, nodes.get("/mddriver", {})))):
+    try:
+        check_recovery_tags(nodes)
+    except ValueError:
         return None
 
     block, prefix, guard = 16 << 20, 6 << 20, 64 << 10

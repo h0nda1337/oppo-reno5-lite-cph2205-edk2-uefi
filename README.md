@@ -22,6 +22,8 @@ WinPE y Windows 11 ARM64 quedan suspendidos hasta completar ambas fases.
 
 **Segunda medición física de las 31 franjas, 14 de diciembre.** El CPH2205 repitió los 3 617 740 KiB utilizables. Se confirmaron el MiB fijo de SSPM, la ausencia de descriptores en los 512 MiB estudiados y la reserva alta de 400 MiB de SSMR. Los contadores de arranque permiten conciliar los 189 624 KiB que separan EFI de `MemTotal`. [Cálculo y límites de la prueba](docs/HARDWARE_VALIDATION.md#cuenta-de-ram-en-el-cph2205)
 
+**Reservas de conectividad y coprocesadores.** En PC se contrastaron los registros de recovery con las solicitudes de Wi-Fi, conectividad, ADSP y SCP. El inventario de SEC ya distingue 182 400 KiB candidatos de las franjas entregadas a Linux. La actividad autónoma de esos dispositivos sigue pendiente de verificación. [Pruebas con capturas y límites](docs/HARDWARE_VALIDATION.md#inventario-de-conectividad-y-coprocesadores)
+
 **Resultado físico del 8 de diciembre de 2026.** El núcleo de arranque respondió.
 La prueba del primer secundario, afinidad `0x100`, agotó su plazo. Se restauró el
 recovery original y se verificó Android por ADB. [Foto y resultados](docs/HARDWARE_VALIDATION.md)

@@ -392,6 +392,84 @@ static void sspm_capture(UINT8 *raw, const OPPO_FDT_VIEW *view,
   puts("Captured FDT: SSPM review only, 512 MiB LK band, 143304 KiB pilot and 322372 KiB full projection.");
 }
 
+static void consumers_rejected(const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDOFF *handoff,
+                               const OPPO_EARLY_MEMORY_PLAN *early)
+{
+  OPPO_LK_CONSUMER_REVIEW result, saved;
+  memset(&saved, 0xa5, sizeof saved);
+  memcpy(&result, &saved, sizeof result);
+  assert(OppoReviewLkConsumers(view, handoff, early, &result) != EFI_SUCCESS);
+  assert(memcmp(&result, &saved, sizeof result) == 0);
+}
+
+static void check_consumers(UINT8 *raw, const OPPO_FDT_VIEW *view,
+                              const OPPO_BOOT_HANDOFF *handoff, const OPPO_EARLY_MEMORY_PLAN *early)
+{
+  OPPO_LK_CONSUMER_REVIEW result;
+  assert(OppoReviewLkConsumers(view, handoff, early, &result) == EFI_SUCCESS);
+  assert(result.BandBytes == 514048ULL * 1024 && result.PrefixBytes == 182400ULL * 1024);
+  assert(result.GuardBytes == 1920ULL * 1024 && result.HistoricalBytes == 12288ULL * 1024);
+  assert(result.ScpBytes == 3584ULL * 1024);
+  assert(result.BandBytes == result.PrefixBytes + result.GuardBytes + result.HistoricalBytes + 317440ULL * 1024);
+  consumers_rejected(NULL, handoff, early);
+  consumers_rejected(view, NULL, early);
+  consumers_rejected(view, handoff, NULL);
+  assert(OppoReviewLkConsumers(view, handoff, early, NULL) == EFI_INVALID_PARAMETER);
+
+  // Check both ends of SCP, the guards, added prefixes, existing tails
+  // and both full historical exclusions, including their last bytes.
+  const UINT64 holes[] = {
+    0x8f000000, 0x8f37ffff, 0xa0000000, 0xa000ffff, 0xa0010000, 0xa05fffff,
+    0xa0600000, 0xbd00ffff, 0xbd5fffff, 0xbe000000, 0xbe5fffff, 0xbe600000,
+    0xbeffffff, 0xbf000000, 0xbf5fffff
+  };
+  UINT8 *lca = raw + property_offset(view, "lca_reserved_mem");
+  UINT8 saved[16];
+  memcpy(saved, lca, sizeof saved);
+  write_le(lca + 8, 1, 8);
+  for (UINTN i = 0; i < ARRAY_SIZE(holes); i++) {
+    write_le(lca, holes[i], 8);
+    consumers_rejected(view, handoff, early);
+  }
+  memcpy(lca, saved, sizeof saved);
+
+  const char *scp = "/soc/scp@10500000", *adsp = "/soc/adsp@10600000";
+  const char *wifi = "/soc/wifi@18000000", *consys = "/soc/consys@18002000";
+  const char *wifi_pool = "/reserved-memory/wifi-reserve-memory";
+  const char *consys_pool = "/reserved-memory/consys-reserve-memory";
+  const char *scp_pool = "/reserved-memory/reserve-memory-scp_share";
+  const char *adsp_pool = "/reserved-memory/reserve-memory-adsp_share";
+  const struct { const char *path, *name; UINT32 offset; } changes[] = {
+    {"/chosen", "atag,boot", 8}, {"/chosen", "atag,boot", 12}, {"/chosen", "atag,mdinfo", 8},
+    {"/chosen", "ccci,modem_info_v2", 0}, {"/mddriver", "ccci,modem_info_v2", 47},
+    {scp, "compatible", 0}, {scp, "status", 0}, {scp, "scp_mem_key", 0}, {scp, "core_1", 0},
+    {scp, "reg", 7}, {scp, "reg", 15},
+    {adsp, "compatible", 0}, {adsp, "status", 0}, {adsp, "reg", 7}, {adsp, "reg", 15},
+    {wifi, "compatible", 0}, {wifi, "memory-region", 3}, {wifi_pool, "phandle", 3},
+    {consys, "compatible", 0}, {consys, "status", 0}, {consys, "memory-region", 3}, {consys_pool, "phandle", 3},
+    {wifi_pool, "compatible", 0}, {wifi_pool, "size", 7}, {wifi_pool, "alignment", 7},
+    {wifi_pool, "alloc-ranges", 7}, {wifi_pool, "alloc-ranges", 15},
+    {consys_pool, "compatible", 0}, {consys_pool, "size", 7}, {consys_pool, "alignment", 7},
+    {consys_pool, "alloc-ranges", 7}, {consys_pool, "alloc-ranges", 15},
+    {scp_pool, "compatible", 0}, {scp_pool, "size", 7}, {scp_pool, "alignment", 7},
+    {scp_pool, "alloc-ranges", 7}, {scp_pool, "alloc-ranges", 15},
+    {adsp_pool, "compatible", 0}, {adsp_pool, "size", 7}, {adsp_pool, "alignment", 7},
+    {adsp_pool, "alloc-ranges", 7}, {adsp_pool, "alloc-ranges", 15}
+  };
+  for (UINTN i = 0; i < ARRAY_SIZE(changes); i++) {
+    const void *value;
+    UINT32 size;
+    assert(OppoFdtProperty(view, changes[i].path, changes[i].name, &value, &size) == EFI_SUCCESS);
+    assert(changes[i].offset < size);
+    UINT8 *p = raw + ((const UINT8 *)value - view->Data) + changes[i].offset;
+    *p ^= 1;
+    consumers_rejected(view, handoff, early);
+    *p ^= 1;
+  }
+  assert(OppoReviewLkConsumers(view, handoff, early, &result) == EFI_SUCCESS);
+  puts("Consumer inventory only: 182400 KiB of prefixes, 1920 KiB of guards and 3584 KiB SCP.");
+}
+
 static void modem_rejected(const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDOFF *handoff,
                            const OPPO_EARLY_MEMORY_PLAN *early)
 {
@@ -466,6 +544,7 @@ static void linux_tail_synthetic(UINT8 *raw, UINTN bytes, OPPO_FDT_VIEW *view)
   write_le(owner + 8, SIZE_1MB, 8);
   memcpy(owner + 20, "SSPM-reserved", sizeof("SSPM-reserved"));
   check_linux_tail_plan(view, &handoff, &early);
+  check_consumers(raw, view, &handoff, &early);
   owner[16] = 1;
   sspm_rejected(view, &handoff, &early);
   owner[16] = 0;
@@ -817,6 +896,7 @@ static void run(const char *path, int capture)
     check_linux_tail_plan(&view, &handoff, &early);
     puts("Captured FDT model only: 66 pilot / 101 full ranges, 3878824 / 4057892 KiB additional RAM.");
     sspm_capture(raw, &view, &handoff, &early);
+    check_consumers(raw, &view, &handoff, &early);
     puts("Captured FDT: guarded Linux plan = 38 sorted extents, 3735520 KiB, excluding high SSMR.");
     printf("Captured FDT: %u free claims, ADSP overlaps LK logo; low %llu / high %llu candidate bytes.\n",
            review.CompleteFreeClaims, (unsigned long long)review.CandidateLowBytes,

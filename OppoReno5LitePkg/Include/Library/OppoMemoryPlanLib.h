@@ -128,6 +128,23 @@ typedef struct {
   UINT64 FullBytes;
 } OPPO_LK_SSPM_REVIEW;
 
+#ifdef OPPO_LK_CONSUMER_INVENTORY
+typedef struct {
+  UINT64 BandBytes;       // Entire LK coverage, including tails and exclusions.
+  UINT64 PrefixBytes;     // Prospective additions only. No ownership inferred.
+  UINT64 GuardBytes;
+  UINT64 HistoricalBytes; // Union of both Wi-Fi/consys placement orders.
+  UINT64 ScpBytes;        // Separate historical range below this band.
+} OPPO_LK_CONSUMER_REVIEW;
+
+/** Inventory only. Match recovery device properties and LK free pages.
+    Success does not imply device inactivity or authorize memory use. */
+EFI_STATUS EFIAPI OppoReviewLkConsumers (
+  IN CONST OPPO_FDT_VIEW *View, IN CONST OPPO_BOOT_HANDOFF *Handoff,
+  IN CONST OPPO_EARLY_MEMORY_PLAN *Early, OUT OPPO_LK_CONSUMER_REVIEW *Review
+  );
+#endif
+
 #define OPPO_SSPM_PIECE_COUNT  63U
 #define OPPO_SSPM_PILOT_FIRST  34U
 #define OPPO_SSPM_PILOT_COUNT  28U

@@ -324,6 +324,101 @@ EFI_STATUS EFIAPI OppoReviewLkSspm (
   return EFI_SUCCESS;
 }
 
+// Exclude inventory-only helpers from the Linux control even during LTO.
+#ifdef OPPO_LK_CONSUMER_INVENTORY
+// The captured recovery FDT has an eight-byte status with no trailing NUL.
+// Match the bytes exactly. The DSP requests remain active under reserved-memory.
+STATIC BOOLEAN DisabledDsp (CONST OPPO_FDT_VIEW *View, CONST CHAR8 *Path,
+                            CONST CHAR8 *Compatible, UINT64 Base, UINT64 Size)
+{
+  STATIC CONST CHAR8 Disabled[] = "disabled";
+  CONST VOID *Data;
+  UINT32 Bytes;
+  if (!TextIs (View, Path, "compatible", Compatible) ||
+      !Property (View, Path, "status", sizeof (Disabled) - 1, &Data)) return FALSE;
+  for (UINTN I = 0; I < sizeof (Disabled) - 1; I++)
+    if (((CONST CHAR8 *)Data)[I] != Disabled[I]) return FALSE;
+  return OppoFdtProperty (View, Path, "reg", &Data, &Bytes) == EFI_SUCCESS &&
+         Bytes >= 16 && Bytes % 16 == 0 && Number (Data, 8) == Base &&
+         Number ((CONST UINT8 *)Data + 8, 8) == Size;
+}
+
+// Validate the expected reference and unique provider. This is not a scan
+// for every potential DMA user of the physical address.
+STATIC BOOLEAN ConsumerLink (CONST OPPO_FDT_VIEW *View, CONST CHAR8 *Path, CONST CHAR8 *Compatible,
+                             CONST CHAR8 *Pool, CONST CHAR8 *PoolType)
+{
+  CONST VOID *Data;
+  if (!NodeEnabled (View, Path) || !TextIs (View, Path, "compatible", Compatible) ||
+      !TextIs (View, Pool, "compatible", PoolType) || !Property (View, Pool, "phandle", 4, &Data))
+    return FALSE;
+  UINT32 Handle = (UINT32)Number (Data, 4);
+  return Handle && Handle != MAX_UINT32 && ValueIs (View, Path, "memory-region", 4, Handle) &&
+         (Absent (View, Pool, "linux,phandle") || ValueIs (View, Pool, "linux,phandle", 4, Handle)) &&
+         OppoFdtUniquePhandle (View, Handle);
+}
+
+STATIC EFI_STATUS EFIAPI CountConsumerPages (OPPO_MEMORY_RANGE R, VOID *Context)
+{
+  OPPO_LK_CONSUMER_REVIEW *Result = Context;
+  Result->ScpBytes += Intersection (R, (OPPO_MEMORY_RANGE){0x8f000000, 0x380000}).Length;
+  OPPO_MEMORY_RANGE Part = Intersection (R, (OPPO_MEMORY_RANGE){0xa0000000, 0x1f600000});
+  if (!Part.Length) return EFI_SUCCESS;
+  Result->BandBytes += Part.Length;
+  // Of 32 aligned starts, keep the final two 6 MiB prefixes out in full.
+  for (UINTN I = 0; I < 32; I++) {
+    UINT64 Base = 0xa0000000ULL + I * SIZE_16MB;
+    if (I < 30) {
+      OPPO_MEMORY_RANGE Guard = {Base, SIZE_64KB};
+      OPPO_MEMORY_RANGE Prefix = {Base + SIZE_64KB, 6 * SIZE_1MB - SIZE_64KB};
+      Result->GuardBytes += Intersection (Part, Guard).Length;
+      Result->PrefixBytes += Intersection (Part, Prefix).Length;
+    } else {
+      OPPO_MEMORY_RANGE Excluded = {Base, 6 * SIZE_1MB};
+      Result->HistoricalBytes += Intersection (Part, Excluded).Length;
+    }
+  }
+  return EFI_SUCCESS;
+}
+
+EFI_STATUS EFIAPI OppoReviewLkConsumers (
+  CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff,
+  CONST OPPO_EARLY_MEMORY_PLAN *Early, OPPO_LK_CONSUMER_REVIEW *Review
+  )
+{
+  CONST CHAR8 *Scp = "/soc/scp@10500000";
+  CONST CHAR8 *ScpKey = "mediatek,reserve-memory-scp_share";
+  CONST VOID *Data;
+  OPPO_LK_MEMORY_INVENTORY Inventory;
+  OPPO_LK_CONSUMER_REVIEW Result = {0};
+  if (!View || !Handoff || !Early || !Review) return EFI_INVALID_PARAMETER;
+  if (!RecoveryModemProfile (View) || !DynamicProfile (View, Handoff, TRUE) ||
+      !NodeEnabled (View, "/") || !NodeEnabled (View, "/soc") ||
+      !Property (View, "/soc", "ranges", 0, &Data) ||
+      !ValueIs (View, "/soc", "#address-cells", 4, 2) || !ValueIs (View, "/soc", "#size-cells", 4, 2) ||
+      !DisabledDsp (View, Scp, "mediatek,scp", 0x10500000, 0x80000) ||
+      !DisabledDsp (View, "/soc/adsp@10600000", "mediatek,audio_dsp", 0x10600000, 0x10000) ||
+      !TextIs (View, Scp, "core_1", "enable") || !TextIs (View, Scp, "scp_mem_key", ScpKey) ||
+      !TextIs (View, "/reserved-memory/reserve-memory-scp_share", "compatible", ScpKey) ||
+      !TextIs (View, "/reserved-memory/reserve-memory-adsp_share", "compatible", "mediatek,reserve-memory-adsp_share") ||
+      !ConsumerLink (View, "/soc/wifi@18000000", "mediatek,wifi",
+                     "/reserved-memory/wifi-reserve-memory", "shared-dma-pool") ||
+      !ConsumerLink (View, "/soc/consys@18002000", "mediatek,mt6779-consys",
+                     "/reserved-memory/consys-reserve-memory", "mediatek,consys-reserve-memory"))
+    return EFI_ACCESS_DENIED;
+  EFI_STATUS Status = OppoVisitLkFreePages (View, Handoff, Early, CountConsumerPages, &Result, &Inventory);
+  if (Status != EFI_SUCCESS) return Status;
+  if (!BoardRanksMatch (&Inventory) || Inventory.LogoBufferCount != 1 ||
+      Inventory.LogoBuffer.Base != 0x7e800000 || Inventory.LogoBuffer.Length != SIZE_16MB ||
+      Result.ScpBytes != 0x380000 || Result.BandBytes != 502ULL * SIZE_1MB ||
+      Result.GuardBytes != 30 * SIZE_64KB || Result.HistoricalBytes != 12 * SIZE_1MB ||
+      Result.PrefixBytes != 182400ULL * 1024) return EFI_ACCESS_DENIED;
+  *Review = Result;
+  return EFI_SUCCESS;
+}
+
+#endif
+
 STATIC EFI_STATUS CheckTailMemory (
   CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff,
   CONST OPPO_EARLY_MEMORY_PLAN *Early, BOOLEAN ForLinux
