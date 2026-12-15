@@ -107,6 +107,8 @@ class NativeFirmwareTests(unittest.TestCase):
         report = require_native_lab(raw)
         self.assertTrue(report['sd_linux_high_lab'] and report['sd_linux_tail_lab'])
         self.assertFalse(require_native_lab(linux_tail_fixture())['sd_linux_high_lab'])
+        with self.assertRaises(ValueError):
+            require_native_lab(raw.replace(LINUX_HIGH_BDS_MARKER, b'OPPO_BDS_LINUX_HIGH_PIN_V1\0'))
         for marker in (LINUX_TAIL_SEC_MARKER, LINUX_TAIL_BDS_MARKER,
                        LINUX_HIGH_SEC_MARKER, LINUX_HIGH_BDS_MARKER, LINUX_HIGH_PATH,
                        'HIGH\\INITRD.GZ'.encode('utf-16le'), 'ram-high'.encode('utf-16le'),

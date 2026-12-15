@@ -67,9 +67,14 @@ CONST CHAR8 *OppoVerifyRamTails (EFI_SYSTEM_TABLE *System, CONST OPPO_ADDITIONAL
                                 OPPO_RAM_SWEEP_RESULT *Result);
 
 #if defined (OPPO_LINUX_HIGH_LAB) || defined (OPPO_QEMU_HIGH_SWEEP)
-/** Test the named high allocation and all 31 tails while held together. */
+/** Test all 31 tails and the named high allocation together. Retain the
+    high extent across ACPI publication and loading the Linux EFI image. */
 CONST CHAR8 *OppoVerifyRamHigh (EFI_SYSTEM_TABLE *System, CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
                                OPPO_RAM_SWEEP_RESULT *Result);
+
+/** Release the verified extent exactly once after LoadImage. Recheck HOB,
+    GCD, page permissions and conventional coverage before StartImage. */
+CONST CHAR8 *OppoReleaseRamHigh (EFI_SYSTEM_TABLE *System, UINT64 *ConventionalBytes);
 #endif
 
 #ifdef OPPO_QEMU_SSPM_SWEEP
@@ -85,7 +90,7 @@ EFI_STATUS EFIAPI OppoCheckLinuxTailMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN
                                         UINTN Stride, UINT32 Version);
 
 /** Same reservations and tails, plus complete volatile high RAM.
-    Before the sweep, SEC must own the entire extent as loader data. */
+    Through LoadImage the entire extent must remain SEC loader data. */
 EFI_STATUS EFIAPI OppoCheckLinuxHighMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN Bytes,
                                         UINTN Stride, UINT32 Version, BOOLEAN Pinned);
 

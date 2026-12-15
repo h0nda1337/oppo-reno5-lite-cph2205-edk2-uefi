@@ -35,7 +35,7 @@ STATIC UINT32 DeadlineSeconds (VOID)
 STATIC BOOLEAN LabIdentityValid (VOID)
 {
 #ifdef OPPO_LINUX_HIGH_LAB
-  STATIC CONST volatile CHAR8 HighIdentity[] = "OPPO_BDS_LINUX_HIGH_PIN_V1";
+  STATIC CONST volatile CHAR8 HighIdentity[] = "OPPO_BDS_LINUX_HIGH_PIN_V2";
   if (HighIdentity[0] != 'O' || !FeaturePcdGet (PcdNativeLinuxTailLab)) return FALSE;
 #endif
   if (FeaturePcdGet (PcdNativeLinuxTailLab)) {
@@ -372,6 +372,16 @@ STATIC VOID EFIAPI Entry (EFI_BDS_ARCH_PROTOCOL *This)
   DEBUG ((DEBUG_INFO, "BDS HII database=%r font=%r string=%r\n", HiiDatabase, HiiFont, HiiString));
   DEBUG ((DEBUG_INFO, "BDS IRQ=%u event=%r timer=%r counter fallback=%u\n",
           (UINT32)ArmGetInterruptState (), mEventStatus, mTimerStatus, (UINT32)mCounterDeadlineReady));
+#ifdef OPPO_LINUX_HIGH_LAB
+  // A failed or returning diagnostic should not wait the entire 30-minute
+  // transfer deadline. Leave the error visible for one minute.
+  DEBUG ((DEBUG_INFO, "RAM HIGH RETURNED. RESET REQUEST IN 60 SECONDS\n"));
+  for (UINTN I = 0; I < 600; I++) {
+    CheckDeadline ();
+    gBS->Stall (100000);
+  }
+  Timeout (NULL, NULL);
+#endif
   for (;;) {
     CheckDeadline ();
     gBS->Stall (100000);

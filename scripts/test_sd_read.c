@@ -37,11 +37,26 @@ STATIC UINTN mFlowRecords, mMapCalls, mTailRejections;
 typedef struct {EFI_MEMORY_DESCRIPTOR Desc; UINT64 Padding;} MAP_ENTRY;
 enum { SSPM_ROW=32, TAIL_ROWS=33, FIRST_LIVE_FAILURE=33,
 #ifdef OPPO_LINUX_HIGH_LAB
-       BOOT_ROWS=34, BAD_QUERY=46, BOOT_MIB=406
+       BOOT_ROWS=34, BAD_QUERY=48, MODES=5
 #else
-       BOOT_ROWS=33, BAD_QUERY=43, BOOT_MIB=310
+       BOOT_ROWS=33, BAD_QUERY=43, MODES=4
 #endif
 };
+STATIC BOOLEAN mFailRelease;
+STATIC UINTN mReleaseCalls;
+#ifdef OPPO_LINUX_HIGH_LAB
+STATIC EFI_SYSTEM_TABLE mSystem;
+EFI_SYSTEM_TABLE *gST=&mSystem;
+CONST CHAR8 *OppoReleaseRamHigh(EFI_SYSTEM_TABLE *St,UINT64 *Conventional)
+{
+  assert(St==gST && mLinuxTail && mAlive && mFlow.Stage==OPPO_BOOT_LOAD_RETURNED);
+  assert(mMapCalls==4 && mReleaseCalls==0 && !mStarts && !mTailRejections);
+  assert(*Conventional==310ULL*SIZE_1MB && mLoaded.LoadOptionsSize && mLoaded.LoadOptions);
+  mReleaseCalls++;
+  *Conventional=mFailRelease ? 0 : 406ULL*SIZE_1MB;
+  return mFailRelease ? "injected release failure" : NULL;
+}
+#endif
 
 STATIC VOID TailMap(MAP_ENTRY *Map)
 {
@@ -259,7 +274,8 @@ STATIC EFI_STATUS ExpectedMap(VOID)
 VOID EFIAPI OppoDebugRecordBootFlow(CONST OPPO_BOOT_FLOW *Flow)
 {
   assert(Flow && Flow->Stage==mFlow.Stage+1 && Flow->MapStatus==ExpectedMap());
-  assert(Flow->ConventionalBytes==(EFI_ERROR(ExpectedMap()) ? 0ULL : (mLinuxTail ? BOOT_MIB : 32ULL)*SIZE_1MB));
+  UINT64 MiB=mLinuxTail ? (mReleaseCalls ? 406ULL : 310ULL) : 32ULL;
+  assert(Flow->ConventionalBytes==(EFI_ERROR(ExpectedMap()) ? 0ULL : MiB*SIZE_1MB));
   mFlow=*Flow;mFlowRecords++;
 }
 STATIC EFI_STATUS EFIAPI MemoryMap(UINTN *Bytes,EFI_MEMORY_DESCRIPTOR *Map,UINTN *Key,
@@ -283,7 +299,7 @@ STATIC EFI_STATUS EFIAPI MemoryMap(UINTN *Bytes,EFI_MEMORY_DESCRIPTOR *Map,UINTN
     MAP_ENTRY *Rows=(VOID *)Map;
     TailMap(Rows);
 #ifdef OPPO_LINUX_HIGH_LAB
-    Rows[TAIL_ROWS]=(MAP_ENTRY){.Desc={.Type=EfiConventionalMemory,.PhysicalStart=OPPO_HIGH_GAP_BASE,
+    Rows[TAIL_ROWS]=(MAP_ENTRY){.Desc={.Type=EfiLoaderData,.PhysicalStart=OPPO_HIGH_GAP_BASE,
       .NumberOfPages=24576,.Attribute=EFI_MEMORY_WB}};
 #endif
     assert(mAlive ? mFlow.Stage==OPPO_BOOT_LOAD_RETURNED && mMapCalls==4 : mMapCalls==2);
@@ -292,6 +308,13 @@ STATIC EFI_STATUS EFIAPI MemoryMap(UINTN *Bytes,EFI_MEMORY_DESCRIPTOR *Map,UINTN
       case 43: Rows[TAIL_ROWS].Desc.NumberOfPages--; break;
       case 44: Rows[TAIL_ROWS].Desc.Type=EfiReservedMemoryType; break;
       case 45: Rows[TAIL_ROWS].Desc.Attribute|=EFI_MEMORY_RUNTIME; break;
+      case 46: Rows[TAIL_ROWS].Desc.Type=EfiConventionalMemory; break;
+      case 47:
+        Rows[TAIL_ROWS].Desc.NumberOfPages--;
+        Rows[BOOT_ROWS]=(MAP_ENTRY){.Desc={.Type=EfiACPIReclaimMemory,.PhysicalStart=0x1a5fff000ULL,
+          .NumberOfPages=1,.Attribute=EFI_MEMORY_WB}};
+        *Bytes+=sizeof(MAP_ENTRY);
+        break;
 #endif
       case 33: Rows[0].Desc.NumberOfPages--; break;
       case 34: Rows[31].Desc.NumberOfPages--; break;
@@ -401,6 +424,7 @@ STATIC EFI_STATUS EFIAPI Start(EFI_HANDLE Child, UINTN *Bytes, CHAR16 **Data)
   assert(mFlow.Stage==OPPO_BOOT_START_ACTIVE && mFlow.LoadStatus==EFI_SUCCESS && mFlow.StartStatus==EFI_NOT_STARTED);
   if(mLinuxTail) {
 #ifdef OPPO_LINUX_HIGH_LAB
+    assert(mReleaseCalls==1 && !mFailRelease);
     STATIC CONST CHAR16 Options[]=L"initrd=\\EFI\\OPPO\\HIGH\\INITRD.GZ acpi=force efi=debug maxcpus=1 "
                                   L"rdinit=/init ro noresume console=tty0 quiet panic=15 -- ram-high";
 #else
@@ -418,7 +442,7 @@ STATIC EFI_STATUS EFIAPI Start(EFI_HANDLE Child, UINTN *Bytes, CHAR16 **Data)
 STATIC EFI_STATUS EFIAPI Unload(EFI_HANDLE Child)
 {
   assert(Child==(VOID *)4 && mAlive && !mStarts && !mUnloads);
-  assert(mScenario==9 || (mLinuxRam && mScenario==32) || (mLinuxTail && mTailRejections==1));
+  assert(mScenario==9 || (mLinuxRam && mScenario==32) || (mLinuxTail && mTailRejections==1) || mFailRelease);
   mAlive=FALSE;mUnloads++;return EFI_SUCCESS;
 }
 STATIC EFI_STATUS EFIAPI Locate(EFI_GUID *Guid, VOID *Registration, VOID **Out)
@@ -481,8 +505,10 @@ int main(void)
   mBoot.GetMemoryMap=MemoryMap;
   mFs.OpenVolume=Volume;mRoot.Open=Open;mRoot.Close=Close;mFile.Close=Close;mFile.Read=Read;
   UINTN cases=0;
-  for(UINTN mode=0;mode<4;mode++) for(mScenario=mode==3 ? 23 : 0;mScenario<=(mode>=2 ? BAD_QUERY : 32);mScenario++) {
-    if(mode==3 && mScenario==32)continue;
+  for(UINTN mode=0;mode<MODES;mode++) for(mScenario=mode==3 ? 23 : 0;mScenario<=(mode>=2 ? BAD_QUERY : 32);mScenario++) {
+    if((mode==3 && mScenario==32) || (mode==4 && mScenario!=7))continue;
+    mFailRelease=mode==4;
+    mReleaseCalls=0;
     mLinuxRam=mode!=0;
     mLinuxTail=mode>=2;
     mFailAfterLoad=mode==3;
@@ -505,8 +531,12 @@ int main(void)
     BOOLEAN MapRejected=mLinuxTail && mScenario>=23 && !WrongMedium;
     BOOLEAN BeforeLoad=MapRejected && !mFailAfterLoad;
     assert(mLoads==(ReachedMap && !BeforeLoad ? 1U : 0U));
-    assert(mStarts==(mScenario==7 || mScenario==13 || (mScenario>=23 && !WrongMedium && !MapRejected) ? 1U : 0U));
-    assert(mUnloads==(mScenario==9 || WrongMedium || mFailAfterLoad ? 1U : 0U));
+    assert(mStarts==((mScenario==7 && !mFailRelease) || mScenario==13 ||
+                     (mScenario>=23 && !WrongMedium && !MapRejected) ? 1U : 0U));
+    assert(mUnloads==(mScenario==9 || WrongMedium || mFailAfterLoad || mFailRelease ? 1U : 0U));
+#ifdef OPPO_LINUX_HIGH_LAB
+    assert(mReleaseCalls==(mLinuxTail && (mStarts || mFailRelease) ? 1U : 0U));
+#endif
     assert(mTailRejections==(MapRejected ? 1U : 0U));
     if(MapRejected) {
       UINTN Calls=(mScenario<=26 || mScenario==BAD_QUERY) ? 1U : 2U;

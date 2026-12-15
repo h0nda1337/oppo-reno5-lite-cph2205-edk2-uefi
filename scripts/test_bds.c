@@ -40,6 +40,9 @@ enum {
   TailShortPlan, TailPartial, TailHigh, TailOccupied, TailExcluded, TailEnd
 };
 STATIC UINTN mTailStalls,mHobCalls,mVerifyCalls,mExclusionCalls;
+#ifdef OPPO_LINUX_HIGH_LAB
+STATIC UINTN mReturnStalls;
+#endif
 EFI_STATUS OppoAcpiPrepareForOs(VOID) {assert(mSdAcpi && mSdCalls==0);mPlatformCalls++;return mMemoryCase==6?EFI_COMPROMISED_DATA:EFI_SUCCESS;}
 VOID OppoSdReadLab(EFI_HANDLE Parent)
 {
@@ -287,6 +290,12 @@ STATIC EFI_STATUS EFIAPI Stall(UINTN Microseconds)
     mTailStalls++;
     return EFI_SUCCESS;
   }
+#ifdef OPPO_LINUX_HIGH_LAB
+  if(mMemoryCase==TailOk && mScenario!=0 && mScenario!=4) {
+    assert(++mReturnStalls<=600);
+    return EFI_SUCCESS;
+  }
+#endif
   if(mScenario==0 || mScenario==4) { assert(mSetTimer && mNotify);mEventFired=TRUE;mNotify((EFI_EVENT)(UINTN)5,NULL); }
   mCounter=mCounterStart+mCounterTicks;return EFI_SUCCESS;
 }
@@ -315,6 +324,9 @@ int main(void)
     mHandoff=(BOOLEAN)(mMemoryCase==7);
     mLinuxRam=mLinuxTail=(BOOLEAN)(mMemoryCase>=TailOk);
     mTailStalls=mHobCalls=mVerifyCalls=mExclusionCalls=0;
+#ifdef OPPO_LINUX_HIGH_LAB
+    mReturnStalls=0;
+#endif
     mSdRead=mSdBoot=mSdFast=mSdAcpi=(BOOLEAN)(mMemoryCase==5 || mMemoryCase==6 || mLinuxTail);
     mExtraMemory=(BOOLEAN)(mMemoryCase==1 || mSdAcpi);
     mAcpiLab=(BOOLEAN)(mMemoryCase>=2 && mMemoryCase<=4);
@@ -343,6 +355,9 @@ int main(void)
     assert(mClears==(ExpectConsole() || mScenario==6?1U:0U));
     assert(mModeSets==(mScenario<=6 || mScenario>=12?1U:0U));
     assert(mEventFired==(mMemoryCase<=TailOk && (mScenario==0 || mScenario==4)));
+#ifdef OPPO_LINUX_HIGH_LAB
+    assert(mReturnStalls==((mMemoryCase==TailOk && !mEventFired) ? 600U : 0U));
+#endif
     assert(mClosed==(mScenario==2?1U:0U));
     assert(mCounterDeadlineReady==(mScenario!=4) && mSystem.Hdr.CRC32==0x1234);
     if(mCounterDeadlineReady)assert(mCounterTicks==13000000ULL*(mExtraMemory ? 1800ULL : 90ULL));

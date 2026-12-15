@@ -66,6 +66,7 @@ python3 "$src/run.py" qemu-system-aarch64 -machine "$machine" "${args[@]}" \
   -device usb-storage,bus=xhci.0,port=1.3,drive=media,bootindex=1
 grep -Eq '^PASS RAM tails: .* KiB: 317436$' result.txt
 grep -Fq 'PASS high pin: 4 invalid HOBs rejected, 317440 low + 98304 high KiB, two patterns and reallocation' result.txt
+grep -Fq 'PASS high release: ACPI page excluded, changed HOB and stale proof rejected, one release' result.txt
 grep -Fq 'PASS stage-one translation: mapped RAM and unmapped guest address' result.txt
 grep -Eq '^PASS simulated SSPM: .* KiB: 322368$' result.txt
 if [[ "$memory" == 6208M ]]; then

@@ -460,16 +460,14 @@ STATIC CONST CHAR8 *VerifyRam (EFI_SYSTEM_TABLE *St, CONST OPPO_ADDITIONAL_MEMOR
       Result->LastAddress = R.Base;
     }
   }
+  // Release only the low allocations here. Keep SEC's named high allocation
+  // out of the allocator through ACPI installation and the EFI image load.
+  if (!RefreshMap (Boot, NULL) || !DisjointMap ()) return "released map";
   if (!Failure && HighOwner) {
     Result->LastAddress = OPPO_HIGH_GAP_BASE;
-    if (Result->VerifiedHighBytes != OPPO_HIGH_GAP_SIZE || Result->VerifiedLowBytes != Plan->TotalBytes)
-      return "high incomplete";
-    if (EFI_ERROR (Boot->FreePages (OPPO_HIGH_GAP_BASE, EFI_SIZE_TO_PAGES (OPPO_HIGH_GAP_SIZE))))
-      return "high release";
-    Count++;
-    Owned++;
+    if (Result->VerifiedHighBytes != OPPO_HIGH_GAP_SIZE || Result->VerifiedLowBytes != Plan->TotalBytes ||
+        !TypeCovers (mSweepRuns[Count], EfiLoaderData)) return "high incomplete";
   }
-  if (!RefreshMap (Boot, NULL) || !DisjointMap ()) return "released map";
   for (UINTN I = Count - Owned; I < Count; I++) {
     if (!TypeCovers (mSweepRuns[I], EfiConventionalMemory)) {
       Result->LastAddress = mSweepRuns[I].Base;
@@ -498,10 +496,44 @@ CONST CHAR8 *OppoVerifyRamTails (EFI_SYSTEM_TABLE *St, CONST OPPO_ADDITIONAL_MEM
 }
 
 #if defined (OPPO_LINUX_HIGH_LAB) || defined (OPPO_QEMU_HIGH_SWEEP)
+STATIC EFI_SYSTEM_TABLE *mVerifiedHighOwner;
+
 CONST CHAR8 *OppoVerifyRamHigh (EFI_SYSTEM_TABLE *St, CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
                                OPPO_RAM_SWEEP_RESULT *Result)
 {
-  return VerifyRam (St, Plan, SweepTails, &gOppoRamSweepPlanGuid, Result);
+  if (mVerifiedHighOwner) return "high already held";
+  CONST CHAR8 *Failure = VerifyRam (St, Plan, SweepTails, &gOppoRamSweepPlanGuid, Result);
+  if (!Failure) mVerifiedHighOwner = St;
+  return Failure;
+}
+
+CONST CHAR8 *OppoReleaseRamHigh (EFI_SYSTEM_TABLE *St, UINT64 *ConventionalBytes)
+{
+  OPPO_RAM_SWEEP_RESULT Check = {0};
+  OPPO_MEMORY_RANGE High = {OPPO_HIGH_GAP_BASE, OPPO_HIGH_GAP_SIZE};
+  if (!St || mVerifiedHighOwner != St || !ConventionalBytes) return "high not verified";
+  // Consume the proof once, including on error. No retry from stale state.
+  mVerifiedHighOwner = NULL;
+  *ConventionalBytes = 0;
+  EFI_BOOT_SERVICES *Boot = St->BootServices;
+  if (!RefreshMap (Boot, NULL) || !DisjointMap ()) return "high held map";
+  mSweepRuns[0] = High;
+  CONST CHAR8 *Failure = VerifySweepMappings (St, 1, &gOppoRamSweepPlanGuid, &Check);
+  if (Failure) return Failure;
+  if (Boot->FreePages (High.Base, EFI_SIZE_TO_PAGES (High.Length)) != EFI_SUCCESS)
+    return "high release";
+  UINT64 Total;
+  if (!RefreshMap (Boot, &Total) || !DisjointMap () || !TypeCovers (High, EfiConventionalMemory))
+    return "high released coverage";
+#ifdef OPPO_LINUX_HIGH_LAB
+  // Recheck all board-specific reservations without allocating from the
+  // newly available range. The EFI stub will obtain its own final map key.
+  if (OppoCheckLinuxHighMap ((CONST VOID *)mStorage, mBytes, mStride,
+                             EFI_MEMORY_DESCRIPTOR_VERSION, FALSE) != EFI_SUCCESS)
+    return "high released map";
+#endif
+  *ConventionalBytes = Total;
+  return NULL;
 }
 #endif
 

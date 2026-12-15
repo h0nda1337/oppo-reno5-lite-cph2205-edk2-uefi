@@ -423,7 +423,7 @@ done
 python3 -B -m unittest discover -s scripts -p 'test_*.py'
 ```
 
-Revisar `.build/native/sd-linux-high-lab/OPPONATIVE.fd` con el inspector de laboratorio. Para la pila, aplicar `scripts/check_sec_stack.py` al desensamblado del SEC de esa misma compilación. El medio incluye sólo `EFI/OPPO/HIGH/LINUX.EFI` e `INITRD.GZ`. El programa `RESERVE.EFI` pertenece a la máquina virtual. Linux conserva `maxcpus=1` en las cuatro configuraciones.
+Revisar `.build/native/sd-linux-high-lab/OPPONATIVE.fd` con el inspector de laboratorio. Para la pila, aplicar `scripts/check_sec_stack.py` al desensamblado del SEC de esa misma compilación. El medio incluye sólo `EFI/OPPO/HIGH/LINUX.EFI` e `INITRD.GZ`. El programa `RESERVE.EFI` pertenece a la máquina virtual. La versión V2 del [perfil alto](HARDWARE_VALIDATION.md#reserva-alta-durante-la-carga-de-linux) mantiene la franja asignada durante `LoadImage`. El ensayo de QEMU debe mostrar `PASS high pin` y `PASS high release`. Linux conserva `maxcpus=1` en las cuatro configuraciones.
 
 El validador de la transcripción física es `python3 -B scripts/linux_ram_accounting.py --high < medidas.txt`. Exige las doce líneas, `GAP 98304` y `HELD 0`, comprueba las reservas, calcula los cambios respecto al control de 31 franjas y señala cualquier residuo. La salida virtual con una banda SSPM de 524 288 KiB se procesa por separado.
 

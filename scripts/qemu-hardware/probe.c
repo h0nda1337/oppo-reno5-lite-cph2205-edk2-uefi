@@ -142,10 +142,36 @@ static VOID CheckHighSweep (EFI_SYSTEM_TABLE *Table, CONST OPPO_ADDITIONAL_MEMOR
   CONST CHAR8 *Failure = OppoVerifyRamHigh (&Shadow, Tails, &Sweep);
   if (Failure) { Report ("FAIL high test: "); Fail (Failure); }
   if (Sweep.VerifiedHighBytes != OPPO_HIGH_GAP_SIZE || Sweep.VerifiedLowBytes != Tails->TotalBytes ||
-      Sweep.OccupiedBytes || EFI_ERROR (Boot->AllocatePages (AllocateAddress, EfiLoaderData, Pages, &Base)) ||
+      Sweep.OccupiedBytes) Fail ("FAIL high sweep accounting\n");
+  UINT64 Conventional = 0;
+  if (!OppoReleaseRamHigh (Table, &Conventional) || !OppoVerifyRamHigh (&Shadow, Tails, &Sweep))
+    Fail ("FAIL high release context or repeated sweep\n");
+  // Replay the exact last page observed in the CPH2205 ACPI conflict.
+  // A fresh one-page allocation with the same upper limit must go lower.
+  EFI_PHYSICAL_ADDRESS Target = OPPO_SSMR_BASE - EFI_PAGE_SIZE;
+  if (!EFI_ERROR (Boot->AllocatePages (AllocateAddress, EfiACPIReclaimMemory, 1, &Target)))
+    Fail ("FAIL ACPI entered held high extent\n");
+  Target = OPPO_SSMR_BASE - 1;
+  if (Boot->AllocatePages (AllocateMaxAddress, EfiACPIReclaimMemory, 1, &Target) != EFI_SUCCESS ||
+      Target > OPPO_HIGH_GAP_BASE - EFI_PAGE_SIZE) Fail ("FAIL ACPI placement\n");
+  volatile UINT64 *AcpiWord = (VOID *)(UINTN)Target;
+  *AcpiWord = 0xfeed010203040506ULL;
+  // A changed allocation HOB must block FreePages and invalidate the proof.
+  Hold->AllocDescriptor.Name.Data1 ^= 1;
+  if (!OppoReleaseRamHigh (&Shadow, &Conventional)) Fail ("FAIL changed high owner on release\n");
+  Hold->AllocDescriptor.Name.Data1 ^= 1;
+  if (!OppoReleaseRamHigh (&Shadow, &Conventional)) Fail ("FAIL stale high proof\n");
+  Failure = OppoVerifyRamHigh (&Shadow, Tails, &Sweep);
+  if (Failure) { Report ("FAIL high recheck: "); Fail (Failure); }
+  Failure = OppoReleaseRamHigh (&Shadow, &Conventional);
+  if (Failure) { Report ("FAIL late high release: "); Fail (Failure); }
+  if (!Conventional || !OppoReleaseRamHigh (&Shadow, &Conventional) ||
+      *AcpiWord != 0xfeed010203040506ULL || EFI_ERROR (Boot->FreePages (Target, 1)) ||
+      EFI_ERROR (Boot->AllocatePages (AllocateAddress, EfiLoaderData, Pages, &Base)) ||
       Base != OPPO_HIGH_GAP_BASE || EFI_ERROR (Boot->FreePages (Base, Pages)))
     Fail ("FAIL high coverage or reallocation\n");
   Report ("PASS high pin: 4 invalid HOBs rejected, 317440 low + 98304 high KiB, two patterns and reallocation\n");
+  Report ("PASS high release: ACPI page excluded, changed HOB and stale proof rejected, one release\n");
 }
 
 // Sentinels use fixed offsets independent of the firmware geometry helper.

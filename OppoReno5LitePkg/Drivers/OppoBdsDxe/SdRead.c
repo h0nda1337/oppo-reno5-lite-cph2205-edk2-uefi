@@ -84,7 +84,7 @@ STATIC VOID SnapshotMemory (OPPO_BOOT_FLOW *Flow)
   }
   if (FeaturePcdGet (PcdNativeLinuxTailLab) && Flow->MapStatus == EFI_SUCCESS) {
 #ifdef OPPO_LINUX_HIGH_LAB
-    Flow->MapStatus = OppoCheckLinuxHighMap (Map, Bytes, Step, Version, FALSE);
+    Flow->MapStatus = OppoCheckLinuxHighMap (Map, Bytes, Step, Version, TRUE);
 #else
     Flow->MapStatus = OppoCheckLinuxTailMap (Map, Bytes, Step, Version);
 #endif
@@ -170,6 +170,17 @@ STATIC VOID BootFromSd (EFI_HANDLE Parent, EFI_HANDLE Medium)
     gBS->UnloadImage (Child);
     return;
   }
+#ifdef OPPO_LINUX_HIGH_LAB
+  if (FeaturePcdGet (PcdNativeLinuxTailLab)) {
+    CONST CHAR8 *Failure = OppoReleaseRamHigh (gST, &Flow.ConventionalBytes);
+    if (Failure) {
+      DEBUG ((DEBUG_ERROR, "LINUX HIGH RELEASE REJECTED %a\n", Failure));
+      gBS->UnloadImage (Child);
+      return;
+    }
+    DEBUG ((DEBUG_INFO, "LINUX HIGH RELEASED %Lu KiB AFTER LOADIMAGE\n", OPPO_HIGH_GAP_SIZE / 1024));
+  }
+#endif
   Flow.Stage = OPPO_BOOT_START_ACTIVE;
   OppoDebugRecordBootFlow (&Flow);
   Status = gBS->StartImage (Child, NULL, NULL);

@@ -6,6 +6,8 @@ La fase 2 optimizará MSDC1 una vez validada la primera. Los nuevos intentos de
 WinPE y Windows 11 ARM64 quedan suspendidos hasta completar ambas fases.
 [Roadmap y criterios de aceptación](docs/ROADMAP.md)
 
+**Corrección en PC.** La [segunda versión del ensayo](docs/HARDWARE_VALIDATION.md#reserva-alta-durante-la-carga-de-linux) conserva los 96 MiB durante la publicación de ACPI y la carga de la imagen. En QEMU se reprodujo la solicitud de la última página del intervalo y se comprobó que permanecía fuera del alcance del asignador hasta la liberación final. Falta comprobar `MemTotal` en la placa.
+
 **Prueba de RAM alta con EDK2, 15 de diciembre de 2026.** El OPPO [verificó los 96 MiB adicionales y los 310 MiB de control](docs/HARDWARE_VALIDATION.md#barrido-alto-en-el-cph2205). ACPI utilizó la última página alta después del barrido y el control del mapa detuvo la carga de Linux. Esta prueba aún no aporta una nueva medición de RAM utilizable.
 
 **RAM alta en el OPPO, 15 de diciembre de 2026.** El [kernel de recovery del CPH2205](docs/HARDWARE_VALIDATION.md#reservas-del-kernel-de-recovery-en-el-cph2205) solicitó los **96 MiB** anteriores a SSMR para los metadatos de las páginas. El mismo arranque confirmó las seis asignaciones dinámicas y registró 5 956 240 KiB en Linux con el inicio mínimo. Esta prueba usó la ruta de recovery. El último resultado de EDK2 sigue siendo **3 617 740 KiB**. En [QEMU con EFI](docs/HARDWARE_VALIDATION.md#los-96-mib-anteriores-a-ssmr), exponer la franja aumentó la RAM utilizable en 98 112 KiB.
