@@ -528,6 +528,28 @@ El [modelo](../scripts/inspect_lk_memory.py) deduce la dirección antes de compa
 
 En los seis casos, la RAM baja de EFI se mantuvo en 2 423 808 KiB y la cuenta de Linux cerró con residuo cero. Al exponer toda la franja, la diferencia entre el aumento de EFI y el de Linux fue de 192 KiB. Los mapas de QEMU tienen descriptores para toda la zona. En el perfil físico anterior, el espacio de 96 MiB queda fuera del plan. **El incremento simulado no se suma al resultado del OPPO.** [Reproducir la prueba](BUILD.md#intervalo-alto-anterior-a-ssmr) · [Contadores y SHA-256 de las seis ejecuciones de QEMU](../evidence/linux-ram-high-gap-qemu-2026-12-14.json)
 
+### Segundo banco medido en el CPH2205
+
+El 15 de diciembre de 2026 el CPH2205 arrancó el perfil `sd-linux-rank-lab` desde recovery con EDK2 nativo y Linux ARM64 desde la microSD. La [pantalla del firmware](../evidence/linux-rank-cph2205-2026-12-15.json) mostró `RAM RANK PASS`. Se comprobaron 579 584 KiB bajos y 98 304 KiB altos con 0 KiB ocupados. El total de **662 MiB** incluye las 31 franjas de control, el bloque del segundo banco y los 96 MiB altos. ACPI se publicó y se leyó de vuelta con el RSDP en `0x19f719000`. La microSD alcanzó `ReadyToBoot` y Linux mostró los [doce renglones del informe](../evidence/linux-rank-cph2205-2026-12-15.txt).
+
+| Medida en KiB | Control de 96 MiB | Con el segundo banco | Cambio |
+| --- | ---: | ---: | ---: |
+| EFI general bajo 4 GiB | 1 187 776 | 1 449 920 | +262 144 |
+| EFI general desde 4 GiB | 2 717 892 | 2 717 892 | 0 |
+| EFI general total | 3 905 668 | 4 167 812 | +262 144 |
+| RAM presente en Linux | 4 045 212 | 4 307 356 | +262 144 |
+| Reserva inicial | 334 872 | 339 484 | +4 612 |
+| Liberada tras el inicio | 3 464 | 3 468 | +4 |
+| **Linux `MemTotal`** | **3 713 804** | **3 971 340** | **+257 536** |
+
+La cuenta `4 307 356 − 339 484 + 332 + 3 136 = 3 971 340 KiB` cierra sin residuo. Los **256 MiB** del intervalo `[0xc0000000, 0xd0000000)` figuran como RAM general, sin páginas retenidas. La reserva neta creció 4,5 MiB, así que Linux ganó **251,5 MiB**, 4 MiB menos que en QEMU. La pantalla permite cuantificar esa diferencia. Para repartirla entre componentes se necesita el detalle de las asignaciones del kernel.
+
+**Dos páginas altas identificadas.** En este arranque, `GAP 98296` y `X 8 N 1` cubren los 98 304 KiB. El único descriptor adicional es de tipo 9 (`EfiACPIReclaimMemory`), con atributos `0x9`. El contador de RAM general de EFI lo excluye. Esta clasificación explica el mismo desfase numérico que se observó en el control. La pantalla anterior no incluía el tipo y tampoco se deduce de la nueva qué objeto ocupa esas dos páginas. El RSDP está fuera del intervalo.
+
+El valor de `SSMR` se mantuvo en 409 600 KiB y `F` en 1 024 KiB. `B`, `P`, `S` y `REACH` marcaron cero. CMA y SWIOTLB conservaron 65 536 KiB cada uno. La prueba arranca Linux con `maxcpus=1` y conserva las exclusiones de la placa. La validación se limita a este arranque.
+
+**Restauración.** La batería marcó 100 % al inicio y al final. Fastboot confirmó la escritura de la copia original de recovery verificada por SHA-256. ADB confirmó el arranque de ColorOS F.72. Se comprobó el contenido de los dos archivos temporales antes de retirarlos, la ausencia de la carpeta de prueba y la huella del cargador previo de la microSD. No se releyó la partición recovery.
+
 ### Segundo banco y dos reservas temporales en PC
 
 El perfil experimental `sd-linux-rank-lab` conserva los [controles del ensayo de 96 MiB](#linux-con-los-96-mib-altos-en-el-cph2205). Su única ampliación de RAM es el intervalo `[0xc0000000, 0xd0000000)`. El plan de SEC suma 4 095 968 KiB en 40 intervalos. Ese total describe los intervalos adicionales de SEC y no equivale a `MemTotal`.
@@ -543,7 +565,7 @@ La prueba con el árbol capturado y los casos sintéticos rechazó un bloque rec
 | 128 MiB | 131 072 KiB | 0 | 130 808 KiB | 130 816 KiB |
 | 256 MiB | 262 144 KiB | 0 | 261 632 KiB | 261 632 KiB |
 
-Los [doce arranques de Linux en QEMU](../evidence/linux-rank-qemu-2026-12-15.json) usaron AAVMF con 2 y 8 CPU virtuales, `maxcpus=1` y los mismos cuatro binarios. Las cuatro comparaciones mantuvieron intactos los 96 MiB altos y cerraron con residuo cero. El aumento de **255,5 MiB** corresponde a la simulación. En la placa hace falta comprobar cuánto cambia `MemTotal` y clasificar los 8 KiB pendientes del ensayo anterior.
+Los [doce arranques de Linux en QEMU](../evidence/linux-rank-qemu-2026-12-15.json) usaron AAVMF con 2 y 8 CPU virtuales, `maxcpus=1` y los mismos cuatro binarios. Las cuatro comparaciones mantuvieron intactos los 96 MiB altos y cerraron con residuo cero. El aumento de **255,5 MiB** corresponde a la simulación. [Resultado en la placa](#segundo-banco-medido-en-el-cph2205)
 
 La compilación ARM64 produjo un FD de 8 MiB con SHA-256 `3d84f4765a325a22313ca403ab534367665634c87c54834eb64afe6f40897fcf`. El [análisis de pila](../scripts/check_sec_stack.py) incluyó las llamadas a los visitantes de nodos y de propiedades. Calculó un máximo de 13 536 bytes de los 16 384 disponibles en SEC. Dos reconstrucciones independientes de los archivos de diagnóstico dieron las mismas huellas. El empaquetado verificó el transporte, el pie AVB con algoritmo `NONE` y el hash de la imagen. El candidato carece de firma del fabricante. [Reproducción en PC](BUILD.md#ensayo-de-los-primeros-256-mib-del-segundo-banco)
 
@@ -573,7 +595,7 @@ El 15 de diciembre de 2026, el OPPO arrancó desde microSD con el perfil alto V2
 
 La suma `4 045 212 − 334 872 + 328 + 3 136` explica exactamente el total. La ganancia útil fue de **93,8125 MiB**. La reserva inicial creció 2 048 KiB más que en el ensayo virtual de 98 112 KiB de ganancia. La pantalla no desglosa qué asignación causó esa diferencia. CMA y SWIOTLB conservaron 65 536 KiB cada uno. SSMR mantuvo sus 409 600 KiB y SSPM su MiB fijo. `BAND`, `PREFIX`, `SPLIT` y `REACH` quedaron a cero.
 
-**Dos páginas pendientes de clasificar.** La cantidad global de EFI creció en 98 304 KiB, pero el solapamiento con `[0x1a0000000, 0x1a6000000)` que Linux contó como RAM general fue de 98 296 KiB. `HELD 0` indica que tampoco encontró páginas de tipo reservado sin el atributo de runtime en esa franja. La diferencia de 8 KiB queda fuera de ambos contadores. La lista de descriptores puede cambiar entre `StartImage` y la salida de los servicios de arranque. Hace falta identificar el tipo y los atributos de esas dos páginas para explicar la diferencia local. Los 8 KiB no se suman al total ni se descuentan otra vez. La comprobación estricta `--high` sigue rechazando esta cobertura parcial. [Reproducir la comparación](BUILD.md#medición-de-la-franja-alta-en-el-teléfono).
+**Dos páginas pendientes de clasificar.** La cantidad global de EFI creció en 98 304 KiB, pero el solapamiento con `[0x1a0000000, 0x1a6000000)` que Linux contó como RAM general fue de 98 296 KiB. `HELD 0` indica que tampoco encontró páginas de tipo reservado sin el atributo de runtime en esa franja. La diferencia de 8 KiB queda fuera de ambos contadores. La lista de descriptores puede cambiar entre `StartImage` y la salida de los servicios de arranque. Hace falta identificar el tipo y los atributos de esas dos páginas para explicar la diferencia local. Los 8 KiB no se suman al total ni se descuentan otra vez. La comprobación estricta `--high` sigue rechazando esta cobertura parcial. [Reproducir la comparación](BUILD.md#medición-de-la-franja-alta-en-el-teléfono). La [prueba posterior del segundo banco](#segundo-banco-medido-en-el-cph2205) reprodujo la diferencia y registró el tipo.
 
 **Regreso a Android.** Fastboot confirmó la escritura del recovery original cotejado por SHA-256 y se comprobó el inicio completo de ColorOS F.72 con 100 % de batería. Se retiraron los dos archivos temporales de la microSD después de comprobar sus huellas y la del cargador preexistente. ADB no permitió una lectura independiente de la partición. Esta prueba mide un arranque del perfil de laboratorio. Quedan pendientes la repetición y la estabilidad con carga prolongada.
 

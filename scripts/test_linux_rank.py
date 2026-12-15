@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-"""Synthetic rank rows and the saved AAVMF control groups. No device I/O."""
+"""Physical rank transcription, synthetic rows and AAVMF control groups. No device I/O."""
 from copy import deepcopy
 import json
 from pathlib import Path
@@ -30,6 +30,33 @@ def inputs():
 
 
 class RankScreenTests(unittest.TestCase):
+    def test_physical_display_is_distinct_from_simulation(self):
+        folder = Path(__file__).resolve().parents[1] / 'evidence'
+        photo = json.loads((folder / 'linux-rank-cph2205-2026-12-15.json').read_text(encoding='utf-8'))
+        self.assertEqual(photo['transcription'], 'linux-rank-cph2205-2026-12-15.txt')
+        result = check_phone_rank((folder / photo['transcription']).read_text(encoding='ascii').splitlines())
+        self.assertEqual(photo['ram_rank'], 'PASS')
+        self.assertEqual(photo['occupied_kib'], 0)
+        self.assertEqual(photo['plan_kib'], photo['verified_low_kib'] + photo['verified_high_kib'])
+        self.assertEqual(photo['verified_low_kib'], result['tail_efi_kib'] + result['rank_efi_kib'])
+        self.assertEqual(photo['verified_high_kib'], result['high_gap_kib'] + result['high_other_kib'])
+        self.assertEqual(result['residual_kib'], 0)
+        self.assertEqual(result['high_other_type'], 9)
+        self.assertEqual(result['high_other_count'], 1)
+        self.assertEqual(result['high_other_attributes'], '0x0000000000000009')
+        self.assertEqual(result['delta_high_control_kib'], 257536)
+        self.assertEqual(result['android_gap_kib'], 1774756)
+        for key in ('memtotal_kib', 'delta_high_control_kib', 'android_gap_kib'):
+            self.assertEqual(result[key], photo[key])
+        for key, field in [('type', 'type'), ('count', 'count'), ('attribute', 'attributes'), ('kib', 'kib')]:
+            self.assertEqual(photo['high_other'][key], result['high_other_' + field])
+        binary = inputs()['inputs']
+        self.assertEqual(photo['media_sha256'], {n: binary[n]['sha256'] for n in ('LINUX.EFI', 'INITRD.GZ')})
+        self.assertEqual(photo['restore']['temporary_files_removed'], 2)
+        self.assertTrue(photo['restore']['stock_recovery_write_acknowledged'])
+        self.assertTrue(photo['restore']['android_boot_completed'])
+        self.assertFalse(photo['restore']['partition_readback'])
+
     def test_synthetic_report(self):
         data = check_phone_rank(SYNTHETIC.splitlines())
         self.assertEqual(data['delta_efi_low_kib'], 262144)

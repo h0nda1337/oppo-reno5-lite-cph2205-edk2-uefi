@@ -1,0 +1,47 @@
+{
+  "scope": "CPH2205, native sd-linux-rank-lab, firmware and Linux display transcriptions.",
+  "source_commit": "76a886440d544b7ea100f60ce9089d50acc80055",
+  "fd_sha256": "3d84f4765a325a22313ca403ab534367665634c87c54834eb64afe6f40897fcf",
+  "media_sha256": {
+    "LINUX.EFI": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+    "INITRD.GZ": "d62b61a6350792bb8e7d5d2490ff14aecd1b589af5a15fea29f341f7b1411691"
+  },
+  "ram_rank": "PASS",
+  "plan_kib": 677888,
+  "verified_low_kib": 579584,
+  "verified_high_kib": 98304,
+  "occupied_kib": 0,
+  "rank_start": "0xc0000000",
+  "rank_end_exclusive": "0xd0000000",
+  "high_start": "0x1a0000000",
+  "high_end_exclusive": "0x1a6000000",
+  "acpi": {
+    "installed": 1,
+    "rsdp": "0x19f719000",
+    "pages": 1,
+    "bytes": 1528,
+    "memory": "SUCCESS",
+    "readback": "SUCCESS"
+  },
+  "sd_file_prefix_bytes": 4096,
+  "sd_efi_ready_to_boot": "SUCCESS",
+  "linux_started": true,
+  "memtotal_kib": 3971340,
+  "transcription": "linux-rank-cph2205-2026-12-15.txt",
+  "high_other": {
+    "type": 9,
+    "attribute": "0x0000000000000009",
+    "count": 1,
+    "kib": 8,
+    "classification": "EfiACPIReclaimMemory"
+  },
+  "delta_high_control_kib": 257536,
+  "android_gap_kib": 1774756,
+  "restore": {
+    "stock_recovery_write_acknowledged": true,
+    "partition_readback": false,
+    "android_boot_completed": true,
+    "temporary_files_removed": 2,
+    "sd_bootloader_digest_unchanged": true
+  }
+}
