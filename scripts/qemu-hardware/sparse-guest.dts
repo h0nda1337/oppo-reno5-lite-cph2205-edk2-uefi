@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: BSD-2-Clause
+/dts-v1/;
+/plugin/;
+
+/* Simulate the alignment and size of the reusable allocation, not its driver. */
+&{/} {
+    #address-cells = <2>;
+    #size-cells = <2>;
+    reserved-memory {
+        #address-cells = <2>;
+        #size-cells = <2>;
+        ranges;
+
+        top-page@1bffff000 {
+            reg = <1 0xbffff000 0 0x1000>;
+            no-map;
+        };
+
+        test-cma {
+            compatible = "shared-dma-pool";
+            reusable;
+            size = <0 0x19000000>;
+            alignment = <0 0x01000000>;
+        };
+    };
+};

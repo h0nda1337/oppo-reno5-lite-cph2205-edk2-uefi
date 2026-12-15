@@ -116,6 +116,16 @@ archivo, un retorno cero de una herramienta o la transferencia de una imagen
 no prueban por sí solos que una fase se completó. Las sesiones privadas ahora
 comprueban todos los tamaños esperados antes de declarar una lectura terminada.
 
+## Traza opcional de memoria
+
+El perfil `--trace-memory` de `prepare_minimal_diagnostic.py` conserva el kernel, el segundo componente, DTBO y DTB del respaldo comprobado. Solo incorpora un initramfs mínimo propio y añade `memblock=debug log_buf_len=4M` al campo de argumentos de la cabecera v2. Recalcula el identificador y el pie AVB sin firma del fabricante. Exige el bootloader ya desbloqueado. No inicia el ramdisk de recovery de OPPO. El programa de sesión exige el perfil explícito, la entrada directa y la coincidencia de imágenes, fuentes y protocolo.
+
+El PID 1 conserva el control de batería de 20 %, los archivos en RAM y el regreso programado a Android. El reloj monotónico limita también el envío por el puerto. Los 180 segundos comienzan al abrir el canal de diagnóstico. Si el kernel se detiene antes de ejecutar el programa, podría requerirse un reinicio manual. La restauración de la partición original es una operación aparte. El arranque de ColorOS por sí solo deja pendiente esa restauración.
+
+El receptor `receive_diagnostic.py` con `--trace-memory` acepta solo `OPPO-DIAG/2`. Añade `ram-trace.txt` y `meminfo.txt` a los cuatro archivos originales. El colector abre `/dev/kmsg` en lectura no bloqueante, selecciona mensajes de memoria del kernel y descarta el resto. Limita la traza a 1 MiB y comprueba la continuidad de la secuencia. Un fallo de lectura deja la traza vacía y permite solicitar el regreso. El protocolo anterior conserva su conjunto de cuatro archivos.
+
+Para atribuir la franja se exigen el inicio de la secuencia, un solo solicitante, la reserva inmediatamente consecutiva, los límites exactos, la CMA adyacente y la cobertura de `/proc/iomem`. En el CPH2205 también se exigen las etiquetas de recovery, los argumentos previstos, el enlace del consumidor de SSMR, sus mensajes consecutivos y una colocación compatible de las seis reservas. La ausencia de un mensaje de coprocesador no demuestra inactividad. Los datos completos del FDT, el mapa, las trazas y los paquetes de diagnóstico son privados.
+
 ## Límites de las próximas pruebas
 
 Los diagnósticos OEM permanecen suspendidos. Las siguientes fases requieren una

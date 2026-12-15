@@ -27,16 +27,18 @@ import time
 from device_session import ReadOnlyAdb
 from inspect_native_firmware import PROBE_MARKERS
 from prepare_recovery_diagnostic import PARTITION_SIZE, STOCK_SHA256, patch_entries
-from prepare_minimal_diagnostic import minimal_entries
+from prepare_minimal_diagnostic import check_protocol, minimal_entries, trace_prefix, trace_sources
 from recovery_image import AndroidV2, inflate_ramdisk, parse_newc
 from recovery_avb import properties as avb_properties
 from prepare_native_probe import validate_candidate as validate_native_probe
 from prepare_native_lab import require_lab_manifest, validate_candidate as validate_native_lab
 
-def require_minimal_readout(manifest, explicit_minimal, direct_entry):
+def require_minimal_readout(manifest, explicit_minimal, direct_entry, *, trace_memory=False):
     if (manifest.get('purpose') != 'minimal-linux-readout' or
             not explicit_minimal or not direct_entry):
         raise ValueError('Only an explicit minimal Linux readout with direct entry is permitted; OEM-ramdisk diagnostics remain suspended')
+    if manifest.get('trace_memory', False) is not trace_memory:
+        raise ValueError('Memory trace mode must match the explicit request')
 
 
 def require_native_probe(manifest, explicit_native, direct_entry):
@@ -54,7 +56,11 @@ def partition_size(value):
     return int(value, 16)
 
 
-def validate_candidate(stock, candidate, manifest):
+def validate_candidate(stock, candidate, manifest, *, trace_memory=False):
+    if (manifest.get('trace_memory', False) is not trace_memory or
+            (trace_memory and (manifest.get('purpose') != 'minimal-linux-readout' or
+                               manifest.get('trace_sources') != trace_sources()))):
+        raise ValueError('Unexpected memory trace configuration or sources')
     if hashlib.sha256(candidate).hexdigest() != manifest['candidate_sha256']:
         raise ValueError('Candidate does not match reviewed build manifest')
     if len(candidate) != PARTITION_SIZE or candidate[-64:-60] != b'AVBf':
@@ -74,11 +80,14 @@ def validate_candidate(stock, candidate, manifest):
         if hashlib.sha256(source.read_bytes()).hexdigest() != manifest['init_source_sha256']:
             raise ValueError('Minimal diagnostic source changed since its build')
         expected = minimal_entries(binaries[0])
+        check_protocol(binaries[0], trace_memory)
     else:
         expected, _ = patch_entries(parse_newc(inflate_ramdisk(original.components['ramdisk'])))
     if actual != expected:
         raise ValueError('Candidate has unexpected ramdisk changes')
     prefix = original.replace_ramdisk(changed.components['ramdisk'])
+    if trace_memory:
+        prefix = trace_prefix(prefix)
     if candidate[:len(prefix)] != prefix:
         raise ValueError('Candidate has unexpected header or content changes')
 
@@ -91,6 +100,7 @@ def main():
     parser.add_argument('--restore-stock', action='store_true')
     parser.add_argument('--boot-recovery-direct', action='store_true')
     parser.add_argument('--execute-minimal-linux-readout', action='store_true')
+    parser.add_argument('--trace-memory', action='store_true', help='Require the opt-in traced minimal image')
     parser.add_argument('--execute-native-entry-probe', action='store_true')
     parser.add_argument('--execute-native-firmware-lab', action='store_true')
     parser.add_argument('--private-report', type=Path, required=True)
@@ -100,6 +110,8 @@ def main():
         parser.error('Explicit execution flag and candidate directory or restore mode required')
     if args.restore_stock and args.boot_recovery_direct:
         parser.error('Stock restoration returns to Android')
+    if args.trace_memory and (not args.execute_minimal_linux_readout or args.restore_stock):
+        parser.error('Memory tracing is limited to the explicit minimal Linux readout')
     if args.execute_native_entry_probe and (args.restore_stock or args.execute_minimal_linux_readout):
         parser.error('Native probe and Linux/restoration modes must be selected separately')
     if args.execute_native_firmware_lab and (args.restore_stock or args.execute_native_entry_probe or
@@ -124,13 +136,14 @@ def main():
             validate_native_probe(stock, image.read_bytes(), manifest)
         else:
             require_minimal_readout(manifest, args.execute_minimal_linux_readout,
-                                    args.boot_recovery_direct)
-            validate_candidate(stock, image.read_bytes(), manifest)
+                                    args.boot_recovery_direct, trace_memory=args.trace_memory)
+            validate_candidate(stock, image.read_bytes(), manifest, trace_memory=args.trace_memory)
     session = ReadOnlyAdb(args.serial)
     operation = ('restore-stock' if args.restore_stock else
                  'native-dxe-shell-lab' if args.execute_native_firmware_lab else
                  'native-sec-entry-probe' if args.execute_native_entry_probe else 'minimal-linux-readout')
     state = {'phase': 'preflight', 'operation': operation,
+             'trace_memory': args.trace_memory,
              'image_sha256': hashlib.sha256(image.read_bytes()).hexdigest(),
              'partition_target': 'recovery', 'other_partitions_written': False,
              'lock_unlock_commands_sent': False, 'results': []}

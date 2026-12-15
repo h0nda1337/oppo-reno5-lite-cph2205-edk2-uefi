@@ -7,15 +7,35 @@ import time
 from receive_diagnostic import FILE_LIMIT, USB_IDENTITY, matching_port, receive
 
 
-def sample_transfer():
-    data = b'OPPO-DIAG/1 BEGIN\n'
-    for name, value in [('runtime.dtb', b'\x00\xff\r\n\x00'), ('iomem.txt', b'ram\n'),
-                        ('framebuffer.json', b'{}'), ('battery.txt', b'29\n')]:
+def sample_transfer(memory=False):
+    protocol = b'OPPO-DIAG/2' if memory else b'OPPO-DIAG/1'
+    data = protocol + b' BEGIN\n'
+    files = [('runtime.dtb', b'\x00\xff\r\n\x00'), ('iomem.txt', b'ram\n'),
+             ('framebuffer.json', b'{}'), ('battery.txt', b'29\n')]
+    if memory:
+        files.extend([('ram-trace.txt', b'data'), ('meminfo.txt', b'counters')])
+    for name, value in files:
         data += f'FILE {name} {len(value)}\n'.encode() + value + b'\n'
-    return data + b'OPPO-DIAG/1 END\n'
+    return data + protocol + b' END\n'
 
 
 class ReceiverTests(unittest.TestCase):
+    def test_memory_transfer_is_separate_and_explicit(self):
+        data = sample_transfer(True)
+        received, level = receive(BytesIO(data), trace_memory=True)
+        self.assertEqual((received['ram-trace.txt'], received['meminfo.txt'], level), (b'data', b'counters', 29))
+        with self.assertRaises(ValueError):
+            receive(BytesIO(data))
+        for bad in (sample_transfer(), data.replace(b'OPPO-DIAG/2 END', b'OPPO-DIAG/1 END'),
+                    data.replace(b'ram-trace.txt 4', b'ram-trace.txt 1048577'),
+                    data.replace(b'meminfo.txt', b'ram-trace.txt')):
+            with self.assertRaises(ValueError):
+                receive(BytesIO(bad), trace_memory=True)
+
+    def test_empty_trace_is_transferred_for_diagnosis(self):
+        raw = sample_transfer(True).replace(b'ram-trace.txt 4\ndata\n', b'ram-trace.txt 0\n\n')
+        self.assertEqual(receive(BytesIO(raw), trace_memory=True)[0]['ram-trace.txt'], b'')
+
     def test_disconnected_or_dripping_stream_cannot_extend_total_deadline(self):
         class SlowBytes(BytesIO):
             def read(self, size):

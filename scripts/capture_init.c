@@ -30,7 +30,18 @@
 #define USB_IDENTITY "OPPOUEFIDIAG"
 #define FILE_LIMIT (2 * 1024 * 1024)
 
-static const char *files[] = {"runtime.dtb", "iomem.txt", "framebuffer.json", "battery.txt"};
+#ifdef OPPO_MEMORY_TRACE
+#include "ram_trace.h"
+#define PROTOCOL "OPPO-DIAG/2"
+#else
+#define PROTOCOL "OPPO-DIAG/1"
+#endif
+static const char *files[] = {
+    "runtime.dtb", "iomem.txt", "framebuffer.json", "battery.txt",
+#ifdef OPPO_MEMORY_TRACE
+    "ram-trace.txt", "meminfo.txt",
+#endif
+};
 
 static int put(const char *path, const char *value)
 {
@@ -209,13 +220,23 @@ static int setup_usb(void)
     return device_node("/sys/class/tty/ttyGS0/dev", "/dev/ttyGS0");
 }
 
+static time_t deadline;
+
+static time_t seconds_now(void)
+{
+    struct timespec now;
+    if (clock_gettime(CLOCK_MONOTONIC, &now))
+        return INT64_MAX;
+    return now.tv_sec;
+}
+
 static int send_bytes(int fd, const void *data, size_t size)
 {
     const char *bytes = data;
     while (size) {
         struct pollfd poll_fd = {fd, POLLOUT, 0};
         ssize_t written;
-        if (poll(&poll_fd, 1, 5000) <= 0)
+        if (seconds_now() >= deadline || poll(&poll_fd, 1, 1000) <= 0)
             return -1;
         written = write(fd, bytes, size);
         if (written < 0 && (errno == EINTR || errno == EAGAIN))
@@ -232,7 +253,7 @@ static int send_snapshot(int fd)
 {
     unsigned i;
     char buffer[4096], path[128], header[160];
-    if (send_bytes(fd, "OPPO-DIAG/1 BEGIN\n", 18))
+    if (send_bytes(fd, PROTOCOL " BEGIN\n", sizeof(PROTOCOL " BEGIN\n") - 1))
         return -1;
     for (i = 0; i < sizeof(files) / sizeof(files[0]); i++) {
         struct stat info;
@@ -266,7 +287,7 @@ static int send_snapshot(int fd)
         if (count < 0 || send_bytes(fd, "\n", 1))
             return -1;
     }
-    return send_bytes(fd, "OPPO-DIAG/1 END\n", 16);
+    return send_bytes(fd, PROTOCOL " END\n", sizeof(PROTOCOL " END\n") - 1);
 }
 
 int main(void)
@@ -274,7 +295,6 @@ int main(void)
     struct termios term;
     char command[32] = {0};
     size_t used = 0;
-    time_t deadline;
     int fd = -1, level = -1, i;
     /* An accidental host invocation must never mount, reconfigure USB or reboot. */
     if (getpid() != 1) {
@@ -297,6 +317,16 @@ int main(void)
     }
     if (level < 20)
         goto return_android;
+#ifdef OPPO_MEMORY_TRACE
+    /* An empty file is an explicit failed observation. Always preserve the
+     * original USB response and automatic return path even if the log rolled. */
+    FILE *out = fopen("/tmp/ram-trace.txt", "w");
+    if (out) {
+        int status = collect_ram_trace(out);
+        if (fclose(out) || status) unlink("/tmp/ram-trace.txt");
+    }
+    copy_file("/proc/meminfo", "/tmp/meminfo.txt");
+#endif
     copy_file("/sys/class/power_supply/battery/capacity", "/tmp/battery.txt");
     copy_file("/sys/firmware/fdt", "/tmp/runtime.dtb");
     copy_file("/proc/iomem", "/tmp/iomem.txt");
@@ -316,8 +346,10 @@ int main(void)
         term.c_cflag |= CLOCAL | CREAD;
         tcsetattr(fd, TCSANOW, &term);
     }
-    deadline = time(NULL) + 180;
-    while (time(NULL) < deadline) {
+    deadline = seconds_now();
+    if (deadline > INT64_MAX - 180) goto return_android;
+    deadline += 180;
+    while (seconds_now() < deadline) {
         struct pollfd poll_fd = {fd, POLLIN, 0};
         char value;
         if (poll(&poll_fd, 1, 1000) <= 0 || read(fd, &value, 1) != 1)

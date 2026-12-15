@@ -16,6 +16,7 @@ from inspect_runtime import inspect
 # Keep this alphanumeric for pyserial's Windows USB-parent serial parser.
 USB_IDENTITY = 'OPPOUEFIDIAG'
 NAMES = ('runtime.dtb', 'iomem.txt', 'framebuffer.json', 'battery.txt')
+MEMORY_NAMES = (*NAMES, 'ram-trace.txt', 'meminfo.txt')
 FILE_LIMIT = 2 * 1024**2
 
 
@@ -41,24 +42,25 @@ def read_line(stream, deadline):
     raise ValueError('Excessive protocol line')
 
 
-def receive(stream, timeout_seconds=120):
+def receive(stream, timeout_seconds=120, *, trace_memory=False):
     if not 0 < timeout_seconds <= 300:
         raise ValueError('Invalid total transfer timeout')
     deadline = time.monotonic() + timeout_seconds
-    if read_line(stream, deadline) != b'OPPO-DIAG/1 BEGIN\n':
+    protocol = b'OPPO-DIAG/2' if trace_memory else b'OPPO-DIAG/1'
+    if read_line(stream, deadline) != protocol + b' BEGIN\n':
         raise ValueError('Unexpected diagnostic protocol identity')
     received = {}
-    for name in NAMES:
+    for name in MEMORY_NAMES if trace_memory else NAMES:
         line = read_line(stream, deadline).decode('ascii').strip().split()
         if len(line) != 3 or line[:2] != ['FILE', name] or not line[2].isdigit():
             raise ValueError('Unexpected diagnostic file header')
         size = int(line[2])
-        if size > FILE_LIMIT:
+        if size > FILE_LIMIT or (name == 'ram-trace.txt' and size > 1 << 20):
             raise ValueError('Excessive diagnostic file size')
         received[name] = read_exact(stream, size, deadline)
         if read_exact(stream, 1, deadline) != b'\n':
             raise ValueError('Invalid diagnostic file delimiter')
-    if read_line(stream, deadline) != b'OPPO-DIAG/1 END\n':
+    if read_line(stream, deadline) != protocol + b' END\n':
         raise ValueError('Missing diagnostic completion marker')
     level = int(received['battery.txt'].strip())
     if not 20 <= level <= 100:
@@ -81,6 +83,7 @@ def main():
     parser.add_argument('--private-dir', type=Path, required=True)
     parser.add_argument('--wait-seconds', type=int, default=180)
     parser.add_argument('--return-android', action='store_true')
+    parser.add_argument('--trace-memory', action='store_true', help='Require the six-file diagnostic protocol')
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     if args.private_dir.exists() or args.private_dir.resolve().is_relative_to(root):
@@ -106,10 +109,12 @@ def main():
         with serial.Serial(port.device, 115200, timeout=1, write_timeout=5) as connection:
             connection.reset_input_buffer()
             connection.write(b'READ\n')
-            received, level = receive(connection)
+            received, level = receive(connection, trace_memory=args.trace_memory)
             for name, data in received.items():
                 (args.private_dir / name).write_bytes(data)
             state.update(protocol_transfer_complete=True, battery_percent=level,
+                         trace_requested=args.trace_memory,
+                         trace_received=bool(received.get('ram-trace.txt')),
                          files={name: {'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
                                 for name, data in received.items()})
             save()

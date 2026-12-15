@@ -528,6 +528,23 @@ El [modelo](../scripts/inspect_lk_memory.py) deduce la dirección antes de compa
 
 En los seis casos, la RAM baja de EFI se mantuvo en 2 423 808 KiB y la cuenta de Linux cerró con residuo cero. Al exponer toda la franja, la diferencia entre el aumento de EFI y el de Linux fue de 192 KiB. Los mapas de QEMU tienen descriptores para toda la zona. En el perfil físico anterior, el espacio de 96 MiB queda fuera del plan. **El incremento simulado no se suma al resultado del OPPO.** [Reproducir la prueba](BUILD.md#intervalo-alto-anterior-a-ssmr) · [Contadores y SHA-256 de las seis ejecuciones de QEMU](../evidence/linux-ram-high-gap-qemu-2026-12-14.json)
 
+### Traza de la reserva en Linux 4.19.191
+
+**Solo QEMU, 14 de diciembre de 2026.** Se arrancó un kernel de [Linux 4.19.191](https://cdn.kernel.org/pub/linux/kernel/v4.x/sha256sums.asc) compilado sin parches para ARM64. La máquina `virt` tenía 6 GiB desde `0x40000000`, ocho CPU en línea, GICv3, una página final excluida y una CMA reutilizable de 400 MiB con alineación de 16 MiB. El arranque fue directo, sin discos, EDK2 ni controladores de OPPO. La CMA reproduce la geometría de la reserva. No reproduce la actividad de SSMR.
+
+| Caso virtual | Inicio del bloque de 96 MiB | Inicio de CMA | MemTotal en KiB | KiB adicionales en el mismo recurso reservado |
+| --- | --- | --- | ---: | ---: |
+| Registro de 4 MiB | `0x1a0000000` | `0x1a6000000` | 6 173 128 | 4 096 |
+| Registro predeterminado | `0x1a0000000` | `0x1a6000000` | 6 177 224 | 0 |
+| Sin traza | Sin atribución | Sin atribución por la traza | 6 177 224 | Sin atribución |
+| Exclusión superior ampliada en 16 MiB y registro de 4 MiB | `0x19f000000` | `0x1a5000000` | 6 156 744 | 4 096 |
+
+En los tres casos con `memblock=debug`, el registro 35 atribuyó a `sparse_init_nid` una solicitud de 100 663 296 bytes con alineación de 4 KiB. El registro 36 confirmó la reserva exacta. El árbol de recursos abarcaba las dos asignaciones y, en dos casos, 4 MiB contiguos adicionales. El analizador solo atribuye a la petición de `sparse_init_nid` sus 96 MiB. Al mover el límite alto, ambos comienzos se desplazaron los 16 MiB previstos. Sin el nombre del solicitante, el analizador rechazó la identificación aunque la geometría coincidía. Los cuatro arranques dieron `CmaTotal = 409 600 KiB`.
+
+El [código de referencia de OPPO para `sparse_init_nid`](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/mm/sparse.c#L374-L443) y los registros de [petición](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/mm/memblock.c#L1315-L1328) y [reserva](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/mm/memblock.c#L722-L730) orientan la comprobación. Solo una captura en el CPH2205 podrá identificar la asignación de su kernel. Aun con esa confirmación, el inventario de LK y los posibles accesos de hardware requieren comprobaciones independientes antes de usar las páginas. **RAM añadida al mapa del teléfono en esta prueba, 0 KiB.**
+
+[Reproducción en PC](BUILD.md#traza-virtual-de-memoria-dispersa) · [Contadores y huellas de los cuatro arranques](../evidence/linux-sparse-trace-qemu-2026-12-14.json) · [Límites de la captura privada](RECOVERY_DIAGNOSTICS.md#traza-opcional-de-memoria)
+
 ### Simulación de 28 y 63 intervalos en RAM baja
 
 **Capacidad del plan.** La estructura admite 101 intervalos de RAM adicional y mantiene el límite independiente de 64 reservas de arranque. El ensayo en PC y en QEMU de espacio de usuario AArch64 exige el control exacto de 38 extensiones, con 3 735 520 KiB adicionales. Al incorporar 28 o 63 intervalos se obtienen 66 o 101 entradas ordenadas con 3 878 824 o 4 057 892 KiB respectivamente. Estas sumas excluyen la memoria inicial de EDK2. La prueba rechaza el desplazamiento de una sola página en cualquiera de las 38 extensiones. Con una tabla de LK fragmentada, el planificador acepta 101 entradas y rechaza la entrada 102 sin modificar la salida anterior.

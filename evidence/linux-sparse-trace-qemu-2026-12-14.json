@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "scope": "QEMU virt only. Direct ARM64 boot. No recovery image, EDK2, modem, storage, physical USB or OPPO operation.",
+  "qemu_version": "10.0.13",
+  "gcc_version": "14.2.0",
+  "linux_version": "4.19.191",
+  "linux_archive_sha256": "b526bb70f18ab3fd4bae2bb31dd278f91b13a671b5137dbfb71580b47f3ea9c9",
+  "kernel_config_sha256": "d2d5b10aec328d649d59dd0db93ea59f3f86fb1a316602538eee04cbdf6cde33",
+  "virtual_memory_mib": 6144,
+  "online_cpus": "0-7",
+  "counter_units": "KiB",
+  "modes": {
+    "reference": "memblock=debug log_buf_len=4M",
+    "default-log": "memblock=debug",
+    "silent": "no tracing flags",
+    "shifted": "memblock=debug log_buf_len=4M, additional 16 MiB at top excluded"
+  },
+  "runs": [
+    {
+      "mode": "reference",
+      "records": 84,
+      "MemTotal": 6173128,
+      "CmaTotal": 409600,
+      "sparse": {
+        "base": "0x1a0000000",
+        "end_exclusive": "0x1a6000000"
+      },
+      "cma": {
+        "base": "0x1a6000000",
+        "end_exclusive": "0x1bf000000"
+      },
+      "sparse_kib": 98304,
+      "cma_kib": 409600,
+      "admitted_kib": 0,
+      "request_seq": 35,
+      "reservation_seq": 36,
+      "resource_extra_kib": 4096
+    },
+    {
+      "mode": "default-log",
+      "records": 82,
+      "MemTotal": 6177224,
+      "CmaTotal": 409600,
+      "sparse": {
+        "base": "0x1a0000000",
+        "end_exclusive": "0x1a6000000"
+      },
+      "cma": {
+        "base": "0x1a6000000",
+        "end_exclusive": "0x1bf000000"
+      },
+      "sparse_kib": 98304,
+      "cma_kib": 409600,
+      "admitted_kib": 0,
+      "request_seq": 35,
+      "reservation_seq": 36,
+      "resource_extra_kib": 0
+    },
+    {
+      "mode": "silent",
+      "records": 2,
+      "MemTotal": 6177224,
+      "CmaTotal": 409600,
+      "no_attribution": true
+    },
+    {
+      "mode": "shifted",
+      "records": 84,
+      "MemTotal": 6156744,
+      "CmaTotal": 409600,
+      "sparse": {
+        "base": "0x19f000000",
+        "end_exclusive": "0x1a5000000"
+      },
+      "cma": {
+        "base": "0x1a5000000",
+        "end_exclusive": "0x1be000000"
+      },
+      "sparse_kib": 98304,
+      "cma_kib": 409600,
+      "admitted_kib": 0,
+      "request_seq": 35,
+      "reservation_seq": 36,
+      "resource_extra_kib": 4096
+    }
+  ],
+  "kernel_image_sha256": "fc9f9a72cb89b041225825a926ab65957e03f9626ecfd37bafed006b2bc35d9a",
+  "initrd_sha256": "e9c5ca9ce88323794bc841aaae43b407a2e60b12f8c64bcee9d2351780cdf5f2"
+}

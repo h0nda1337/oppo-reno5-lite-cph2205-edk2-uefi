@@ -416,6 +416,29 @@ for mib in 6400 7168; do
 done
 ```
 
+## Traza virtual de memoria dispersa
+
+Desde Linux se necesita un árbol limpio de [Linux 4.19.191](https://cdn.kernel.org/pub/linux/kernel/v4.x/linux-4.19.191.tar.xz), un directorio de salida vacío en un sistema de archivos Linux, GCC cruzado AArch64 con libc estática, QEMU de sistema y de usuario, `dtc` y `fdtoverlay`. La suma del archivo fuente se contrasta con la [lista de kernel.org](https://cdn.kernel.org/pub/linux/kernel/v4.x/sha256sums.asc). Aquí se usaron GCC 14.2.0 y QEMU 10.0.13. Las fechas de compilación y la ruta del compilador pueden cambiar el hash de `Image`.
+
+```sh
+sha256sum linux-4.19.191.tar.xz
+# b526bb70f18ab3fd4bae2bb31dd278f91b13a671b5137dbfb71580b47f3ea9c9
+JOBS=8 bash scripts/build_sparse_guest.sh "$SRC" "$OUT"
+for mode in reference default-log silent shifted; do
+  python3 -B scripts/test_sparse_guest.py "$OUT/arch/arm64/boot/Image" --mode "$mode"
+done
+bash scripts/test_capture_transport.sh
+bash scripts/build_capture_init.sh
+bash scripts/build_capture_init.sh --trace-memory
+python3 -B -m unittest discover -s scripts -p 'test_*.py'
+```
+
+El [ensayo de QEMU](HARDWARE_VALIDATION.md#traza-de-la-reserva-en-linux-419191) inicia un PID 1 de prueba con el mismo filtro de `/dev/kmsg` que el perfil privado. El informe JSON de la última línea contiene los contadores de cada modo. El huésped de prueba ejecuta el recolector y se apaga. El firmware del teléfono permanece fuera de la máquina virtual.
+
+El ensayo de transporte comprueba el filtro con ASan y UBSan en el host y repite las pruebas mediante `qemu-aarch64`. Prueba los dos emisores ARM64 contra el receptor de Python con archivos en memoria, una transferencia de 1 MiB, un archivo ausente y un plazo ya vencido. La comunicación usa la salida estándar del proceso. La enumeración física del gadget y el controlador USB no se prueban aquí.
+
+La compilación normal usa `.build/diagnostic`. La segunda usa `.build/diagnostic-memory` y exige `OPPO-DIAG/2`. Ambos ejecutables rechazan el arranque accidental como proceso ordinario. Para analizar una [captura privada](RECOVERY_DIAGNOSTICS.md#traza-opcional-de-memoria) ya recibida, ejecutar `python3 -B scripts/inspect_sparse_trace.py "$CAPTURE"`. Los archivos completos se conservan fuera del repositorio.
+
 ## Comprobación de conectividad y coprocesadores
 
 Las pruebas sintéticas se ejecutan desde la raíz sin conectar el teléfono. Para repetir el contraste con capturas, usar el FDT compacto de recovery en `DTB`, el árbol de recursos de Linux en `IOMEM` y los registros de arranque en `SSMR_LOG` y `LK_LOG`. El argumento opcional `--scp-log` acepta un registro independiente del controlador SCP de fábrica. Mantener estos archivos en privado.
