@@ -346,7 +346,7 @@ EDK2_HEADERS=/ruta/a/edk2 bash scripts/test_lk_inventory.sh "$DTB"
 EDK2_SOURCE=/ruta/a/edk2 NATIVE_LK_MEMORY_PROBE=1 bash scripts/build_native_firmware.sh
 ```
 
-Buscar `sspm_fixed_owner_matches` y `dynamic_coverage.split_tails_conditional_on_sspm`. El comparador omite la proyección cuando no puede cotejar las reservas. En el FD de inventario, las líneas `LK SSPM PROFILE` y `LK SSPM BAND` exponen el resultado antes de la solicitud de reinicio a los diez segundos. El inventario no inicia Linux ni necesita microSD. [Qué comprueban los contadores](HARDWARE_VALIDATION.md#inventario-de-sspm-y-perfil-de-recovery)
+Buscar `sspm_fixed_owner_matches` y `dynamic_coverage.split_tails_conditional_on_sspm`. El comparador omite la proyección cuando no puede cotejar las reservas. En el FD de inventario, las líneas `LK SSPM PROFILE` y `LK SSPM BAND` exponen el resultado antes de la solicitud de reinicio a los diez segundos. El inventario no inicia Linux ni necesita microSD. En el [ensayo físico](HARDWARE_VALIDATION.md#inventario-de-sspm-y-perfil-de-recovery) se leyeron `SUCCESS`, `BAND=524288`, `PILOT=143304` y `FULL=322372` en KiB.
 
 El análisis histórico es opcional. `PRELOADER_STRINGS` debe apuntar a un archivo privado de texto UTF-8 que conserve la secuencia de mensajes del preloader hasta LK y las tablas completas. El programa comprueba los dos bancos y la cobertura de cada tabla, y devuelve sólo un resumen. Con datos incompletos o incompatibles devuelve `rejected`. Las pruebas sintéticas funcionan sin archivos del teléfono.
 

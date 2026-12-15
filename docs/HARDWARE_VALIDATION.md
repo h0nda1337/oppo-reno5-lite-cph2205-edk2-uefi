@@ -418,7 +418,18 @@ Se verificaron los hashes de los dos archivos temporales de la microSD. La prueb
 
 ### Inventario de SSPM y perfil de recovery
 
-**Alcance.** Las comprobaciones siguientes se añadieron después de la [medición física de 3 617 740 KiB](https://github.com/h0nda1337/oppo-reno5-lite-cph2205-edk2-uefi/commit/d5c394564daa026ed7e99f49a885de9abd00a977). Se probaron en PC y QEMU de espacio de usuario AArch64. La sonda de SEC todavía no se ha ejecutado con estos cambios en el teléfono.
+**CPH2205, 14 de diciembre de 2026.** La [sonda de inventario de SEC](https://github.com/h0nda1337/oppo-reno5-lite-cph2205-edk2-uefi/commit/bbac7c2c531a7dc8ff516c6084aafe54a071fe1a) se ejecutó en EL1 con cero intervalos adicionales en uso. La foto del teléfono confirma las coincidencias siguientes con la captura procesada en PC y QEMU de espacio de usuario AArch64.
+
+| Lectura de SEC | Resultado físico |
+| --- | --- |
+| `LK MEMORY INVENTORY` | SUCCESS, 2 bancos, 6 GiB, 14 bloques libres, 23 propietarios y 6 solicitudes dinámicas |
+| `LK LINUX COMPARISON` | SUCCESS, 5 de 5 intervalos libres, coincidencia del logo con ADSP |
+| `LK TAIL MASK` | `0x7fffffff`, 317 440 KiB libres |
+| `LK CANDIDATE` | 2 640 592 KiB bajos y 2 621 712 KiB altos |
+| `LK SSPM PROFILE` | SUCCESS |
+| `LK SSPM BAND` | 524 288 KiB, de los que el grupo inicial ocupa 143 304 KiB y el completo 322 372 KiB |
+
+La pantalla llegó a `LK END INVENTORY`. Los conjuntos se solapan y no se suman. El perfil de inventario termina en SEC, sin barrido ni arranque de Linux. La [medición física de 3 617 740 KiB](https://github.com/h0nda1337/oppo-reno5-lite-cph2205-edk2-uefi/commit/d5c394564daa026ed7e99f49a885de9abd00a977) sigue siendo la referencia de RAM utilizable por el sistema arrancado mediante EDK2.
 
 **Por qué importa el modo de arranque.** En un registro de Android con módem, CCCI indica el inicio de MD1 en `0xac000000` y la ubicación de sus argumentos en `0xbff60000`. Ambos afectan a regiones estudiadas. En registros de recovery, LK indica que omite la carga del módem. El FDT capturado en recovery contiene el modo 2, la etiqueta `atag,mdinfo` con datos nulos y dos copias de 48 bytes a cero de `ccci,modem_info_v2`. El plan de los cinco intervalos pequeños, el de las 31 franjas y sus combinaciones con Linux exigen ahora esa firma en el FDT de ese arranque. Rechazan también una etiqueta antigua de módem o un nodo `chosen@0` alternativo. Se mantienen las comprobaciones de cobertura libre y propietarios de LK. [Modos de arranque de MediaTek](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/include/mt-plat/mtk_boot_common.h#L10-L17) · [Lectura de la información del módem](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/ccci_util/ccci_util_lib_fo.c#L896-L920)
 
@@ -433,7 +444,9 @@ Se verificaron los hashes de los dos archivos temporales de la microSD. La prueb
 
 El modelo sólo incluye los intervalos indicados dentro de los 512 MiB. Fuera de esa zona acepta toda la DRAM excepto las exclusiones fijas `no-map` y los 400 MiB de SSMR. Con las separaciones, ninguna de las seis solicitudes cabe en una posición que toque las páginas candidatas. El ensayo negativo repone cada página por separado y comprueba que SSPM vuelve a alcanzar la franja afectada.
 
-**Límite de la evidencia.** El código de inventario sólo cuenta los intervalos. No los lee, no los escribe y no crea descriptores para ellos. La sonda exige el perfil de recovery, la reserva fija de SSPM sin mapeo, las seis solicitudes conocidas y la cobertura de la zona completa tras las exclusiones. En la captura se esperan `LK SSPM PROFILE=SUCCESS` y `LK SSPM BAND=524288 PILOT=143304 FULL=322372 KiB`. La geometría limita futuras asignaciones del SO. Por sí sola no descarta que el coprocesador ya activo esté usando memoria. [Reproducción en PC](BUILD.md#inventario-de-sspm-y-módem-en-sec)
+**Límite de la evidencia.** La sonda exige el perfil de recovery, la reserva fija de SSPM sin mapeo, las seis solicitudes conocidas y la cobertura de la zona completa tras las exclusiones. El código sólo cuenta los intervalos. No los lee, no los escribe y no crea descriptores para ellos. La geometría limita futuras asignaciones del SO. Por sí sola no descarta que el coprocesador ya activo esté usando memoria. [Reproducción en PC](BUILD.md#inventario-de-sspm-y-módem-en-sec)
+
+**Regreso a Android.** La prueba comenzó con 95 % de batería y utilizó únicamente la partición recovery. Al regresar a Android se comprobó el hash del respaldo original, Fastboot confirmó la escritura de la copia y ADB verificó el arranque normal de Android con 95 %. No se hizo una lectura independiente de la partición tras escribirla. La prueba no necesitó archivos en la microSD.
 
 ### Exclusiones de SSPM y SSMR
 
