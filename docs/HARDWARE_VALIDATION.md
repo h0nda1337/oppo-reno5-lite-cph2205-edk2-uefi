@@ -550,6 +550,46 @@ El valor de `SSMR` se mantuvo en 409 600 KiB y `F` en 1 024 KiB. `B`, `P`, `S` y
 
 **Restauración.** La batería marcó 100 % al inicio y al final. Fastboot confirmó la escritura de la copia original de recovery verificada por SHA-256. ADB confirmó el arranque de ColorOS F.72. Se comprobó el contenido de los dos archivos temporales antes de retirarlos, la ausencia de la carpeta de prueba y la huella del cargador previo de la microSD. No se releyó la partición recovery.
 
+### Límite con SSMR reservado
+
+La [cuenta por intervalos](../evidence/ram-budget-rank-2026-12-15.json) compara la [traza de recovery](#reservas-del-kernel-de-recovery-en-el-cph2205) con el [arranque del segundo banco](#segundo-banco-medido-en-el-cph2205). Son arranques distintos. El cálculo separa los intervalos por dirección física y presupone que se conservan las reservas indicadas. Cada fila añade exclusiones a la anterior. La última columna mide lo que faltaría para llegar a los 5 746 096 KiB de Android incluso si se pudiera aprovechar cada página restante sin coste para el firmware ni el kernel.
+
+| Exclusiones acumuladas sobre 6 291 456 KiB | Máximo teórico en KiB | Déficit mínimo en KiB |
+| --- | ---: | ---: |
+| 136 904 KiB fijos `no-map` y 409 600 KiB de SSMR | 5 744 952 | 1 144 |
+| Más los 516 KiB fijos sin `no-map` | 5 744 436 | 1 660 |
+| Más las otras cinco solicitudes dinámicas | 5 709 044 | 37 052 |
+| Más los 2 MiB del orden alternativo de Wi-Fi y conectividad | 5 706 996 | 39 100 |
+
+El kernel de fábrica en recovery incluyó los 409 600 KiB de CMA en su `MemTotal`. El perfil EFI mantiene esa misma franja reservada para SSMR y Linux mide una CMA distinta de 65 536 KiB. **Ampliar el resto del mapa por sí solo no permite igualar la referencia.** Antes de considerar reutilizable la CMA de SSMR hace falta demostrar cómo el sistema coordina con su propietario la cesión y devolución de páginas. Los [ensayos con un consumidor virtual](#reserva-efi-y-ubicación-de-la-cma-en-el-mismo-arranque-virtual) muestran por qué una reserva EFI o la coincidencia del tamaño no bastan para demostrar esa relación.
+
+**Qué queda fuera del último perfil.** Las 40 extensiones del ensayo suman 4 095 968 KiB. La imagen y la memoria inicial ocupan otros 73 728 KiB. Al excluir estas direcciones, el resto del máximo de 5 706 996 KiB se reparte sin solapamiento.
+
+| Grupo de direcciones | KiB |
+| --- | ---: |
+| Ocho intervalos históricos libres en LK y ordinarios en recovery por debajo de `0x80000000` | 564 800 |
+| Dentro de la banda de SSPM, descontando las reservas observadas de SCP y SSPM | 515 520 |
+| Prefijos de 30 franjas, descontando las separaciones | 182 400 |
+| Separaciones de 64 KiB de esas franjas | 1 920 |
+| Búferes de LK restantes, incluido espacio aún en uso por las imágenes de arranque | 256 512 |
+| Reservas del kernel de recovery al llegar a 4 GiB y al final del segundo banco | 16 148 |
+| **Total fuera de las extensiones, imagen y memoria inicial** | **1 537 300** |
+
+Las primeras cuatro filas suman 1 264 640 KiB. Identificar esas páginas en las capturas no autoriza su escritura. Las últimas dos filas incluyen zonas que siguen protegidas, entre ellas el FDT. Los contadores de EFI muestran 240 KiB más en RAM baja y 2 124 KiB menos en RAM alta frente a las extensiones, imagen y memoria inicial. Estos saldos netos no identifican descriptores individuales. La diferencia con Android se comprueba así, en KiB.
+
+```text
+39 100 + 1 537 300 − 240 + 2 124 = 1 578 284  (Android − EFI)
+         1 578 284 + 196 472 = 1 774 756  (Android − MemTotal de Linux)
+```
+
+### Tabla de memoria compartida de SSPM
+
+En las copias de fábrica del CPH2205, `boot` y `recovery` contienen el mismo kernel. El [análisis de su configuración integrada y su tabla de ocho entradas](../evidence/sspm-layout-2026-12-15.json) identificó la variante de MT6779 con MET incluido. La tabla suma 5 300 224 bytes. Los 8 192 bytes de relleno se conservan dentro de los 5 184 KiB de la solicitud completa. Este relleno es independiente de los 8 KiB de ACPI de la franja alta.
+
+En la traza del kernel original, la operación 36 retiró `[0x9faf0000, 0xa0000000)`, con el tamaño y la alineación de `reserve-memory-sspm_share`. El intervalo estaba libre en LK. El propietario fijo `SSPM-reserved` ocupa otro MiB en `[0x7fac0000, 0x7fbc0000)` desde antes de la entrega. Se conservaron ambos.
+
+El código de referencia de OPPO [obtiene la base de la reserva dinámica](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/sspm/sspm_reservedmem.c#L71-L86), [define las ocho entradas](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/sspm/sspm_reservedmem_define_mt6779.h#L13-L54) e [inicializa las reservas antes del servicio de plataforma](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/sspm/sspm_mt6779.c#L65-L93). Durante esa inicialización [envía la dirección y tamaño del primer bloque y comprueba la respuesta](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/sspm/sspm_plt.c#L92-L156). La traza usada aquí acredita la reserva de Linux. Falta observar el intercambio con el coprocesador y determinar qué accede a la banda antes de que se inicie el controlador. [Reproducción en PC](BUILD.md#cuenta-de-la-ram-restante-y-tabla-de-sspm)
+
 ### Segundo banco y dos reservas temporales en PC
 
 El perfil experimental `sd-linux-rank-lab` conserva los [controles del ensayo de 96 MiB](#linux-con-los-96-mib-altos-en-el-cph2205). Su única ampliación de RAM es el intervalo `[0xc0000000, 0xd0000000)`. El plan de SEC suma 4 095 968 KiB en 40 intervalos. Ese total describe los intervalos adicionales de SEC y no equivale a `MemTotal`.

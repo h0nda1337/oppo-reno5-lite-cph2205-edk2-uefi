@@ -82,6 +82,10 @@ def check_coverage(free, owners, candidates, available, requests, placements, op
 
 
 def packaged_inputs(stock, boot, primary, secondary):
+    return factory_inputs(stock, boot, primary, secondary)[0]
+
+
+def factory_inputs(stock, boot, primary, secondary):
     """Compare delivered objects. Literal counts do not prove control flow."""
     if hashlib.sha256(stock).hexdigest() != STOCK_SHA256:
         raise ValueError('Wrong stock recovery backup')
@@ -112,7 +116,7 @@ def packaged_inputs(stock, boot, primary, secondary):
     if (tree.count(b'alloc-range\0') != 1 or
             tree[strings:strings + length].count(b'alloc-range\0') != 1):
         raise ValueError('Singular property not confined to the FDT string table')
-    return initial
+    return initial, image
 
 
 def check_literals(chunks):

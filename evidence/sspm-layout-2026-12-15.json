@@ -1,0 +1,34 @@
+{
+  "scope": "Offline factory metadata and recovery trace. No inference of live firmware inactivity.",
+  "fixed_owner": {
+    "base": "0x7fac0000",
+    "end_exclusive": "0x7fbc0000"
+  },
+  "fixed_kib": 1024,
+  "shared_allocation": {
+    "operation": "remove",
+    "sequence": 36,
+    "base": "0x9faf0000",
+    "end_exclusive": "0xa0000000"
+  },
+  "shared_kib": 5184,
+  "shared_alignment_kib": 64,
+  "identical_boot_and_recovery_kernel": true,
+  "embedded_config_matches": true,
+  "driver_markers": 4,
+  "table_matches": 1,
+  "table_sizes_bytes": {
+    "SSPM": 1048832,
+    "PWRAP": 768,
+    "PMIC": 3072,
+    "UPD": 6144,
+    "QOS": 4096,
+    "SWPM": 6144,
+    "MET": 4194304,
+    "SMI": 36864
+  },
+  "table_total_bytes": 5300224,
+  "padding_bytes": 8192,
+  "firmware_ack_observed": false,
+  "added_kib": 0
+}

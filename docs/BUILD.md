@@ -397,6 +397,19 @@ Para reproducir el cálculo del [control físico del 14 de diciembre](HARDWARE_V
 python3 scripts/linux_ram_accounting.py < evidence/linux-ram-accounting-cph2205-2026-12-14.txt
 ```
 
+## Cuenta de la RAM restante y tabla de SSPM
+
+El [límite con SSMR reservado](HARDWARE_VALIDATION.md#límite-con-ssmr-reservado) se calcula en PC. `CAPTURE` identifica una captura privada completa del diagnóstico de memoria con traza inicial. `BACKUPS` contiene las copias originales `boot.bin`, `recovery.bin`, `lk.bin` y `lk2.bin`. Los programas abren archivos locales en modo de lectura.
+
+```sh
+python3 -B scripts/inspect_ram_budget.py "$CAPTURE"
+python3 -B scripts/inspect_sspm_layout.py "$BACKUPS" "$CAPTURE"
+python3 -B -m unittest discover -s scripts -p 'test_ram_budget.py'
+python3 -B -m unittest discover -s scripts -p 'test_sspm_layout.py'
+```
+
+Los dos primeros comandos requieren los archivos privados. Las pruebas públicas usan la transcripción del arranque EFI, los informes sin identificadores y entradas sintéticas. Se comprueban la partición por páginas, el residuo de la cuenta, el perfil de compilación del kernel de fábrica y los cambios de tamaño o dirección de SSPM. Los cálculos no alteran el mapa de EDK2.
+
 ## Ensayo de los primeros 256 MiB del segundo banco
 
 El perfil `NATIVE_LINUX_RANK_LAB` amplía el de 96 MiB y usa una ruta privada distinta. Compilar en PC con el árbol revisado de EDK2, un `Image` ARM64 con stub EFI y la captura de recovery. La lectura de imágenes originales se explica en la sección siguiente.
