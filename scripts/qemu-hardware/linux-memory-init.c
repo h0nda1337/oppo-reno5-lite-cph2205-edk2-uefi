@@ -14,6 +14,9 @@
 #include <errno.h>
 #include <sys/stat.h>
 #include "linux-efi-map.h"
+#ifdef HAVE_RAM_ACCOUNTING
+#include "linux-zones.h"
+#endif
 int show_linux_ram(const char *report);
 
 // The dedicated ACPI measurement is for an initramfs without the Android
@@ -105,8 +108,36 @@ int main(int argc, char **argv)
                           !absent("/sys/bus/platform/drivers/trusted_mem") ||
                           !absent("/sys/firmware/devicetree/base/ssmr")))
                 stop("FAIL SSMR PROFILE");
-            if (read_linux_efi_kib(&map))
+            int map_status = read_linux_efi_kib(&map);
+#ifdef HAVE_RAM_ACCOUNTING
+            if (map_status == LINUX_BOOT_LOG_ERROR)
+                stop("FAIL BOOT LOG");
+#endif
+            if (map_status)
                 stop("FAIL EFI MAP");
+#ifdef HAVE_RAM_ACCOUNTING
+            struct linux_zone_kib zones;
+            FILE *zone_file = fopen("/proc/zoneinfo", "r");
+            if (!tails || !zone_file || read_linux_zones(zone_file, &zones))
+                stop("FAIL ZONEINFO");
+            fclose(zone_file);
+            if (zones.managed != total || zones.present != map.boot.present || map.boot.cma != cma)
+                stop("FAIL RAM COUNTERS");
+            // Keep the old 12-row display size. Present and managed are
+            // independently checked against the boot log and /proc/meminfo.
+            int written = snprintf(report, sizeof(report),
+                     "LINUX RAM ACCOUNTING KIB\nEFI LOW %llu HIGH %llu\nEFI TOTAL %llu\n"
+                     "MEMTOTAL %llu CMA %llu\nTAIL %llu REACH %llu\n"
+                     "SSMR %llu SWIOTLB %llu\nSSPM FIXED %llu BAND %llu\n"
+                     "PREFIX %llu SPLIT %llu\nPRESENT %llu\nBOOT RESERVED %llu\n"
+                     "FREED INITRD %llu INIT %llu\nRESET IN 60 SECONDS",
+                     map.low, map.high, map.low + map.high, total, cma,
+                     map.tail_efi, map.candidate_reachable, map.ssmr_reserved, map.boot.swiotlb,
+                     map.sspm_fixed, map.sspm_band, map.prefix_efi, map.split_efi, zones.present,
+                     map.boot.reserved, map.boot.initrd_freed, map.boot.init_freed);
+            if (written < 0 || (size_t)written >= sizeof(report))
+                stop("FAIL RAM OUTPUT");
+#else
             char sspm[96] = "";
             if (tails)
                 snprintf(sspm, sizeof(sspm), "SSPM FIXED KIB %llu\nSSPM BAND KIB %llu\n",
@@ -120,6 +151,7 @@ int main(int argc, char **argv)
                      map.low, map.high, map.low + map.high, total, cma, map.ssmr_reserved,
                      tails ? "TAIL EFI" : "GAPS ABSENT", tails ? map.tail_efi : map.candidate_absent,
                      map.candidate_reachable, sspm);
+#endif
         } else {
             snprintf(report, sizeof(report),
                      "LINUX RAM MEASURED\nMEMTOTAL KIB %llu\nCMA KIB %llu\nPAGE BYTES %ld\n"

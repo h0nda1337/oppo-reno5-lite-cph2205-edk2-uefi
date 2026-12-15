@@ -13,13 +13,15 @@ import subprocess
 import tempfile
 
 from test_ram_handoff_qemu import read_guest_report
+from linux_ram_accounting import accounting
 
 ROOT = Path(__file__).resolve().parents[1]
 SPLIT_KIB = {'withheld': 0, 'pilot': 143304, 'full': 322372}
+PREFIX_KIB = {'control': 0, 'expanded': 182400, 'combined': 182400 + 322372}
 
 
 def build_reservation_fixture(work, size_mib, executable, fence_candidates=False, reserve_first_tail=False,
-                              split_band=False):
+                              split_band=False, prefixes=False):
     headers = Path(os.environ.get('EDK2_HEADERS', ROOT / 'third_party/edk2')) / 'MdePkg/Include'
     obj = work / 'reserve.obj'
     subprocess.run(['clang', '--target=aarch64-w64-windows-gnu', '-std=gnu11', '-ffreestanding',
@@ -27,7 +29,7 @@ def build_reservation_fixture(work, size_mib, executable, fence_candidates=False
                     '-Wall', '-Wextra', '-Werror', f'-DTEST_RESERVE_MIB={size_mib}',
                     f'-DTEST_FENCE_CANDIDATES={int(fence_candidates)}',
                     f'-DTEST_RESERVE_FIRST_TAIL={int(reserve_first_tail)}',
-                    f'-DTEST_SPLIT_BAND={int(split_band)}',
+                    f'-DTEST_SPLIT_BAND={int(split_band)}', f'-DTEST_PREFIX_MIB={int(prefixes)}',
                     '-I', str(headers), '-I', str(headers / 'AArch64'),
                     '-I', str(ROOT / 'OppoReno5LitePkg/Include'), '-c',
                     str(ROOT / 'scripts/qemu-hardware/ssmr-reservation.c'), '-o', str(obj)], check=True)
@@ -69,9 +71,11 @@ def check_candidate_counts(memory, projection, fence_candidates, reserve_first_t
 
 def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, reserve_first_tail=False,
             tails=False, split_band=None):
+    prefixes = split_band in PREFIX_KIB
+    layouts = PREFIX_KIB if prefixes else SPLIT_KIB
     if split_band is not None and memory < 6144:
         raise ValueError('Split band needs at least 6144 MiB for the high SSMR reservation and firmware')
-    if split_band is not None and (split_band not in SPLIT_KIB or not tails or reserve_mib != 400 or
+    if split_band is not None and (split_band not in layouts or not tails or reserve_mib != 400 or
                                    not fence_candidates or reserve_first_tail):
         raise ValueError('Split band requires --tails --reserve-ssmr-mib 400 --fence-candidates only')
     if reserve_mib is not None and not 0 <= reserve_mib <= 400:
@@ -99,13 +103,14 @@ def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, r
         if reserve_mib or reserve_first_tail:
             fixture = esp / 'RESERVE.EFI'
             build_reservation_fixture(work, reserve_mib or 0, fixture, fence_candidates, reserve_first_tail,
-                                      split_band is not None)
+                                      split_band is not None, prefixes)
             option = ''
             if split_band is not None:
-                option = ' ' + str(tuple(SPLIT_KIB).index(split_band))
+                option = ' ' + str(tuple(layouts).index(split_band))
                 comparison['inputs'] = {
-                    path.name: {'bytes': path.stat().st_size, 'sha256': hashlib.sha256(path.read_bytes()).hexdigest()}
-                    for path in (dest / 'LINUX.EFI', dest / 'INITRD.GZ', fixture)}
+                    label: {'bytes': path.stat().st_size, 'sha256': hashlib.sha256(path.read_bytes()).hexdigest()}
+                    for label, path in [('LINUX.EFI', dest / 'LINUX.EFI'), ('INITRD.GZ', dest / 'INITRD.GZ'),
+                                        ('RESERVE.EFI', fixture), ('AAVMF', firmware)]}
             command = ('fs0:\\RESERVE.EFI' + option + '\r\nif %lasterror% eq 0 then\r\n' +
                        command + '\r\nendif\r\nreset -s')
         (esp / 'startup.nsh').write_bytes((command + '\r\n').encode('ascii'))
@@ -124,6 +129,11 @@ def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, r
             if serial.exists():
                 print(serial.read_text(errors='replace')[-1200:])
             raise
+        if prefixes:
+            counters = accounting(lines)
+            check_candidate_counts(memory, counters, fence_candidates, reserve_first_tail)
+            check_prefix_layout(memory, split_band, counters)
+            return dict(guest_mib=memory, **counters, **comparison)
         if lines[0] != ('LINUX TAILS MEASURED' if tails else 'LINUX EFI RAM MEASURED'):
             raise ValueError(lines)
         counts = {}
@@ -177,41 +187,67 @@ def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, r
                     **projection, **comparison)
 
 
-def compare_split_band(*args):
-    """Hold back 512 MiB and expose two subsets in otherwise identical virt guests."""
+def check_prefix_layout(memory, mode, counters):
+    # All 32 prefixes start withheld. The last two stay withheld in every guest.
+    expected = dict(ssmr_reserved_kib=409600, sspm_fixed_kib=1024, sspm_band_kib=524288,
+                    tail_efi_kib=317440, cma_reach_union_kib=0,
+                    prefix_efi_kib=0 if mode == 'control' else 182400,
+                    split_efi_kib=322372 if mode == 'combined' else 0)
+    low_bound = (3072 - 512 - 1 - 32 * 6) * 1024 + PREFIX_KIB[mode]
+    high_bound = (memory - 3072 - 400) * 1024
+    if (any(counters[k] != v for k, v in expected.items()) or
+            not 0 <= low_bound - counters['efi_low_kib'] < 32 * 1024 or
+            not 0 <= high_bound - counters['efi_high_kib'] < 32 * 1024 or
+            counters['present_kib'] != memory * 1024 or counters['residual_kib'] != 0):
+        raise ValueError(f'Unexpected map or unexplained accounting in {mode}: {counters}')
+
+
+def compare_layouts(layouts, *args):
+    """Keep all inputs identical except for the EFI reservation fixture's mode."""
     with ThreadPoolExecutor(max_workers=3) as pool:
-        runs = dict(zip(SPLIT_KIB, pool.map(lambda mode: measure(*args, split_band=mode), SPLIT_KIB), strict=True))
-    control = runs['withheld']
+        runs = dict(zip(layouts, pool.map(lambda mode: measure(*args, split_band=mode), layouts), strict=True))
+    baseline, middle, last = layouts
+    control = runs[baseline]
     inputs = control['inputs']
     for mode, result in runs.items():
         if result.pop('inputs') != inputs:
             raise ValueError(f'Changed measurement inputs in {mode}')
-        for key in ('cma_kib', 'ssmr_reserved_kib', 'tail_efi_kib', 'cma_reach_union_kib',
-                    'sspm_fixed_kib', 'sspm_band_kib'):
+        stable = ('cma_kib', 'ssmr_reserved_kib', 'tail_efi_kib', 'cma_reach_union_kib',
+                  'sspm_fixed_kib', 'sspm_band_kib')
+        if layouts is PREFIX_KIB:
+            stable += ('initrd_freed_kib', 'init_freed_kib', 'swiotlb_kib')
+        for key in stable:
             if result[key] != control[key]:
                 raise ValueError(f'Changed control {key}: {runs}')
         for key in ('efi_low_kib', 'efi_high_kib', 'efi_total_kib', 'memtotal_kib'):
             if result[key] % 4:
                 raise ValueError(f'Non-page-aligned {key} in {mode}')
             result['delta_' + key] = result[key] - control[key]
-        # Only the low band changes. Report any high-memory difference and
+        # Only low RAM changes. Report any high-memory difference and
         # allow at most one 4 KiB page outside it in the final Linux EFI map.
-        if (result['delta_efi_low_kib'] != SPLIT_KIB[mode] or
+        if (result['delta_efi_low_kib'] != layouts[mode] or
                 result['delta_efi_high_kib'] not in (-4, 0, 4) or
-                result['delta_efi_total_kib'] != SPLIT_KIB[mode] + result['delta_efi_high_kib'] or
-                (mode != 'withheld' and not 0 < result['delta_memtotal_kib'] <= SPLIT_KIB[mode])):
+                result['delta_efi_total_kib'] != layouts[mode] + result['delta_efi_high_kib'] or
+                (mode != baseline and not 0 < result['delta_memtotal_kib'] <= layouts[mode])):
             raise ValueError(f'Unexpected {mode} memory delta: {runs}')
-    if runs['full']['memtotal_kib'] <= runs['pilot']['memtotal_kib']:
-        raise ValueError(f'Full band did not improve on pilot: {runs}')
+    if runs[last]['memtotal_kib'] <= runs[middle]['memtotal_kib']:
+        raise ValueError(f'Last layout did not improve on the intermediate one: {runs}')
     return dict(inputs=inputs, runs=runs)
+
+
+def compare_split_band(*args):
+    return compare_layouts(SPLIT_KIB, *args)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('media', type=Path)
     parser.add_argument('--tails', action='store_true', help='boot the dedicated 31-tail Linux measurement')
-    parser.add_argument('--compare-split-band', action='store_true',
+    choices = parser.add_mutually_exclusive_group()
+    choices.add_argument('--compare-split-band', action='store_true',
                         help='compare withholding the low 512 MiB band with 28 and 63 exposed pieces')
+    choices.add_argument('--compare-prefixes', action='store_true',
+                         help='use accounting media to compare 31 tails, extended tails and the combined map')
     parser.add_argument('--memory-mib', type=int, default=4096)
     parser.add_argument('--reserve-ssmr-mib', type=int, help='model 0..400 MiB of EFI reserved memory')
     parser.add_argument('--fence-candidates', action='store_true',
@@ -220,6 +256,12 @@ if __name__ == '__main__':
                         help='reserve the first 10 MiB candidate itself in the disposable QEMU guest')
     parser.add_argument('--code', type=Path, default=Path('/usr/share/AAVMF/AAVMF_CODE.fd'))
     args = parser.parse_args()
-    run = compare_split_band if args.compare_split_band else measure
-    print(json.dumps(run(args.media, args.memory_mib, args.code, args.reserve_ssmr_mib,
-                         args.fence_candidates, args.reserve_first_tail, args.tails)))
+    options = (args.media, args.memory_mib, args.code, args.reserve_ssmr_mib,
+               args.fence_candidates, args.reserve_first_tail, args.tails)
+    if args.compare_prefixes:
+        results = compare_layouts(PREFIX_KIB, *options)
+    elif args.compare_split_band:
+        results = compare_split_band(*options)
+    else:
+        results = measure(*options)
+    print(json.dumps(results))

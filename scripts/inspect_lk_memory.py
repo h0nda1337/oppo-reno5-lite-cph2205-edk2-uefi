@@ -296,6 +296,67 @@ def split_tail_projection(nodes, ranks, fixed, candidates, named_cma, lk_free, c
             "full": full, "pilot": pilot}
 
 
+def prefix_projection(nodes, ranks, fixed, candidates, named_cma, lk_free, control):
+    """Model future aligned requests only. LK cannot establish device inactivity."""
+    # Match the recovery modem tags used by the native tail diagnostic.
+    chosen = nodes.get("/chosen", {})
+    if ("/chosen@0" in nodes or chosen.get("atag,boot") != struct.pack("<4I", 3, 0x41000802, 2, 2) or
+            chosen.get("atag,mdinfo") != struct.pack("<3I", 3, 0x41000806, 0) or
+            any("ccci,modem_info" in n or n.get("ccci,modem_info_v2") != bytes(48)
+                for n in (chosen, nodes.get("/mddriver", {})))):
+        return None
+
+    block, prefix, guard = 16 << 20, 6 << 20, 64 << 10
+    bases = range(0xa0000000, 0xc0000000, block)
+    tails = [(base + prefix, base + block) for base in bases[:31]]
+    # Preserve both possible orders of the 4 MiB connectivity and 6 MiB
+    # Wi-Fi placements at 0xbe000000 and 0xbf000000, including the 2 MiB
+    # which were ordinary RAM in the captured order.
+    historical = [(base, base + prefix) for base in bases[-2:]]
+    area = (bases[0], historical[-1][1])
+    if (named_cma != (0x1a6000000, 0x1bf000000) or
+            nodes["/reserved-memory/" + CMA_NAME].get("alloc-range") != struct.pack(">QQ", 0xc0000000, 0x10000000) or
+            control != tails or subtract([area, named_cma], lk_free) or intersect([area, named_cma], fixed) or
+            merge_ranges(intersect(candidates, [area])) != [(0xa0000000, 0xbe000000), (0xbe400000, 0xbf000000)]):
+        return None
+
+    requests = {req.name: req for req in board_requests(nodes, ranks)}
+    wifi = "wifi-reserve-memory"
+    for name, size, alignment, end in (
+            (SSPM_NAME, 0x510000, guard, 0xa0000000),
+            ("reserve-memory-adsp_share", block, guard, 0x80000000),
+            ("reserve-memory-scp_share", 0x380000, block, 0x90000000),
+            ("consys-reserve-memory", 4 << 20, block, 0xc0000000),
+            (wifi, prefix, block, 0xc0000000)):
+        node = nodes["/reserved-memory/" + name]
+        compatible = "shared-dma-pool" if name == wifi else "mediatek," + name
+        if (requests[name] != DynamicRequest(name, size, alignment, (0x40000000, end)) or
+                node.get("compatible") != compatible.encode() + b"\0" or "alloc-range" in node):
+            return None
+
+    guards = [(base, base + guard) for base in bases[:30]]
+    additions = [(end, base + prefix) for base, end in guards]
+    expanded = merge_ranges(tails + additions)
+    # Deliberately allow every byte outside the guards and the two full
+    # prefixes, even the fixed holes and SSMR, to overestimate reach.
+    available = subtract(merge_ranges(ranks), guards + historical)
+
+    def reach(req, memory):
+        return intersect(expanded, possible_allocations(memory, [req.window], req.size, req.alignment))
+
+    overlaps = {name: sum(b-a for a, b in reach(req, available)) for name, req in requests.items()}
+    if any(overlaps.values()):
+        return None
+    for withheld, addition in zip(guards, additions):
+        if reach(requests[wifi], available + [withheld]) != [addition]:
+            return None
+    return {"scope": "offline only, conditional on live device ownership and all guards remaining unavailable",
+            "control_bytes": sum(b-a for a, b in tails), "additional_bytes": sum(b-a for a, b in additions),
+            "bytes": sum(b-a for a, b in expanded), "ranges": describe(expanded), "guards": describe(guards),
+            "historical_exclusions": describe(historical), "after_overlap_bytes": overlaps,
+            "individual_guards_restoring_wifi_reach": len(guards)}
+
+
 def dynamic_coverage(nodes, ranks, fixed, candidates, named_cma=None, *, lk_free=None):
     """Board-specific upper bound. Only permanent fixed ranges constrain placement."""
     coverage = request_coverage(nodes, ranks, fixed)
@@ -320,6 +381,9 @@ def dynamic_coverage(nodes, ranks, fixed, candidates, named_cma=None, *, lk_free
             projection = split_tail_projection(nodes, ranks, fixed, candidates, named_cma, lk_free, coverage)
             if projection is not None:
                 report["split_tails_conditional_on_sspm"] = projection
+            prefixes = prefix_projection(nodes, ranks, fixed, candidates, named_cma, lk_free, spans)
+            if prefixes is not None:
+                report["prefixes_conditional_on_device_ownership"] = prefixes
     return report
 
 

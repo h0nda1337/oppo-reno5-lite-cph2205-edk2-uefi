@@ -21,9 +21,7 @@ def fixture():
     return {"orig_dram_info": ranks, "mblock_info": blocks}
 
 
-class SplitTailTests(unittest.TestCase):
-    key = "split_tails_conditional_on_sspm"
-
+class TailFixture(unittest.TestCase):
     def setUp(self):
         handle = struct.pack(">I", 15)
         cells = struct.pack(">I", 2)
@@ -53,6 +51,10 @@ class SplitTailTests(unittest.TestCase):
 
     def report(self, **changes):
         return dynamic_coverage(**{**self.inputs, **changes})
+
+
+class SplitTailTests(TailFixture):
+    key = "split_tails_conditional_on_sspm"
 
     def test_sspm_firmware_is_a_distinct_unmapped_owner(self):
         data = fixture()
@@ -130,6 +132,84 @@ class SplitTailTests(unittest.TestCase):
         self.nodes["/reserved-memory/" + SSPM_NAME]["reusable"] = b""
         with self.assertRaises(ValueError):
             self.report()
+
+
+class PrefixTests(TailFixture):
+    key = "prefixes_conditional_on_device_ownership"
+
+    def setUp(self):
+        super().setUp()
+        self.nodes["/chosen"] = {
+            "atag,boot": bytes.fromhex("03000000 02080041 02000000 02000000"),
+            "atag,mdinfo": bytes.fromhex("03000000 06080041 00000000"),
+            "ccci,modem_info_v2": bytes(48)}
+        self.nodes["/mddriver"] = {"ccci,modem_info_v2": bytes(48)}
+        self.nodes["/reserved-memory/wifi-reserve-memory"]["compatible"] = b"shared-dma-pool\0"
+        self.candidates[-1] = (0xbe400000, 0xbf000000)
+
+    def test_prefixes_keep_original_tails_and_both_historical_orders(self):
+        report = self.report()
+        plan = report.pop(self.key)
+        self.assertEqual(report, self.report(nodes={k: v for k, v in self.nodes.items() if k != "/chosen"}))
+        self.assertEqual(plan["control_bytes"], 317440 * 1024)
+        self.assertEqual(plan["additional_bytes"], 182400 * 1024)
+        self.assertEqual(plan["bytes"], 499840 * 1024)
+
+        def spans(name):
+            return [(int(d["base"], 16), int(d["end_exclusive"], 16)) for d in plan[name]]
+
+        expanded, guards, full = spans("ranges"), spans("guards"), spans("historical_exclusions")
+        self.assertEqual(full, [(0xbe000000, 0xbe600000), (0xbf000000, 0xbf600000)])
+        self.assertEqual(len(guards), 30)
+        self.assertEqual(len(expanded), 31)
+        self.assertEqual(expanded[-1], (0xbe600000, 0xbf000000))
+        self.assertFalse(subtract(expanded, self.candidates))
+        self.assertFalse(intersect(expanded, full + guards))
+        self.assertEqual(sum(b-a for a, b in expanded), plan["bytes"])
+        self.assertEqual(plan["individual_guards_restoring_wifi_reach"], 30)
+        self.assertEqual(len(plan["after_overlap_bytes"]), 6)
+        self.assertFalse(any(plan["after_overlap_bytes"].values()))
+        # Check every potential Wi-Fi placement without using the projection's
+        # reach function. Restoring one guard exposes only its own prefix.
+        for i, guard in enumerate(guards):
+            base = 0xa0000000 + i * 0x1000000
+            self.assertEqual(guard, (base, base + 0x10000))
+            self.assertEqual(expanded[i], (base + 0x10000, base + 0x1000000))
+            missing = full + [g for g in guards if g != guard]
+            wifi = [(b, b + 0x600000) for b in range(0x40000000, 0xc0000000, 0x1000000)
+                    if not intersect([(b, b + 0x600000)], missing)]
+            self.assertEqual(intersect(expanded, wifi), [(base + 0x10000, base + 0x600000)])
+
+    def test_prefixes_require_exact_evidence_even_at_the_edges(self):
+        for change in (dict(named_cma=None), dict(named_cma=(0x1a5000000, 0x1be000000)),
+                       dict(lk_free=None), dict(lk_free=[(0x80000000, 0xbf5fffff), self.ssmr]),
+                       dict(lk_free=[(0x80000000, 0xbff00000)]),
+                       dict(fixed=[(0xa0000000, 0xa0000001)]),
+                       dict(candidates=self.candidates + [(0xbe000000, 0xbe001000)]),
+                       dict(candidates=self.candidates + [(0xbf5ff000, 0xbf600000)])):
+            with self.subTest(change=change):
+                self.assertNotIn(self.key, self.report(**change))
+        for address in (0xa0010000, 0xa05fffff, 0xbdffffff, 0xbe400000, 0xbeffffff):
+            missing = [(address, address + 1)]
+            with self.subTest(address=address):
+                self.assertNotIn(self.key, self.report(candidates=subtract(self.candidates, missing)))
+                self.assertNotIn(self.key, self.report(lk_free=subtract(self.inputs["lk_free"], missing)))
+
+    def test_prefixes_require_recovery_and_the_board_requests(self):
+        self.assertNotIn(self.key, self.report(nodes={**self.nodes, "/chosen@0": {}}))
+        for path, field, value in [
+                ("/chosen", "atag,boot", bytes(16)), ("/chosen", "atag,mdinfo", bytes(12)),
+                ("/chosen", "ccci,modem_info_v2", bytes(47)),
+                ("/mddriver", "ccci,modem_info_v2", bytes(47) + b"\x01"),
+                ("/mddriver", "ccci,modem_info", b""),
+                ("/reserved-memory/wifi-reserve-memory", "compatible", b"unknown\0"),
+                ("/reserved-memory/wifi-reserve-memory", "size", struct.pack(">Q", 0x500000)),
+                ("/reserved-memory/consys-reserve-memory", "alignment", struct.pack(">Q", 0x800000)),
+                ("/reserved-memory/" + SSPM_NAME, "alloc-range", b""),
+                ("/reserved-memory/" + CMA_NAME, "alloc-range", struct.pack(">QQ", 0xc0000000, 0x20000000))]:
+            changed = {**self.nodes, path: {**self.nodes[path], field: value}}
+            with self.subTest(path=path, field=field):
+                self.assertNotIn(self.key, self.report(nodes=changed))
 
 
 class LkMemoryTests(unittest.TestCase):

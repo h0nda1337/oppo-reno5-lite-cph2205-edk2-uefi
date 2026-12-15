@@ -129,6 +129,7 @@ static int count_map(char *log, size_t length, struct linux_efi_kib *report)
         OppoCountOsMemory(map, count * sizeof(*map), sizeof(*map), version, &totals) == EFI_SUCCESS) {
         // The validated descriptors are page-aligned, bounded and disjoint.
         UINT64 reserved = 0, tail_bytes = 0, sspm_fixed = 0, sspm_band = 0;
+        UINT64 prefix_bytes = 0, split_bytes = 0;
         for (size_t i = 0; i < count; ++i) {
             UINT64 start = map[i].PhysicalStart;
             UINT64 end = start + EFI_PAGES_TO_SIZE(map[i].NumberOfPages);
@@ -150,10 +151,18 @@ static int count_map(char *log, size_t length, struct linux_efi_kib *report)
             for (UINTN j = 0; j < OPPO_RAM_TAIL_COUNT; ++j) {
                 OPPO_MEMORY_RANGE tail = OppoRamTail(j);
                 tail_bytes += overlap(start, end, tail.Base, tail.Base + tail.Length);
+                // The historical connectivity and Wi-Fi prefixes are never candidates.
+                if (j < 30)
+                    prefix_bytes += overlap(start, end, tail.Base - 6 * SIZE_1MB + SIZE_64KB, tail.Base);
+            }
+            for (UINTN j = 0; j < OPPO_SSPM_PIECE_COUNT; ++j) {
+                OPPO_MEMORY_RANGE piece = OppoSspmPiece(j);
+                split_bytes += overlap(start, end, piece.Base, piece.Base + piece.Length);
             }
         }
         struct linux_efi_kib result = {.low = totals.LowBytes >> 10, .high = totals.HighBytes >> 10,
                                        .ssmr_reserved = reserved >> 10, .tail_efi = tail_bytes >> 10,
+                                       .prefix_efi = prefix_bytes >> 10, .split_efi = split_bytes >> 10,
                                        .sspm_fixed = sspm_fixed >> 10, .sspm_band = sspm_band >> 10};
         project_candidates(map, count, &result);
         *report = result;
@@ -177,7 +186,18 @@ int read_linux_efi_kib(struct linux_efi_kib *report)
     int status = -1;
     if (length > 0) {
         log[length] = 0;
+#ifdef HAVE_RAM_ACCOUNTING
+        // count_map tokenizes the buffer. Read the immutable printk records first.
+        struct linux_boot_kib boot;
+        if (parse_linux_boot_kib(log, length, &boot)) {
+            status = LINUX_BOOT_LOG_ERROR;
+        } else if (!count_map(log, length, report)) {
+            report->boot = boot;
+            status = 0;
+        }
+#else
         status = count_map(log, length, report);
+#endif
     }
     free(log);
     return status;

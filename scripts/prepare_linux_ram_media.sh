@@ -10,6 +10,12 @@ case "${NATIVE_LINUX_TAIL_LAB:-0}" in
     1) profile=TAILS ;;
     *) echo "NATIVE_LINUX_TAIL_LAB must be 0 or 1" >&2; exit 2 ;;
 esac
+accounting=()
+case "${NATIVE_LINUX_RAM_ACCOUNTING:-0}:$profile" in
+    0:*) ;;
+    1:TAILS) accounting=(-DHAVE_RAM_ACCOUNTING scripts/qemu-hardware/linux-{zones,boot-counts}.c) ;;
+    *) echo "Linux RAM accounting requires the TAILS profile and a 0 or 1 switch" >&2; exit 2 ;;
+esac
 mkdir -p .build/hardware
 work=$(mktemp -d "$PWD/.build/hardware/linux-ram-media.XXXXXXXX")
 media="$work/EFI/OPPO/$profile"
@@ -32,7 +38,7 @@ if (pe + 94 > len(header) or header[pe:pe+4] != b'PE\0\0' or
 PY
 aarch64-linux-gnu-gcc -std=gnu11 -O2 -Wall -Wextra -Werror -static -fshort-wchar \
     -DHAVE_FRAMEBUFFER_REPORT -I"$edk2/MdePkg/Include" -I"$edk2/MdePkg/Include/AArch64" \
-    -IOppoReno5LitePkg/Include scripts/qemu-hardware/linux-memory-{init,screen}.c \
+    -IOppoReno5LitePkg/Include scripts/qemu-hardware/linux-memory-{init,screen}.c "${accounting[@]}" \
     scripts/qemu-hardware/linux-efi-map.c OppoReno5LitePkg/Library/OppoMemoryPlanLib/OsMemoryMap.c \
     OppoReno5LitePkg/Library/OppoFrameBufferLib/OppoFrameBufferLib.c -o "$work/initrd/init"
 (cd "$work/initrd" && printf '%s\n' init proc sys dev | cpio --quiet -o -H newc) \

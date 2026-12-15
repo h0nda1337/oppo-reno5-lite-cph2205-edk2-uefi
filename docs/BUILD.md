@@ -367,6 +367,30 @@ done
 
 El FD se genera en `.build/native/sd-linux-tail-lab/OPPONATIVE.fd`. Los dos archivos de la tarjeta se preparan en `EFI/OPPO/TAILS`. El inspector exige la pareja de marcadores V2 de SEC y BDS, la ruta de Linux y el argumento `-- ram-tails`. Regenerar el initramfs para ver los dos contadores de SSPM. El FD por sí solo no actualiza la pantalla de Linux. Para interpretar los doce renglones hay que contrastar las [mediciones físicas anteriores](HARDWARE_VALIDATION.md#entrega-de-las-31-franjas-a-linux) y las [exclusiones esperadas](HARDWARE_VALIDATION.md#exclusiones-de-sspm-y-ssmr).
 
+## Contadores de Linux y ampliación virtual de las franjas
+
+La opción `NATIVE_LINUX_RAM_ACCOUNTING=1` prepara una variante del initramfs de `TAILS` con doce renglones en KiB. Mantiene el kernel y la línea de arranque. Se puede contrastar el registro de Linux 6.12.117 ARM64 con las zonas de memoria en PC y luego arrancar los tres mapas de cada tamaño en AAVMF.
+
+```sh
+export EDK2_HEADERS=/ruta/a/edk2
+bash scripts/test_linux_boot_counts.sh
+bash scripts/test_linux_zones.sh
+bash scripts/test_lk_inventory.sh ${DTB:+"$DTB"}
+python3 -B -m unittest discover -s scripts -p 'test_*.py'
+accounting=$(NATIVE_LINUX_TAIL_LAB=1 NATIVE_LINUX_RAM_ACCOUNTING=1 \
+  bash scripts/prepare_linux_ram_media.sh /ruta/al/Image)
+for mib in 6400 7168; do
+  python3 scripts/test_linux_ram_screen.py "$accounting" --tails --memory-mib "$mib" \
+    --reserve-ssmr-mib 400 --fence-candidates --compare-prefixes
+done
+```
+
+Comparar los cuatro SHA-256 de `inputs` entre ejecuciones. La aplicación `RESERVE.EFI` se crea sólo en el disco temporal de QEMU. Los modos `control`, `expanded` y `combined` cambian las reservas en la máquina virtual. El initramfs se limita a medir el mapa recibido. Para `--compare-split-band` usar el initramfs normal de `TAILS` del apartado anterior. [Resultados y condiciones](HARDWARE_VALIDATION.md#ampliación-de-30-franjas-en-qemu)
+
+El [comparador de LK](#inventario-de-sspm-y-módem-en-sec) incluye `dynamic_coverage.prefixes_conditional_on_device_ownership` sólo si coincide la evidencia de recovery, reservas y solicitudes de la captura. El cálculo no modifica el mapa de la placa.
+
+Para revisar una transcripción privada del control del teléfono, conservar las doce líneas desde `LINUX RAM ACCOUNTING KIB` hasta `RESET IN 60 SECONDS` y ejecutar `python3 scripts/linux_ram_accounting.py < "$TRANSCRIPCION"`. El analizador contrasta el mapa con las exclusiones de la placa, calcula el cambio respecto a los 3 617 740 KiB previos y muestra la distancia a los 5 746 096 KiB de Android. Un residuo distinto de cero queda visible y produce una salida de error. La procedencia de la foto se comprueba por separado.
+
 ## Simulación de la zona de SSPM
 
 Desde la raíz del proyecto, con los archivos de `TAILS` preparados en `$media` como en el apartado anterior, ejecutar las siguientes pruebas en PC. La captura privada `$DTB` es opcional. Sin ella, la prueba de LK utiliza los datos sintéticos.

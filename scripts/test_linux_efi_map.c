@@ -44,6 +44,13 @@ int main(void)
     // virt always has descriptors covering the band, including withheld pages.
     assert(!parse("efi: 0x40000000-0xbfffffff [Conventional|WB]\n", &map));
     assert(map.sspm_fixed == 0 && map.sspm_band == 524288);
+    assert(map.prefix_efi == 182400 && map.split_efi == 322372 && map.tail_efi == 317440);
+    assert(!parse("efi: 0x80aff000-0x80b01fff [Conventional|WB]\n"
+                  "efi: 0xa000f000-0xa0010fff [Boot Data|WB]\n"
+                  "efi: 0xbe000000-0xbe5fffff [Loader Data|WB]\n"
+                  "efi: 0xbf000000-0xbf5fffff [Boot Data|WB]\n"
+                  "efi: 0xa0011000-0xa05fffff [Reserved|WB]\n", &map));
+    assert(map.split_efi == 8 && map.prefix_efi == 4 && map.tail_efi == 0);
     assert(!parse("efi: 0x7fac0000-0x7fbbffff [Reserved|WB]\n"
                   "efi: 0x80000000-0x8fffffff [Reserved|WB]\n"
                   "efi: 0x90000000-0x9fffffff [Conventional|WB]\n", &map));

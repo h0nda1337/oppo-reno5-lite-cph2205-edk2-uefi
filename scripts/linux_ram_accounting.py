@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: BSD-2-Clause
+"""Decode 12 framebuffer lines. The CLI checks a transcribed CPH2205 control on stdin."""
+import json
+import re
+import sys
+
+PATTERNS = (
+    ('LINUX RAM ACCOUNTING KIB', ()),
+    (r'EFI LOW (\d+) HIGH (\d+)', ('efi_low', 'efi_high')),
+    (r'EFI TOTAL (\d+)', ('efi_total',)),
+    (r'MEMTOTAL (\d+) CMA (\d+)', ('memtotal', 'cma')),
+    (r'TAIL (\d+) REACH (\d+)', ('tail_efi', 'cma_reach_union')),
+    (r'SSMR (\d+) SWIOTLB (\d+)', ('ssmr_reserved', 'swiotlb')),
+    (r'SSPM FIXED (\d+) BAND (\d+)', ('sspm_fixed', 'sspm_band')),
+    (r'PREFIX (\d+) SPLIT (\d+)', ('prefix_efi', 'split_efi')),
+    (r'PRESENT (\d+)', ('present',)),
+    (r'BOOT RESERVED (\d+)', ('boot_reserved',)),
+    (r'FREED INITRD (\d+) INIT (\d+)', ('initrd_freed', 'init_freed')),
+    ('RESET IN 60 SECONDS', ()),
+)
+
+
+def accounting(lines):
+    """Report the signed residual even if the known releases do not explain it."""
+    data = {}
+    for (pattern, labels), line in zip(PATTERNS, lines, strict=True):
+        match = re.fullmatch(pattern, line, re.ASCII)
+        if not match:
+            raise ValueError(f'Unexpected Linux accounting row: {line!r}')
+        for name, value in zip(labels, match.groups(), strict=True):
+            data[name] = int(value)
+    present, total, efi = data['present'], data['memtotal'], data['efi_total']
+    reserved, pool = data['boot_reserved'], data['swiotlb']
+    freed = data['initrd_freed'] + data['init_freed']
+    if (any(value % 4 or value > present for value in data.values()) or
+            data['efi_low'] + data['efi_high'] != efi or not 0 < data['cma'] <= total <= efi or
+            not 0 < pool <= reserved - freed or not min(data['initrd_freed'], data['init_freed']) or
+            reserved + data['cma'] >= present or data['sspm_fixed'] > 1024 or data['sspm_band'] > 524288 or
+            data['split_efi'] > min(322372, data['sspm_band']) or data['prefix_efi'] > 182400 or
+            data['tail_efi'] > 317440 or data['cma_reach_union'] > 317440 or
+            data['tail_efi'] + data['prefix_efi'] + data['split_efi'] > data['efi_low']):
+        raise ValueError(f'Inconsistent Linux accounting counters: {data}')
+    # Boot "reserved" excludes CMA. Do not add CMA again or treat the pool
+    # and kernel sections as reservations separate from the reported total.
+    data.update(present_minus_efi=present - efi, efi_minus_memtotal=efi - total,
+                residual=total - (present - reserved + freed))
+    return {name + '_kib': value for name, value in data.items()}
+
+
+def check_phone_control(lines):
+    """Check the existing 31-tail map only. This cannot establish the origin of a report."""
+    data = accounting(lines)
+    expected = dict(ssmr_reserved_kib=409600, sspm_fixed_kib=1024, sspm_band_kib=0,
+                    tail_efi_kib=317440, cma_reach_union_kib=0, prefix_efi_kib=0, split_efi_kib=0)
+    # Each side of 4 GiB contains at most 3 GiB on this board. The fixed
+    # reservation and absent band are below it and SSMR is above it.
+    if (any(data[k] != v for k, v in expected.items()) or
+            not 0 < data['efi_high_kib'] <= (3072 - 400) * 1024 or
+            data['efi_low_kib'] > (3072 - 512 - 1) * 1024 or data['present_kib'] > 6144 * 1024):
+        raise ValueError(f'Unexpected CPH2205 control map: {data}')
+    data['delta_previous_tails_kib'] = data['memtotal_kib'] - 3617740
+    data['android_gap_kib'] = 5746096 - data['memtotal_kib']
+    return data
+
+
+if __name__ == '__main__':
+    try:
+        counters = check_phone_control(sys.stdin.read().splitlines())
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+    print(json.dumps(counters, indent=2))
+    if counters['residual_kib']:
+        raise SystemExit('Unexplained memory difference. Review the original boot log.')

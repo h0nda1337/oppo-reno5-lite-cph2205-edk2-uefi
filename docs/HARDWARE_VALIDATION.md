@@ -498,6 +498,29 @@ La RAM baja de EFI aumentó exactamente 143 304 y 322 372 KiB. En el último cas
 
 **Pruebas negativas en PC.** El comprobador aceptó los tres mapas en orden ascendente y descendente. Rechazó los 31 desplazamientos individuales de una página de separación incluso cuando el total seguía siendo correcto. También detectó descriptores duplicados, ausentes o desbordados, memoria sin caché de escritura diferida y páginas marcadas como runtime, de uso específico o persistentes.
 
+### Ampliación de 30 franjas en QEMU
+
+**Cálculo sobre la captura de recovery.** Cada una de las [31 franjas verificadas en el teléfono](#entrega-de-las-31-franjas-a-linux) ocupa los últimos 10 MiB de un bloque de 16 MiB. El nuevo modelo conserva los primeros 6 MiB completos en `0xbe000000` y `0xbf000000` para cubrir ambos órdenes de las reservas históricas de conectividad y Wi-Fi. En los primeros 30 bloques, desde `0xa0000000`, mantiene excluidos los primeros 64 KiB de cada bloque y estudia los 6 080 KiB siguientes. Esto añade 182 400 KiB a los 317 440 KiB de las franjas originales.
+
+El cálculo permite a las seis solicitudes dinámicas ocupar incluso los demás huecos del mapa para sobreestimar su alcance. Con las exclusiones anteriores, ninguna colocación admisible alcanza los 499 840 KiB estudiados. Al retirar por separado cada exclusión de 64 KiB, Wi-Fi vuelve a alcanzar los 6 080 KiB correspondientes. El análisis exige las etiquetas de recovery y módem, los propietarios históricos, la reserva alta de SSMR y los tamaños, ventanas y alineaciones de la captura. Sólo acota solicitudes futuras que respeten esas condiciones. Sigue pendiente descartar accesos del módem, conectividad, Wi-Fi y coprocesadores que puedan haberse iniciado antes.
+
+**Simulación con Linux 6.12.117 ARM64.** El control nuevo retiene 32 prefijos de 6 MiB y toda la banda baja de SSPM. El segundo mapa amplía las primeras 30 franjas. El tercero añade a esa ampliación los [63 intervalos de la banda baja](#simulación-de-28-y-63-intervalos-en-ram-baja). El control anterior con `--compare-split-band` reservaba una página por bloque en las 31 franjas, redondeada por AAVMF a 64 KiB. Por eso cada serie se compara con su propio control.
+
+| RAM virtual (MiB) | Mapa | EFI baja (KiB) | EFI alta (KiB) | Total EFI (KiB) | Reserva inicial (KiB) | MemTotal (KiB) | Ganancia de MemTotal (KiB) |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 6 400 | Control | 2 423 808 | 2 989 544 | 5 413 352 | 1 370 512 | 5 186 552 | 0 |
+| 6 400 | Ampliado | 2 606 208 | 2 989 544 | 5 595 752 | 1 188 472 | 5 368 592 | 182 040 |
+| 6 400 | Combinado | 2 928 580 | 2 989 540 | 5 918 120 | 866 744 | 5 690 320 | 503 768 |
+| 7 168 | Control | 2 423 808 | 3 775 976 | 6 199 784 | 1 384 336 | 5 959 160 | 0 |
+| 7 168 | Ampliado | 2 606 208 | 3 775 976 | 6 382 184 | 1 202 296 | 6 141 200 | 182 040 |
+| 7 168 | Combinado | 2 928 580 | 3 775 972 | 6 704 552 | 880 568 | 6 462 928 | 503 768 |
+
+Los seis arranques verificaron la pantalla y el reinicio con los mismos SHA-256 para AAVMF, el kernel, el initramfs y la aplicación que reserva páginas. EFI baja ganó 182 400 y 504 772 KiB. El mapa combinado volvió a perder una página de 4 KiB en EFI alta por una causa aún sin identificar. El resultado de 503 768 KiB de Linux ya incluye el efecto de las dos ampliaciones. El OPPO conserva el perfil de 31 franjas. La simulación no acredita que se puedan utilizar las páginas adicionales en la placa.
+
+**Qué miden los contadores.** En los seis casos se mantuvieron 409 600 KiB de SSMR, 1 024 KiB de SSPM fijo, 524 288 KiB con descriptor dentro de la banda, 317 440 KiB de franjas originales y cero KiB de alcance de la CMA sobre ellas. Tanto CMA como SWIOTLB midieron 65 536 KiB cada uno. `PREFIX` y `SPLIT` cuentan sólo los solapamientos con RAM general de EFI en los dos conjuntos adicionales. El programa contrasta los [totales por zona](https://github.com/torvalds/linux/blob/v6.12/mm/vmstat.c#L1628-L1675) con las páginas presentes del registro de arranque y el `MemTotal` de `/proc/meminfo`.
+
+En esta versión, la [reserva inicial de Linux](https://github.com/gregkh/linux/blob/v6.12.117/mm/mm_init.c#L2465-L2476) se calcula descontando la CMA. El [área de SWIOTLB](https://github.com/torvalds/linux/blob/v6.12/kernel/dma/swiotlb.c#L211-L221) se registra por separado para evitar descontarla dos veces. En cada arranque la diferencia entre `MemTotal` y `PRESENT − BOOT RESERVED + FREED INITRD + FREED INIT` fue cero, con liberaciones de 328 y 3 136 KiB. En el control de 6 400 MiB, por ejemplo, 6 553 600 − 1 370 512 + 328 + 3 136 = 5 186 552 KiB. Las páginas presentes incluyen reservas, por lo que sustituirlas por el total EFI daría una cuenta incorrecta. Queda por medir esa diferencia en el teléfono. [Reproducción](BUILD.md#contadores-de-linux-y-ampliación-virtual-de-las-franjas)
+
 ### Recursos de placa que condicionan los controladores
 
 * **UFS.** El FDT del equipo identifica `mediatek,mt8183-ufshci` en `0x11270000` (longitud `0x2300`) y la PHY en `0x11fa0000`. El host declara SPI 104, ocho relojes (`ufs`, `ufs_tick`, `ufs_axi`, `unipro_tick`, `unipro_mbist`, `aes_top`, `aes_infra`, `aes_bclk`), tres resets y suministros `vcc`/`vccq2`. El transporte de laboratorio presupone un controlador en exclusiva y una región DMA coherente. El modelo PCI de la VM proporciona esa región. Para el MT6779 faltan la secuencia de potencia y enlace del fabricante, las restricciones DMA y la retirada segura del controlador. [Referencia OPPO de UFS](https://github.com/oppo-source/android_kernel_oppo_mt6779/tree/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/scsi/ufs)

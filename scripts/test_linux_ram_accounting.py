@@ -1,0 +1,121 @@
+# SPDX-License-Identifier: BSD-2-Clause
+"""Framebuffer measurements from the 6400 MiB AAVMF prefix comparison."""
+import unittest
+from unittest.mock import patch
+
+from linux_ram_accounting import accounting, check_phone_control
+from test_linux_ram_screen import PREFIX_KIB, check_prefix_layout, compare_layouts, measure
+
+
+def rows(mode='control'):
+    low, high, reserved, total, prefix, split = {
+        'control': (2423808, 2989544, 1370512, 5186552, 0, 0),
+        'expanded': (2606208, 2989544, 1188472, 5368592, 182400, 0),
+        'combined': (2928580, 2989540, 866744, 5690320, 182400, 322372),
+    }[mode]
+    return [
+        'LINUX RAM ACCOUNTING KIB', f'EFI LOW {low} HIGH {high}', f'EFI TOTAL {low + high}',
+        f'MEMTOTAL {total} CMA 65536', 'TAIL 317440 REACH 0', 'SSMR 409600 SWIOTLB 65536',
+        'SSPM FIXED 1024 BAND 524288', f'PREFIX {prefix} SPLIT {split}', 'PRESENT 6553600',
+        f'BOOT RESERVED {reserved}', 'FREED INITRD 328 INIT 3136', 'RESET IN 60 SECONDS',
+    ]
+
+
+def comparison(**changes):
+    def sample(*, split_band):
+        data = accounting(rows(split_band))
+        check_prefix_layout(6400, split_band, data)
+        data['inputs'] = {'AAVMF': 'same'}
+        if split_band == 'combined':
+            data.update(changes)
+        return data
+
+    with patch('test_linux_ram_screen.measure', side_effect=sample):
+        return compare_layouts(PREFIX_KIB)['runs']
+
+
+class AccountingTests(unittest.TestCase):
+    def test_synthetic_phone_geometry_is_distinct_from_virt(self):
+        # Synthetic figures for the parser, not a measurement from the board.
+        lines = rows()
+        lines[1:4] = ['EFI LOW 1200000 HIGH 2600000', 'EFI TOTAL 3800000', 'MEMTOTAL 3600000 CMA 65536']
+        lines[6] = 'SSPM FIXED 1024 BAND 0'
+        lines[8:10] = ['PRESENT 4300000', 'BOOT RESERVED 703464']
+        data = check_phone_control(lines)
+        self.assertEqual(data['residual_kib'], 0)
+        self.assertEqual(data['delta_previous_tails_kib'], -17740)
+        self.assertEqual(data['android_gap_kib'], 2146096)
+        lines[9] = 'BOOT RESERVED 703468'
+        self.assertEqual(check_phone_control(lines)['residual_kib'], 4)
+        for index, value in [
+            (4, 'TAIL 317436 REACH 0'), (4, 'TAIL 317440 REACH 4'),
+            (5, 'SSMR 409596 SWIOTLB 65536'), (6, 'SSPM FIXED 1020 BAND 0'),
+            (6, 'SSPM FIXED 1024 BAND 4'), (7, 'PREFIX 4 SPLIT 0'), (8, 'PRESENT 6291460'),
+            (1, 'EFI LOW 800000 HIGH 3000000'), (1, 'EFI LOW 3000000 HIGH 800000'),
+        ]:
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                check_phone_control(lines[:index] + [value] + lines[index + 1:])
+        for mode in PREFIX_KIB:
+            with self.subTest(mode=mode), self.assertRaises(ValueError):
+                check_phone_control(rows(mode))
+
+    def test_low_deltas_and_signed_high_page(self):
+        runs = comparison()
+        self.assertEqual(runs['control']['present_minus_efi_kib'], 1140248)
+        self.assertEqual(runs['control']['efi_minus_memtotal_kib'], 226800)
+        self.assertEqual(runs['expanded']['delta_memtotal_kib'], 182040)
+        self.assertEqual(runs['combined']['delta_efi_low_kib'], 504772)
+        self.assertEqual(runs['combined']['delta_efi_high_kib'], -4)
+        self.assertEqual(runs['combined']['delta_memtotal_kib'], 503768)
+        for data in runs.values():
+            self.assertEqual(data['residual_kib'], 0)
+
+    def test_report_signed_residual_but_reject_it_in_control(self):
+        for delta in (-4, 4, 65536):
+            lines = rows()
+            lines[3] = f'MEMTOTAL {5186552 + delta} CMA 65536'
+            counters = accounting(lines)
+            self.assertEqual(counters['residual_kib'], delta)
+            with self.assertRaises(ValueError):
+                check_prefix_layout(6400, 'control', counters)
+
+    def test_reject_bad_rows_and_totals(self):
+        lines = rows()
+        for report in [lines[:-1], lines + [''], lines[::-1], lines[:3] + lines[2:]]:
+            with self.assertRaises(ValueError):
+                accounting(report)
+        for index, value in [
+            (1, 'EFI LOW 2423808 HIGH 2989544 extra'), (2, 'EFI TOTAL 5413348'),
+            (3, 'MEMTOTAL 5186553 CMA 65536'), (3, 'MEMTOTAL 5186552 CMA 0'),
+            (4, 'TAIL 317444 REACH 0'), (5, 'SSMR 409600 SWIOTLB 0'),
+            (6, 'SSPM FIXED 1028 BAND 524288'), (7, 'PREFIX 182404 SPLIT 0'),
+            (7, 'PREFIX 0 SPLIT 322376'), (8, 'PRESENT 5413348'),
+            (9, 'BOOT RESERVED 65536'), (10, 'FREED INITRD 0 INIT 3136'),
+        ]:
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                accounting(lines[:index] + [value] + lines[index + 1:])
+
+    def test_reject_changed_guards_and_profile(self):
+        data = accounting(rows('combined'))
+        for name in ('prefix_efi', 'split_efi', 'sspm_fixed', 'sspm_band', 'ssmr_reserved',
+                     'tail_efi', 'cma_reach_union', 'efi_low', 'efi_high', 'present'):
+            key = name + '_kib'
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                check_prefix_layout(6400, 'combined', data | {key: 0 if data[key] else 4})
+        with self.assertRaises(ValueError):
+            check_prefix_layout(6400, 'control', data)
+        with self.assertRaises(ValueError):
+            measure(None, 6400, None, 400, False, False, True, 'expanded')
+
+    def test_reject_changed_comparison_controls(self):
+        for change in [
+            dict(inputs={'AAVMF': 'other'}), dict(cma_kib=65532), dict(swiotlb_kib=32768),
+            dict(init_freed_kib=3132), dict(initrd_freed_kib=332), dict(efi_low_kib=2928576),
+            dict(efi_high_kib=2989536, efi_total_kib=5918116),
+        ]:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                comparison(**change)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -2,6 +2,15 @@
 /* AAVMF test fixture, installed only in the disposable QEMU ESP. */
 #include <Library/OppoMemoryPlanLib.h>
 
+#ifndef TEST_PREFIX_MIB
+#define TEST_PREFIX_MIB 0
+#endif
+#if TEST_PREFIX_MIB
+STATIC_ASSERT (TEST_PREFIX_MIB == 1 && TEST_RESERVE_MIB == 400 && TEST_FENCE_CANDIDATES == 1 &&
+               TEST_SPLIT_BAND == 1 && TEST_RESERVE_FIRST_TAIL == 0,
+               "Prefix tests require high SSMR, split-band controls and no reserved first tail");
+#endif
+
 STATIC_ASSERT ((TEST_RESERVE_MIB > 0 || TEST_RESERVE_FIRST_TAIL) &&
                TEST_RESERVE_MIB * SIZE_1MB <= OPPO_SSMR_SIZE,
                "Reservation must fit within the SSMR interval");
@@ -12,10 +21,44 @@ STATIC_ASSERT ((TEST_RESERVE_MIB > 0 || TEST_RESERVE_FIRST_TAIL) &&
 STATIC_ASSERT (TEST_RESERVE_MIB == 400 && TEST_FENCE_CANDIDATES && !TEST_RESERVE_FIRST_TAIL,
                "Use the same high reservation and original tail fences in all controls");
 
-// The same EFI binary runs all three cases. The only input that changes is
-// the single digit passed by the shell: 0 withholds the band, 1 is the pilot,
-// 2 enables all 63 pieces. Verify the actual map before returning to Shell.
-STATIC EFI_STATUS SplitBand (EFI_HANDLE Image, EFI_BOOT_SERVICES *Boot)
+// Check the prefix experiment independently of allocation order. AAVMF
+// may split or coalesce entries across the edges of the checked area.
+typedef struct {
+  UINT64 Covered;
+  UINT64 Usable;
+  UINT64 HighReserved;
+} PREFIX_TOTALS;
+
+STATIC BOOLEAN CheckPrefixes (CONST EFI_MEMORY_DESCRIPTOR *D, UINT64 Limit, BOOLEAN Wide, PREFIX_TOTALS *Totals)
+{
+  UINT64 Cursor = MAX (D->PhysicalStart, 0xa0000000ULL);
+  UINT64 End = MIN (Limit, 0xbf600000ULL);
+  BOOLEAN Reserved = D->Type == EfiReservedMemoryType && !(D->Attribute & EFI_MEMORY_RUNTIME);
+  if (D->PhysicalStart < OPPO_SSMR_BASE + OPPO_SSMR_SIZE && Limit > OPPO_SSMR_BASE) {
+    if (!Reserved) return FALSE;
+    Totals->HighReserved += MIN (Limit, OPPO_SSMR_BASE + OPPO_SSMR_SIZE) - MAX (D->PhysicalStart, OPPO_SSMR_BASE);
+  }
+  while (Cursor < End) {
+    UINT64 Block = Cursor & ~(SIZE_16MB - 1ULL);
+    UINT64 First = Block + (Wide && Block < 0xbe000000ULL ? SIZE_64KB : 6 * SIZE_1MB);
+    UINT64 Next = MIN (End, Cursor < First ? First : Block + SIZE_16MB);
+    if (Cursor < First) {
+      if (!Reserved) return FALSE;
+    } else {
+      if (D->Type != EfiConventionalMemory || !(D->Attribute & EFI_MEMORY_WB) ||
+          (D->Attribute & (EFI_MEMORY_RUNTIME | EFI_MEMORY_SP | EFI_MEMORY_NV))) return FALSE;
+      Totals->Usable += Next - Cursor;
+    }
+    Totals->Covered += Next - Cursor;
+    Cursor = Next;
+  }
+  return TRUE;
+}
+
+// The original controls select withheld, pilot or all 63 SSPM pieces.
+// In prefix mode, 0 keeps 6 MiB, 1 narrows 30 guards, and 2 additionally
+// enables all 63 pieces. Use the same EFI binary for each three-way test.
+STATIC EFI_STATUS SplitBand (EFI_HANDLE Image, EFI_BOOT_SERVICES *Boot, BOOLEAN Prefixes)
 {
   EFI_GUID Guid = EFI_SHELL_PARAMETERS_PROTOCOL_GUID;
   EFI_SHELL_PARAMETERS_PROTOCOL *Args = NULL;
@@ -24,6 +67,8 @@ STATIC EFI_STATUS SplitBand (EFI_HANDLE Image, EFI_BOOT_SERVICES *Boot)
       !Args->Argv[1] || Args->Argv[1][0] < '0' || Args->Argv[1][0] > '2' || Args->Argv[1][1])
     return EFI_INVALID_PARAMETER;
   UINTN Mode = Args->Argv[1][0] - '0';
+  BOOLEAN Wide = Prefixes && Mode != 0;
+  if (Prefixes && Mode == 1) Mode = 0;
   STATIC EFI_MEMORY_DESCRIPTOR Map[1024];
   UINTN Size = sizeof (Map), Key, Stride;
   UINT32 Version;
@@ -55,6 +100,17 @@ STATIC EFI_STATUS SplitBand (EFI_HANDLE Image, EFI_BOOT_SERVICES *Boot)
     if (EFI_ERROR (Status)) return Status;
   }
 
+  if (Prefixes) {
+    // Keep both possible historical Wi-Fi / connectivity placements intact.
+    for (UINTN Index = 0; Index < 32; ++Index) {
+      EFI_PHYSICAL_ADDRESS Block = 0xa0000000ULL + Index * SIZE_16MB, Base = Block;
+      UINTN Bytes = Wide && Index < 30 ? SIZE_64KB : 6 * SIZE_1MB;
+      Status = Boot->AllocatePages (AllocateAddress, EfiReservedMemoryType, EFI_SIZE_TO_PAGES (Bytes), &Base);
+      if (EFI_ERROR (Status)) return Status;
+      if (Base != Block) return EFI_COMPROMISED_DATA;
+    }
+  }
+
   Status = Boot->GetMemoryMap (&Size, Map, &Key, &Stride, &Version);
   if (EFI_ERROR (Status)) return Status;
   if (Stride < sizeof (*Map) || Stride % sizeof (UINT64) || Size % Stride ||
@@ -65,6 +121,7 @@ STATIC EFI_STATUS SplitBand (EFI_HANDLE Image, EFI_BOOT_SERVICES *Boot)
   UINTN First = Mode == 1 ? OPPO_SSPM_PILOT_FIRST : 0;
   UINTN Count = Mode == 2 ? OPPO_SSPM_PIECE_COUNT : Mode == 1 ? OPPO_SSPM_PILOT_COUNT : 0;
   UINTN Usable = 0, Covered = 0, FixedBytes = 0;
+  PREFIX_TOTALS Totals = {0};
   for (UINTN Offset = 0; Offset < Size; Offset += Stride) {
     EFI_MEMORY_DESCRIPTOR *D = (VOID *)((UINT8 *)Map + Offset);
     if (!D->NumberOfPages || (D->PhysicalStart & EFI_PAGE_MASK) ||
@@ -83,6 +140,7 @@ STATIC EFI_STATUS SplitBand (EFI_HANDLE Image, EFI_BOOT_SERVICES *Boot)
       if (D->Type != EfiReservedMemoryType || (D->Attribute & EFI_MEMORY_RUNTIME)) return EFI_COMPROMISED_DATA;
       FixedBytes += MIN (Limit, Fixed + OPPO_SSPM_FIXED_SIZE) - MAX (D->PhysicalStart, Fixed);
     }
+    if (Prefixes && !CheckPrefixes (D, Limit, Wide, &Totals)) return EFI_COMPROMISED_DATA;
     if (Start >= End) continue;
     Covered += End - Start;
     UINT64 Expected = 0;
@@ -101,6 +159,8 @@ STATIC EFI_STATUS SplitBand (EFI_HANDLE Image, EFI_BOOT_SERVICES *Boot)
     Usable += End - Start;
   }
   UINTN ExpectedKiB = Mode == 2 ? 322372 : Mode == 1 ? 143304 : 0;
+  if (Prefixes && (Totals.Covered != 502 * SIZE_1MB || Totals.HighReserved != OPPO_SSMR_SIZE ||
+                   Totals.Usable != (Wide ? 499840 : 317440) * 1024ULL)) return EFI_COMPROMISED_DATA;
   return FixedBytes == OPPO_SSPM_FIXED_SIZE && Covered == OPPO_SSPM_BAND_SIZE &&
          Usable == ExpectedKiB * 1024 ? EFI_SUCCESS : EFI_COMPROMISED_DATA;
 }
@@ -123,14 +183,14 @@ EFI_STATUS EFIAPI ReserveMain (EFI_HANDLE Image, EFI_SYSTEM_TABLE *System)
              EFI_SIZE_TO_PAGES (10 * SIZE_1MB), &Base);
   }
 #endif
-#if TEST_FENCE_CANDIDATES
+#if TEST_FENCE_CANDIDATES && !TEST_PREFIX_MIB
   for (UINT64 Block = 0xa0000000; !EFI_ERROR (Status) && Block < 0xbf000000; Block += SIZE_16MB) {
     Base = Block;
     Status = System->BootServices->AllocatePages (AllocateAddress, EfiReservedMemoryType, 1, &Base);
   }
 #endif
 #if TEST_SPLIT_BAND
-  if (!EFI_ERROR (Status)) Status = SplitBand (Image, System->BootServices);
+  if (!EFI_ERROR (Status)) Status = SplitBand (Image, System->BootServices, TEST_PREFIX_MIB);
 #endif
   return Status;
 }
