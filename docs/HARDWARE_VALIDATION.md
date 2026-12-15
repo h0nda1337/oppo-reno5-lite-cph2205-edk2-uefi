@@ -80,7 +80,7 @@ De los 20 intervalos candidatos reconstruidos en PC, dos entran en el barrido. L
 | Ubicación de los candidatos restantes | Intervalos | Bytes | Evidencia que falta para ampliar el plan |
 | --- | ---: | ---: | --- |
 | Por debajo de `0xc0000000` | 16 | 1 632 362 496 | Resolver las asignaciones vivas dentro de las ventanas compartidas de coprocesadores, conectividad y Wi-Fi. |
-| `[0xc0000000, 0xd0000000)` | 1 | 268 435 456 | Aclarar el uso de la ventana singular declarada para SSMR y conciliarla con la asignación de CMA de ese arranque. |
+| `[0xc0000000, 0xd0000000)` | 1 | 268 435 456 | [Petición dinámica y asignación verificadas en recovery](#primeros-256-mib-del-segundo-banco). Falta validar la entrega en el perfil de EDK2. |
 | `[0x1bf000000, 0x1bf044000)` | 1 | 278 528 | Confirmar los límites vivos del final de SSMR y del siguiente recurso antes de probar esas 68 páginas. |
 
 Otros 1 051 754 496 bytes de los 6 GiB instalados quedan fuera del conjunto histórico de candidatos por las exclusiones del comparador. Esas cifras expresan el mapa de la captura. La columna de memoria verificada en el teléfono se obtiene de la pantalla del diagnóstico.
@@ -527,6 +527,16 @@ El [modelo](../scripts/inspect_lk_memory.py) deduce la dirección antes de compa
 | 7 168 | 98 304 | 0 | 3 775 976 | 6 199 784 | 1 384 336 | 5 959 160 | 98 112 |
 
 En los seis casos, la RAM baja de EFI se mantuvo en 2 423 808 KiB y la cuenta de Linux cerró con residuo cero. Al exponer toda la franja, la diferencia entre el aumento de EFI y el de Linux fue de 192 KiB. Los mapas de QEMU tienen descriptores para toda la zona. En el perfil físico anterior, el espacio de 96 MiB queda fuera del plan. **El incremento simulado no se suma al resultado del OPPO.** [Reproducir la prueba](BUILD.md#intervalo-alto-anterior-a-ssmr) · [Contadores y SHA-256 de las seis ejecuciones de QEMU](../evidence/linux-ram-high-gap-qemu-2026-12-14.json)
+
+### Primeros 256 MiB del segundo banco
+
+La [revisión de la captura de recovery](../evidence/second-rank-review-2026-12-15.json) del CPH2205 separa la petición de memoria de SSMR de la dirección en la que Linux la atendió. En `[0xc0000000, 0xd0000000)` coinciden un bloque libre exacto de LK y RAM de sistema sin recursos hijos en el árbol de Linux. El intervalo queda por debajo de 4 GiB aunque corresponde al segundo banco.
+
+* Las imágenes originales de boot, recovery y las dos copias de LK contienen el mismo árbol inicial. En él, el nodo reutilizable de SSMR pide 256 MiB con `size` y conserva una propiedad singular `alloc-range` de 256 MiB. Carece de `reg`. Entre las seis peticiones dinámicas, el único cambio observado al comparar con el árbol entregado al kernel fue el aumento de `size` a 400 MiB.
+* El [asignador de referencia de OPPO](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/of/of_reserved_mem.c#L138-L169) consulta `alloc-ranges` en plural. La cadena singular terminada en cero aparece sólo en la tabla de cadenas del árbol dentro de cada LK y no se encontró en el kernel original descomprimido. La búsqueda literal por sí sola no demuestra qué ejecutó la placa.
+* La operación 33 de la [traza de recovery](#reservas-del-kernel-de-recovery-en-el-cph2205) reservó los 400 MiB en `[0x1a6000000, 0x1bf000000)`. Ninguna de las otras cinco peticiones puede superar `0xc0000000` y ninguna de las 287 operaciones registradas reservó, liberó ni retiró páginas de los 256 MiB. Se comprobaron las huellas de los cuatro archivos de la captura.
+
+Es evidencia de un arranque de recovery. Este análisis no concede permiso de escritura a EDK2. Un ensayo del segundo banco requiere repetir las comprobaciones de propiedad en ese arranque, preservar SSMR y los demás propietarios, y verificar cada página del candidato antes de entregarla al SO.
 
 ### Linux con los 96 MiB altos en el CPH2205
 

@@ -1,0 +1,26 @@
+{
+  "scope": "Private factory inputs and one Linux recovery trace, offline. No EDK2 pages added.",
+  "window": {
+    "base": "0xc0000000",
+    "end_exclusive": "0xd0000000"
+  },
+  "window_kib": 262144,
+  "identical_tree_in_boot_recovery_and_both_lk": true,
+  "singular_lk_literal_only_in_fdt_strings": true,
+  "singular_kernel_literal": false,
+  "initial_ssmr_request_kib": 262144,
+  "runtime_ssmr_request_kib": 409600,
+  "observed_ssmr": {
+    "operation": "reserve",
+    "sequence": 33,
+    "base": "0x1a6000000",
+    "end_exclusive": "0x1bf000000"
+  },
+  "dynamic_requests": 6,
+  "other_requests_reaching_window": 0,
+  "trace_operations": 287,
+  "overlapping_non_add_operations": 0,
+  "fully_in_lk_free_and_linux_ram": true,
+  "instance_validated_in_edk2": false,
+  "added_kib": 0
+}

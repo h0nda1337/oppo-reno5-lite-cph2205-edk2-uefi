@@ -397,6 +397,15 @@ Para reproducir el cálculo del [control físico del 14 de diciembre](HARDWARE_V
 python3 scripts/linux_ram_accounting.py < evidence/linux-ram-accounting-cph2205-2026-12-14.txt
 ```
 
+## Comparación del segundo banco con las imágenes de fábrica
+
+Usar el directorio privado con `boot.bin`, `recovery.bin`, `lk.bin` y `lk2.bin` del equipo. La captura debe contener `capture.json`, `runtime.dtb`, `iomem.txt`, `meminfo.txt` y `ram-trace.txt` de una misma sesión completa. El [comparador](../scripts/inspect_second_rank.py) sólo lee archivos en la PC. La salida de referencia conserva las medidas agregadas.
+
+```sh
+python3 -B scripts/inspect_second_rank.py "$BACKUPS" "$CAPTURE"
+python3 -B -m unittest discover -s scripts -p test_second_rank.py
+```
+
 ## Ensayo de 96 MiB con reserva temporal
 
 El modo `NATIVE_LINUX_HIGH_LAB` depende del control de 31 franjas. Mantiene ese modo disponible por separado. Los comandos siguientes preparan y prueban el candidato en PC. `EDK2_SOURCE` y `EDK2_HEADERS` deben apuntar a las fuentes de EDK2 revisadas. Las pruebas con Linux usan un `Image` ARM64 con stub EFI.
