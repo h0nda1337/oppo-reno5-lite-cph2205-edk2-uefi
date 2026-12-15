@@ -391,6 +391,12 @@ El [comparador de LK](#inventario-de-sspm-y-módem-en-sec) incluye `dynamic_cove
 
 Para revisar una transcripción privada del control del teléfono, conservar las doce líneas desde `LINUX RAM ACCOUNTING KIB` hasta `RESET IN 60 SECONDS` y ejecutar `python3 scripts/linux_ram_accounting.py < "$TRANSCRIPCION"`. El analizador contrasta el mapa con las exclusiones de la placa, calcula el cambio respecto a los 3 617 740 KiB previos y muestra la distancia a los 5 746 096 KiB de Android. Un residuo distinto de cero queda visible y produce una salida de error. La procedencia de la foto se comprueba por separado.
 
+Para reproducir el cálculo del [control físico del 14 de diciembre](HARDWARE_VALIDATION.md#cuenta-de-ram-en-el-cph2205) desde la raíz del proyecto se puede usar la transcripción sin datos personales.
+
+```sh
+python3 scripts/linux_ram_accounting.py < evidence/linux-ram-accounting-cph2205-2026-12-14.txt
+```
+
 ## Simulación de la zona de SSPM
 
 Desde la raíz del proyecto, con los archivos de `TAILS` preparados en `$media` como en el apartado anterior, ejecutar las siguientes pruebas en PC. La captura privada `$DTB` es opcional. Sin ella, la prueba de LK utiliza los datos sintéticos.

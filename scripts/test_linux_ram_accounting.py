@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: BSD-2-Clause
-"""Framebuffer measurements from the 6400 MiB AAVMF prefix comparison."""
+"""CPH2205 control and 6400 MiB AAVMF prefix comparison."""
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 
@@ -35,6 +36,19 @@ def comparison(**changes):
 
 
 class AccountingTests(unittest.TestCase):
+    def test_cph2205_control_20261214(self):
+        path = Path(__file__).resolve().parents[1] / 'evidence/linux-ram-accounting-cph2205-2026-12-14.txt'
+        counters = check_phone_control(path.read_text(encoding='ascii').splitlines())
+        self.assertEqual(counters['efi_low_kib'], 1187776)
+        self.assertEqual(counters['efi_high_kib'], 2619588)
+        self.assertEqual(counters['efi_total_kib'], 3807364)
+        self.assertEqual(counters['memtotal_kib'], 3617740)
+        self.assertEqual(counters['present_minus_efi_kib'], 139544)
+        self.assertEqual(counters['efi_minus_memtotal_kib'], 189624)
+        self.assertEqual(counters['delta_previous_tails_kib'], 0)
+        self.assertEqual(counters['android_gap_kib'], 2128356)
+        self.assertEqual(counters['residual_kib'], 0)
+
     def test_synthetic_phone_geometry_is_distinct_from_virt(self):
         # Synthetic figures for the parser, not a measurement from the board.
         lines = rows()

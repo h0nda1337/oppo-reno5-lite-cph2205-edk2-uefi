@@ -466,6 +466,23 @@ El perfil vuelve a comprobar el mapa EFI antes de `LoadImage` y después de la c
 
 **Comprobaciones en PC y QEMU.** Se probaron HOB y mapas sintéticos, incluidos solapamientos de un byte, cambios de tipo, huecos de una página y reservas marcadas para runtime. En x64 y en QEMU de espacio de usuario ARM64 se recorrieron las 233 728 páginas simuladas y se comprobaron las 1 024 combinaciones de los diez bits bajos del resultado de traducción. En dos máquinas AAVMF, la instrucción `AT` distinguió dos páginas de RAM asignadas de una dirección sin traducción a 8 GiB. La geometría completa del teléfono se probó con datos sintéticos. [Cómo reproducirlo](BUILD.md#simulación-de-la-zona-de-sspm)
 
+### Cuenta de RAM en el CPH2205
+
+**Prueba física del 14 de diciembre de 2026.** Con la [revisión 772ae29](https://github.com/h0nda1337/oppo-reno5-lite-cph2205-edk2-uefi/commit/772ae29ba39f3e91d9df7aaafc6d6d9012873a05), la primera foto muestra `RAM TAILS PASS`, 317 440 KiB bajos verificados y cero KiB ocupados. La segunda muestra los [doce renglones de Linux](../evidence/linux-ram-accounting-cph2205-2026-12-14.txt). El mapa de 31 franjas se mantuvo igual que en la [primera medición](#entrega-de-las-31-franjas-a-linux).
+
+| Lectura (KiB) | Primera medición | Control V2 | Cambio |
+| --- | ---: | ---: | ---: |
+| EFI por debajo de 4 GiB | 1 187 776 | 1 187 776 | 0 |
+| EFI desde 4 GiB | 2 619 588 | 2 619 588 | 0 |
+| EFI general | 3 807 364 | 3 807 364 | 0 |
+| Linux `MemTotal` | 3 617 740 | 3 617 740 | 0 |
+
+Linux contó 3 946 908 KiB presentes, incluidas reservas. Restar los 332 632 KiB de reserva inicial y sumar 328 KiB liberados del initramfs y 3 136 KiB de inicialización da **3 617 740 KiB**, exactamente el valor de `MemTotal`. El excedente de páginas presentes sobre el total EFI fue de 139 544 KiB. Por tanto, la diferencia de EFI a Linux fue 332 632 − 328 − 3 136 − 139 544 = **189 624 KiB**. Esta igualdad explica el total sin atribuir cada página a un propietario. Los 65 536 KiB de CMA y los 65 536 KiB de SWIOTLB ya intervienen en los contadores y no se vuelven a sumar ni descontar.
+
+Las 31 franjas aportaron 317 440 KiB. El alcance calculado de CMA fue cero. Se conservaron los 409 600 KiB reservados de SSMR y los 1 024 KiB fijos de SSPM. Los contadores `BAND`, `PREFIX` y `SPLIT` dieron cero. La observación se limita al mapa entregado a esta versión de Linux. Sigue sin demostrar si otros dispositivos acceden a los intervalos excluidos. [Reproducir el cálculo](BUILD.md#contadores-de-linux-y-ampliación-virtual-de-las-franjas)
+
+**Restauración.** El teléfono inició y terminó con 98 % de batería. Tras volver a Android se verificó el SHA-256 del respaldo original. Fastboot confirmó su escritura en recovery y ADB confirmó el arranque de ColorOS. Se comprobaron los dos archivos temporales antes de retirarlos y el hash del cargador previo de la microSD coincidió. No se releyó la partición tras la escritura.
+
 ### Simulación de 28 y 63 intervalos en RAM baja
 
 **Capacidad del plan.** La estructura admite 101 intervalos de RAM adicional y mantiene el límite independiente de 64 reservas de arranque. El ensayo en PC y en QEMU de espacio de usuario AArch64 exige el control exacto de 38 extensiones, con 3 735 520 KiB adicionales. Al incorporar 28 o 63 intervalos se obtienen 66 o 101 entradas ordenadas con 3 878 824 o 4 057 892 KiB respectivamente. Estas sumas excluyen la memoria inicial de EDK2. La prueba rechaza el desplazamiento de una sola página en cualquiera de las 38 extensiones. Con una tabla de LK fragmentada, el planificador acepta 101 entradas y rechaza la entrada 102 sin modificar la salida anterior.
@@ -519,7 +536,7 @@ Los seis arranques verificaron la pantalla y el reinicio con los mismos SHA-256 
 
 **Qué miden los contadores.** En los seis casos se mantuvieron 409 600 KiB de SSMR, 1 024 KiB de SSPM fijo, 524 288 KiB con descriptor dentro de la banda, 317 440 KiB de franjas originales y cero KiB de alcance de la CMA sobre ellas. Tanto CMA como SWIOTLB midieron 65 536 KiB cada uno. `PREFIX` y `SPLIT` cuentan sólo los solapamientos con RAM general de EFI en los dos conjuntos adicionales. El programa contrasta los [totales por zona](https://github.com/torvalds/linux/blob/v6.12/mm/vmstat.c#L1628-L1675) con las páginas presentes del registro de arranque y el `MemTotal` de `/proc/meminfo`.
 
-En esta versión, la [reserva inicial de Linux](https://github.com/gregkh/linux/blob/v6.12.117/mm/mm_init.c#L2465-L2476) se calcula descontando la CMA. El [área de SWIOTLB](https://github.com/torvalds/linux/blob/v6.12/kernel/dma/swiotlb.c#L211-L221) se registra por separado para evitar descontarla dos veces. En cada arranque la diferencia entre `MemTotal` y `PRESENT − BOOT RESERVED + FREED INITRD + FREED INIT` fue cero, con liberaciones de 328 y 3 136 KiB. En el control de 6 400 MiB, por ejemplo, 6 553 600 − 1 370 512 + 328 + 3 136 = 5 186 552 KiB. Las páginas presentes incluyen reservas, por lo que sustituirlas por el total EFI daría una cuenta incorrecta. Queda por medir esa diferencia en el teléfono. [Reproducción](BUILD.md#contadores-de-linux-y-ampliación-virtual-de-las-franjas)
+En esta versión, la [reserva inicial de Linux](https://github.com/gregkh/linux/blob/v6.12.117/mm/mm_init.c#L2465-L2476) se calcula descontando la CMA. El [área de SWIOTLB](https://github.com/torvalds/linux/blob/v6.12/kernel/dma/swiotlb.c#L211-L221) se registra por separado para evitar descontarla dos veces. En cada arranque la diferencia entre `MemTotal` y `PRESENT − BOOT RESERVED + FREED INITRD + FREED INIT` fue cero, con liberaciones de 328 y 3 136 KiB. En el control de 6 400 MiB, por ejemplo, 6 553 600 − 1 370 512 + 328 + 3 136 = 5 186 552 KiB. Las páginas presentes incluyen reservas, por lo que sustituirlas por el total EFI daría una cuenta incorrecta. El [control en el teléfono](#cuenta-de-ram-en-el-cph2205) también cerró con residuo cero. [Reproducción](BUILD.md#contadores-de-linux-y-ampliación-virtual-de-las-franjas)
 
 ### Recursos de placa que condicionan los controladores
 

@@ -20,7 +20,7 @@ WinPE y Windows 11 ARM64 quedan suspendidos hasta completar ambas fases.
 
 **Ampliación de 30 franjas en QEMU.** En dos tamaños de máquina virtual, Linux ganó 182 040 KiB al ampliar las franjas y 503 768 KiB en total al incluir también los 63 intervalos anteriores. La nueva pantalla permite contrastar las reservas de arranque con el mapa EFI y la RAM que Linux administra. Se mantienen los **3 617 740 KiB** medidos en el teléfono. [Resultados y límites de la simulación](docs/HARDWARE_VALIDATION.md#ampliación-de-30-franjas-en-qemu)
 
-**Reservas de RAM en el diagnóstico de Linux.** La nueva compilación comprueba que sigan fuera de uso el MiB fijo de SSPM, los 512 MiB del área en estudio y los 400 MiB de SSMR. Linux muestra dos contadores adicionales para contrastar el mapa recibido. Estas comprobaciones se ensayaron en PC y QEMU. Sigue pendiente su validación física. [Controles y límites de la prueba](docs/HARDWARE_VALIDATION.md#exclusiones-de-sspm-y-ssmr)
+**Segunda medición física de las 31 franjas, 14 de diciembre.** El CPH2205 repitió los 3 617 740 KiB utilizables. Se confirmaron el MiB fijo de SSPM, la ausencia de descriptores en los 512 MiB estudiados y la reserva alta de 400 MiB de SSMR. Los contadores de arranque permiten conciliar los 189 624 KiB que separan EFI de `MemTotal`. [Cálculo y límites de la prueba](docs/HARDWARE_VALIDATION.md#cuenta-de-ram-en-el-cph2205)
 
 **Resultado físico del 8 de diciembre de 2026.** El núcleo de arranque respondió.
 La prueba del primer secundario, afinidad `0x100`, agotó su plazo. Se restauró el
