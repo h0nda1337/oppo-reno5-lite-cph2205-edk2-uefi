@@ -295,6 +295,22 @@ recuperación desde una aplicación bloqueada. Un build correcto no demuestra qu
 estos componentes funcionen en el OPPO. La prueba física requiere una estrategia
 de retorno.
 
+## Barrido aislado de 310 MiB del primer banco
+
+El modo `NATIVE_RAM_SWEEP_LAB=3` prueba exclusivamente las 31 franjas de 10 MiB. Para validar la política de SEC y el verificador de DXE en PC se necesitan los encabezados de EDK2, dtc, GCC y Clang con destino ARM64, QEMU AArch64, AAVMF, mtools, dosfstools y sfdisk.
+
+```sh
+export EDK2_HEADERS=/ruta/a/edk2
+bash scripts/test_lk_inventory.sh
+bash scripts/test_qemu_hardware.sh
+QEMU_RAM_GAP_RELOCATE=1 bash scripts/test_qemu_hardware.sh
+EDK2_SOURCE="$EDK2_HEADERS" NATIVE_RAM_SWEEP_LAB=3 bash scripts/build_native_firmware.sh
+```
+
+`test_lk_inventory.sh` admite como argumento opcional una copia privada del FDT de arranque para contrastar el plan con LK. Las dos máquinas virtuales ejecutan el verificador de DXE con planes sintéticos y comprueban la conservación de dos páginas testigo. La compilación produce `.build/native/ram-tail-lab/OPPONATIVE.fd`. El inspector exige los marcadores de SEC y BDS de este perfil, sin controlador de microSD ni entrega a un SO. El manifiesto privado registra `ram_tail_no_os_lab`.
+
+En la placa, el rechazo del plan en SEC muestra el motivo durante unos diez segundos antes de solicitar reinicio. Si llega al barrido, BDS muestra `RAM TAILS`, el estado y los contadores durante unos 60 segundos. El plazo máximo previsto de 300 segundos desde BDS depende de que siga ejecutándose el firmware. [Criterios y límites de la prueba](HARDWARE_VALIDATION.md#barrido-aislado-de-las-31-franjas)
+
 ## RAM baja y alta para aplicaciones EFI en microSD
 
 Para compilar el perfil de RAM con el controlador de microSD de laboratorio se usan estas opciones.

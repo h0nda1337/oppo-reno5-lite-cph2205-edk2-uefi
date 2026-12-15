@@ -60,6 +60,7 @@
   gOppoNativeTokenSpaceGuid.PcdNativeLinuxRamLab
   gOppoNativeTokenSpaceGuid.PcdNativeRamHandoffLab
   gOppoNativeTokenSpaceGuid.PcdNativeRamGapLab
+  gOppoNativeTokenSpaceGuid.PcdNativeRamTailLab
   gOppoNativeTokenSpaceGuid.PcdNativeRamSweepLab
   gOppoNativeTokenSpaceGuid.PcdNativeRamPageLab
   gOppoNativeTokenSpaceGuid.PcdNativeCpuStartLab

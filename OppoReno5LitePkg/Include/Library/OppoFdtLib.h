@@ -30,6 +30,9 @@ typedef EFI_STATUS (EFIAPI *OPPO_FDT_NODE_VISITOR)(
 **/
 BOOLEAN EFIAPI OppoFdtOpen (IN CONST VOID *Data, IN UINTN Bytes, OUT OPPO_FDT_VIEW *View);
 
+/** Verify a single owner of Handle across phandle and linux,phandle aliases. */
+BOOLEAN EFIAPI OppoFdtUniquePhandle (IN CONST OPPO_FDT_VIEW *View, IN UINT32 Handle);
+
 /**
   Read a property by absolute path, rejecting duplicate selected properties or
   ambiguous duplicate selected nodes. Revalidates the token stream. Value points

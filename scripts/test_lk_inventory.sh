@@ -42,7 +42,7 @@ reserved-memory {
     alloc-ranges = <0 0x40000000 0 0x60000000>;
   };
   consys-reserve-memory {
-    no-map; size = <0 0x400000>; alignment = <0 0x1000000>;
+    no-map; test-flag; size = <0 0x400000>; alignment = <0 0x1000000>;
     alloc-ranges = <0 0x40000000 0 0x80000000>;
   };
   reserve-memory-adsp_share {
@@ -58,7 +58,8 @@ reserved-memory {
     alloc-ranges = <0 0x40000000 0 0x80000000>;
   };
   cma: ssmr-reserved-cma_memory {
-    compatible = "shared-dma-pool"; reusable;
+    compatible = "shared-dma-pool"; reusable; test-flag;
+    phandle = <0x1234>; linux,phandle = <0x1234>;
     size = <0 0x19000000>; alignment = <0 0x1000000>;
     alloc-range = <0 0xc0000000 0 0x10000000>;
   };
@@ -68,7 +69,7 @@ ssmr {
   status = "okay";
   memory-region = <&cma>;
 };
-  psci { compatible = "arm,psci-1.0"; method = "smc"; };
+  psci { compatible = "arm,psci-1.0"; method = "smc"; phandle = <0x1235>; };
 };
 DTS
 dtc -Wno-unit_address_vs_reg -I dts -O dtb "$out/synthetic.dts" -o "$out/synthetic.dtb"

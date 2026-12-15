@@ -7,7 +7,8 @@ from uuid import UUID
 from inspect_native_firmware import (FD_BASE, FD_SIZE, FV_START, REQUIRED, inspect,
     ENTRY_PROBE_MARKER, MMU_PROBE_MARKER, NATIVE_LAB_MARKER, NATIVE_MEMORY_LAB_MARKER, ACPI_PROFILE_LAB_MARKER, ACPI_INSTALL_LAB_MARKER, CPU_PROFILE_LAB_MARKER, CPU_START_LAB_MARKER, PCD_DRIVER_GUID,
     LINUX_RAM_BDS_MARKER, RAM_HANDOFF_APP_GUID, RAM_HANDOFF_BDS_MARKER, OS_RAM_SEC_MARKER, RAM_PAGE_SEC_MARKER, RAM_PAGE_BDS_MARKER, RAM_SWEEP_SEC_MARKER, RAM_SWEEP_BDS_MARKER,
-    RAM_GAP_SEC_MARKER, RAM_GAP_BDS_MARKER, require_entry_probe, require_native_lab, SD_ACPI_BOOT_LAB_MARKER, DISPLAY_PROBE_MARKER, LK_MEMORY_PROBE_MARKER)
+    RAM_GAP_SEC_MARKER, RAM_GAP_BDS_MARKER, RAM_TAIL_SEC_MARKER, RAM_TAIL_BDS_MARKER,
+    require_entry_probe, require_native_lab, SD_ACPI_BOOT_LAB_MARKER, DISPLAY_PROBE_MARKER, LK_MEMORY_PROBE_MARKER)
 
 
 def pe_fixture():
@@ -116,6 +117,30 @@ class NativeFirmwareTests(unittest.TestCase):
                                 (OS_RAM_SEC_MARKER * 2, NATIVE_MEMORY_LAB_MARKER, True)]:
             with self.assertRaises(ValueError):
                 require_native_lab(fixture(lab=True, ram_sec=sec, lab_marker=marker, sd=sd))
+
+    def test_tail_sweep_requires_its_own_sec_bds_pair_without_os_or_storage(self):
+        sec, bds = RAM_TAIL_SEC_MARKER, RAM_TAIL_BDS_MARKER
+        params = dict(lab=True, ram_sec=sec, lab_marker=bds)
+        report = require_native_lab(fixture(**params))
+        self.assertTrue(report['ram_tail_no_os_lab'])
+        self.assertFalse(report['ram_sweep_no_os_lab'] or report['ram_gap_no_os_lab'] or report['os_lk_ram_lab'])
+        self.assertEqual(report['reset_request_after_seconds'], 300)
+        for changes in (dict(sd=True), dict(memory=True), dict(app_type=9),
+                        dict(ram_sec=b''), dict(ram_sec=sec * 2), dict(lab_marker=bds * 2),
+                        dict(ram_sec=sec + OS_RAM_SEC_MARKER), dict(lab_marker=bds + SD_ACPI_BOOT_LAB_MARKER),
+                        dict(lab_marker=bds + LINUX_RAM_BDS_MARKER), dict(lab_marker=bds + ACPI_PROFILE_LAB_MARKER),
+                        dict(lab_marker=bds + RAM_PAGE_BDS_MARKER), dict(lab_marker=NATIVE_LAB_MARKER)):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                require_native_lab(fixture(**(params | changes)))
+        for other_sec, other_bds in ((RAM_GAP_SEC_MARKER, RAM_GAP_BDS_MARKER),
+                                     (RAM_SWEEP_SEC_MARKER, RAM_SWEEP_BDS_MARKER)):
+            for a, b in ((other_sec, bds), (sec, other_bds), (sec + other_sec, bds), (sec, bds + other_bds)):
+                with self.subTest(sec=a, bds=b), self.assertRaises(ValueError):
+                    require_native_lab(fixture(lab=True, ram_sec=a, lab_marker=b))
+        with self.assertRaises(ValueError):
+            require_entry_probe(fixture(memory=True, ram_sec=sec), 'memory')
+        with self.assertRaises(ValueError):
+            require_entry_probe(fixture(memory=True, lab=True, lab_marker=bds), 'memory')
 
     def test_gap_profile_rejects_sweep_swaps(self):
         sec, bds = RAM_GAP_SEC_MARKER, RAM_GAP_BDS_MARKER

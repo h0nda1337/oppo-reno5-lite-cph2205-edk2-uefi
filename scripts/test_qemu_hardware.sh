@@ -63,6 +63,7 @@ python3 "$src/run.py" qemu-system-aarch64 -machine "$machine" "${args[@]}" \
   -device usb-kbd,bus=xhci.0,port=1.1 -device usb-mouse,bus=xhci.0,port=2 \
   -drive if=none,id=media,format=raw,file=usb.img,readonly=on \
   -device usb-storage,bus=xhci.0,port=1.3,drive=media,bootindex=1
+grep -Eq '^PASS RAM tails: .* KiB: 317436$' result.txt
 if [[ "$memory" == 6208M ]]; then
   grep -Fxq 'RAM gaps low/high/occupied KiB: 9972/272/4' result.txt
 fi

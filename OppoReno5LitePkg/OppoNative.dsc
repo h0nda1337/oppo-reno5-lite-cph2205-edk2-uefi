@@ -18,6 +18,7 @@
   DEFINE OPPO_LK_MEMORY_PROBE = FALSE
   DEFINE OPPO_RAM_PAGE_LAB = FALSE
   DEFINE OPPO_RAM_GAP_LAB = FALSE
+  DEFINE OPPO_RAM_TAIL_LAB = FALSE
   DEFINE OPPO_RAM_SWEEP_LAB = FALSE
   DEFINE OPPO_DISPLAY_PROBE = FALSE
   DEFINE OPPO_SD_READ_LAB = FALSE
@@ -130,6 +131,7 @@
   gOppoNativeTokenSpaceGuid.PcdNativeLkMemoryProbe|$(OPPO_LK_MEMORY_PROBE)
   gOppoNativeTokenSpaceGuid.PcdNativeRamPageLab|$(OPPO_RAM_PAGE_LAB)
   gOppoNativeTokenSpaceGuid.PcdNativeRamGapLab|$(OPPO_RAM_GAP_LAB)
+  gOppoNativeTokenSpaceGuid.PcdNativeRamTailLab|$(OPPO_RAM_TAIL_LAB)
   gOppoNativeTokenSpaceGuid.PcdNativeRamSweepLab|$(OPPO_RAM_SWEEP_LAB)
   gOppoNativeTokenSpaceGuid.PcdNativeDisplayProbe|$(OPPO_DISPLAY_PROBE)
   gOppoNativeTokenSpaceGuid.PcdNativeEntryProbe|$(OPPO_ENTRY_PROBE)

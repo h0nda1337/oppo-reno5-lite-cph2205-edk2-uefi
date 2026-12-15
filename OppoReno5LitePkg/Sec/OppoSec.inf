@@ -52,6 +52,7 @@
 
 [FeaturePcd]
   gOppoNativeTokenSpaceGuid.PcdNativeRamGapLab
+  gOppoNativeTokenSpaceGuid.PcdNativeRamTailLab
   gOppoNativeTokenSpaceGuid.PcdNativeRamSweepLab
   gOppoNativeTokenSpaceGuid.PcdNativeRamPageLab
   gOppoNativeTokenSpaceGuid.PcdNativeLkMemoryProbe

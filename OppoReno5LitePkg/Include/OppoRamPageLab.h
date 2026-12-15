@@ -14,6 +14,15 @@
 #define OPPO_RAM_LAB_HIGH_LIMIT  0x1a0000000ULL
 #define OPPO_RAM_LAB_BYTES  0x01000000ULL
 
+// The first 6 MiB of every 16 MiB block remain outside this isolated test.
+#define OPPO_RAM_TAIL_COUNT  31U
+#define OPPO_RAM_TAIL_BYTES  (10ULL * SIZE_1MB)
+
+STATIC inline OPPO_MEMORY_RANGE OppoRamTail (UINTN Index)
+{
+  return (OPPO_MEMORY_RANGE){0xa0600000ULL + Index * SIZE_16MB, OPPO_RAM_TAIL_BYTES};
+}
+
 typedef struct {
   EFI_PHYSICAL_ADDRESS Page[2];
   UINT64 ConventionalBytes;
@@ -48,5 +57,9 @@ CONST CHAR8 *OppoVerifyRamPlan (EFI_SYSTEM_TABLE *System, CONST OPPO_ADDITIONAL_
 /** Test only eligible conventional pages in the independently checked gaps. */
 CONST CHAR8 *OppoVerifyRamGaps (EFI_SYSTEM_TABLE *System, CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
                                OPPO_RAM_SWEEP_RESULT *Result);
+
+/** Require the complete, ordered set of 31 low tails from this boot's SEC. */
+CONST CHAR8 *OppoVerifyRamTails (EFI_SYSTEM_TABLE *System, CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
+                                OPPO_RAM_SWEEP_RESULT *Result);
 
 #endif

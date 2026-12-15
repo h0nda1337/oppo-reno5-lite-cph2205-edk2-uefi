@@ -12,6 +12,8 @@ WinPE y Windows 11 ARM64 quedan suspendidos hasta completar ambas fases.
 
 **RAM en el OPPO, 11 de diciembre de 2026.** El barrido físico de DXE verificó y liberó **3,246 GiB** en dos pasadas, con 786 392 KiB por debajo de 4 GiB y 2 617 068 KiB por encima. Otras páginas ya ocupadas del plan sumaron 4 372 KiB. El análisis posterior delimitó cinco tramos adicionales de la captura histórica que suman 10 248 KiB. El OPPO verificó otros 5 880 KiB bajos en esos tramos. El total físico de ambos barridos asciende a **3,251 GiB**. En otro arranque, SEC identificó **5,019 GiB candidatos** en el mapa de LK, incluidas las páginas ya verificadas. [Inventario de LK en el teléfono](docs/HARDWARE_VALIDATION.md#ubicación-de-las-seis-solicitudes-de-linux) · [Contadores y fotografías del OPPO](docs/HARDWARE_VALIDATION.md#cinco-intervalos-fuera-de-las-reservas-dinámicas)
 
+**RAM en el OPPO, 14 de diciembre de 2026.** El perfil aislado `RAM TAILS` verificó **313 064 KiB adicionales** del primer banco y dejó aparte 4 376 KiB ocupados. Los tres barridos suman **3,550 GiB** comprobados con dos patrones. La foto deja oculta la confirmación final de liberación. El perfil del SO conserva sus siete intervalos. [Prueba y límites](docs/HARDWARE_VALIDATION.md#barrido-aislado-de-las-31-franjas)
+
 **Resultado físico del 8 de diciembre de 2026.** El núcleo de arranque respondió.
 La prueba del primer secundario, afinidad `0x100`, agotó su plazo. Se restauró el
 recovery original y se verificó Android por ADB. [Foto y resultados](docs/HARDWARE_VALIDATION.md)

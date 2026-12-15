@@ -143,6 +143,150 @@ static void check_os_plan(const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDOFF *ha
   }
 }
 
+static void check_tail_plan(const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDOFF *handoff,
+                            const OPPO_EARLY_MEMORY_PLAN *early)
+{
+  OPPO_LK_RESERVATION_REVIEW review;
+  OPPO_ADDITIONAL_MEMORY_PLAN plan;
+  assert(OppoReviewLkReservations(view, handoff, early, &review) == EFI_SUCCESS);
+  assert(review.CompleteTailMask == 0x7fffffff && review.FreeTailBytes == 317440ULL * 1024);
+  assert(OppoPlanLkTailMemory(view, handoff, early, &plan) == EFI_SUCCESS);
+  assert(plan.Count == 31 && plan.TotalBytes == review.FreeTailBytes);
+  for (UINTN i = 0; i < plan.Count; i++) {
+    assert(plan.Free[i].Base == 0xa0600000ULL + i * SIZE_16MB);
+    assert(plan.Free[i].Length == 10 * SIZE_1MB);
+  }
+}
+
+static void tail_rejected(const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDOFF *handoff,
+                          const OPPO_EARLY_MEMORY_PLAN *early)
+{
+  OPPO_ADDITIONAL_MEMORY_PLAN actual, original;
+  memset(&original, 0xa5, sizeof original);
+  memcpy(&actual, &original, sizeof actual);
+  assert(OppoPlanLkTailMemory(view, handoff, early, &actual) != EFI_SUCCESS);
+  assert(memcmp(&actual, &original, sizeof actual) == 0);
+}
+
+static void tail_profile_tests(UINT8 *raw, const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDOFF *handoff,
+                               const OPPO_EARLY_MEMORY_PLAN *early)
+{
+  const char *cma = "/reserved-memory/ssmr-reserved-cma_memory";
+  const char *consys = "/reserved-memory/consys-reserve-memory";
+  const void *value, *other;
+  UINT32 size;
+  assert(OppoFdtUniquePhandle(view, 0x1234)); // Both aliases on the same node.
+  assert(!OppoFdtUniquePhandle(view, 0) && !OppoFdtUniquePhandle(view, MAX_UINT32));
+  assert(!OppoFdtUniquePhandle(view, 0x5678));
+  // Create a conflicting alias on CMA, then a duplicate owner outside CMA.
+  for (unsigned i = 0; i < 2; i++) {
+    assert(OppoFdtProperty(view, i ? "/psci" : cma, i ? "phandle" : "linux,phandle",
+                           &value, &size) == EFI_SUCCESS && size == 4);
+    UINT8 *handle = raw + ((const UINT8 *)value - view->Data);
+    handle[3] ^= 1;
+    assert(!OppoFdtUniquePhandle(view, 0x1234));
+    tail_rejected(view, handoff, early);
+    handle[3] ^= 1;
+  }
+  // Retarget the placeholder's FDT name offset to the other node's flag.
+  // This tests the planner directly even if the initial parser is bypassed.
+  for (unsigned i = 0; i < 2; i++) {
+    assert(OppoFdtProperty(view, i ? consys : cma, "test-flag", &value, &size) == EFI_SUCCESS && !size);
+    assert(OppoFdtProperty(view, i ? cma : consys, i ? "reusable" : "no-map", &other, &size) == EFI_SUCCESS && !size);
+    UINT8 saved[4], *offset = raw + ((const UINT8 *)value - view->Data) - 4;
+    memcpy(saved, offset, 4);
+    memcpy(offset, (const UINT8 *)other - 4, 4);
+    tail_rejected(view, handoff, early);
+    memcpy(offset, saved, 4);
+  }
+}
+
+static void tail_synthetic(UINT8 *raw, UINTN bytes, OPPO_FDT_VIEW *view)
+{
+  OPPO_BOOT_HANDOFF handoff;
+  OPPO_EARLY_MEMORY_PLAN early;
+  OPPO_LK_RESERVATION_REVIEW review;
+  OPPO_ADDITIONAL_MEMORY_PLAN os;
+  UINT8 *blocks = raw + property_offset(view, "mblock_info");
+  UINT8 *tee = raw + property_offset(view, "tee_reserved_mem");
+  // Keep the high and main low rows from lab_synthetic. Split the first tail
+  // across two adjacent, out-of-order records in the first rank.
+  const UINT64 split = 0xa0b00000, lower = 0x80000000;
+  write_le(blocks, 4, 4);
+  write_le(blocks + 32, split, 8);
+  write_le(blocks + 40, 0xbffff000 - split, 8);
+  write_le(blocks + 80, lower, 8);
+  write_le(blocks + 88, split - lower, 8);
+  write_le(blocks + 96, 0, 4);
+  write_le(blocks + 3096, 0x7e800000, 8);
+  write_le(blocks + 3104, SIZE_16MB, 8);
+  memcpy(blocks + 3116, "logo_db_addr_pa", sizeof("logo_db_addr_pa"));
+  assert(OppoFdtOpen(raw, bytes, view));
+  assert(OppoInspectHandoff(raw, bytes, 0x57300000, &handoff) == EFI_SUCCESS);
+  assert(OppoPlanEarlyMemory(&handoff, image, pool, FALSE, &early) == EFI_SUCCESS);
+  check_tail_plan(view, &handoff, &early);
+  tail_profile_tests(raw, view, &handoff, &early);
+  assert(OppoPlanLkOsMemory(view, &handoff, &early, &os) == EFI_SUCCESS);
+  for (UINTN i = 0; i < os.Count; i++)
+    assert(os.Free[i].Base >= 0xbf000000 || os.Free[i].Base + os.Free[i].Length <= 0xa0600000);
+
+  // A page missing, or even a one-byte hole, disqualifies the entire plan.
+  const UINT64 holes[] = {EFI_PAGE_SIZE, 1};
+  for (UINTN i = 0; i < ARRAY_SIZE(holes); i++) {
+    write_le(blocks + 88, split - lower - holes[i], 8);
+    assert(OppoReviewLkReservations(view, &handoff, &early, &review) == EFI_SUCCESS);
+    assert(review.CompleteTailMask == 0x7ffffffe && review.FreeTailBytes == 317436ULL * 1024);
+    tail_rejected(view, &handoff, &early);
+  }
+  write_le(blocks + 88, split - lower + 1, 8); // Overlapping rows must not double-count.
+  tail_rejected(view, &handoff, &early);
+  write_le(blocks + 88, split - lower, 8);
+  write_le(tee, 0xbe600001, 8); // One byte inside the last tail.
+  assert(OppoReviewLkReservations(view, &handoff, &early, &review) == EFI_SUCCESS);
+  assert(review.CompleteTailMask == 0x3fffffff && review.FreeTailBytes == 317436ULL * 1024);
+  tail_rejected(view, &handoff, &early);
+  write_le(tee, 0x120002001ULL, 8);
+
+  OPPO_BOOT_HANDOFF changed = handoff;
+  OPPO_EARLY_MEMORY_PLAN protected;
+  changed.Reserved[changed.ReservedCount] = (OPPO_MEMORY_RANGE){0xb0600001, 1};
+  changed.ReservedFlags[changed.ReservedCount++] = OPPO_RESERVATION_NO_MAP;
+  tail_rejected(view, &changed, &early); // A stale Early would hide the new reservation.
+  assert(OppoPlanEarlyMemory(&changed, image, pool, FALSE, &protected) == EFI_SUCCESS);
+  assert(OppoReviewLkReservations(view, &changed, &protected, &review) == EFI_SUCCESS);
+  assert(review.CompleteTailMask == 0x7ffeffff && review.FreeTailBytes == 317436ULL * 1024);
+  tail_rejected(view, &changed, &protected);
+
+  // Complete coverage also requires all the other historical evidence.
+  blocks[3116] ^= 1;
+  tail_rejected(view, &handoff, &early);
+  blocks[3116] ^= 1;
+  write_le(blocks + 16, 0xbefff000, 8);
+  assert(OppoReviewLkReservations(view, &handoff, &early, &review) == EFI_SUCCESS);
+  assert(review.CompleteTailMask == 0x7fffffff && review.CompleteFreeClaims == 4);
+  tail_rejected(view, &handoff, &early);
+  write_le(blocks + 16, 0xc0000000, 8);
+  const void *value;
+  UINT32 size;
+  assert(OppoFdtProperty(view, "/reserved-memory/wifi-reserve-memory", "size", &value, &size) == EFI_SUCCESS);
+  assert(size == 8);
+  UINT8 *wifi = raw + ((const UINT8 *)value - view->Data);
+  wifi[7] ^= 1; // Extends the 6 MiB request into the first byte of a tail.
+  tail_rejected(view, &handoff, &early);
+  wifi[7] ^= 1;
+  changed = handoff;
+  changed.ReservedCount = ARRAY_SIZE(changed.Reserved) + 1;
+  tail_rejected(view, &changed, &early);
+  changed = handoff;
+  changed.Reserved[0] = (OPPO_MEMORY_RANGE){MAX_UINT64, 1};
+  tail_rejected(view, &changed, &early);
+  tail_rejected(NULL, &handoff, &early);
+  tail_rejected(view, NULL, &early);
+  tail_rejected(view, &handoff, NULL);
+  assert(OppoPlanLkTailMemory(view, &handoff, &early, NULL) == EFI_INVALID_PARAMETER);
+  check_tail_plan(view, &handoff, &early);
+}
+
 static void lab_synthetic(UINT8 *raw, UINTN bytes, OPPO_FDT_VIEW *view)
 {
   OPPO_BOOT_HANDOFF handoff;
@@ -239,6 +383,7 @@ static void lab_synthetic(UINT8 *raw, UINTN bytes, OPPO_FDT_VIEW *view)
     assert(memcmp(&saved, &plan, sizeof plan) == 0);
     handoff.ReservedFlags[i] = OPPO_RESERVATION_NO_MAP;
   }
+  tail_synthetic(raw, bytes, view);
 }
 
 static void run(const char *path, int capture)
@@ -306,6 +451,8 @@ static void run(const char *path, int capture)
     assert(OppoReviewLkReservations(&view, &handoff, &early, &review) == EFI_SUCCESS);
     assert(review.CompleteFreeClaims == 5 && review.LogoMatchesAdsp);
     assert(review.CandidateLowBytes == 2703966208ULL && review.CandidateHighBytes == 2684633088ULL);
+    check_tail_plan(&view, &handoff, &early);
+    puts("Captured FDT: isolated plan covers all 31 tails, 317440 KiB, mask 0x7fffffff.");
     printf("Captured FDT: %u free claims, ADSP overlaps LK logo; low %llu / high %llu candidate bytes.\n",
            review.CompleteFreeClaims, (unsigned long long)review.CandidateLowBytes,
            (unsigned long long)review.CandidateHighBytes);

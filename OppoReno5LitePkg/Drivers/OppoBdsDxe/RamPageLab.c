@@ -208,10 +208,16 @@ CONST CHAR8 *OppoVerifyRamPages (EFI_SYSTEM_TABLE *St, OPPO_RAM_PAGE_RESULT *Res
 // descriptor clipped to one authorized SEC extent; gaps are never coalesced.
 STATIC OPPO_MEMORY_RANGE mSweepRuns[256];
 
-STATIC BOOLEAN InSweepWindow (OPPO_MEMORY_RANGE R, BOOLEAN GapsOnly)
+typedef enum { SweepWindows, SweepGaps, SweepTails } SWEEP_MODE;
+
+STATIC BOOLEAN InSweepWindow (OPPO_MEMORY_RANGE R, SWEEP_MODE Mode, UINTN Index)
 {
   if (!R.Length || ((R.Base | R.Length) & EFI_PAGE_MASK) || R.Length > MAX_UINT64 - R.Base) return FALSE;
-  if (GapsOnly) {
+  if (Mode == SweepTails) {
+    OPPO_MEMORY_RANGE Expected = OppoRamTail (Index);
+    return R.Base == Expected.Base && R.Length == Expected.Length;
+  }
+  if (Mode == SweepGaps) {
     for (UINTN I = 0; I < ARRAY_SIZE (mOppoRamGapWindows); I++) {
       OPPO_MEMORY_RANGE Window = mOppoRamGapWindows[I];
       if (R.Base >= Window.Base && R.Base + R.Length <= Window.Base + Window.Length) return TRUE;
@@ -234,14 +240,15 @@ STATIC BOOLEAN DisjointMap (VOID)
   return TRUE;
 }
 
-STATIC CONST CHAR8 *CollectSweepRuns (CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan, BOOLEAN GapsOnly,
+STATIC CONST CHAR8 *CollectSweepRuns (CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan, SWEEP_MODE Mode,
                                      OPPO_RAM_SWEEP_RESULT *Result, UINTN *Count)
 {
   UINT64 PrevEnd = 0, Total = 0, FreeBytes[2] = {0, 0};
   if (!Plan->Count || Plan->Count > ARRAY_SIZE (Plan->Free)) return "plan count";
+  if (Mode == SweepTails && Plan->Count != OPPO_RAM_TAIL_COUNT) return "tail count";
   for (UINTN I = 0; I < Plan->Count; I++) {
     OPPO_MEMORY_RANGE R = Plan->Free[I];
-    if (!InSweepWindow (R, GapsOnly) || R.Base < PrevEnd) return "plan bounds";
+    if (!InSweepWindow (R, Mode, I) || R.Base < PrevEnd) return "plan bounds";
     PrevEnd = R.Base + R.Length;
     Total += R.Length;
     for (UINT64 Cursor = R.Base; Cursor < PrevEnd;) {
@@ -260,7 +267,7 @@ STATIC CONST CHAR8 *CollectSweepRuns (CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan, B
       Cursor = End;
     }
   }
-  if (Total != Plan->TotalBytes || *Count == 0 || (!GapsOnly && (!FreeBytes[0] || !FreeBytes[1])) ||
+  if (Total != Plan->TotalBytes || *Count == 0 || (Mode == SweepWindows && (!FreeBytes[0] || !FreeBytes[1])) ||
       Total != Result->OccupiedBytes + FreeBytes[0] + FreeBytes[1]) return "plan accounting";
   return NULL;
 }
@@ -348,7 +355,7 @@ STATIC CONST CHAR8 *SweepPatterns (EFI_CPU_ARCH_PROTOCOL *Cpu, UINTN Count, OPPO
 }
 
 STATIC CONST CHAR8 *VerifyRam (EFI_SYSTEM_TABLE *St, CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
-                               BOOLEAN GapsOnly, OPPO_RAM_SWEEP_RESULT *Result)
+                               SWEEP_MODE Mode, OPPO_RAM_SWEEP_RESULT *Result)
 {
   EFI_BOOT_SERVICES *Boot = St->BootServices;
   EFI_CPU_ARCH_PROTOCOL *Cpu;
@@ -356,7 +363,7 @@ STATIC CONST CHAR8 *VerifyRam (EFI_SYSTEM_TABLE *St, CONST OPPO_ADDITIONAL_MEMOR
   *Result = (OPPO_RAM_SWEEP_RESULT){0};
   if (!Plan || EFI_ERROR (Boot->LocateProtocol (&mCpuGuid, NULL, (VOID **)&Cpu))) return "missing plan/CPU";
   if (!RefreshMap (Boot, &Result->ConventionalBytes) || !DisjointMap ()) return "initial map";
-  CONST CHAR8 *Failure = CollectSweepRuns (Plan, GapsOnly, Result, &Count);
+  CONST CHAR8 *Failure = CollectSweepRuns (Plan, Mode, Result, &Count);
   if (Failure != NULL) return Failure;
   // Take high addresses first, leaving lower ranges available to DXE until needed.
   while (Owned < Count) {
@@ -397,11 +404,17 @@ STATIC CONST CHAR8 *VerifyRam (EFI_SYSTEM_TABLE *St, CONST OPPO_ADDITIONAL_MEMOR
 CONST CHAR8 *OppoVerifyRamPlan (EFI_SYSTEM_TABLE *St, CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
                                OPPO_RAM_SWEEP_RESULT *Result)
 {
-  return VerifyRam (St, Plan, FALSE, Result);
+  return VerifyRam (St, Plan, SweepWindows, Result);
 }
 
 CONST CHAR8 *OppoVerifyRamGaps (EFI_SYSTEM_TABLE *St, CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
                                OPPO_RAM_SWEEP_RESULT *Result)
 {
-  return VerifyRam (St, Plan, TRUE, Result);
+  return VerifyRam (St, Plan, SweepGaps, Result);
+}
+
+CONST CHAR8 *OppoVerifyRamTails (EFI_SYSTEM_TABLE *St, CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
+                                OPPO_RAM_SWEEP_RESULT *Result)
+{
+  return VerifyRam (St, Plan, SweepTails, Result);
 }

@@ -95,7 +95,8 @@ STATIC CONST DYNAMIC_REQUEST mLowRequests[] = {
     {"/reserved-memory/wifi-reserve-memory",       0x600000, 0x1000000, 0x80000000}
 };
 
-STATIC BOOLEAN DynamicProfile (CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff)
+STATIC BOOLEAN DynamicProfile (CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff,
+                               BOOLEAN ReviewOwnership)
 {
   CONST CHAR8 *Parent = "/reserved-memory";
   CONST CHAR8 *Cma = "/reserved-memory/ssmr-reserved-cma_memory";
@@ -112,7 +113,8 @@ STATIC BOOLEAN DynamicProfile (CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOF
         !ValueIs (View, Path, "size", 8, mLowRequests[I].Size) ||
         !ValueIs (View, Path, "alignment", 8, mLowRequests[I].Alignment) ||
         !WindowIs (View, Path, "alloc-ranges", 0x40000000, mLowRequests[I].WindowLength) ||
-        !Absent (View, Path, "alloc-range")) return FALSE;
+        !Absent (View, Path, "alloc-range") || (ReviewOwnership && !Absent (View, Path, "reusable")))
+      return FALSE;
   }
   // Linux ignores the singular property in its generic allocator. Withhold
   // that window too, and explicitly set aside the observed 400 MiB at the top.
@@ -123,7 +125,11 @@ STATIC BOOLEAN DynamicProfile (CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOF
       !TextIs (View, "/ssmr", "compatible", "mediatek,trusted_mem") ||
       !Property (View, Cma, "phandle", 4, &Data)) return FALSE;
   UINT64 Handle = Number (Data, 4);
-  return Handle != 0 && Handle != MAX_UINT32 && ValueIs (View, "/ssmr", "memory-region", 4, Handle);
+  if (Handle == 0 || Handle == MAX_UINT32 || !ValueIs (View, "/ssmr", "memory-region", 4, Handle))
+    return FALSE;
+  return !ReviewOwnership || (Absent (View, Cma, "no-map") &&
+         (Absent (View, Cma, "linux,phandle") || ValueIs (View, Cma, "linux,phandle", 4, Handle)) &&
+         OppoFdtUniquePhandle (View, (UINT32)Handle));
 }
 
 STATIC OPPO_MEMORY_RANGE Intersection (OPPO_MEMORY_RANGE A, OPPO_MEMORY_RANGE B)
@@ -156,14 +162,19 @@ STATIC BOOLEAN CouldOccupy (OPPO_MEMORY_RANGE R, UINT64 Size, UINT64 Alignment, 
   return FALSE;
 }
 
-STATIC BOOLEAN GapIsClear (OPPO_MEMORY_RANGE R, CONST OPPO_BOOT_HANDOFF *Handoff)
+STATIC BOOLEAN LowRequestsClear (OPPO_MEMORY_RANGE R, CONST OPPO_BOOT_HANDOFF *Handoff)
 {
   for (UINTN I = 0; I < ARRAY_SIZE (mLowRequests); I++) {
     CONST DYNAMIC_REQUEST *Request = &mLowRequests[I];
     if (CouldOccupy (R, Request->Size, Request->Alignment, 0x40000000ULL + Request->WindowLength, Handoff))
       return FALSE;
   }
-  return !CouldOccupy (R, mSsmr.Length, 0x1000000, 0x1c0000000ULL, Handoff);
+  return TRUE;
+}
+
+STATIC BOOLEAN GapIsClear (OPPO_MEMORY_RANGE R, CONST OPPO_BOOT_HANDOFF *Handoff)
+{
+  return LowRequestsClear (R, Handoff) && !CouldOccupy (R, mSsmr.Length, 0x1000000, 0x1c0000000ULL, Handoff);
 }
 
 STATIC BOOLEAN BoardRanksMatch (CONST OPPO_LK_MEMORY_INVENTORY *Inventory)
@@ -188,19 +199,26 @@ STATIC CONST struct { UINT64 Start, End; } mLinuxCandidates[] = {
 
 STATIC CONST OPPO_MEMORY_RANGE mLinuxFreeClaims[] = {
   {0xbe000000, 0x400000}, {0xbf000000, 0x600000}, {0x8f000000, 0x380000},
-  {0x9faf0000, 0x510000}, {0x1a6000000ULL, 0x19000000}
+  {0x9faf0000, 0x510000}, {OPPO_SSMR_BASE, OPPO_SSMR_SIZE}
 };
 
 typedef struct {
   OPPO_LK_RESERVATION_REVIEW Review;
   UINT64 ClaimBytes[ARRAY_SIZE (mLinuxFreeClaims)];
+  UINT64 TailBytes[OPPO_RAM_TAIL_COUNT];
 } RESERVATION_COMPARISON;
+
+STATIC_ASSERT (OPPO_RAM_TAIL_COUNT < 32, "CompleteTailMask must fit a UINT32");
 
 STATIC EFI_STATUS EFIAPI CountLinuxMatches (OPPO_MEMORY_RANGE R, VOID *Context)
 {
   RESERVATION_COMPARISON *Match = Context;
   for (UINTN I = 0; I < ARRAY_SIZE (mLinuxFreeClaims); I++)
     Match->ClaimBytes[I] += Intersection (R, mLinuxFreeClaims[I]).Length;
+  // The visitor only receives disjoint whole pages. Adjacent LK rows can
+  // jointly cover a tail, but another tail's pages cannot make up a hole.
+  for (UINTN I = 0; I < OPPO_RAM_TAIL_COUNT; I++)
+    Match->TailBytes[I] += Intersection (R, OppoRamTail (I)).Length;
   for (UINTN I = 0; I < ARRAY_SIZE (mLinuxCandidates); I++) {
     UINT64 Start = mLinuxCandidates[I].Start;
     OPPO_MEMORY_RANGE Window = {Start, mLinuxCandidates[I].End - Start};
@@ -219,15 +237,56 @@ EFI_STATUS EFIAPI OppoReviewLkReservations (
   OPPO_LK_MEMORY_INVENTORY Inventory;
   RESERVATION_COMPARISON Match = {0};
   if (View == NULL || Handoff == NULL || Early == NULL || Review == NULL) return EFI_INVALID_PARAMETER;
-  if (!DynamicProfile (View, Handoff)) return EFI_UNSUPPORTED;
+  if (!DynamicProfile (View, Handoff, TRUE)) return EFI_UNSUPPORTED;
   EFI_STATUS Status = OppoVisitLkFreePages (View, Handoff, Early, CountLinuxMatches, &Match, &Inventory);
   if (Status != EFI_SUCCESS) return Status;
   if (!BoardRanksMatch (&Inventory)) return EFI_UNSUPPORTED;
   for (UINTN I = 0; I < ARRAY_SIZE (mLinuxFreeClaims); I++)
     if (Match.ClaimBytes[I] == mLinuxFreeClaims[I].Length) Match.Review.CompleteFreeClaims++;
+  for (UINTN I = 0; I < OPPO_RAM_TAIL_COUNT; I++) {
+    Match.Review.FreeTailBytes += Match.TailBytes[I];
+    if (Match.TailBytes[I] == OPPO_RAM_TAIL_BYTES) Match.Review.CompleteTailMask |= 1U << I;
+  }
   Match.Review.LogoMatchesAdsp = Inventory.LogoBufferCount == 1 &&
     Inventory.LogoBuffer.Base == 0x7e800000 && Inventory.LogoBuffer.Length == 0x1000000;
   *Review = Match.Review;
+  return EFI_SUCCESS;
+}
+
+EFI_STATUS EFIAPI OppoPlanLkTailMemory (
+  CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff,
+  CONST OPPO_EARLY_MEMORY_PLAN *Early, OPPO_ADDITIONAL_MEMORY_PLAN *Plan
+  )
+{
+  OPPO_EARLY_MEMORY_PLAN Current;
+  OPPO_LK_RESERVATION_REVIEW Review;
+  OPPO_ADDITIONAL_MEMORY_PLAN Candidate = {0};
+  STATIC_ASSERT (OPPO_RAM_TAIL_COUNT <= ARRAY_SIZE (Candidate.Free), "Tail plan too large");
+  if (View == NULL || Handoff == NULL || Early == NULL || Plan == NULL) return EFI_INVALID_PARAMETER;
+  // Recheck the fixed exclusions against this handoff before trusting Early.
+  EFI_STATUS Status = OppoPlanEarlyMemory (Handoff, Early->Image, Early->Pool, FALSE, &Current);
+  if (Status != EFI_SUCCESS) return Status;
+  if (Current.ProtectedCount != Early->ProtectedCount ||
+      Current.DynamicReservationsDeferredToOs != Early->DynamicReservationsDeferredToOs)
+    return EFI_COMPROMISED_DATA;
+  for (UINTN I = 0; I < Current.ProtectedCount; I++)
+    if (Current.Protected[I].Base != Early->Protected[I].Base ||
+        Current.Protected[I].Length != Early->Protected[I].Length) return EFI_COMPROMISED_DATA;
+  Status = OppoReviewLkReservations (View, Handoff, Early, &Review);
+  if (Status != EFI_SUCCESS) return Status;
+  if (Review.CompleteFreeClaims != ARRAY_SIZE (mLinuxFreeClaims) || !Review.LogoMatchesAdsp ||
+      Review.CompleteTailMask != (1U << OPPO_RAM_TAIL_COUNT) - 1U) return EFI_ACCESS_DENIED;
+
+  // Only the isolated diagnostic can use this policy. No OS allocator runs,
+  // and the complete historical SSMR window stays outside the returned plan.
+  // The tails are NOT a general proof of exclusion from a future movable CMA.
+  for (UINTN I = 0; I < OPPO_RAM_TAIL_COUNT; I++) {
+    OPPO_MEMORY_RANGE Tail = OppoRamTail (I);
+    if (!LowRequestsClear (Tail, Handoff)) return EFI_ACCESS_DENIED;
+    Candidate.Free[Candidate.Count++] = Tail;
+    Candidate.TotalBytes += Tail.Length;
+  }
+  *Plan = Candidate;
   return EFI_SUCCESS;
 }
 
@@ -274,7 +333,7 @@ STATIC EFI_STATUS PlanMemory (
   OPPO_LK_MEMORY_INVENTORY Inventory;
   LAB_PLAN Candidate = {0};
   if (View == NULL || Handoff == NULL || Early == NULL || Plan == NULL) return EFI_INVALID_PARAMETER;
-  if (!DynamicProfile (View, Handoff)) return EFI_UNSUPPORTED;
+  if (!DynamicProfile (View, Handoff, FALSE)) return EFI_UNSUPPORTED;
   if (Handoff->ReservedCount > ARRAY_SIZE (Handoff->Reserved)) return EFI_COMPROMISED_DATA;
   for (UINTN I = 0; I < Handoff->ReservedCount; I++) {
     OPPO_MEMORY_RANGE R = Handoff->Reserved[I];

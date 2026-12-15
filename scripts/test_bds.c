@@ -12,6 +12,8 @@ STATIC BOOLEAN mHandoff;
 #define _PCD_GET_MODE_BOOL_PcdNativeRamPageLab FALSE
 #define _PCD_GET_MODE_BOOL_PcdNativeRamSweepLab FALSE
 #define _PCD_GET_MODE_BOOL_PcdNativeRamGapLab FALSE
+#define _PCD_GET_MODE_BOOL_PcdNativeRamTailLab FALSE
+#define _PCD_GET_MODE_BOOL_PcdNativeLinuxRamLab FALSE
 STATIC BOOLEAN mSdRead,mSdBoot,mSdFast,mSdAcpi;
 #define _PCD_GET_MODE_BOOL_PcdNativeSdReadLab mSdRead
 #define _PCD_GET_MODE_BOOL_PcdNativeSdBootLab mSdBoot

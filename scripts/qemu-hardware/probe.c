@@ -247,6 +247,40 @@ EFI_STATUS EFIAPI ProbeMain (EFI_HANDLE Image, EFI_SYSTEM_TABLE *Table)
       *(volatile UINT64 *)(UINTN)Held != 123456789 ||
       EFI_ERROR (Boot->FreePages (Held, 1))) Fail ("FAIL RAM gap coverage or sentinel\n");
   Report ("PASS RAM gaps: five spans, two patterns, occupied page preserved, releases\n");
+  STATIC OPPO_ADDITIONAL_MEMORY_PLAN Tails;
+  for (UINTN I = 0; I < OPPO_RAM_TAIL_COUNT; I++) {
+    Tails.Free[Tails.Count++] = OppoRamTail (I);
+    Tails.TotalBytes += OPPO_RAM_TAIL_BYTES;
+  }
+  if (Tails.Count != 31 || Tails.Free[0].Base != 0xa0600000 ||
+      Tails.Free[30].Base + Tails.Free[30].Length != 0xbf000000 ||
+      Tails.TotalBytes != 310 * SIZE_1MB || !OppoVerifyRamGaps (Table, &Tails, &Sweep) ||
+      !OppoVerifyRamPlan (Table, &Tails, &Sweep) || !OppoVerifyRamTails (Table, &Gaps, &Sweep))
+    Fail ("FAIL RAM tail profile\n");
+  Tails.Count--;
+  Tails.TotalBytes -= OPPO_RAM_TAIL_BYTES;
+  if (!OppoVerifyRamTails (Table, &Tails, &Sweep)) Fail ("FAIL incomplete tails accepted\n");
+  Tails.Count++;
+  Tails.TotalBytes += OPPO_RAM_TAIL_BYTES;
+  Tails.Free[16].Base -= EFI_PAGE_SIZE;
+  if (!OppoVerifyRamTails (Table, &Tails, &Sweep)) Fail ("FAIL shifted tail accepted\n");
+  Tails.Free[16].Base += EFI_PAGE_SIZE;
+  EFI_PHYSICAL_ADDRESS Sentinels[] = {0xb05ff000, 0xb0601000};
+  for (UINTN I = 0; I < ARRAY_SIZE (Sentinels); I++) {
+    EFI_PHYSICAL_ADDRESS Address = Sentinels[I];
+    if (EFI_ERROR (Boot->AllocatePages (AllocateAddress, EfiLoaderData, 1, &Address)) || Address != Sentinels[I])
+      Fail ("FAIL RAM tail sentinel setup\n");
+    *(volatile UINT64 *)(UINTN)Address = Address;
+  }
+  RamError = OppoVerifyRamTails (Table, &Tails, &Sweep);
+  if (RamError) { Report ("FAIL RAM tails: "); Fail (RamError); }
+  if (Sweep.VerifiedLowBytes != Tails.TotalBytes - EFI_PAGE_SIZE || Sweep.VerifiedHighBytes ||
+      Sweep.OccupiedBytes != EFI_PAGE_SIZE) Fail ("FAIL RAM tail accounting\n");
+  for (UINTN I = 0; I < ARRAY_SIZE (Sentinels); I++)
+    if (*(volatile UINT64 *)(UINTN)Sentinels[I] != Sentinels[I] || EFI_ERROR (Boot->FreePages (Sentinels[I], 1)))
+      Fail ("FAIL occupied page or tail margin changed\n");
+  Report ("PASS RAM tails: 31 spans, two patterns, margin and occupied page preserved, releases. KiB: ");
+  ReportKib (Sweep.VerifiedLowBytes); Report ("\n");
   CheckCpus ();
   EFI_EVENT Tick;
   UINTN EventIndex;

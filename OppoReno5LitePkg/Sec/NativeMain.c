@@ -67,6 +67,18 @@ STATIC VOID Stop (VOID)
   CpuDeadLoop ();
 }
 
+STATIC VOID ObserveAndReset (CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
+{
+  if (Entry->CounterFrequency > 1000000000ULL) Stop ();
+  UINT64 Start = ArmReadCntPct ();
+  UINT64 Ticks = Entry->CounterFrequency * 10;
+  while (ArmReadCntPct () - Start < Ticks) CpuPause ();
+  // This request is a test of PSCI, not a proven fallback for a CPU exception.
+  ArmCallSmc0 (ARM_SMC_ID_PSCI_SYSTEM_RESET, NULL, NULL, NULL);
+  Stop ();
+  for (;;) CpuDeadLoop ();
+}
+
 STATIC VOID EntryProbe (CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
 {
   // Each build retains only its selected marker. Packaging rejects other modes.
@@ -83,16 +95,9 @@ STATIC VOID EntryProbe (CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
     STATIC CONST volatile CHAR8 Identity[] = "OPPO_SEC_PROBE_ONLY_V1";
     if (Identity[0] != 'O') Stop ();
   }
-  if (Entry->CounterFrequency > 1000000000ULL) Stop ();
   Stage (FeaturePcdGet (PcdNativeMmuProbe) ? 2 : 1,
          (EFI_GRAPHICS_OUTPUT_BLT_PIXEL){255, 255, 255, 0});
-  UINT64 Start = ArmReadCntPct ();
-  UINT64 Ticks = Entry->CounterFrequency * 10;
-  while (ArmReadCntPct () - Start < Ticks) CpuPause ();
-  // This request is a test of PSCI, not a proven fallback for a CPU exception.
-  ArmCallSmc0 (ARM_SMC_ID_PSCI_SYSTEM_RESET, NULL, NULL, NULL);
-  Stop ();
-  for (;;) CpuDeadLoop ();
+  ObserveAndReset (Entry);
 }
 
 STATIC BOOLEAN RegisterMatches (CONST OPPO_FDT_VIEW *View, CONST CHAR8 *Path,
@@ -181,7 +186,7 @@ STATIC VOID EFIAPI ContinueBoot (VOID *Context, VOID *Unused)
                          (VOID *)(UINTN)Plan->Pool.Base, (VOID *)(UINTN)OPPO_NATIVE_DEBUG_BASE);
   if (Hobs == NULL || PrePeiSetHobList (Hobs) != EFI_SUCCESS) Stop ();
   BuildResourceDescriptorHob (EFI_RESOURCE_SYSTEM_MEMORY, Attributes, Plan->Pool.Base, Plan->Pool.Length);
-  if (FeaturePcdGet (PcdNativeOsRamLab)) {
+  if (FeaturePcdGet (PcdNativeOsRamLab) || FeaturePcdGet (PcdNativeRamTailLab)) {
     // The live LK plan verified the entire historical SSMR interval. Describe
     // the firmware exclusion to the OS without mapping or testing its pages.
     BuildResourceDescriptorHob (EFI_RESOURCE_MEMORY_RESERVED, 0, OPPO_SSMR_BASE, OPPO_SSMR_SIZE);
@@ -285,6 +290,9 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
        (!FeaturePcdGet (PcdNativeRamHandoffLab) &&
         (!FeaturePcdGet (PcdNativeExtraMemoryLab) || !FeaturePcdGet (PcdNativeSdBootLab))))) Stop ();
   if (FeaturePcdGet (PcdNativeRamGapLab) && !FeaturePcdGet (PcdNativeRamSweepLab)) Stop ();
+  if (FeaturePcdGet (PcdNativeRamTailLab) &&
+      (!FeaturePcdGet (PcdNativeRamSweepLab) || FeaturePcdGet (PcdNativeRamGapLab) ||
+       FeaturePcdGet (PcdNativeOsRamLab) || FeaturePcdGet (PcdNativeSdFastReadLab))) Stop ();
   if (FeaturePcdGet (PcdNativeRamSweepLab) && !FeaturePcdGet (PcdNativeRamPageLab)) Stop ();
   if (FeaturePcdGet (PcdNativeRamPageLab) &&
       (FeaturePcdGet (PcdNativeLkMemoryProbe) || FeaturePcdGet (PcdNativeDisplayProbe) ||
@@ -385,12 +393,21 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
           (UINT32)Entry->ExceptionLevel, Entry->CounterFrequency));
   if (FeaturePcdGet (PcdNativeRamPageLab)) {
     if (ArmGetPhysicalAddressBits () < 33) Stop ();
-    Status = FeaturePcdGet (PcdNativeRamGapLab) ?
+    Status = FeaturePcdGet (PcdNativeRamTailLab) ?
+      OppoPlanLkTailMemory (&View, &State.Handoff, &State.Plan, &State.Extra) :
+      FeaturePcdGet (PcdNativeRamGapLab) ?
       OppoPlanLkGapMemory (&View, &State.Handoff, &State.Plan, &State.Extra) :
       OppoPlanLkDiagnosticMemory (&View, &State.Handoff, &State.Plan, &State.Extra);
     DEBUG ((DEBUG_INFO, "RAM PAGE LAB PLAN=%r\n", Status));
+    if (FeaturePcdGet (PcdNativeRamTailLab) && Status != EFI_SUCCESS) {
+      DEBUG ((DEBUG_ERROR, "RAM TAILS REJECTED BEFORE MAPPING\n"));
+      ObserveAndReset (Entry);
+    }
     if (Status != EFI_SUCCESS) Stop ();
-    if (FeaturePcdGet (PcdNativeRamGapLab)) {
+    if (FeaturePcdGet (PcdNativeRamTailLab)) {
+      STATIC CONST volatile CHAR8 Identity[] = "OPPO_SEC_LK_TAILS_V1";
+      if (Identity[0] != 'O') Stop ();
+    } else if (FeaturePcdGet (PcdNativeRamGapLab)) {
       STATIC CONST volatile CHAR8 Identity[] = "OPPO_SEC_LK_DYNAMIC_GAPS_V1";
       if (Identity[0] != 'O') Stop ();
     } else if (FeaturePcdGet (PcdNativeRamSweepLab)) {
@@ -434,6 +451,7 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
     if (Status == EFI_SUCCESS) {
       DEBUG ((DEBUG_INFO, "LK CLAIMS FREE=%u/5 LOGO MATCHES ADSP=%u\n",
               Review.CompleteFreeClaims, (UINT32)Review.LogoMatchesAdsp));
+      DEBUG ((DEBUG_INFO, "LK TAIL MASK=%x FREE=%Lu KiB\n", Review.CompleteTailMask, Review.FreeTailBytes / 1024));
       DEBUG ((DEBUG_INFO, "LK CANDIDATE LOW=%Lu HIGH=%Lu KiB\n",
               Review.CandidateLowBytes / 1024, Review.CandidateHighBytes / 1024));
     }

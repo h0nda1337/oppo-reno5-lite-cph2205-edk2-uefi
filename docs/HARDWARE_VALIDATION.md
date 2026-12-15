@@ -363,6 +363,27 @@ Al cotejar los 31 intervalos en el PC, los 317 440 KiB quedaron íntegramente de
 
 Para esta medición se reutilizó la imagen de recovery de la prueba anterior tras verificar su hash y los 91 archivos de su manifiesto de compilación. Fastboot confirmó la restauración del recovery original. Android completó el arranque con 83 % de batería. Se retiraron los dos archivos del diagnóstico después de comprobar sus hashes y se verificó el hash del cargador que ya estaba en la microSD.
 
+### Barrido aislado de las 31 franjas
+
+El diagnóstico `RAM TAILS` comprueba las páginas antes de arrancar un sistema operativo. En el FDT del CPH2205, SSMR solicita un área dinámica mediante `size`, sin una dirección fija en `reg`. El [apartado 3.5.4 de DTSpec](https://devicetree-specification.readthedocs.io/en/latest/chapter3-devicenodes.html#reserved-memory-and-uefi) sitúa la asignación dinámica después de la salida de los servicios de arranque. En Android, el [controlador de OPPO](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/misc/mediatek/trusted_mem/ssmr/memory_ssmr.c#L367-L394) consulta el área asignada por Linux. El barrido termina en BDS, sin arrancar ese controlador. SEC conserva los 400 MiB históricos como recurso reservado y excluye esa región de la MMU y del barrido.
+
+1. SEC coteja el FDT del arranque con las tablas de LK. Exige los dos bancos conocidos, el perfil de las seis solicitudes dinámicas, un único nodo propietario del identificador de SSMR, los cinco intervalos históricos libres y la coincidencia entre el búfer de logo de LK y la posición histórica de ADSP. Descuenta las páginas protegidas, incluida cualquier intersección parcial con TEE o LCA.
+2. Cada bit de una máscara de 31 bits representa la cobertura íntegra de una franja. SEC exige `0x7fffffff` y descarta toda posición que pudiera utilizar cualquiera de las cinco solicitudes bajas. Una sola página ausente cancela el plan entero antes de crear los mapeos adicionales.
+3. DXE exige exactamente las 31 bases y longitudes ordenadas. Solicita las páginas convencionales, contrasta HOB, GCD, tipo EFI, traducción de escritura y caché. Escribe y relee dos patrones por dirección, con limpieza e invalidación de caché. Al liberar las páginas vuelve a comprobar su tipo. Los KiB verificados y los ocupados deben sumar 317 440, con cero KiB altos.
+
+**PC y simulación, 14 de diciembre de 2026.** Al procesar el FDT histórico del CPH2205 en PC y en AArch64 emulado, el plan cubrió las 31 franjas en el bloque libre de LK `[0x80000000, 0xbff00000)`. Los ensayos sintéticos rechazaron, entre otros casos, una reserva de un byte, una página ausente en el área histórica de SSMR y un segundo nodo con el mismo identificador. El perfil del SO conservó sus siete intervalos. Se compiló e inspeccionó el firmware ARM64 para la placa.
+
+| RAM de QEMU con AAVMF | Plan (KiB) | Verificados bajos (KiB) | Verificados altos (KiB) | Ocupados (KiB) |
+| --- | ---: | ---: | ---: | ---: |
+| 6 144 MiB | 317 440 | 317 436 | 0 | 4 |
+| 6 208 MiB | 317 440 | 317 436 | 0 | 4 |
+
+Ambas ejecuciones conservaron una página testigo ocupada en la franja 17 y otra inmediatamente antes de su inicio. El verificador rechazó planes incompletos y desplazados. El ensayo confía en que LK y el FDT declaren los propietarios del hardware. Una ampliación del perfil del SO requiere validar por separado sus reservas y medir el mapa EFI final y `MemTotal` en ese mismo arranque. [Reproducción en PC](BUILD.md#barrido-aislado-de-310-mib-del-primer-banco)
+
+**CPH2205, 14 de diciembre de 2026.** La fotografía de `RAM TAILS` muestra 317 440 KiB previstos, 4 376 KiB ocupados, **313 064 KiB verificados en RAM baja** y 0 KiB en RAM alta. El código incrementa estos contadores al terminar la segunda lectura de cada tramo. Se comprobaron 78 266 páginas de 4 KiB. Las 1 094 páginas ocupadas quedaron fuera del barrido. El recorte de la cámara frontal tapa el estado final y el registro visible conserva la línea del plan. No se ve un error de liberación, pero tampoco se lee directamente `PASS`. La comprobación posterior a `FreePages` queda pendiente de confirmación explícita.
+
+Los tres barridos sobre intervalos distintos acumulan **3 722 404 KiB (3,550 GiB)** con dos patrones comprobados. La medición de Linux sigue en 3 307 056 KiB. El perfil aislado arrancó con 82 % de batería, sin usar la microSD. Fastboot confirmó la escritura del recovery original verificado por SHA-256 y ADB confirmó el arranque completo de Android con 83 %.
+
 ### Recursos de placa que condicionan los controladores
 
 * **UFS.** El FDT del equipo identifica `mediatek,mt8183-ufshci` en `0x11270000` (longitud `0x2300`) y la PHY en `0x11fa0000`. El host declara SPI 104, ocho relojes (`ufs`, `ufs_tick`, `ufs_axi`, `unipro_tick`, `unipro_mbist`, `aes_top`, `aes_infra`, `aes_bclk`), tres resets y suministros `vcc`/`vccq2`. El transporte de laboratorio presupone un controlador en exclusiva y una región DMA coherente. El modelo PCI de la VM proporciona esa región. Para el MT6779 faltan la secuencia de potencia y enlace del fabricante, las restricciones DMA y la retirada segura del controlador. [Referencia OPPO de UFS](https://github.com/oppo-source/android_kernel_oppo_mt6779/tree/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/scsi/ufs)

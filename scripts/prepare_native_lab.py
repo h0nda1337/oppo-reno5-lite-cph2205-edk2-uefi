@@ -9,7 +9,7 @@ import argparse
 import json
 from pathlib import Path
 
-from inspect_native_firmware import require_native_lab
+from inspect_native_firmware import SWEEP_MODES, require_native_lab
 from prepare_native_probe import digest, repack, source_hashes, validate_transport
 from prepare_recovery_diagnostic import PARTITION_SIZE, STOCK_SHA256
 from recovery_avb import add_footer
@@ -18,7 +18,7 @@ from recovery_image import AndroidV2
 
 ISOLATED_MODES = ('acpi_profile_read_only_lab', 'acpi_install_no_os_lab',
                   'cpu_profile_read_only_lab', 'cpu_start_no_os_lab', 'ram_page_no_os_lab')
-EXCLUSIVE_MODES = (*ISOLATED_MODES, 'sd_acpi_boot_lab', 'ram_sweep_no_os_lab', 'ram_gap_no_os_lab', 'ram_handoff_lab')
+EXCLUSIVE_MODES = (*ISOLATED_MODES, 'sd_acpi_boot_lab', *SWEEP_MODES, 'ram_handoff_lab')
 LAB_MODES = (*EXCLUSIVE_MODES, 'os_lk_ram_lab', 'sd_linux_ram_lab')
 
 
@@ -27,7 +27,7 @@ def require_lab_manifest(manifest, explicit_lab, direct_entry):
             manifest.get('purpose') != 'native-dxe-shell-lab' or
             manifest.get('probe_only') is not False or
             manifest.get('reset_request_after_seconds') not in (90, 300, 1800) or
-            (any(manifest.get(mode) for mode in ('ram_sweep_no_os_lab', 'ram_gap_no_os_lab')) !=
+            (any(manifest.get(mode) for mode in SWEEP_MODES) !=
              (manifest['reset_request_after_seconds'] == 300)) or
             manifest.get('kernel_transport') != 'gzip' or
             any(type(manifest.get(mode, False)) is not bool for mode in LAB_MODES) or

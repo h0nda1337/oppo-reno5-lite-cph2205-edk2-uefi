@@ -96,12 +96,14 @@ STATIC BOOLEAN Scan (
   IN CONST OPPO_FDT_VIEW *V, IN CONST CHAR8 *WantedPath OPTIONAL,
   IN CONST CHAR8 *WantedName OPTIONAL, OUT CONST VOID **Value OPTIONAL,
   OUT UINT32 *Bytes OPTIONAL, IN OPPO_FDT_NODE_VISITOR Visitor OPTIONAL,
-  IN OUT VOID *Context OPTIONAL, OUT EFI_STATUS *VisitorStatus OPTIONAL
+  IN OUT VOID *Context OPTIONAL, OUT EFI_STATUS *VisitorStatus OPTIONAL,
+  IN UINT32 WantedHandle
   )
 {
   UINT32 Position = V->StructureOffset, End = Position + V->StructureBytes;
   UINT32 Depth = 0, Nodes = 0, PathLength = 0, Saved[DEPTH_LIMIT];
   UINT32 Matches = 0;
+  UINT32 NodeHandle = 0, HandleNames = 0, Owners = 0;
   BOOLEAN Children[DEPTH_LIMIT], Root = FALSE;
   CHAR8 Path[PATH_LIMIT];
   Path[0] = 0;
@@ -111,6 +113,8 @@ STATIC BOOLEAN Scan (
     Token = Be32 (V->Data + Position); Position += 4;
     if (Token == 1) {
       UINT32 Length, Index;
+      // All properties precede children. No ancestor can define more aliases.
+      NodeHandle = HandleNames = 0;
       if (Depth == DEPTH_LIMIT || ++Nodes > 4096 ||
           !TextLength (V->Data, Position, End, &Length)) return FALSE;
       if (Depth == 0) {
@@ -147,7 +151,18 @@ STATIC BOOLEAN Scan (
       if (!Inside (Position, Length, End) || NameOffset >= V->StringsBytes ||
           !TextLength (V->Data, V->StringsOffset + NameOffset,
                        V->StringsOffset + V->StringsBytes, &NameLength) || NameLength == 0) return FALSE;
-      if (WantedPath != NULL && WantedName == NULL && TextEquals (Path, WantedPath)) {
+      if (WantedHandle != 0) {
+        CONST CHAR8 *Name = (CONST CHAR8 *)V->Data + V->StringsOffset + NameOffset;
+        UINT32 Alias = TextEquals (Name, "phandle") ? 1U : TextEquals (Name, "linux,phandle") ? 2U : 0;
+        if (Alias != 0) {
+          if (Length != 4 || (HandleNames & Alias) != 0) return FALSE;
+          UINT32 Handle = Be32 (V->Data + Position);
+          if (HandleNames && Handle != NodeHandle) return FALSE;
+          if (!HandleNames && Handle == WantedHandle && ++Owners > 1) return FALSE;
+          NodeHandle = Handle;
+          HandleNames |= Alias;
+        }
+      } else if (WantedPath != NULL && WantedName == NULL && TextEquals (Path, WantedPath)) {
         (*Bytes)++;
       } else if (WantedPath != NULL && WantedName != NULL && TextEquals (Path, WantedPath) &&
           TextEquals ((CONST CHAR8 *)V->Data + V->StringsOffset + NameOffset, WantedName)) {
@@ -157,7 +172,7 @@ STATIC BOOLEAN Scan (
       Position = (Position + Length + 3) & ~3U;
       if (Position > End) return FALSE;
     } else if (Token == 9) {
-      return (BOOLEAN)(Root && Depth == 0 && Position == End);
+      return (BOOLEAN)(Root && Depth == 0 && Position == End && (!WantedHandle || Owners == 1));
     } else if (Token != 4) return FALSE;
   }
   return FALSE;
@@ -167,9 +182,17 @@ BOOLEAN EFIAPI OppoFdtOpen (IN CONST VOID *Data, IN UINTN Bytes, OUT OPPO_FDT_VI
 {
   OPPO_FDT_VIEW Candidate;
   if (View == NULL || !Header (Data, Bytes, &Candidate) ||
-      !Scan (&Candidate, NULL, NULL, NULL, NULL, NULL, NULL, NULL)) return FALSE;
+      !Scan (&Candidate, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0)) return FALSE;
   *View = Candidate;
   return TRUE;
+}
+
+BOOLEAN EFIAPI OppoFdtUniquePhandle (IN CONST OPPO_FDT_VIEW *View, IN UINT32 Handle)
+{
+  OPPO_FDT_VIEW Checked;
+  return View != NULL && Handle != 0 && Handle != MAX_UINT32 &&
+         Header (View->Data, View->TotalBytes, &Checked) &&
+         Scan (&Checked, NULL, NULL, NULL, NULL, NULL, NULL, NULL, Handle);
 }
 
 EFI_STATUS EFIAPI OppoFdtProperty (
@@ -183,7 +206,7 @@ EFI_STATUS EFIAPI OppoFdtProperty (
   if (View == NULL || Path == NULL || Name == NULL || Path[0] != '/' || Name[0] == 0)
     return EFI_INVALID_PARAMETER;
   if (!Header (View->Data, View->TotalBytes, &Checked) ||
-      !Scan (&Checked, Path, Name, Value, Bytes, NULL, NULL, NULL)) {
+      !Scan (&Checked, Path, Name, Value, Bytes, NULL, NULL, NULL, 0)) {
     *Value = NULL; *Bytes = 0;
     return EFI_COMPROMISED_DATA;
   }
@@ -210,7 +233,7 @@ EFI_STATUS EFIAPI OppoFdtVisitNodes (
   EFI_STATUS Status = EFI_SUCCESS;
   if (View == NULL || Visitor == NULL) return EFI_INVALID_PARAMETER;
   if (!OppoFdtOpen (View->Data, View->TotalBytes, &Checked)) return EFI_COMPROMISED_DATA;
-  if (!Scan (&Checked, NULL, NULL, NULL, NULL, Visitor, Context, &Status))
+  if (!Scan (&Checked, NULL, NULL, NULL, NULL, Visitor, Context, &Status, 0))
     return Status == EFI_SUCCESS ? EFI_COMPROMISED_DATA : Status;
   return EFI_SUCCESS;
 }
@@ -224,7 +247,7 @@ EFI_STATUS EFIAPI OppoFdtPropertyCount (
   if (View == NULL || Path == NULL || Path[0] != '/' || Count == NULL) return EFI_INVALID_PARAMETER;
   *Count = 0;
   if (!Header (View->Data, View->TotalBytes, &Checked) ||
-      !Scan (&Checked, Path, NULL, &Node, Count, NULL, NULL, NULL)) {
+      !Scan (&Checked, Path, NULL, &Node, Count, NULL, NULL, NULL, 0)) {
     *Count = 0;
     return EFI_COMPROMISED_DATA;
   }

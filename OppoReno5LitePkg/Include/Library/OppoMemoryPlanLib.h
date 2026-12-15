@@ -102,6 +102,8 @@ EFI_STATUS EFIAPI OppoPlanLkDiagnosticMemory (
 typedef struct {
   UINT64 CandidateLowBytes;
   UINT64 CandidateHighBytes;
+  UINT64 FreeTailBytes;
+  UINT32 CompleteTailMask; // Bit I denotes complete LK coverage after fixed exclusions.
   UINT32 CompleteFreeClaims;
   BOOLEAN LogoMatchesAdsp;
 } OPPO_LK_RESERVATION_REVIEW;
@@ -116,6 +118,15 @@ EFI_STATUS EFIAPI OppoReviewLkReservations (
 /** Restrict the diagnostic to reviewed candidate gaps that no dynamic request
     could occupy, even if CMA moved. Intersect with current LK free pages. */
 EFI_STATUS EFIAPI OppoPlanLkGapMemory (
+  IN CONST OPPO_FDT_VIEW *View, IN CONST OPPO_BOOT_HANDOFF *Handoff,
+  IN CONST OPPO_EARLY_MEMORY_PLAN *Early, OUT OPPO_ADDITIONAL_MEMORY_PLAN *Plan
+  );
+
+/** Isolated pre-OS diagnostic only. Require complete current LK coverage of
+    all 31 first-rank tails and the five historical free claims, the ADSP/logo
+    match and clearance from every low dynamic request. The OS allocator must
+    not run in this profile. Failure leaves Plan unchanged. */
+EFI_STATUS EFIAPI OppoPlanLkTailMemory (
   IN CONST OPPO_FDT_VIEW *View, IN CONST OPPO_BOOT_HANDOFF *Handoff,
   IN CONST OPPO_EARLY_MEMORY_PLAN *Early, OUT OPPO_ADDITIONAL_MEMORY_PLAN *Plan
   );

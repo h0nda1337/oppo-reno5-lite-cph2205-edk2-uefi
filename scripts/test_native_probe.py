@@ -9,6 +9,7 @@ from prepare_native_probe import FD_SIZE, inflate_native_kernel, probe_ramdisk, 
 from recovery_image import AndroidV2, align, parse_newc
 from recovery_diagnostic_session import require_native_probe, require_minimal_readout
 from prepare_native_lab import require_lab_manifest, validate_candidate as validate_lab
+from inspect_native_firmware import RAM_TAIL_SEC_MARKER, RAM_TAIL_BDS_MARKER
 from test_native_firmware import fixture as lab_fixture, NATIVE_MEMORY_LAB_MARKER, NATIVE_LAB_MARKER, ACPI_PROFILE_LAB_MARKER, ACPI_INSTALL_LAB_MARKER, CPU_PROFILE_LAB_MARKER, SD_ACPI_BOOT_LAB_MARKER
 
 
@@ -104,6 +105,23 @@ class NativeProbeTests(unittest.TestCase):
                        dict(reset_request_after_seconds=90), dict(ram_page_no_os_lab=True)]:
             with self.subTest(change=change), self.assertRaises(ValueError):
                 require_lab_manifest(dict(manifest, **change), True, True)
+
+    def test_tail_manifest_cannot_be_swapped_with_another_300_second_sweep(self):
+        manifest = dict(purpose='native-dxe-shell-lab', probe_only=False, kernel_transport='gzip',
+                        bootshim_used=False, ram_tail_no_os_lab=True, reset_request_after_seconds=300)
+        require_lab_manifest(manifest, True, True)
+        for changes in (dict(ram_tail_no_os_lab=1), dict(ram_sweep_no_os_lab=True), dict(ram_gap_no_os_lab=True),
+                        dict(reset_request_after_seconds=1800), dict(reset_request_after_seconds=90),
+                        dict(os_lk_ram_lab=True), dict(sd_acpi_boot_lab=True), dict(sd_linux_ram_lab=True)):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                require_lab_manifest(manifest | changes, True, True)
+        raw = lab_fixture(lab=True, ram_sec=RAM_TAIL_SEC_MARKER, lab_marker=RAM_TAIL_BDS_MARKER)
+        with patch('prepare_native_lab.validate_transport', side_effect=lambda s, c, m, v: v(raw)):
+            validate_lab(b'', b'', manifest)
+            for other in ('ram_gap_no_os_lab', 'ram_sweep_no_os_lab'):
+                swapped = dict(manifest, ram_tail_no_os_lab=False, **{other: True})
+                with self.subTest(other=other), self.assertRaises(ValueError):
+                    validate_lab(b'', b'', swapped)
 
     def test_lab_manifest_deadline_must_match_the_executable(self):
         manifest={'purpose':'native-dxe-shell-lab','probe_only':False,'reset_request_after_seconds':90,
