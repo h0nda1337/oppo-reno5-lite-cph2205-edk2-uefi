@@ -3,6 +3,7 @@
   SPDX-License-Identifier: BSD-2-Clause
 **/
 #include <OppoRamPageLab.h>
+#include <OppoRamIsolation.h>
 
 // Both windows had uninterrupted usable pages in the captured Linux map.
 // Each byte must also pass the live LK, FDT and SEC exclusions. Keep the
@@ -734,6 +735,112 @@ EFI_STATUS EFIAPI OppoPlanLkLinuxRankMemory (
   if (OppoFdtVisitProperties (View, CheckRankLinks, &Links) != EFI_SUCCESS ||
       Links.Hints != 1 || Links.References != 1) return EFI_ACCESS_DENIED;
   return PlanLinuxMemory (View, Handoff, Early, Plan, Tails, TRUE, TRUE);
+}
+
+typedef struct {
+  UINT32 Wifi;
+  UINT32 Conn;
+  UINT32 WifiUsers;
+  UINT32 ConnUsers;
+} PREFIX_LINKS;
+
+STATIC EFI_STATUS EFIAPI CheckPrefixLinks (CONST CHAR8 *Path, CONST CHAR8 *Name,
+                                           CONST UINT8 *Data, UINT32 Bytes, VOID *Context)
+{
+  PREFIX_LINKS *Links = Context;
+  if (!SameText (Name, "memory-region")) return EFI_SUCCESS;
+  if (!Bytes || Bytes % 4) return EFI_COMPROMISED_DATA;
+  for (UINT32 I = 0; I < Bytes; I += 4) {
+    UINT64 Handle = Number (Data + I, 4);
+    if (!Handle || Handle == MAX_UINT32) return EFI_COMPROMISED_DATA;
+    if (Handle == Links->Wifi &&
+        (Bytes != 4 || !SameText (Path, "/soc/wifi@18000000") || ++Links->WifiUsers != 1))
+      return EFI_ACCESS_DENIED;
+    if (Handle == Links->Conn &&
+        (Bytes != 4 || !SameText (Path, "/soc/consys@18002000") || ++Links->ConnUsers != 1))
+      return EFI_ACCESS_DENIED;
+  }
+  return EFI_SUCCESS;
+}
+
+STATIC BOOLEAN TwoPowerWindows (CONST VOID *Raw)
+{
+  CONST UINT8 *Data = Raw;
+  return Number (Data, 8) == OPPO_RAM_INFRA_BASE && Number (Data + 8, 8) == 4096 &&
+         Number (Data + 16, 8) == OPPO_RAM_SPM_BASE && Number (Data + 24, 8) == 4096;
+}
+
+STATIC BOOLEAN ByteString (CONST OPPO_FDT_VIEW *View, CONST CHAR8 *Path, CONST CHAR8 *Name,
+                           CONST CHAR8 *Expected, UINT32 Size)
+{
+  CONST VOID *Data;
+  if (!Property (View, Path, Name, Size, &Data)) return FALSE;
+  for (UINT32 I = 0; I < Size; I++)
+    if (((CONST CHAR8 *)Data)[I] != Expected[I]) return FALSE;
+  return TRUE;
+}
+
+STATIC BOOLEAN PrefixBindings (CONST OPPO_FDT_VIEW *View)
+{
+  CONST CHAR8 *Infra = "/soc/clock-reset-controller@10001000";
+  CONST CHAR8 *Power = "/soc/scpsys@10006000";
+  CONST CHAR8 *Spm = "/soc/spm@10006000";
+  CONST CHAR8 *Conn = "/soc/consys@18002000";
+  STATIC CONST CHAR8 InfraNames[] = "mediatek,common-infracfg_ao\0mediatek,infracfg_ao\0"
+                                   "mediatek,mt6779-infracfg_ao\0syscon\0simple-mfd";
+  STATIC CONST CHAR8 Clocks[] = "conn\0ccif";
+  CONST VOID *Data, *Wifi, *Radio;
+  if (!NodeEnabled (View, Power) || !NodeEnabled (View, Spm) || !NodeEnabled (View, Infra) ||
+      !TextIs (View, Power, "compatible", "mediatek,mt6779-scpsys") ||
+      !TextIs (View, Spm, "compatible", "mediatek,spm") ||
+      !ByteString (View, Infra, "compatible", InfraNames, sizeof (InfraNames)) ||
+      !WindowIs (View, Spm, "reg", OPPO_RAM_SPM_BASE, 4096) ||
+      !WindowIs (View, Infra, "reg", OPPO_RAM_INFRA_BASE, 4096) ||
+      !Property (View, Power, "reg", 80, &Data) || !TwoPowerWindows (Data) ||
+      !Property (View, Conn, "reg", 192, &Data) || !TwoPowerWindows ((CONST UINT8 *)Data + 32) ||
+      !ValueIs (View, Power, "#power-domain-cells", 4, 1) || !ValueIs (View, Power, "#clock-cells", 4, 1) ||
+      !ValueIs (View, Infra, "#clock-cells", 4, 1) ||
+      !ByteString (View, Conn, "clock-names", Clocks, sizeof (Clocks)) ||
+      !Property (View, Conn, "clocks", 16, &Data)) return FALSE;
+  UINT32 Scp = (UINT32)Number (Data, 4);
+  UINT32 Bus = (UINT32)Number ((CONST UINT8 *)Data + 8, 4);
+  if (!Scp || !Bus || Scp == MAX_UINT32 || Bus == MAX_UINT32 || Scp == Bus ||
+      Number ((CONST UINT8 *)Data + 4, 4) != 2 || Number ((CONST UINT8 *)Data + 12, 4) != 102 ||
+      !ValueIs (View, Power, "phandle", 4, Scp) || !ValueIs (View, Infra, "phandle", 4, Bus) ||
+      !OppoFdtUniquePhandle (View, Scp) || !OppoFdtUniquePhandle (View, Bus) ||
+      !Property (View, "/reserved-memory/wifi-reserve-memory", "phandle", 4, &Wifi) ||
+      !Property (View, "/reserved-memory/consys-reserve-memory", "phandle", 4, &Radio)) return FALSE;
+  PREFIX_LINKS Links = {(UINT32)Number (Wifi, 4), (UINT32)Number (Radio, 4), 0, 0};
+  return OppoFdtVisitProperties (View, CheckPrefixLinks, &Links) == EFI_SUCCESS &&
+         Links.WifiUsers == 1 && Links.ConnUsers == 1;
+}
+
+EFI_STATUS EFIAPI OppoPlanLkLinuxPrefixMemory (
+  CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff,
+  CONST OPPO_EARLY_MEMORY_PLAN *Early, OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
+  OPPO_ADDITIONAL_MEMORY_PLAN *Tails
+  )
+{
+  if (!View || !Handoff || !Early || !Plan || !Tails) return EFI_INVALID_PARAMETER;
+  if (!PrefixBindings (View)) return EFI_ACCESS_DENIED;
+  EFI_STATUS Status = OppoPlanLkLinuxRankMemory (View, Handoff, Early, Plan, Tails);
+  if (Status != EFI_SUCCESS) return Status;
+  // The rank planner already proves every byte of the extended band free
+  // in this handoff. Do not merge the new allocations with adjacent tails.
+  STATIC_ASSERT (OPPO_RAM_PREFIX_COUNT + 1 == OPPO_RAM_TAIL_COUNT, "Unexpected prefix count");
+  STATIC_ASSERT (OPPO_RAM_PREFIX_COUNT + OPPO_RAM_TAIL_COUNT + ARRAY_SIZE (mLinuxControl) + 2
+                 <= OPPO_MAX_ADDITIONAL_RANGES, "Prefix plan exceeds capacity");
+  for (UINTN I = Plan->Count; I > 1; I--) {
+    UINTN Index = I - 1;
+    if (Index > OPPO_RAM_PREFIX_COUNT) Plan->Free[Index + OPPO_RAM_PREFIX_COUNT] = Plan->Free[Index];
+    else {
+      Plan->Free[2 * Index] = Plan->Free[Index];
+      Plan->Free[2 * Index - 1] = OppoRamPrefix (Index - 1);
+    }
+  }
+  Plan->Count += OPPO_RAM_PREFIX_COUNT;
+  Plan->TotalBytes += OPPO_RAM_PREFIX_COUNT * OPPO_RAM_PREFIX_BYTES;
+  return EFI_SUCCESS;
 }
 #endif
 

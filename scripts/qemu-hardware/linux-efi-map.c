@@ -131,6 +131,9 @@ static int count_map(char *log, size_t length, struct linux_efi_kib *report)
         // The validated descriptors are page-aligned, bounded and disjoint.
         UINT64 reserved = 0, tail_bytes = 0, sspm_fixed = 0, sspm_band = 0;
         UINT64 prefix_bytes = 0, split_bytes = 0, gap = 0, held = 0;
+#ifdef HAVE_PREFIX_REPORT
+        UINT64 fences = 0;
+#endif
         UINT64 rank = 0, rank_held = 0, other = 0, flags = 0;
         unsigned int type = 0, descriptors = 0;
         for (size_t i = 0; i < count; ++i) {
@@ -138,6 +141,17 @@ static int count_map(char *log, size_t length, struct linux_efi_kib *report)
             UINT64 end = start + EFI_PAGES_TO_SIZE(map[i].NumberOfPages);
             UINT64 high_part = overlap(start, end, OPPO_HIGH_GAP_BASE, OPPO_SSMR_BASE);
             UINT64 rank_part = overlap(start, end, OPPO_RANK_WINDOW_BASE, OPPO_RANK_WINDOW_END);
+#ifdef HAVE_PREFIX_REPORT
+            // Native gaps must be absent. AAVMF simulates them using non-runtime
+            // reserved memory, so report coverage and reject any other type.
+            for (UINTN j = 0; j < 32; ++j) {
+                UINT64 b = 0xa0000000ULL + j * SIZE_16MB;
+                UINT64 part = overlap(start, end, b, b + (j < 30 ? SIZE_64KB : 6 * SIZE_1MB));
+                if (part && (map[i].Type != EfiReservedMemoryType || (map[i].Attribute & EFI_MEMORY_RUNTIME)))
+                    goto done;
+                fences += part;
+            }
+#endif
             // The band should have no descriptors at all on the board, even
             // Reserved or MMIO. Only non-runtime Reserved counts as withheld.
             sspm_band += overlap(start, end, OPPO_SSPM_BAND_BASE, OPPO_SSPM_BAND_BASE + OPPO_SSPM_BAND_SIZE);
@@ -189,6 +203,9 @@ static int count_map(char *log, size_t length, struct linux_efi_kib *report)
                                        .high_type = type, .high_count = descriptors,
                                        .high_flags = flags, .high_other = other >> 10,
                                        .sspm_fixed = sspm_fixed >> 10, .sspm_band = sspm_band >> 10};
+#ifdef HAVE_PREFIX_REPORT
+        result.fence_coverage = fences >> 10;
+#endif
         project_candidates(map, count, &result);
         *report = result;
         status = 0;

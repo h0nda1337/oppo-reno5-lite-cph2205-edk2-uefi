@@ -61,7 +61,11 @@ int main(int argc, char **argv)
 #ifdef HAVE_RAM_ACCOUNTING
     tails |= argc == 2 && !strcmp(argv[1], "ram-high");
 #ifdef HAVE_RANK_REPORT
+#ifdef HAVE_PREFIX_REPORT
+    int rank_report = argc == 2 && !strcmp(argv[1], "ram-prefix");
+#else
     int rank_report = argc == 2 && !strcmp(argv[1], "ram-rank");
+#endif
     tails |= rank_report;
 #endif
 #endif
@@ -136,14 +140,27 @@ int main(int argc, char **argv)
 #ifdef HAVE_RANK_REPORT
             if (rank_report) {
                 written = snprintf(report, sizeof(report),
-                         "LINUX RANK KIB X %llu N %u\nEFI LOW %llu HIGH %llu\nEFI TOTAL %llu GAP %llu\n"
+#ifdef HAVE_PREFIX_REPORT
+                         "LINUX PREFIX KIB X %llu N %u\n"
+#else
+                         "LINUX RANK KIB X %llu N %u\n"
+#endif
+                         "EFI LOW %llu HIGH %llu\nEFI TOTAL %llu GAP %llu\n"
                          "MEMTOTAL %llu CMA %llu\nTAIL %llu REACH %llu\nSSMR %llu SWIOTLB %llu\n"
-                         "F %llu B %llu P %llu S %llu\nRANK %llu HOLD %llu\nPRESENT %llu HELD %llu\n"
+                         "F %llu B %llu P %llu S %llu\nRANK %llu HOLD %llu"
+#ifdef HAVE_PREFIX_REPORT
+                         " G %llu"
+#endif
+                         "\nPRESENT %llu HELD %llu\n"
                          "BOOT %llu RD %llu INIT %llu\nTYPE %u ATTR %016llX\nRESET IN 60 SECONDS",
                          map.high_other, map.high_count, map.low, map.high, map.low + map.high, map.high_gap,
                          total, cma, map.tail_efi, map.candidate_reachable, map.ssmr_reserved, map.boot.swiotlb,
                          map.sspm_fixed, map.sspm_band, map.prefix_efi, map.split_efi, map.rank_efi,
-                         map.rank_held, zones.present, map.high_held, map.boot.reserved,
+                         map.rank_held,
+#ifdef HAVE_PREFIX_REPORT
+                         map.fence_coverage,
+#endif
+                         zones.present, map.high_held, map.boot.reserved,
                          map.boot.initrd_freed, map.boot.init_freed, map.high_type, map.high_flags);
             } else
 #endif

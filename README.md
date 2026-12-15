@@ -8,6 +8,8 @@ WinPE y Windows 11 ARM64 quedan suspendidos hasta completar ambas fases.
 
 **3,787 GiB utilizables mediante EDK2 en el OPPO, 15 de diciembre de 2026.** [Linux en el CPH2205 midió 3 971 340 KiB](docs/HARDWARE_VALIDATION.md#segundo-banco-medido-en-el-cph2205), el **69,1 %** de la referencia de Android. La ampliación de 256 MiB del segundo banco aportó **251,5 MiB útiles**. La franja alta conservó su tamaño y se identificaron los 8 KiB de ACPI. Se restauró el recovery original y se comprobó el regreso a ColorOS.
 
+**Ampliación virtual sobre ese control.** En [doce arranques de Linux ARM64 con QEMU](docs/HARDWARE_VALIDATION.md#ampliación-con-el-módem-y-la-conectividad-aislados) los 30 tramos aportaron 182 040 KiB útiles. El candidato para el CPH2205 comprueba el aislamiento de MD1 y CONN antes de acceder a estas páginas. La cifra del teléfono sigue siendo la última medición física.
+
 **Límite del perfil actual.** Al mantener SSMR y las demás reservas de recovery, [el máximo teórico queda 39 100 KiB por debajo de Android](docs/HARDWARE_VALIDATION.md#límite-con-ssmr-reservado) antes de descontar el coste del sistema. El kernel de fábrica incorpora los 400 MiB de SSMR como CMA reutilizable. Su uso en otro sistema exige coordinación con el propietario.
 
 **Reserva de video.** La [configuración del CPH2205](docs/HARDWARE_VALIDATION.md#uso-previsto-de-los-400-mib-de-ssmr) asigna 336 MiB al escenario de video dentro de los 400 MiB. En [14 arranques de QEMU](docs/HARDWARE_VALIDATION.md#ciclos-de-asignación-de-cma-en-qemu), un controlador virtual verificó la devolución y reasignación completa del área. La medición física sigue en 3,787 GiB.

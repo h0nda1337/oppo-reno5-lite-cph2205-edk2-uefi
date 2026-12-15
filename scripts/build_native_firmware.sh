@@ -128,6 +128,11 @@ case "${NATIVE_LINUX_RANK_LAB:-0}:$mode" in
   1:sd-linux-high-lab) mode=sd-linux-rank-lab; extra+=(-D OPPO_LINUX_RANK_LAB=TRUE) ;;
   *) echo 'The rank RAM test requires the high profile and a 0 or 1 flag' >&2; exit 1 ;;
 esac
+case "${NATIVE_LINUX_PREFIX_LAB:-0}:$mode" in
+  0:*) ;;
+  1:sd-linux-rank-lab) mode=sd-linux-prefix-lab; extra+=(-D OPPO_LINUX_PREFIX_LAB=TRUE) ;;
+  *) echo 'The prefix RAM test requires the rank profile and a 0 or 1 flag' >&2; exit 1 ;;
+esac
 export WORKSPACE="$edk2" PACKAGES_PATH="$root"
 export GCC_AARCH64_PREFIX="${GCC_AARCH64_PREFIX:-aarch64-linux-gnu-}"
 export SOURCE_DATE_EPOCH="$(git -C "$edk2" show -s --format=%ct HEAD)"

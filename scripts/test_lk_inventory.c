@@ -540,12 +540,80 @@ static void recovery_synthetic(UINT8 *raw, const OPPO_FDT_VIEW *view,
   puts("Recovery-only plans rejected non-recovery and conflicting or truncated modem tags.");
 }
 
+static void prefix_rejected(const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDOFF *handoff,
+                            const OPPO_EARLY_MEMORY_PLAN *early)
+{
+  OPPO_ADDITIONAL_MEMORY_PLAN plan, tails, before;
+  memset(&before, 0x5a, sizeof before);
+  plan = tails = before;
+  assert(OppoPlanLkLinuxPrefixMemory(view, handoff, early, &plan, &tails) != EFI_SUCCESS);
+  assert(!memcmp(&plan, &before, sizeof before) && !memcmp(&tails, &before, sizeof before));
+}
+
+static void prefix_plan(UINT8 *raw, const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDOFF *handoff,
+                        const OPPO_EARLY_MEMORY_PLAN *early, const OPPO_ADDITIONAL_MEMORY_PLAN *rank)
+{
+  OPPO_ADDITIONAL_MEMORY_PLAN plan, tails;
+  assert(OppoPlanLkLinuxPrefixMemory(view, handoff, early, &plan, &tails) == EFI_SUCCESS);
+  assert(plan.Count == 70 && plan.TotalBytes == 4278368ULL * 1024);
+  assert(tails.Count == 31 && tails.TotalBytes == 317440ULL * 1024);
+  UINT64 end = 0, added = 0;
+  unsigned control = 0;
+  for (UINTN i = 0; i < plan.Count; ++i) {
+    OPPO_MEMORY_RANGE r = plan.Free[i];
+    assert(r.Base >= end && r.Length);
+    end = r.Base + r.Length;
+    if (i < 61 && i % 2) {
+      assert(r.Base == 0xa0010000ULL + (i / 2) * SIZE_16MB && r.Length == 6080ULL * 1024);
+      added += r.Length;
+    } else {
+      assert(control < rank->Count && !memcmp(&r, &rank->Free[control++], sizeof r));
+    }
+  }
+  assert(control == 40 && added == 182400ULL * 1024);
+  assert(OppoPlanLkLinuxPrefixMemory(view, handoff, early, &plan, &plan) == EFI_INVALID_PARAMETER);
+  const char *power = "/soc/scpsys@10006000", *spm = "/soc/spm@10006000";
+  const char *infra = "/soc/clock-reset-controller@10001000", *radio = "/soc/consys@18002000";
+  struct { const char *path, *prop; unsigned offset; } cases[] = {
+    {power,"compatible",2}, {power,"#clock-cells",3}, {power,"#power-domain-cells",3}, {power,"phandle",3},
+    {power,"reg",7}, {power,"reg",15}, {power,"reg",23}, {power,"reg",31},
+    {spm,"reg",7}, {spm,"reg",15}, {spm,"compatible",1},
+    {infra,"reg",7}, {infra,"reg",15}, {infra,"compatible",0}, {infra,"#clock-cells",3}, {infra,"phandle",3},
+    {radio,"reg",39}, {radio,"reg",47}, {radio,"reg",55}, {radio,"reg",63},
+    {radio,"clock-names",0}, {radio,"clocks",3}, {radio,"clocks",7}, {radio,"clocks",11}, {radio,"clocks",15}
+  };
+  for (UINTN i = 0; i < ARRAY_SIZE(cases); ++i) {
+    const void *value;
+    UINT32 size;
+    assert(OppoFdtProperty(view, cases[i].path, cases[i].prop, &value, &size) == EFI_SUCCESS);
+    assert(size > cases[i].offset);
+    UINT8 *p = raw + ((const UINT8 *)value - view->Data) + cases[i].offset;
+    *p ^= 1;
+    prefix_rejected(view, handoff, early);
+    *p ^= 1;
+  }
+  UINT8 *lca = raw + property_offset(view, "lca_reserved_mem");
+  UINT8 saved[16];
+  memcpy(saved, lca, sizeof saved);
+  write_le(lca + 8, 1, 8);
+  for (UINTN i = 0; i < 30; ++i) {
+    for (UINTN j = 0; j < 2; ++j) {
+      write_le(lca, (j ? 0xa05fffffULL : 0xa0010000ULL) + i * SIZE_16MB, 8);
+      prefix_rejected(view, handoff, early);
+    }
+  }
+  memcpy(lca, saved, sizeof saved);
+  assert(OppoPlanLkLinuxPrefixMemory(view, handoff, early, &plan, &tails) == EFI_SUCCESS);
+  puts("Prefix plan: 70 ranges, 4278368 KiB, 25 bindings and 60 conflicting locations rejected.");
+}
+
 static void rank_rejected(const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDOFF *handoff,
                           const OPPO_EARLY_MEMORY_PLAN *early)
 {
   OPPO_ADDITIONAL_MEMORY_PLAN plan, tails, before;
   memset(&before, 0x5a, sizeof before);
   plan = tails = before;
+  prefix_rejected(view, handoff, early);
   assert(OppoPlanLkLinuxRankMemory(view, handoff, early, &plan, &tails) != EFI_SUCCESS);
   assert(!memcmp(&plan, &before, sizeof before) && !memcmp(&tails, &before, sizeof before));
 }
@@ -556,6 +624,7 @@ static void rank_plan(UINT8 *raw, const OPPO_FDT_VIEW *view, const OPPO_BOOT_HAN
   OPPO_ADDITIONAL_MEMORY_PLAN high, rank, low, tails;
   assert(OppoPlanLkLinuxHighMemory(view, handoff, early, &high, &low) == EFI_SUCCESS);
   assert(OppoPlanLkLinuxRankMemory(view, handoff, early, &rank, &tails) == EFI_SUCCESS);
+  prefix_plan(raw, view, handoff, early, &rank);
   assert(rank.Count == 40 && rank.TotalBytes == 4095968ULL * 1024);
   assert(rank.Free[35].Base == 0xc0000000 && rank.Free[35].Length == 256 * SIZE_1MB);
   for (UINTN i = 0; i < high.Count; ++i) {
@@ -619,6 +688,15 @@ static void rank_synthetic(const UINT8 *input, UINTN bytes)
   rank_plan(raw, &view, &handoff, &early);
   assert(OppoFdtProperty(&view, "/observer", "memory-region", &value, &length) == EFI_SUCCESS && length == 8);
   UINT8 *peer = raw + ((const UINT8 *)value - view.Data);
+  const char *consumers[] = {"/soc/wifi@18000000", "/soc/consys@18002000"};
+  UINT8 saved[4];
+  memcpy(saved, peer + 4, 4);
+  for (unsigned i = 0; i < ARRAY_SIZE(consumers); ++i) {
+    assert(OppoFdtProperty(&view, consumers[i], "memory-region", &value, &length) == EFI_SUCCESS && length == 4);
+    memcpy(peer + 4, value, 4);
+    prefix_rejected(&view, &handoff, &early);
+    memcpy(peer + 4, saved, 4);
+  }
   peer[7] = 0x34; // SSMR handle in the second cell of an unrelated consumer.
   rank_rejected(&view, &handoff, &early);
   peer[7] = 0x33;

@@ -12,7 +12,16 @@ static const struct {
 } zones[] = {
   {0x7fac0000, 0x7fbc0000, EfiGcdMemoryTypeReserved},
   {0x80000000, 0xa0000000, EfiGcdMemoryTypeNonExistent},
-  {0x1a6000000ULL, 0x1bf000000ULL, EfiGcdMemoryTypeReserved}
+  {0x1a6000000ULL, 0x1bf000000ULL, EfiGcdMemoryTypeReserved},
+#ifdef OPPO_LINUX_PREFIX_LAB
+#define GUARD(I) {0xa0000000ULL+(I)*SIZE_16MB,0xa0010000ULL+(I)*SIZE_16MB,EfiGcdMemoryTypeNonExistent}
+  GUARD(0),GUARD(1),GUARD(2),GUARD(3),GUARD(4),GUARD(5),GUARD(6),GUARD(7),GUARD(8),GUARD(9),
+  GUARD(10),GUARD(11),GUARD(12),GUARD(13),GUARD(14),GUARD(15),GUARD(16),GUARD(17),GUARD(18),GUARD(19),
+  GUARD(20),GUARD(21),GUARD(22),GUARD(23),GUARD(24),GUARD(25),GUARD(26),GUARD(27),GUARD(28),GUARD(29),
+  {0xbe000000,0xbe600000,EfiGcdMemoryTypeNonExistent},
+  {0xbf000000,0xbf600000,EfiGcdMemoryTypeNonExistent},
+#undef GUARD
+#endif
 };
 
 typedef struct {
@@ -60,7 +69,7 @@ static UINTN zone_at(UINT64 address)
 {
   for (UINTN i = 0; i < ARRAY_SIZE(zones); ++i)
     if (address >= zones[i].start && address < zones[i].end) return i;
-  assert(0 && "query outside the three exclusions");
+  assert(0 && "query outside the exclusions");
   return 0;
 }
 
@@ -123,7 +132,11 @@ static void accepted(void)
 {
   assert(!check(TRUE) && !last);
   // Every page once, including the last page on each side of 4 GiB.
-  assert(parCalls == (1 + 512 + 400) * 256);
+  UINTN pages = (1 + 512 + 400) * 256;
+#ifdef OPPO_LINUX_PREFIX_LAB
+  pages += 30 * 16 + 2 * 6 * 256;
+#endif
+  assert(parCalls == pages);
 }
 
 static void reject_hobs(void)
@@ -164,15 +177,22 @@ static void test_hobs(void)
     // Touching from outside is allowed. One byte past either boundary is not.
     hobs.other = resource(end, end + EFI_PAGE_SIZE);
     a->MemoryBaseAddress = start - EFI_PAGE_SIZE;
-    accepted();
-    a->MemoryLength++; reject_hobs();
+    // In PREFIX the 512 MiB band and the first guard are adjacent.
+#ifdef OPPO_LINUX_PREFIX_LAB
+    if (i == 1 || i == 3) { reject_hobs(); }
+    else
+#endif
+    {
+      accepted();
+      a->MemoryLength++; reject_hobs();
+    }
     a->MemoryBaseAddress = end - 1;
     a->MemoryType = EfiConventionalMemory; reject_hobs();
     hobs.other = resource(start - EFI_PAGE_SIZE, start + 1); reject_hobs();
     hobs.other = resource(end - 1, end + EFI_PAGE_SIZE);
     hobs.other.ResourceType = EFI_RESOURCE_SYSTEM_MEMORY; reject_hobs();
     hobs.other = resource(start, end); reject_hobs(); // Duplicate or forbidden band.
-    if (i == 1) continue;
+    if (zones[i].type == EfiGcdMemoryTypeNonExistent) continue;
     EFI_HOB_RESOURCE_DESCRIPTOR *r = i == 0 ? &hobs.fixed : &hobs.high;
     r->Header.HobType = EFI_HOB_TYPE_UNUSED; reject_hobs();
     r->ResourceType = EFI_RESOURCE_SYSTEM_MEMORY; reject_hobs();
@@ -224,6 +244,10 @@ int main(void)
   test_hobs();
   test_gcd();
   test_translation();
+#ifdef OPPO_LINUX_PREFIX_LAB
+  puts("RAM exclusions passed: 35 exclusions, 237280 simulated pages.");
+#else
   puts("RAM exclusions passed: fixed SSPM, withheld band and high SSMR, 233728 simulated pages.");
+#endif
   return 0;
 }

@@ -430,6 +430,44 @@ bash scripts/test_linux_cma_cycle.sh "$KERNEL" "$HEADERS" --memory-mib 6400 --sm
 
 Cada comando compila dos módulos exclusivos del invitado, prepara siete árboles de prueba y guarda los registros de consola y `results.json` en un directorio nuevo de `.build/hardware/cma-cycle.*/guest.*`. Para comparar ambas máquinas con las mismas imágenes, usar el directorio `cma-cycle.*` del primer comando como `FIXTURE` al ejecutar `python3 -B scripts/test_linux_cma_cycle.py "$KERNEL" "$FIXTURE" --memory-mib 6400 --smp 8`. La función `summarize` exige las mismas huellas de AAVMF, kernel, initramfs y las dos aplicaciones EFI en los informes comparados. Los binarios se usan exclusivamente en QEMU.
 
+## Ensayo de 30 tramos con aislamiento
+
+Se necesitan el árbol EDK2 indicado para RANK, el mismo `KERNEL` con stub EFI, GCC AArch64, Clang, las herramientas de AAVMF y QEMU, `pyelftools` y `dump.erofs` con soporte de `--cat`. En PC, `BACKUPS` contiene las imágenes originales, `CAPTURE` corresponde al recovery con traza completa y `VENDOR` es el archivo `vendor.img` de F.72. El [informe de referencia](../evidence/connectivity-modules-2026-12-15.json) contiene sólo metadatos agregados.
+
+```sh
+export EDK2_SOURCE="$PWD/third_party/edk2" EDK2_HEADERS="$PWD/third_party/edk2"
+python3 -B scripts/inspect_connectivity_modules.py "$BACKUPS" "$CAPTURE" "$VENDOR"
+bash scripts/test_lk_inventory.sh "$CAPTURE/runtime.dtb"
+bash scripts/test_ram_isolation.sh
+bash scripts/test_ram_exclusions.sh
+bash scripts/test_bds.sh
+bash scripts/test_sd_read.sh
+NATIVE_SD_BOOT_LAB=1 NATIVE_SD_POWER_LAB=1 NATIVE_SD_FAST_READ_LAB=1 \
+  NATIVE_EXTRA_MEMORY_LAB=1 NATIVE_OS_RAM_LAB=1 NATIVE_SD_ACPI_BOOT_LAB=1 \
+  NATIVE_LINUX_RAM_LAB=1 NATIVE_LINUX_TAIL_LAB=1 NATIVE_LINUX_HIGH_LAB=1 \
+  NATIVE_LINUX_RANK_LAB=1 NATIVE_LINUX_PREFIX_LAB=1 bash scripts/build_native_firmware.sh
+out=.build/native/sd-linux-prefix-lab
+sec="$EDK2_SOURCE/.build/OppoNative/RELEASE_GCC/AARCH64/OppoReno5LitePkg/Sec/OppoSec/DEBUG/OppoSec.dll"
+aarch64-linux-gnu-objdump -d "$sec" > "$out/sec.dis"
+python3 -B scripts/check_sec_stack.py "$out/sec.dis"
+for relocate in 0 1; do
+  QEMU_PREFIX_SWEEP=1 QEMU_RANK_SWEEP=1 QEMU_RAM_GAP_RELOCATE=$relocate bash scripts/test_qemu_hardware.sh
+done
+media=$(NATIVE_LINUX_TAIL_LAB=1 NATIVE_LINUX_RAM_ACCOUNTING=1 NATIVE_LINUX_HIGH_LAB=1 \
+  NATIVE_LINUX_RANK_LAB=1 NATIVE_LINUX_PREFIX_LAB=1 bash scripts/prepare_linux_ram_media.sh "$KERNEL")
+for mem in 6400 7168; do
+  for cpu in 2 8; do
+    python3 -B scripts/test_linux_ram_screen.py "$media" --tails --compare-guarded \
+      --reserve-ssmr-mib 400 --fence-candidates --memory-mib "$mem" --smp "$cpu"
+  done
+done
+python3 -B -m unittest discover -s scripts -p 'test_*.py'
+```
+
+`NATIVE_LINUX_PREFIX_LAB` hereda las comprobaciones de RANK, incluida la franja alta. El inspector exige que la identidad específica de SEC, BDS, el manifiesto y las opciones de Linux correspondan sólo a PREFIX. Los dos archivos de este ensayo son `EFI/OPPO/PREFIX/LINUX.EFI` e `INITRD.GZ`. Sus huellas deben coincidir con el [grupo de máquinas virtuales](../evidence/linux-prefix-qemu-2026-12-15.json). Los perfiles anteriores siguen disponibles por separado.
+
+El lector `python3 -B scripts/linux_ram_accounting.py --prefix < pantalla.txt` requiere doce filas, identidad `LINUX PREFIX KIB`, los 182 400 KiB completos en `P`, las separaciones sin descriptores (`G 0`), las reservas del control de segundo banco, ganancia neta positiva y residuo cero. Conservar por separado cualquier observación de rechazo en SEC o BDS. En ese caso falta una medición de Linux.
+
 ## Ensayo de los primeros 256 MiB del segundo banco
 
 El perfil `NATIVE_LINUX_RANK_LAB` amplía el de 96 MiB y usa una ruta privada distinta. Compilar en PC con el árbol revisado de EDK2, un `Image` ARM64 con stub EFI y la captura de recovery. La lectura de imágenes originales se explica en la sección siguiente.

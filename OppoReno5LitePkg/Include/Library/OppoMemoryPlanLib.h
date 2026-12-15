@@ -175,6 +175,13 @@ EFI_STATUS EFIAPI OppoPlanLkLinuxRankMemory (
   IN CONST OPPO_EARLY_MEMORY_PLAN *Early, OUT OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
   OUT OPPO_ADDITIONAL_MEMORY_PLAN *Tails
   );
+/** Require the rank profile and corroborated power-domain and device
+    bindings. Callers must still observe isolation before building HOBs. */
+EFI_STATUS EFIAPI OppoPlanLkLinuxPrefixMemory (
+  IN CONST OPPO_FDT_VIEW *View, IN CONST OPPO_BOOT_HANDOFF *Handoff,
+  IN CONST OPPO_EARLY_MEMORY_PLAN *Early, OUT OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
+  OUT OPPO_ADDITIONAL_MEMORY_PLAN *Tails
+  );
 #endif
 
 #define OPPO_SSPM_PIECE_COUNT  63U

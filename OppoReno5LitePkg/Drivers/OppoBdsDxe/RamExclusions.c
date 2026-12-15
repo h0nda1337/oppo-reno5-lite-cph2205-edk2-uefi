@@ -10,7 +10,16 @@ typedef struct {
   EFI_GCD_MEMORY_TYPE Type;
 } EXCLUSION;
 
+#ifdef OPPO_LINUX_PREFIX_LAB
+#include <OppoRamPageLab.h>
+#define ADD_FENCE(I) {OPPO_RAM_BLOCK_BASE (I), SIZE_64KB, EfiGcdMemoryTypeNonExistent},
+#endif
 STATIC CONST EXCLUSION mExcluded[] = {
+#ifdef OPPO_LINUX_PREFIX_LAB
+  OPPO_RAM_PREFIX_LIST (ADD_FENCE)
+  {0xbe000000, 6 * SIZE_1MB, EfiGcdMemoryTypeNonExistent},
+  {0xbf000000, 6 * SIZE_1MB, EfiGcdMemoryTypeNonExistent},
+#endif
   {OPPO_SSPM_FIXED_BASE, OPPO_SSPM_FIXED_SIZE, EfiGcdMemoryTypeReserved},
   {OPPO_SSPM_BAND_BASE, OPPO_SSPM_BAND_SIZE, EfiGcdMemoryTypeNonExistent},
   {OPPO_SSMR_BASE, OPPO_SSMR_SIZE, EfiGcdMemoryTypeReserved}

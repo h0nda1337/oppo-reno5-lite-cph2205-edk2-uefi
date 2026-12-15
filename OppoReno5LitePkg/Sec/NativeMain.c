@@ -25,6 +25,10 @@
 #include <Library/OppoFdtLib.h>
 #include <Library/OppoFrameBufferLib.h>
 #include <Library/OppoMemoryPlanLib.h>
+#ifdef OPPO_LINUX_PREFIX_LAB
+#include <OppoRamIsolation.h>
+#include <OppoRamPageLab.h>
+#endif
 #include <Library/OppoHandoffLib.h>
 #include "DisplayProbe.h"
 
@@ -73,13 +77,33 @@ STATIC VOID ObserveAndReset (CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
 {
   if (Entry->CounterFrequency > 1000000000ULL) Stop ();
   UINT64 Start = ArmReadCntPct ();
+#ifdef OPPO_LINUX_PREFIX_LAB
+  UINT64 Ticks = Entry->CounterFrequency * 60;
+#else
   UINT64 Ticks = Entry->CounterFrequency * 10;
+#endif
   while (ArmReadCntPct () - Start < Ticks) CpuPause ();
   // This request is a test of PSCI, not a proven fallback for a CPU exception.
   ArmCallSmc0 (ARM_SMC_ID_PSCI_SYSTEM_RESET, NULL, NULL, NULL);
   Stop ();
   for (;;) CpuDeadLoop ();
 }
+
+#ifdef OPPO_LINUX_PREFIX_LAB
+STATIC VOID RequirePrefixIsolation (CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
+{
+  OPPO_RAM_ISOLATION S;
+  BOOLEAN Isolated = OppoConfirmRamIsolation (&S);
+  DEBUG ((DEBUG_INFO, "PREFIX ISOLATION %a PWR=%08x/%08x MD=%08x CONN=%08x\n",
+          Isolated ? "PASS" : "FAIL", S.Power, S.Power2, S.Modem, S.Conn));
+  DEBUG ((DEBUG_INFO, "PREFIX BUS ENABLE=%08x/%08x ACK=%08x/%08x\n",
+          S.Enabled, S.Enabled2, S.Ack, S.Ack2));
+  if (!Isolated) {
+    DEBUG ((DEBUG_ERROR, "RAM PREFIX STOP BEFORE DXE. RESET IN 60 SECONDS\n"));
+    ObserveAndReset (Entry);
+  }
+}
+#endif
 
 STATIC VOID EntryProbe (CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
 {
@@ -178,7 +202,11 @@ STATIC VOID EFIAPI ContinueBoot (VOID *Context, VOID *Unused)
   EFI_RESOURCE_ATTRIBUTE_TYPE Attributes = EFI_RESOURCE_ATTRIBUTE_PRESENT |
     EFI_RESOURCE_ATTRIBUTE_INITIALIZED | EFI_RESOURCE_ATTRIBUTE_TESTED |
     EFI_RESOURCE_ATTRIBUTE_WRITE_BACK_CACHEABLE | EFI_RESOURCE_ATTRIBUTE_UNCACHEABLE;
+#ifdef OPPO_LINUX_PREFIX_LAB
+  ARM_MEMORY_REGION_DESCRIPTOR Map[ARRAY_SIZE (Plan->Protected) + ARRAY_SIZE (State->Extra.Free) + 14];
+#else
   ARM_MEMORY_REGION_DESCRIPTOR Map[ARRAY_SIZE (Plan->Protected) + ARRAY_SIZE (State->Extra.Free) + 13];
+#endif
   UINTN MapCount = 0, Index;
   EFI_STATUS Status;
   OPPO_BOOT_INFO Info;
@@ -215,6 +243,18 @@ STATIC VOID EFIAPI ContinueBoot (VOID *Context, VOID *Unused)
   Hold->AllocDescriptor.MemoryBaseAddress = OPPO_RANK_WINDOW_BASE;
   Hold->AllocDescriptor.MemoryLength = OPPO_RANK_WINDOW_SIZE;
   Hold->AllocDescriptor.MemoryType = EfiLoaderData;
+#ifdef OPPO_LINUX_PREFIX_LAB
+  for (UINTN I = 0; I < OPPO_RAM_PREFIX_COUNT; I++) {
+    OPPO_MEMORY_RANGE Prefix = OppoRamPrefix (I);
+    Hold = CreateHob (EFI_HOB_TYPE_MEMORY_ALLOCATION, sizeof (*Hold));
+    if (!Hold) Stop ();
+    ZeroMem (&Hold->AllocDescriptor, sizeof (Hold->AllocDescriptor));
+    Hold->AllocDescriptor.Name = gOppoRamSweepPlanGuid;
+    Hold->AllocDescriptor.MemoryBaseAddress = Prefix.Base;
+    Hold->AllocDescriptor.MemoryLength = Prefix.Length;
+    Hold->AllocDescriptor.MemoryType = EfiLoaderData;
+  }
+#endif
 #endif
 #endif
   for (Index = 0; Index < Plan->ProtectedCount; Index++) {
@@ -250,6 +290,9 @@ STATIC VOID EFIAPI ContinueBoot (VOID *Context, VOID *Unused)
     MapRegion (Map, ARRAY_SIZE (Map), &MapCount, (OPPO_MEMORY_RANGE){0x11240000, 0x10000}, ARM_MEMORY_REGION_ATTRIBUTE_DEVICE);
     MapRegion (Map, ARRAY_SIZE (Map), &MapCount, (OPPO_MEMORY_RANGE){0x10000000, 0x1000}, ARM_MEMORY_REGION_ATTRIBUTE_DEVICE);
     MapRegion (Map, ARRAY_SIZE (Map), &MapCount, (OPPO_MEMORY_RANGE){0x10001000, 0x1000}, ARM_MEMORY_REGION_ATTRIBUTE_DEVICE);
+#ifdef OPPO_LINUX_PREFIX_LAB
+    MapRegion (Map, ARRAY_SIZE (Map), &MapCount, (OPPO_MEMORY_RANGE){OPPO_RAM_SPM_BASE, 0x1000}, ARM_MEMORY_REGION_ATTRIBUTE_DEVICE);
+#endif
     MapRegion (Map, ARRAY_SIZE (Map), &MapCount, (OPPO_MEMORY_RANGE){0x10005000, 0x1000}, ARM_MEMORY_REGION_ATTRIBUTE_DEVICE);
     MapRegion (Map, ARRAY_SIZE (Map), &MapCount, (OPPO_MEMORY_RANGE){OPPO_NATIVE_SD_PAD_BASE, 0x1000}, ARM_MEMORY_REGION_ATTRIBUTE_DEVICE);
     if (State->SdPowerProfile)
@@ -263,6 +306,9 @@ STATIC VOID EFIAPI ContinueBoot (VOID *Context, VOID *Unused)
   if (Status != EFI_SUCCESS) Stop ();
   ArmEnableInstructionCache (); ArmEnableDataCache ();
   if ((ArmReadSctlr () & 0x1005U) != 0x1005U) Stop ();
+#ifdef OPPO_LINUX_PREFIX_LAB
+  RequirePrefixIsolation (State->Entry);
+#endif
   Stage (1, (EFI_GRAPHICS_OUTPUT_BLT_PIXEL){255, 0, 0, 0});
   // Observe HOB construction, stack switch and MMU before attempting DXE.
   if (FeaturePcdGet (PcdNativeMmuProbe)) EntryProbe (State->Entry);
@@ -410,7 +456,11 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
       if (FeaturePcdGet (PcdNativeLinuxTailLab)) {
         STATIC CONST volatile CHAR8 TailIdentity[] = "OPPO_SEC_LINUX_TAILS_V2";
         if (TailIdentity[0] != 'O') Stop ();
-#if defined (OPPO_LINUX_RANK_LAB)
+#if defined (OPPO_LINUX_PREFIX_LAB)
+        STATIC CONST volatile CHAR8 PrefixIdentity[] = "OPPO_SEC_LINUX_PREFIX_PIN_V1";
+        if (PrefixIdentity[0] != 'O') Stop ();
+        Status = OppoPlanLkLinuxPrefixMemory (&View, &State.Handoff, &State.Plan, &State.Extra, &mLinuxTails);
+#elif defined (OPPO_LINUX_RANK_LAB)
         STATIC CONST volatile CHAR8 RankIdentity[] = "OPPO_SEC_LINUX_RANK_PIN_V1";
         if (RankIdentity[0] != 'O') Stop ();
         Status = OppoPlanLkLinuxRankMemory (&View, &State.Handoff, &State.Plan, &State.Extra, &mLinuxTails);
@@ -437,6 +487,10 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
   mMarkerReady = TRUE;
   Stage (0, (EFI_GRAPHICS_OUTPUT_BLT_PIXEL){0, 255, 0, 0});
   if (!OppoDebugStart ()) Stop ();
+#ifdef OPPO_LINUX_PREFIX_LAB
+  // The entire validated plan is still private. No prefix has a HOB or a translation yet.
+  RequirePrefixIsolation (Entry);
+#endif
   DEBUG ((DEBUG_INFO, "SEC handoff validated; EL %u, counter %Lu\n",
           (UINT32)Entry->ExceptionLevel, Entry->CounterFrequency));
   if (FeaturePcdGet (PcdNativeRamPageLab)) {

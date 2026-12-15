@@ -9,9 +9,12 @@ driver=OppoReno5LitePkg/Drivers/OppoBdsDxe
 flags=(-std=c11 -Wall -Wextra -Werror -fshort-wchar -I"$edk2/MdePkg/Include"
        -IOppoReno5LitePkg/Include -I"$driver")
 sources=("$driver/RamExclusions.c" scripts/test_ram_exclusions.c)
+for profile in control prefix; do
+if [ "$profile" = prefix ]; then flags+=(-DOPPO_LINUX_PREFIX_LAB); fi
 gcc "${flags[@]}" -I"$edk2/MdePkg/Include/X64" -g -O1 -fsanitize=address,undefined \
-  -fno-omit-frame-pointer "${sources[@]}" -o "$out/host"
-"$out/host"
+  -fno-omit-frame-pointer "${sources[@]}" -o "$out/host-$profile"
+"$out/host-$profile"
 aarch64-linux-gnu-gcc "${flags[@]}" -I"$edk2/MdePkg/Include/AArch64" -O2 -mstrict-align \
-  -static "${sources[@]}" -o "$out/arm64"
-qemu-aarch64 "$out/arm64"
+  -static "${sources[@]}" -o "$out/arm64-$profile"
+qemu-aarch64 "$out/arm64-$profile"
+done

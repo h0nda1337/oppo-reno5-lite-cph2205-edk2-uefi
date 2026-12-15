@@ -46,15 +46,16 @@ EFI_STATUS EFIAPI OppoCountOsMemory (
 }
 
 STATIC EFI_STATUS CheckLinuxMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN Bytes,
-                                 UINTN Stride, UINT32 Version, BOOLEAN High, BOOLEAN Pinned, BOOLEAN Rank)
+                                 UINTN Stride, UINT32 Version, BOOLEAN High, BOOLEAN Pinned, BOOLEAN Rank,
+                                 BOOLEAN Prefix)
 {
   OPPO_OS_MEMORY_TOTALS Totals;
   EFI_STATUS Status = OppoCountOsMemory (Map, Bytes, Stride, Version, &Totals);
   if (Status != EFI_SUCCESS) return Status;
-  UINT64 Reserved = 0, Fixed = 0, Verified = 0, HighBytes = 0, RankBytes = 0;
+  UINT64 Reserved = 0, Fixed = 0, Verified = 0, HighBytes = 0, RankBytes = 0, PrefixBytes = 0;
   // The full map is already proven disjoint, including reserved descriptors.
-  // Every 16 MiB aligned placement touching a tail must cover its 6 MiB
-  // prefix. Accept only holes or explicitly reserved descriptors there.
+  // With the prefix extension require a complete, unmapped 64 KiB gap at
+  // each alignment boundary and the full two historical 6 MiB exclusions.
   for (UINTN I = 0; I < Bytes; I += Stride) {
     CONST EFI_MEMORY_DESCRIPTOR *D = (CONST VOID *)((CONST UINT8 *)Map + I);
     UINT64 Start = D->PhysicalStart, End = Start + EFI_PAGES_TO_SIZE (D->NumberOfPages);
@@ -85,20 +86,35 @@ STATIC EFI_STATUS CheckLinuxMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN Bytes,
       if (!ReservedOnly) return EFI_ACCESS_DENIED;
       Reserved += MIN (End, OPPO_SSMR_BASE + OPPO_SSMR_SIZE) - MAX (Start, OPPO_SSMR_BASE);
     }
+    if (Prefix) {
+      for (UINTN J = 0; J < 32; J++) {
+        UINT64 Base = OPPO_RAM_BLOCK_BASE (J);
+        UINT64 Fence = Base + (J < OPPO_RAM_PREFIX_COUNT ? SIZE_64KB : 6 * SIZE_1MB);
+        if (Start < Fence && End > Base) return EFI_ACCESS_DENIED;
+        if (J >= OPPO_RAM_PREFIX_COUNT || Start >= Fence + OPPO_RAM_PREFIX_BYTES || End <= Fence) continue;
+        if (D->Type != (UINT32)(Pinned ? EfiLoaderData : EfiConventionalMemory) ||
+            (D->Attribute & (EFI_MEMORY_RP | EFI_MEMORY_RO | EFI_MEMORY_WP)) ||
+            OppoCountOsMemory (D, Stride, Stride, Version, &Totals) != EFI_SUCCESS || !Totals.LowBytes)
+          return EFI_ACCESS_DENIED;
+        PrefixBytes += MIN (End, Fence + OPPO_RAM_PREFIX_BYTES) - MAX (Start, Fence);
+      }
+    }
     if (ReservedOnly) continue;
     for (UINTN J = 0; J < OPPO_RAM_TAIL_COUNT; J++) {
       OPPO_MEMORY_RANGE Tail = OppoRamTail (J);
       UINT64 Limit = Tail.Base + Tail.Length;
       if (Start >= Limit || End <= Limit - SIZE_16MB) continue;
-      if (Start < Tail.Base) return EFI_ACCESS_DENIED;
+      if (End <= Tail.Base && Prefix) continue;
+      if (Start < Tail.Base && !Prefix) return EFI_ACCESS_DENIED;
       if (OppoCountOsMemory (D, Stride, Stride, Version, &Totals) != EFI_SUCCESS ||
           Totals.LowBytes + Totals.HighBytes == 0) return EFI_ACCESS_DENIED;
-      Verified += MIN (End, Limit) - Start;
+      Verified += MIN (End, Limit) - MAX (Start, Tail.Base);
     }
   }
   return Fixed == OPPO_SSPM_FIXED_SIZE && Reserved == OPPO_SSMR_SIZE &&
          HighBytes == (High ? OPPO_HIGH_GAP_SIZE : 0) &&
          RankBytes == (Rank ? OPPO_RANK_WINDOW_SIZE : 0) &&
+         PrefixBytes == (Prefix ? OPPO_RAM_PREFIX_COUNT * OPPO_RAM_PREFIX_BYTES : 0) &&
          Verified == OPPO_RAM_TAIL_COUNT * OPPO_RAM_TAIL_BYTES ?
          EFI_SUCCESS : EFI_ACCESS_DENIED;
 }
@@ -106,17 +122,23 @@ STATIC EFI_STATUS CheckLinuxMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN Bytes,
 EFI_STATUS EFIAPI OppoCheckLinuxTailMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN Bytes,
                                         UINTN Stride, UINT32 Version)
 {
-  return CheckLinuxMap (Map, Bytes, Stride, Version, FALSE, FALSE, FALSE);
+  return CheckLinuxMap (Map, Bytes, Stride, Version, FALSE, FALSE, FALSE, FALSE);
 }
 
 EFI_STATUS EFIAPI OppoCheckLinuxHighMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN Bytes,
                                         UINTN Stride, UINT32 Version, BOOLEAN Pinned)
 {
-  return CheckLinuxMap (Map, Bytes, Stride, Version, TRUE, Pinned, FALSE);
+  return CheckLinuxMap (Map, Bytes, Stride, Version, TRUE, Pinned, FALSE, FALSE);
 }
 
 EFI_STATUS EFIAPI OppoCheckLinuxRankMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN Bytes,
                                         UINTN Stride, UINT32 Version, BOOLEAN Pinned)
 {
-  return CheckLinuxMap (Map, Bytes, Stride, Version, TRUE, Pinned, TRUE);
+  return CheckLinuxMap (Map, Bytes, Stride, Version, TRUE, Pinned, TRUE, FALSE);
+}
+
+EFI_STATUS EFIAPI OppoCheckLinuxPrefixMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN Bytes,
+                                           UINTN Stride, UINT32 Version, BOOLEAN Pinned)
+{
+  return CheckLinuxMap (Map, Bytes, Stride, Version, TRUE, Pinned, TRUE, TRUE);
 }

@@ -105,6 +105,53 @@ class SecStackTests(unittest.TestCase):
             with self.subTest(before=before), self.assertRaises(ValueError):
                 measure(raw.replace(before, after))
 
+    def test_two_visitors_forwarded_via_callee_saved_register(self):
+        raw = fixture().replace('3004: 00000000 add sp, sp, #0x40\n3008: 00000000 ret',
+                                """3004: 00000000 adr x1, 7000 <CheckRankLinks>
+3008: 00000000 bl 9000 <OppoFdtVisitProperties.constprop.0>
+300c: 00000000 adr x1, 8000 <CheckPrefixLinks>
+3010: 00000000 bl 9000 <OppoFdtVisitProperties.constprop.0>
+3014: 00000000 add sp, sp, #0x40
+3018: 00000000 ret""")
+        raw += """0000000000006000 <Scan>:
+6000: 00000000 stp x29, x30, [sp, #-64]!
+6004: 00000000 blr x2
+6008: 00000000 blr x5
+600c: 00000000 ldp x29, x30, [sp], #64
+6010: 00000000 ret
+0000000000007000 <CheckRankLinks>:
+7000: 00000000 ret
+0000000000008000 <CheckPrefixLinks>:
+8000: 00000000 stp x29, x30, [sp, #-48]!
+8004: 00000000 ldp x29, x30, [sp], #48
+8008: 00000000 ret
+0000000000009000 <OppoFdtVisitProperties.constprop.0>:
+9000: 00000000 sub sp, sp, #0x60
+9004: 00000000 stp x19, x20, [sp, #32]
+9008: 00000000 cbz x0, 9028 <OppoFdtVisitProperties.constprop.0+0x28>
+900c: 00000000 mov x20, x1
+9010: 00000000 bl a000 <OppoFdtOpen>
+9014: 00000000 tbz w0, #0, 9028 <OppoFdtVisitProperties.constprop.0+0x28>
+9018: 00000000 str x20, [sp, #8]
+901c: 00000000 mov x5, #0x0
+9020: 00000000 bl 6000 <Scan>
+9024: 00000000 nop
+9028: 00000000 ldp x19, x20, [sp, #32]
+902c: 00000000 add sp, sp, #0x60
+9030: 00000000 ret
+000000000000a000 <OppoFdtOpen>:
+a000: 00000000 ret
+"""
+        peak, path, _ = measure(raw)
+        self.assertEqual(peak, 64 + 16 + 32 + 64 + 96 + 64 + 48)
+        self.assertEqual(path[-1], 'CheckPrefixLinks(48)')
+        for before, after in [('CheckRankLinks', 'Other'), ('CheckPrefixLinks', 'Other'),
+                              ('mov x20, x1', 'mov x20, x2'), ('cbz x0, 9028', 'cbz x0, 9010'),
+                              ('str x20', 'str x21'), ('bl a000', 'mov w20, #0x0 //'),
+                              ('stp x19, x20, [sp, #32]', 'mov w1, #0x0')]:
+            with self.subTest(before=before), self.assertRaises(ValueError):
+                measure(raw.replace(before, after))
+
     def test_scan_charges_only_the_literal_callback_of_this_call_site(self):
         raw = fixture(call='bl 3000 <Scan>').replace('3000 <Helper>:', '3000 <Scan>:')
         raw = raw.replace('200c: 00000000', '200c: 00000000 adr x5, 6000 <VisitNode>\n2010: 00000000')

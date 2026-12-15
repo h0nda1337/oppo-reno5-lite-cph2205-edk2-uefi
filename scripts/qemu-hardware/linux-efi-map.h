@@ -13,6 +13,9 @@ struct linux_efi_kib {
     unsigned long long prefix_efi, split_efi;
     unsigned long long high_gap, high_held;
     unsigned long long rank_efi, rank_held;
+#ifdef HAVE_PREFIX_REPORT
+    unsigned long long fence_coverage;
+#endif
     unsigned long long high_other, high_flags;
     unsigned int high_type, high_count;
 #ifdef HAVE_RAM_ACCOUNTING

@@ -91,7 +91,7 @@ static VOID CheckHighSweep (EFI_SYSTEM_TABLE *Table, CONST OPPO_ADDITIONAL_MEMOR
     UINT64 EndAddress = D->PhysicalStart + EFI_PAGES_TO_SIZE (D->NumberOfPages);
     if (D->PhysicalStart <= (UINTN)List && (UINTN)List < EndAddress)
       Limit = MIN (EndAddress - (UINTN)List, sizeof (Copy) -
-                   3 * sizeof (EFI_HOB_MEMORY_ALLOCATION) - sizeof (EFI_HOB_GENERIC_HEADER));
+                   (3 + OPPO_RAM_PREFIX_COUNT) * sizeof (EFI_HOB_MEMORY_ALLOCATION) - sizeof (EFI_HOB_GENERIC_HEADER));
   }
   for (;;) {
     if (Limit - Bytes < sizeof (EFI_HOB_GENERIC_HEADER)) Fail ("FAIL guest HOB size\n");
@@ -129,7 +129,22 @@ static VOID CheckHighSweep (EFI_SYSTEM_TABLE *Table, CONST OPPO_ADDITIONAL_MEMOR
   *LowFirst = 789;
   *LowLast = 987;
 #endif
-  EFI_HOB_GENERIC_HEADER *End = (VOID *)(Hold + 1);
+  EFI_HOB_MEMORY_ALLOCATION *Next = Hold + 1;
+#ifdef OPPO_QEMU_PREFIX_SWEEP
+  EFI_HOB_MEMORY_ALLOCATION *Prefixes = Next;
+  for (UINTN I = 0; I < 30; I++, Next++) {
+    EFI_PHYSICAL_ADDRESS Address = 0xa0010000ULL + I * SIZE_16MB;
+    Boot->CopyMem (Next, Hold, sizeof (*Hold));
+    Next->AllocDescriptor.MemoryBaseAddress = Address;
+    Next->AllocDescriptor.MemoryLength = 6080 * 1024;
+    if (EFI_ERROR (Boot->AllocatePages (AllocateAddress, EfiLoaderData, 1520, &Address)) ||
+        Address != Next->AllocDescriptor.MemoryBaseAddress) Fail ("FAIL virtual prefix allocation\n");
+    *(volatile UINT64 *)(UINTN)Address = 711 + I;
+    *(volatile UINT64 *)(UINTN)(Address + 6080 * 1024 - sizeof (UINT64)) = 310 + I;
+  }
+  ExtraLow += 182400 * 1024;
+#endif
+  EFI_HOB_GENERIC_HEADER *End = (VOID *)Next;
   End->HobType = EFI_HOB_TYPE_END_OF_HOB_LIST;
   End->HobLength = sizeof (*End);
   ((EFI_HOB_HANDOFF_INFO_TABLE *)Copy)->EfiEndOfHobList = (UINTN)End;
@@ -149,8 +164,8 @@ static VOID CheckHighSweep (EFI_SYSTEM_TABLE *Table, CONST OPPO_ADDITIONAL_MEMOR
   Hold->AllocDescriptor.MemoryLength -= EFI_PAGE_SIZE;
   if (!OppoVerifyRamHigh (&Shadow, Tails, &Sweep)) Fail ("FAIL short high pin accepted\n");
   Hold->AllocDescriptor.MemoryLength += EFI_PAGE_SIZE;
-  Boot->CopyMem (Hold + 1, Hold, sizeof (*Hold));
-  EFI_HOB_GENERIC_HEADER *After = (VOID *)(Hold + 2);
+  Boot->CopyMem (Next, Hold, sizeof (*Hold));
+  EFI_HOB_GENERIC_HEADER *After = (VOID *)(Next + 1);
   After->HobType = EFI_HOB_TYPE_END_OF_HOB_LIST;
   After->HobLength = sizeof (*After);
   ((EFI_HOB_HANDOFF_INFO_TABLE *)Copy)->EfiEndOfHobList = (UINTN)After;
@@ -166,6 +181,20 @@ static VOID CheckHighSweep (EFI_SYSTEM_TABLE *Table, CONST OPPO_ADDITIONAL_MEMOR
   if (!OppoVerifyRamHigh (&Shadow, Tails, &Sweep)) Fail ("FAIL short rank pin accepted\n");
   Rank->AllocDescriptor.MemoryLength += EFI_PAGE_SIZE;
   if (*LowFirst != 789 || *LowLast != 987) Fail ("FAIL writes before rank ownership\n");
+#endif
+#ifdef OPPO_QEMU_PREFIX_SWEEP
+  Prefixes[0].AllocDescriptor.Name.Data1 ^= 1;
+  if (!OppoVerifyRamHigh (&Shadow, Tails, &Sweep)) Fail ("FAIL wrong prefix owner accepted\n");
+  Prefixes[0].AllocDescriptor.Name.Data1 ^= 1;
+  Prefixes[29].AllocDescriptor.MemoryLength -= EFI_PAGE_SIZE;
+  if (!OppoVerifyRamHigh (&Shadow, Tails, &Sweep)) Fail ("FAIL short prefix pin accepted\n");
+  Prefixes[29].AllocDescriptor.MemoryLength += EFI_PAGE_SIZE;
+  for (UINTN I = 0; I < 30; I++) {
+    UINT64 Address = 0xa0010000ULL + I * SIZE_16MB;
+    if (*(volatile UINT64 *)(UINTN)Address != 711 + I ||
+        *(volatile UINT64 *)(UINTN)(Address + 6080 * 1024 - sizeof (UINT64)) != 310 + I)
+      Fail ("FAIL writes before prefix ownership\n");
+  }
 #endif
   if (*First != 123 || *Last != 456) Fail ("FAIL writes before high ownership\n");
   CONST CHAR8 *Failure = OppoVerifyRamHigh (&Shadow, Tails, &Sweep);
@@ -184,6 +213,13 @@ static VOID CheckHighSweep (EFI_SYSTEM_TABLE *Table, CONST OPPO_ADDITIONAL_MEMOR
   Target = OPPO_RANK_WINDOW_END - EFI_PAGE_SIZE;
   if (!EFI_ERROR (Boot->AllocatePages (AllocateAddress, EfiACPIReclaimMemory, 1, &Target)))
     Fail ("FAIL ACPI entered held rank extent\n");
+#endif
+#ifdef OPPO_QEMU_PREFIX_SWEEP
+  for (UINTN I = 0; I < 30; I++) {
+    Target = 0xa0600000ULL + I * SIZE_16MB - EFI_PAGE_SIZE;
+    if (!EFI_ERROR (Boot->AllocatePages (AllocateAddress, EfiACPIReclaimMemory, 1, &Target)))
+      Fail ("FAIL ACPI entered held prefix extent\n");
+  }
 #endif
   Target = OPPO_SSMR_BASE - 1;
   if (Boot->AllocatePages (AllocateMaxAddress, EfiACPIReclaimMemory, 1, &Target) != EFI_SUCCESS ||
@@ -208,6 +244,16 @@ static VOID CheckHighSweep (EFI_SYSTEM_TABLE *Table, CONST OPPO_ADDITIONAL_MEMOR
   Failure = OppoVerifyRamHigh (&Shadow, Tails, &Sweep);
   if (Failure) { Report ("FAIL rank recheck: "); Fail (Failure); }
 #endif
+#ifdef OPPO_QEMU_PREFIX_SWEEP
+  volatile UINT64 *PrefixLast = (VOID *)(UINTN)(0xbd600000ULL - sizeof (UINT64));
+  *PrefixLast ^= 1;
+  Failure = OppoReleaseRamHigh (&Shadow, &Conventional);
+  if (!Failure || Conventional) Fail ("FAIL changed prefix word accepted\n");
+  *PrefixLast ^= 1;
+  if (!OppoReleaseRamHigh (&Shadow, &Conventional)) Fail ("FAIL stale prefix proof\n");
+  Failure = OppoVerifyRamHigh (&Shadow, Tails, &Sweep);
+  if (Failure) { Report ("FAIL prefix recheck: "); Fail (Failure); }
+#endif
   Failure = OppoReleaseRamHigh (&Shadow, &Conventional);
   if (Failure) { Report ("FAIL late high release: "); Fail (Failure); }
   if (!Conventional || !OppoReleaseRamHigh (&Shadow, &Conventional) ||
@@ -219,7 +265,18 @@ static VOID CheckHighSweep (EFI_SYSTEM_TABLE *Table, CONST OPPO_ADDITIONAL_MEMOR
   if (EFI_ERROR (Boot->AllocatePages (AllocateAddress, EfiLoaderData, LowPages, &LowBase)) ||
       LowBase != OPPO_RANK_WINDOW_BASE || EFI_ERROR (Boot->FreePages (LowBase, LowPages)))
     Fail ("FAIL rank reallocation\n");
+#ifdef OPPO_QEMU_PREFIX_SWEEP
+  for (UINTN I = 0; I < 30; I++) {
+    EFI_PHYSICAL_ADDRESS Address = 0xa0010000ULL + I * SIZE_16MB;
+    if (EFI_ERROR (Boot->AllocatePages (AllocateAddress, EfiLoaderData, 1520, &Address)) ||
+        Address != 0xa0010000ULL + I * SIZE_16MB || EFI_ERROR (Boot->FreePages (Address, 1520)))
+      Fail ("FAIL prefix reallocation\n");
+  }
+  Report ("PASS prefix pins: 761984 low + 98304 high KiB, 32 pins and reallocation\n");
+  Report ("PASS prefix faults: owner, size, ACPI, held word and stale proof rejected\n");
+#else
   Report ("PASS rank pin: 579584 low + 98304 high KiB, dual pin and reallocation\n");
+#endif
   Report ("PASS rank faults: owner, size, ACPI, held word and stale proof rejected\n");
 #else
   Report ("PASS high pin: 4 invalid HOBs rejected, 317440 low + 98304 high KiB, two patterns and reallocation\n");

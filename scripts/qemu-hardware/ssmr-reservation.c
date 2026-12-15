@@ -8,15 +8,21 @@
 #ifndef TEST_HIGH_GAP
 #define TEST_HIGH_GAP 0
 #endif
+#ifndef TEST_RANK_PREFIXES
+#define TEST_RANK_PREFIXES 0
+#endif
 #ifndef TEST_RANK
 #define TEST_RANK 0
+#endif
+#if TEST_RANK_PREFIXES
+STATIC_ASSERT (TEST_RANK == 1, "The guarded profile requires the rank setup");
 #endif
 #if TEST_RANK
 STATIC_ASSERT (TEST_RANK == 1 && TEST_HIGH_GAP == 1, "The rank test keeps the high gap exposed");
 #endif
 #if TEST_HIGH_GAP
 STATIC_ASSERT (TEST_HIGH_GAP == 1 && TEST_PREFIX_MIB == 1,
-               "High gap tests keep all 32 original low prefixes out");
+               "High gap tests require the low block model");
 #endif
 #if TEST_PREFIX_MIB
 STATIC_ASSERT (TEST_PREFIX_MIB == 1 && TEST_RESERVE_MIB == 400 && TEST_FENCE_CANDIDATES == 1 &&
@@ -68,7 +74,7 @@ STATIC BOOLEAN CheckHighGap (CONST EFI_MEMORY_DESCRIPTOR *D, UINT64 Limit, UINT6
 }
 #endif
 
-STATIC BOOLEAN CheckPrefixes (CONST EFI_MEMORY_DESCRIPTOR *D, UINT64 Limit, BOOLEAN Wide, PREFIX_TOTALS *Totals)
+STATIC BOOLEAN CheckPrefixes (CONST EFI_MEMORY_DESCRIPTOR *D, UINT64 Limit, UINTN Extended, PREFIX_TOTALS *Totals)
 {
   UINT64 Cursor = MAX (D->PhysicalStart, 0xa0000000ULL);
   UINT64 End = MIN (Limit, 0xbf600000ULL);
@@ -79,7 +85,7 @@ STATIC BOOLEAN CheckPrefixes (CONST EFI_MEMORY_DESCRIPTOR *D, UINT64 Limit, BOOL
   }
   while (Cursor < End) {
     UINT64 Block = Cursor & ~(SIZE_16MB - 1ULL);
-    UINT64 First = Block + (Wide && Block < 0xbe000000ULL ? SIZE_64KB : 6 * SIZE_1MB);
+    UINT64 First = Block + ((Block - 0xa0000000ULL) / SIZE_16MB < Extended ? SIZE_64KB : 6 * SIZE_1MB);
     UINT64 Next = MIN (End, Cursor < First ? First : Block + SIZE_16MB);
     if (Cursor < First) {
       if (!Reserved) return FALSE;
@@ -108,6 +114,10 @@ STATIC EFI_STATUS SplitBand (EFI_HANDLE Image, EFI_BOOT_SERVICES *Boot, BOOLEAN 
   UINTN Mode = Args->Argv[1][0] - '0';
 #if TEST_HIGH_GAP
 #if TEST_RANK
+#if TEST_RANK_PREFIXES
+  UINTN Extended = Mode * 15;
+  Mode = 2;
+#endif
   UINT64 RankKeep = Mode * (OPPO_RANK_WINDOW_SIZE / 2);
   UINT64 RankCovered = 0;
   if (Mode < 2) {
@@ -130,7 +140,9 @@ STATIC EFI_STATUS SplitBand (EFI_HANDLE Image, EFI_BOOT_SERVICES *Boot, BOOLEAN 
   }
   Mode = 0; // Identical 31-tail baseline, no SSPM pieces, no extended prefixes.
 #endif
-  BOOLEAN Wide = Prefixes && Mode != 0;
+#if !TEST_RANK_PREFIXES
+  UINTN Extended = Prefixes && Mode != 0 ? 30 : 0;
+#endif
   if (Prefixes && Mode == 1) Mode = 0;
   STATIC EFI_MEMORY_DESCRIPTOR Map[1024];
   UINTN Size = sizeof (Map), Key, Stride;
@@ -167,7 +179,7 @@ STATIC EFI_STATUS SplitBand (EFI_HANDLE Image, EFI_BOOT_SERVICES *Boot, BOOLEAN 
     // Keep both possible historical Wi-Fi / connectivity placements intact.
     for (UINTN Index = 0; Index < 32; ++Index) {
       EFI_PHYSICAL_ADDRESS Block = 0xa0000000ULL + Index * SIZE_16MB, Base = Block;
-      UINTN Bytes = Wide && Index < 30 ? SIZE_64KB : 6 * SIZE_1MB;
+      UINTN Bytes = Index < Extended ? SIZE_64KB : 6 * SIZE_1MB;
       Status = Boot->AllocatePages (AllocateAddress, EfiReservedMemoryType, EFI_SIZE_TO_PAGES (Bytes), &Base);
       if (EFI_ERROR (Status)) return Status;
       if (Base != Block) return EFI_COMPROMISED_DATA;
@@ -203,7 +215,7 @@ STATIC EFI_STATUS SplitBand (EFI_HANDLE Image, EFI_BOOT_SERVICES *Boot, BOOLEAN 
       if (D->Type != EfiReservedMemoryType || (D->Attribute & EFI_MEMORY_RUNTIME)) return EFI_COMPROMISED_DATA;
       FixedBytes += MIN (Limit, Fixed + OPPO_SSPM_FIXED_SIZE) - MAX (D->PhysicalStart, Fixed);
     }
-    if (Prefixes && !CheckPrefixes (D, Limit, Wide, &Totals)) return EFI_COMPROMISED_DATA;
+    if (Prefixes && !CheckPrefixes (D, Limit, Extended, &Totals)) return EFI_COMPROMISED_DATA;
 #if TEST_HIGH_GAP
     if (!CheckHighGap (D, Limit, Keep, &GapCovered)) return EFI_COMPROMISED_DATA;
 #if TEST_RANK
@@ -236,7 +248,7 @@ STATIC EFI_STATUS SplitBand (EFI_HANDLE Image, EFI_BOOT_SERVICES *Boot, BOOLEAN 
 #endif
 #endif
   if (Prefixes && (Totals.Covered != 502 * SIZE_1MB || Totals.HighReserved != OPPO_SSMR_SIZE ||
-                   Totals.Usable != (Wide ? 499840 : 317440) * 1024ULL)) return EFI_COMPROMISED_DATA;
+                   Totals.Usable != (317440 + 6080 * Extended) * 1024ULL)) return EFI_COMPROMISED_DATA;
   return FixedBytes == OPPO_SSPM_FIXED_SIZE && Covered == OPPO_SSPM_BAND_SIZE &&
          Usable == ExpectedKiB * 1024 ? EFI_SUCCESS : EFI_COMPROMISED_DATA;
 }

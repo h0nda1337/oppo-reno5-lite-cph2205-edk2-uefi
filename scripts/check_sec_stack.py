@@ -96,7 +96,56 @@ def measure(text):
     if two_visitors and sorted(scan_calls) != ['x2', 'x5']:
         raise ValueError('Unexpected Scan visitor call sites')
 
-    def property_at(site):
+    def forwarded_property(store, incoming):
+        # GCC may share the wrapper between two reviewed visitors. Follow
+        # its x1 argument into callee-saved x20 on *every* path to the
+        # outgoing slot. A BL can clobber x1 but must preserve x20 (AAPCS64).
+        entry = code[store][0]
+        if not incoming or not incoming[1] or labels[entry].split('.')[0] != 'OppoFdtVisitProperties':
+            raise ValueError(f'Unknown forwarded visitor at {store:x}')
+        pending = [(entry, True, False)]
+        visited, reached = set(), False
+        while pending:
+            pc, arg, saved = pending.pop()
+            if (pc, arg, saved) in visited:
+                continue
+            visited.add((pc, arg, saved))
+            if pc == store:
+                if not saved:
+                    raise ValueError(f'Unproven forwarded visitor at {pc:x}')
+                reached = True
+                continue
+            if pc not in code or code[pc][0] != entry:
+                raise ValueError(f'Invalid visitor wrapper at {pc:x}')
+            _, op, args = code[pc]
+            if op == 'ret':
+                continue
+            if op == 'bl':
+                arg = False
+            elif DIRECT.fullmatch(op):
+                match = TARGET.search(args)
+                if not match:
+                    raise ValueError(f'Unknown forwarding branch at {pc:x}')
+                pending.append((int(match[1], 16), arg, saved))
+                if op == 'b':
+                    continue
+            elif op == 'mov' and args == 'x20, x1':
+                saved = arg
+            elif op == 'stp' and re.fullmatch(r'x19, x20, \[sp, #\d+\]', args):
+                pass  # Spill before the move, no writeback.
+            else:
+                if re.search(r'\b[wx]1\b', args):
+                    arg = False
+                if re.search(r'\b[wx]20\b', args):
+                    saved = False
+                if op in ('br', 'blr'):
+                    raise ValueError(f'Indirect branch in visitor wrapper at {pc:x}')
+            pending.append((pc + 4, arg, saved))
+        if not reached:
+            raise ValueError(f'Unreachable visitor slot at {store:x}')
+        return incoming[1]
+
+    def property_at(site, incoming):
         pc = site
         while pc not in targets and pc - 4 in code and code[pc - 4][0] == code[site][0]:
             pc -= 4
@@ -104,8 +153,8 @@ def measure(text):
             if op == 'str' and (match := re.fullmatch(r'(xzr|x\d+), \[sp, #8\]', args)):
                 if match[1] == 'xzr':
                     return 0
-                address = literal(pc, match[1])
-                if labels.get(address) != 'CheckRankLinks':
+                address = (forwarded_property(pc, incoming) if match[1] == 'x20' else literal(pc, match[1]))
+                if labels.get(address) not in ('CheckRankLinks', 'CheckPrefixLinks'):
                     raise ValueError(f'Unknown property visitor at {site:x}')
                 return address
             # Do not search across branches, calls, intervening writes,
@@ -115,14 +164,19 @@ def measure(text):
                 break
         raise ValueError(f'Unknown property visitor argument at {site:x}')
 
-    def visitor_at(pc, callee):
+    def visitor_at(pc, callee, incoming):
+        if callee.split('.')[0] == 'OppoFdtVisitProperties':
+            prop = literal(pc, 'x1')
+            if not two_visitors or labels.get(prop) not in ('CheckRankLinks', 'CheckPrefixLinks'):
+                raise ValueError(f'Unknown wrapper argument at {pc:x}')
+            return 0, prop
         if callee not in VISITORS:
             return None
         reg, _, allowed = VISITORS[callee]
         callback = literal(pc, reg)
         if callback and labels.get(callback) not in allowed:
             raise ValueError(f'Unknown visitor at {pc:x}')
-        prop = property_at(pc) if callee == 'Scan' and two_visitors else 0
+        prop = property_at(pc, incoming) if callee == 'Scan' and two_visitors else 0
         if callback and prop:
             raise ValueError(f'Conflicting Scan visitors at {pc:x}')
         return callback, prop
@@ -214,7 +268,7 @@ def measure(text):
                           nested and kind == 'Character' and callee == name or
                           called == 'BasePrintLibSPrint' and 'BasePrintLibSPrint' in debug)
             if not suppressed:
-                used, chain = analyze(dest, visitor_at(pc, callee), debug)
+                used, chain = analyze(dest, visitor_at(pc, callee, visitor), debug)
                 if depth + used > peak:
                     peak, path = depth + used, (f'{name}({depth})', *chain)
             if op == 'b' or (op == 'bl' and (name == 'OppoSecEntry' or

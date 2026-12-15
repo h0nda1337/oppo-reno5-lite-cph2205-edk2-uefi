@@ -11,6 +11,7 @@ from inspect_native_firmware import (FD_BASE, FD_SIZE, FV_START, REQUIRED, inspe
     LINUX_TAIL_SEC_MARKER, LINUX_TAIL_BDS_MARKER,
     LINUX_HIGH_SEC_MARKER, LINUX_HIGH_BDS_MARKER, LINUX_HIGH_PATH, LINUX_HIGH_OPTIONS,
     LINUX_RANK_SEC_MARKER, LINUX_RANK_BDS_MARKER, LINUX_RANK_PATH, LINUX_RANK_OPTIONS,
+    LINUX_PREFIX_SEC_MARKER, LINUX_PREFIX_BDS_MARKER, LINUX_PREFIX_PATH, LINUX_PREFIX_OPTIONS,
     require_entry_probe, require_native_lab, SD_ACPI_BOOT_LAB_MARKER, DISPLAY_PROBE_MARKER, LK_MEMORY_PROBE_MARKER)
 
 
@@ -89,7 +90,7 @@ def fixture(probe=False, mmu=False, lab=False, pcd_depex=b'\x06\x08', pcd_presen
     return raw
 
 
-def linux_tail_fixture(high=False, rank=False, **overrides):
+def linux_tail_fixture(high=False, rank=False, prefix=False, **overrides):
     path = '\\EFI\\OPPO\\TAILS\\LINUX.EFI\0'.encode('utf-16le')
     options = 'initrd=\\EFI\\OPPO\\TAILS\\INITRD.GZ acpi=force -- ram-tails\0'.encode('utf-16le')
     params = dict(lab=True, sd=True, ram_sec=OS_RAM_SEC_MARKER + LINUX_TAIL_SEC_MARKER,
@@ -99,6 +100,10 @@ def linux_tail_fixture(high=False, rank=False, **overrides):
         params['ram_sec'] += LINUX_RANK_SEC_MARKER
         params['lab_marker'] = (params['lab_marker'].removesuffix(path + options) +
                                 LINUX_RANK_BDS_MARKER + LINUX_RANK_PATH + LINUX_RANK_OPTIONS)
+    if prefix:
+        params['ram_sec'] += LINUX_PREFIX_SEC_MARKER
+        params['lab_marker'] = (params['lab_marker'].removesuffix(path + options) +
+                                LINUX_PREFIX_BDS_MARKER + LINUX_PREFIX_PATH + LINUX_PREFIX_OPTIONS)
     if high:
         params['ram_sec'] += LINUX_HIGH_SEC_MARKER
         params['lab_marker'] = (params['lab_marker'].removesuffix(path + options) +
@@ -126,6 +131,33 @@ class NativeFirmwareTests(unittest.TestCase):
             require_native_lab(raw.replace(LINUX_RANK_PATH, LINUX_HIGH_PATH))
         with self.assertRaises(ValueError):
             require_native_lab(raw.replace(LINUX_RANK_BDS_MARKER, LINUX_HIGH_BDS_MARKER))
+
+    def test_prefix_requires_dedicated_sec_bds_options_and_media(self):
+        raw = linux_tail_fixture(prefix=True)
+        report = require_native_lab(raw)
+        self.assertTrue(report['sd_linux_prefix_lab'] and report['sd_linux_tail_lab'])
+        self.assertFalse(report['sd_linux_high_lab'])
+        self.assertFalse(require_native_lab(linux_tail_fixture(high=True))['sd_linux_prefix_lab'])
+        for marker in (LINUX_TAIL_SEC_MARKER, LINUX_TAIL_BDS_MARKER, LINUX_PREFIX_SEC_MARKER,
+                       LINUX_PREFIX_BDS_MARKER, LINUX_PREFIX_PATH, 'PREFIX\\INITRD.GZ'.encode('utf-16le'),
+                       'ram-prefix'.encode('utf-16le'), 'efi=debug'.encode('utf-16le'),
+                       'maxcpus=1'.encode('utf-16le'), 'noresume'.encode('utf-16le')):
+            self.assertEqual(raw.count(marker), 1)
+            with self.subTest(marker=marker), self.assertRaises(ValueError):
+                require_native_lab(raw.replace(marker, bytes(len(marker))))
+        with self.assertRaises(ValueError):
+            require_native_lab(linux_tail_fixture(prefix=True, high=True))
+        with self.assertRaises(ValueError):
+            require_native_lab(raw.replace(LINUX_PREFIX_PATH, LINUX_HIGH_PATH))
+        with self.assertRaises(ValueError):
+            require_native_lab(raw.replace(LINUX_PREFIX_BDS_MARKER, LINUX_HIGH_BDS_MARKER))
+        self.assertFalse(report['sd_linux_rank_lab'])
+        with self.assertRaises(ValueError):
+            require_native_lab(linux_tail_fixture(prefix=True, rank=True))
+        with self.assertRaises(ValueError):
+            require_native_lab(raw.replace(LINUX_PREFIX_OPTIONS, LINUX_RANK_OPTIONS))
+        with self.assertRaises(ValueError):
+            require_entry_probe(fixture(memory=True, ram_sec=LINUX_PREFIX_SEC_MARKER), 'memory')
 
     def test_pinned_high_requires_control_and_distinct_media(self):
         raw = linux_tail_fixture(high=True)

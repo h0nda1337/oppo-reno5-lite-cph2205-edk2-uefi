@@ -1,0 +1,45 @@
+{
+  "scope": "Offline Android F.72 configuration, ELF references and independent recovery trace.",
+  "kernel": "4.19.191+",
+  "load_order": [
+    "wmt_drv",
+    "wmt_chrdev_wifi",
+    "wlan_drv_gen4m"
+  ],
+  "memory_calls": {
+    "wmt_drv": [
+      {
+        "caller": "mtk_wmt_probe",
+        "api": "of_parse_phandle",
+        "references": 3
+      },
+      {
+        "caller": "mtk_wmt_probe",
+        "api": "of_reserved_mem_lookup",
+        "references": 1
+      }
+    ],
+    "wlan_drv_gen4m": [
+      {
+        "caller": "axiGetRsvMemSizeRsvedByKernel",
+        "api": "of_parse_phandle",
+        "references": 1
+      },
+      {
+        "caller": "mtk_axi_probe",
+        "api": "of_reserved_mem_device_init_by_idx",
+        "references": 1
+      }
+    ]
+  },
+  "shared_symbols": [
+    "gConEmiPhyBase",
+    "gConEmiSize"
+  ],
+  "conn_clock_index": 2,
+  "ccif_clock_index": 102,
+  "power_windows_match": true,
+  "candidate_kib": 182400,
+  "autonomous_access_measured": false,
+  "added_kib": 0
+}

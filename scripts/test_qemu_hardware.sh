@@ -17,6 +17,12 @@ case "${QEMU_RANK_SWEEP:-0}" in
   1) cc+=(-DOPPO_QEMU_RANK_SWEEP) ;;
   *) echo 'QEMU_RANK_SWEEP must be 0 or 1' >&2; exit 1 ;;
 esac
+case "${QEMU_PREFIX_SWEEP:-0}" in
+  0) ;;
+  1) [[ "${QEMU_RANK_SWEEP:-0}" == 1 ]] || { echo 'Enable rank before prefix' >&2; exit 1; }
+     cc+=(-DOPPO_QEMU_PREFIX_SWEEP) ;;
+  *) echo 'QEMU_PREFIX_SWEEP must be 0 or 1' >&2; exit 1 ;;
+esac
 smp="$root/OppoReno5LitePkg/Drivers/OppoBdsDxe"
 "${cc[@]}" -DOPPO_QEMU_SSPM_SWEEP -I"$smp" -c "$src/probe.c" -o probe.obj
 "${cc[@]}" -c "$smp/AArch64/SecondaryEntry.S" -o secondary.obj
@@ -70,7 +76,11 @@ python3 "$src/run.py" qemu-system-aarch64 -machine "$machine" "${args[@]}" \
   -drive if=none,id=media,format=raw,file=usb.img,readonly=on \
   -device usb-storage,bus=xhci.0,port=1.3,drive=media,bootindex=1
 grep -Eq '^PASS RAM tails: .* KiB: 317436$' result.txt
-if [[ "${QEMU_RANK_SWEEP:-0}" == 1 ]]; then
+if [[ "${QEMU_PREFIX_SWEEP:-0}" == 1 ]]; then
+  grep -Fq 'PASS prefix pins: 761984 low + 98304 high KiB, 32 pins and reallocation' result.txt
+  grep -Fq 'PASS prefix faults: owner, size, ACPI, held word and stale proof rejected' result.txt
+  grep -Fq 'PASS rank faults: owner, size, ACPI, held word and stale proof rejected' result.txt
+elif [[ "${QEMU_RANK_SWEEP:-0}" == 1 ]]; then
   grep -Fq 'PASS rank pin: 579584 low + 98304 high KiB, dual pin and reallocation' result.txt
   grep -Fq 'PASS rank faults: owner, size, ACPI, held word and stale proof rejected' result.txt
 else

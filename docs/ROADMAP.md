@@ -16,7 +16,7 @@
 
 **Avance físico del 15 de diciembre de 2026.** [Linux ARM64 alcanzó 3 971 340 KiB](HARDWARE_VALIDATION.md#segundo-banco-medido-en-el-cph2205) en el CPH2205, el **69,1 %** de la referencia. El mapa EFI aportó 1 449 920 KiB por debajo de 4 GiB y 2 717 892 KiB desde esa dirección. Los **1 774 756 KiB** pendientes se reparten en 1 578 284 KiB entre la referencia y el mapa EFI y 196 472 KiB entre EFI y Linux.
 
-**Contabilidad pendiente.** El [perfil V2](HARDWARE_VALIDATION.md#reserva-alta-durante-la-carga-de-linux) evitó el conflicto con la página de ACPI. Linux ganó 96 064 KiB frente a los 3 617 740 KiB del [control de 31 franjas](HARDWARE_VALIDATION.md#entrega-de-las-31-franjas-a-linux). Queda por clasificar el tipo y los atributos de 8 KiB en la franja alta al salir de los servicios de arranque y verificar la propiedad de más intervalos de RAM.
+**Franja alta.** El [perfil V2](HARDWARE_VALIDATION.md#reserva-alta-durante-la-carga-de-linux) evitó el conflicto con la página de ACPI. Linux ganó 96 064 KiB frente a los 3 617 740 KiB del [control de 31 franjas](HARDWARE_VALIDATION.md#entrega-de-las-31-franjas-a-linux). El ensayo del segundo banco identificó los 8 KiB restantes como un descriptor `EfiACPIReclaimMemory`, tipo 9, con atributos `0x9`. El descriptor no identifica el contenido de esas páginas.
 
 **Primer intento de entrega de los 96 MiB.** Pasaron el inventario de consumidores y el [barrido de los 406 MiB](HARDWARE_VALIDATION.md#barrido-alto-en-el-cph2205). En ese intento ACPI usó la última página del intervalo alto después de liberarlo, lo que impidió iniciar Linux.
 
@@ -32,7 +32,7 @@ El primer [barrido aislado](HARDWARE_VALIDATION.md#barrido-aislado-de-las-31-fra
 
 El [diagnóstico de las 31 franjas con controles adicionales](HARDWARE_VALIDATION.md#cuenta-de-ram-en-el-cph2205) reprodujo en la placa los totales anteriores de EFI y Linux. Se midieron 1 024 KiB en `SSPM FIXED` y 0 KiB en `SSPM BAND`, `PREFIX` y `SPLIT`. La cuenta del arranque cerró con un residuo de cero KiB. Aún se necesita evidencia del uso de la RAM por los coprocesadores.
 
-**Siguiente paso de RAM.** El [ensayo de los primeros 256 MiB del segundo banco](HARDWARE_VALIDATION.md#segundo-banco-medido-en-el-cph2205) añadió 251,5 MiB útiles en la placa y clasificó dos páginas altas de ACPI. Toca distinguir qué bloques bajos se asignan al iniciar los controladores y cuáles puede usar el firmware por su cuenta. Conservar los 400 MiB de SSMR y la memoria compartida y fija de SSPM mientras se verifica su propiedad.
+**Siguiente paso de RAM.** Verificar el aislamiento de los dominios MD1 y CONN en recovery y comprobar en la placa la [ampliación de 30 tramos](HARDWARE_VALIDATION.md#ampliación-con-el-módem-y-la-conectividad-aislados) que aportó 182 040 KiB útiles en QEMU. Conservar los 400 MiB de SSMR y la memoria compartida y fija de SSPM. Interrumpir el ensayo si hay discrepancias en las lecturas de energía, protecciones del bus, propietarios, traducciones o patrones.
 
 **Condición para igualar Android.** El [desglose de los 6 GiB tras el ensayo del segundo banco](HARDWARE_VALIDATION.md#límite-con-ssmr-reservado) fija un máximo teórico de 5 706 996 KiB con las reservas actuales. Además de validar más intervalos, estudiar cómo el SO de fábrica incorpora la CMA de SSMR a `MemTotal` y en qué condiciones solicita y devuelve páginas. Mantener la reserva EFI hasta demostrar la coordinación en la placa.
 

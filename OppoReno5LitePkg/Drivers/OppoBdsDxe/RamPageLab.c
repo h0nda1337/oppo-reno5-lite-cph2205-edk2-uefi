@@ -9,6 +9,9 @@
 #include <Protocol/Cpu.h>
 #include <OppoRamPageLab.h>
 #include "RamExclusions.h"
+#ifdef OPPO_LINUX_PREFIX_LAB
+#include <OppoRamIsolation.h>
+#endif
 
 STATIC UINT64 mStorage[8192];
 STATIC UINTN mBytes, mStride;
@@ -251,14 +254,22 @@ CONST CHAR8 *OppoVerifyRamPages (EFI_SYSTEM_TABLE *St, OPPO_RAM_PAGE_RESULT *Res
 // Keep the list outside the firmware stack. Each entry is a conventional
 // descriptor clipped to one authorized SEC extent; gaps are never coalesced.
 STATIC OPPO_MEMORY_RANGE mSweepRuns[256];
-// Only the explicit rank build requires both named SEC allocations.
-// They are always appended after the allocated tail runs, in this order.
+// Append all named SEC allocations after the allocated tail runs.
+#if defined (OPPO_LINUX_PREFIX_LAB) || defined (OPPO_QEMU_PREFIX_SWEEP)
+#define ADD_PIN(I) OPPO_RAM_PREFIX_RANGE (I),
+#endif
 STATIC CONST OPPO_MEMORY_RANGE mPins[] = {
 #if defined (OPPO_LINUX_RANK_LAB) || defined (OPPO_QEMU_RANK_SWEEP)
   {OPPO_RANK_WINDOW_BASE, OPPO_RANK_WINDOW_SIZE},
 #endif
-  {OPPO_HIGH_GAP_BASE, OPPO_HIGH_GAP_SIZE}
+  {OPPO_HIGH_GAP_BASE, OPPO_HIGH_GAP_SIZE},
+#if defined (OPPO_LINUX_PREFIX_LAB) || defined (OPPO_QEMU_PREFIX_SWEEP)
+  OPPO_RAM_PREFIX_LIST (ADD_PIN)
+#endif
 };
+#if defined (OPPO_LINUX_PREFIX_LAB) || defined (OPPO_QEMU_PREFIX_SWEEP)
+STATIC_ASSERT (ARRAY_SIZE (mPins) == OPPO_RAM_PREFIX_COUNT + 2, "Incomplete prefix pins");
+#endif
 
 typedef enum {
   SweepWindows, SweepGaps, SweepTails,
@@ -399,10 +410,16 @@ STATIC CONST CHAR8 *SweepPatterns (EFI_CPU_ARCH_PROTOCOL *Cpu, UINTN Count, OPPO
   // Keep every run owned until both passes finish so aliasing between runs
   // also destroys the expected address-dependent pattern.
   CONST UINT64 Salts[] = {0xa55aa55aa55aa55aULL, 0x5aa55aa55aa55aa5ULL};
+#ifdef OPPO_LINUX_PREFIX_LAB
+  OPPO_RAM_ISOLATION S;
+#endif
   for (UINTN Pass = 0; Pass < ARRAY_SIZE (Salts); Pass++) {
     for (UINTN I = 0; I < Count; I++) {
       OPPO_MEMORY_RANGE R = mSweepRuns[I];
       Result->LastAddress = R.Base;
+#ifdef OPPO_LINUX_PREFIX_LAB
+      if (!OppoConfirmRamIsolation (&S)) return "domain state changed";
+#endif
       volatile UINT64 *Words = (VOID *)(UINTN)R.Base;
       for (UINTN J = 0; J < R.Length / sizeof (*Words); J++)
         Words[J] = SweepPattern (R.Base + J * sizeof (*Words), Salts[Pass]);
@@ -411,6 +428,9 @@ STATIC CONST CHAR8 *SweepPatterns (EFI_CPU_ARCH_PROTOCOL *Cpu, UINTN Count, OPPO
     }
     for (UINTN I = 0; I < Count; I++) {
       OPPO_MEMORY_RANGE R = mSweepRuns[I];
+#ifdef OPPO_LINUX_PREFIX_LAB
+      if (!OppoConfirmRamIsolation (&S)) return "domain state changed";
+#endif
       volatile UINT64 *Words = (VOID *)(UINTN)R.Base;
       for (UINTN J = 0; J < R.Length / sizeof (*Words); J++) {
         UINT64 Address = R.Base + J * sizeof (*Words);
@@ -533,6 +553,10 @@ CONST CHAR8 *OppoReleaseRamHigh (EFI_SYSTEM_TABLE *St, UINT64 *ConventionalBytes
   // Consume the proof once, including on error. No retry from stale state.
   mVerifiedHighOwner = NULL;
   *ConventionalBytes = 0;
+#ifdef OPPO_LINUX_PREFIX_LAB
+  OPPO_RAM_ISOLATION S;
+  if (!OppoConfirmRamIsolation (&S)) return "pre-release domain state";
+#endif
   EFI_BOOT_SERVICES *Boot = St->BootServices;
   if (!RefreshMap (Boot, NULL) || !DisjointMap ()) return "high held map";
   for (UINTN I = 0; I < ARRAY_SIZE (mPins); I++) mSweepRuns[I] = mPins[I];
@@ -540,7 +564,7 @@ CONST CHAR8 *OppoReleaseRamHigh (EFI_SYSTEM_TABLE *St, UINT64 *ConventionalBytes
   if (Failure) return Failure;
 #if defined (OPPO_LINUX_RANK_LAB) || defined (OPPO_QEMU_RANK_SWEEP)
   // A writer intervening during ACPI or SD activity invalidates the whole
-  // proof. Check both pins before releasing either and never repair the data.
+  // proof. Check all pins before releasing any and never repair the data.
   EFI_CPU_ARCH_PROTOCOL *Cpu;
   if (EFI_ERROR (Boot->LocateProtocol (&mCpuGuid, NULL, (VOID **)&Cpu))) return "pin CPU";
   for (UINTN I = 0; I < ARRAY_SIZE (mPins); I++) {
@@ -552,6 +576,12 @@ CONST CHAR8 *OppoReleaseRamHigh (EFI_SYSTEM_TABLE *St, UINT64 *ConventionalBytes
       if (Words[J] != SweepPattern (R.Base + J * sizeof (*Words), 0x5aa55aa55aa55aa5ULL))
         return "pin changed";
   }
+#endif
+#ifdef OPPO_LINUX_PREFIX_LAB
+  if (!OppoConfirmRamIsolation (&S)) return "post-check domain state";
+  UINT64 Last;
+  Failure = OppoCheckLinuxRamExclusions (St, &Last);
+  if (Failure) return Failure;
 #endif
   UINT64 Total = 0;
   for (UINTN I = 0; I < ARRAY_SIZE (mPins); I++) {
@@ -569,6 +599,9 @@ CONST CHAR8 *OppoReleaseRamHigh (EFI_SYSTEM_TABLE *St, UINT64 *ConventionalBytes
   if (OppoCheckPinnedLinuxMap ((CONST VOID *)mStorage, mBytes, mStride,
                              EFI_MEMORY_DESCRIPTOR_VERSION, FALSE) != EFI_SUCCESS)
     return "high released map";
+#endif
+#ifdef OPPO_LINUX_PREFIX_LAB
+  if (!OppoConfirmRamIsolation (&S)) return "post-release domain state";
 #endif
   *ConventionalBytes = Total;
   return NULL;

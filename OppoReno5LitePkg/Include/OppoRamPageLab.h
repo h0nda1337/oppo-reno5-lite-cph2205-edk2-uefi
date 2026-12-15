@@ -18,6 +18,22 @@
 #define OPPO_RAM_TAIL_COUNT  31U
 #define OPPO_RAM_TAIL_BYTES  (10ULL * SIZE_1MB)
 
+// The prefix-only extension keeps one 64 KiB gap at every alignment
+// boundary and both historical 6 MiB placements completely absent.
+#define OPPO_RAM_PREFIX_COUNT 30U
+#define OPPO_RAM_PREFIX_BYTES (6ULL * SIZE_1MB - SIZE_64KB)
+#define OPPO_RAM_BLOCK_BASE(Index) (0xa0000000ULL + (Index) * SIZE_16MB)
+#define OPPO_RAM_PREFIX_RANGE(Index) {OPPO_RAM_BLOCK_BASE (Index) + SIZE_64KB, OPPO_RAM_PREFIX_BYTES}
+#define OPPO_RAM_PREFIX_LIST(X) \
+  X(0)  X(1)  X(2)  X(3)  X(4)  X(5)  X(6)  X(7)  X(8)  X(9)  \
+  X(10) X(11) X(12) X(13) X(14) X(15) X(16) X(17) X(18) X(19) \
+  X(20) X(21) X(22) X(23) X(24) X(25) X(26) X(27) X(28) X(29)
+
+STATIC inline OPPO_MEMORY_RANGE OppoRamPrefix (UINTN Index)
+{
+  return (OPPO_MEMORY_RANGE)OPPO_RAM_PREFIX_RANGE (Index);
+}
+
 STATIC inline OPPO_MEMORY_RANGE OppoRamTail (UINTN Index)
 {
   return (OPPO_MEMORY_RANGE){0xa0600000ULL + Index * SIZE_16MB, OPPO_RAM_TAIL_BYTES};
@@ -99,7 +115,14 @@ EFI_STATUS EFIAPI OppoCheckLinuxHighMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN
 EFI_STATUS EFIAPI OppoCheckLinuxRankMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN Bytes,
                                         UINTN Stride, UINT32 Version, BOOLEAN Pinned);
 
-#ifdef OPPO_LINUX_RANK_LAB
+/** Preserve the two complete historical placements and all 30 holes.
+    The new extents are loader-owned until the release and then conventional. */
+EFI_STATUS EFIAPI OppoCheckLinuxPrefixMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN Bytes,
+                                          UINTN Stride, UINT32 Version, BOOLEAN Pinned);
+
+#if defined (OPPO_LINUX_PREFIX_LAB)
+#define OppoCheckPinnedLinuxMap  OppoCheckLinuxPrefixMap
+#elif defined (OPPO_LINUX_RANK_LAB)
 #define OppoCheckPinnedLinuxMap  OppoCheckLinuxRankMap
 #else
 #define OppoCheckPinnedLinuxMap  OppoCheckLinuxHighMap

@@ -92,6 +92,44 @@ def rank_accounting(lines):
     return data
 
 
+def prefix_accounting(lines):
+    """Keep rank accounting and count all EFI descriptors inside the mandatory gaps."""
+    if len(lines) != 12 or any(len(line) > 30 for line in lines):
+        raise ValueError('Expected twelve prefix rows of at most thirty columns')
+    match = re.fullmatch(r'(RANK \d+ HOLD \d+) G (\d+)', lines[7], re.ASCII)
+    if not match or not lines[0].startswith('LINUX PREFIX KIB '):
+        raise ValueError('Missing prefix identity or fence count')
+    coverage = int(match[2])
+    if coverage > 14208 or coverage % 4:
+        raise ValueError('Unexpected fence descriptor coverage')
+    normalized = list(lines)
+    normalized[0] = lines[0].replace('LINUX PREFIX KIB ', 'LINUX RANK KIB ', 1)
+    normalized[7] = match[1]
+    return dict(rank_accounting(normalized), fence_coverage_kib=coverage)
+
+
+def check_phone_prefix(lines):
+    """Require a complete extension relative to the physical rank run."""
+    data = prefix_accounting(lines)
+    expected = dict(ssmr_reserved_kib=409600, sspm_fixed_kib=1024, sspm_band_kib=0, tail_efi_kib=317440,
+                    cma_reach_union_kib=0, prefix_efi_kib=182400, split_efi_kib=0, rank_efi_kib=262144,
+                    rank_held_kib=0, high_absent_kib=0, high_held_kib=0, cma_kib=65536, swiotlb_kib=65536,
+                    fence_coverage_kib=0, residual_kib=0, efi_low_kib=1449920 + 182400,
+                    efi_high_kib=2717892, present_kib=4307356 + 182400)
+    if (any(data[k] != v for k, v in expected.items()) or
+            data['high_gap_kib'] not in (98304, 98296) or
+            (data['high_other_kib'] and (data['high_other_type'] != 9 or data['high_other_count'] != 1 or
+                                          data['high_other_attributes'] != '0x0000000000000009'))):
+        raise ValueError(f'Unexpected CPH2205 prefix map: {data}')
+    data['delta_rank_control_kib'] = data['memtotal_kib'] - 3971340
+    data['delta_efi_low_kib'] = data['efi_low_kib'] - 1449920
+    data['delta_efi_high_kib'] = data['efi_high_kib'] - 2717892
+    data['android_gap_kib'] = 5746096 - data['memtotal_kib']
+    if not 0 < data['delta_rank_control_kib'] <= 182400:
+        raise ValueError('Unexpected gain over rank control')
+    return data
+
+
 def check_phone_rank(lines):
     """Compare an actual rank run with the separate measured high control."""
     data = rank_accounting(lines)
@@ -151,11 +189,12 @@ if __name__ == '__main__':
     mode.add_argument('--high', action='store_true', help='require the entire 96 MiB high extension')
     mode.add_argument('--observe-high', action='store_true',
                       help='compare measured high totals and report unclassified coverage without certifying it')
+    mode.add_argument('--prefix', action='store_true', help='check 30 guarded intervals against the rank lab')
     mode.add_argument('--rank', action='store_true', help='check the full second-rank window against the high lab')
     args = parser.parse_args()
     try:
         lines = sys.stdin.read().splitlines()
-        counters = (check_phone_rank(lines) if args.rank else
+        counters = (check_phone_prefix(lines) if args.prefix else check_phone_rank(lines) if args.rank else
                     check_phone_control(lines, high=args.high, observe_high=args.observe_high))
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc

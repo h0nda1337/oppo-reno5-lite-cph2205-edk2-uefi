@@ -13,17 +13,18 @@ import subprocess
 import tempfile
 
 from test_ram_handoff_qemu import read_guest_report
-from linux_ram_accounting import accounting, rank_accounting
+from linux_ram_accounting import accounting, prefix_accounting, rank_accounting
 
 ROOT = Path(__file__).resolve().parents[1]
 SPLIT_KIB = {'withheld': 0, 'pilot': 143304, 'full': 322372}
 PREFIX_KIB = {'control': 0, 'expanded': 182400, 'combined': 182400 + 322372}
 RANK_KIB = {'rank-withheld': 0, 'rank-half': 131072, 'rank-full': 262144}
+GUARDED_KIB = {'guard-control': 0, 'guard-half': 91200, 'guard-full': 182400}
 HIGH_KIB = {'high-withheld': 0, 'high-half': 49152, 'high-full': 98304}
 
 
 def build_reservation_fixture(work, size_mib, executable, fence_candidates=False, reserve_first_tail=False,
-                              split_band=False, prefixes=False, high_gap=False, rank=False, cma_loader=False):
+                              split_band=False, prefixes=False, high_gap=False, rank=False, cma_loader=False, guarded=False):
     headers = Path(os.environ.get('EDK2_HEADERS', ROOT / 'third_party/edk2')) / 'MdePkg/Include'
     obj = work / 'reserve.obj'
     subprocess.run(['clang', '--target=aarch64-w64-windows-gnu', '-std=gnu11', '-ffreestanding',
@@ -33,7 +34,7 @@ def build_reservation_fixture(work, size_mib, executable, fence_candidates=False
                     f'-DTEST_RESERVE_FIRST_TAIL={int(reserve_first_tail)}',
                     f'-DTEST_SPLIT_BAND={int(split_band)}', f'-DTEST_PREFIX_MIB={int(prefixes)}',
                     f'-DTEST_HIGH_GAP={int(high_gap or rank)}', f'-DTEST_RANK={int(rank)}',
-                    f'-DTEST_CMA_LOADER={int(cma_loader)}',
+                    f'-DTEST_CMA_LOADER={int(cma_loader)}', f'-DTEST_RANK_PREFIXES={int(guarded)}',
                     '-I', str(headers), '-I', str(headers / 'AArch64'),
                     '-I', str(ROOT / 'OppoReno5LitePkg/Include'), '-c',
                     str(ROOT / 'scripts/qemu-hardware/ssmr-reservation.c'), '-o', str(obj)], check=True)
@@ -77,12 +78,14 @@ def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, r
             tails=False, split_band=None, *, high_media=False, smp=2):
     if smp not in (2, 8):
         raise ValueError('Use a 2 or 8 CPU guest')
-    rank = split_band in RANK_KIB
+    guarded = split_band in GUARDED_KIB
+    rank = guarded or split_band in RANK_KIB
     high_gap = split_band in HIGH_KIB
     if high_media and not high_gap:
         raise ValueError('Dedicated HIGH media require the high interval comparison')
     prefixes = rank or high_gap or split_band in PREFIX_KIB
-    layouts = RANK_KIB if rank else HIGH_KIB if high_gap else PREFIX_KIB if prefixes else SPLIT_KIB
+    layouts = (GUARDED_KIB if guarded else RANK_KIB if rank else HIGH_KIB if high_gap else
+               PREFIX_KIB if prefixes else SPLIT_KIB)
     if split_band is not None and memory < 6144:
         raise ValueError('Split band needs at least 6144 MiB for the high SSMR reservation and firmware')
     if split_band is not None and (split_band not in layouts or not tails or reserve_mib != 400 or
@@ -102,19 +105,21 @@ def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, r
     with tempfile.TemporaryDirectory(prefix='linux-ram-') as tmp:
         work = Path(tmp)
         esp = work / 'esp'
-        folder = Path('EFI/OPPO') / ('RANK' if rank else 'HIGH' if high_media else 'TAILS' if tails else 'RAMLAB')
+        folder = Path('EFI/OPPO') / ('PREFIX' if guarded else 'RANK' if rank else 'HIGH' if high_media else
+                                    'TAILS' if tails else 'RAMLAB')
         dest = esp / folder
         dest.mkdir(parents=True)
         for filename in ('LINUX.EFI', 'INITRD.GZ'):
             shutil.copyfile(media / folder / filename, dest / filename)
-        profile = ('OPPO_LINUX_RANK' if rank else 'OPPO_LINUX_HIGH' if high_media else
+        profile = ('OPPO_LINUX_PREFIX' if guarded else 'OPPO_LINUX_RANK' if rank else
+                   'OPPO_LINUX_HIGH' if high_media else
                    'OPPO_LINUX_TAIL' if tails else 'OPPO_LINUX_RAM')
         command = 'fs0:' + setting(profile + '_PATH') + ' ' + setting(profile + '_OPTIONS')
         comparison = {}
         if reserve_mib or reserve_first_tail:
             fixture = esp / 'RESERVE.EFI'
             build_reservation_fixture(work, reserve_mib or 0, fixture, fence_candidates, reserve_first_tail,
-                                      split_band is not None, prefixes, high_gap, rank)
+                                      split_band is not None, prefixes, high_gap, rank, guarded=guarded)
             option = ''
             if split_band is not None:
                 option = ' ' + str(tuple(layouts).index(split_band))
@@ -141,9 +146,11 @@ def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, r
                 print(serial.read_text(errors='replace')[-1200:])
             raise
         if prefixes:
-            counters = rank_accounting(lines) if rank else accounting(lines)
+            counters = prefix_accounting(lines) if guarded else rank_accounting(lines) if rank else accounting(lines)
             check_candidate_counts(memory, counters, fence_candidates, reserve_first_tail)
-            if rank:
+            if guarded:
+                check_guarded_layout(memory, split_band, counters)
+            elif rank:
                 check_rank_layout(memory, split_band, counters)
             elif high_gap:
                 check_high_layout(memory, split_band, counters)
@@ -204,12 +211,14 @@ def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, r
 
 
 def check_prefix_layout(memory, mode, counters, *, high_withheld=0, low_withheld=0):
+    guarded = mode in GUARDED_KIB
+    gain = GUARDED_KIB[mode] if guarded else PREFIX_KIB[mode]
     # All 32 prefixes start withheld. The last two stay withheld in every guest.
     expected = dict(ssmr_reserved_kib=409600, sspm_fixed_kib=1024, sspm_band_kib=524288,
                     tail_efi_kib=317440, cma_reach_union_kib=0,
-                    prefix_efi_kib=0 if mode == 'control' else 182400,
+                    prefix_efi_kib=gain if guarded else (0 if mode == 'control' else 182400),
                     split_efi_kib=322372 if mode == 'combined' else 0)
-    low_bound = (3072 - 512 - 1 - 32 * 6) * 1024 + PREFIX_KIB[mode] - low_withheld
+    low_bound = (3072 - 512 - 1 - 32 * 6) * 1024 + gain - low_withheld
     high_bound = (memory - 3072 - 400) * 1024 - high_withheld
     if (any(counters[k] != v for k, v in expected.items()) or
             not 0 <= low_bound - counters['efi_low_kib'] < 32 * 1024 or
@@ -238,6 +247,14 @@ def check_rank_layout(memory, mode, counters):
     check_prefix_layout(memory, 'control', counters, low_withheld=withheld)
 
 
+def check_guarded_layout(memory, mode, counters):
+    expected = dict(rank_efi_kib=262144, rank_held_kib=0, high_gap_kib=98304, high_held_kib=0,
+                    high_other_kib=0, high_absent_kib=0, rank_unclassified_kib=0, fence_coverage_kib=14208)
+    if any(counters.get(k) != v for k, v in expected.items()):
+        raise ValueError(f'Unexpected guarded layout in {mode}: {counters}')
+    check_prefix_layout(memory, mode, counters)
+
+
 def compare_layouts(layouts, *args, high_media=False, smp=2):
     """Keep all inputs identical except for the EFI reservation fixture's mode."""
     options = {'high_media': True} if high_media else {}
@@ -253,7 +270,7 @@ def compare_layouts(layouts, *args, high_media=False, smp=2):
             raise ValueError(f'Changed measurement inputs in {mode}')
         stable = ('cma_kib', 'ssmr_reserved_kib', 'tail_efi_kib', 'cma_reach_union_kib',
                   'sspm_fixed_kib', 'sspm_band_kib')
-        if layouts is PREFIX_KIB or layouts is HIGH_KIB or layouts is RANK_KIB:
+        if layouts is PREFIX_KIB or layouts is HIGH_KIB or layouts is RANK_KIB or layouts is GUARDED_KIB:
             stable += ('initrd_freed_kib', 'init_freed_kib', 'swiotlb_kib')
         for key in stable:
             if result[key] != control[key]:
@@ -267,7 +284,7 @@ def compare_layouts(layouts, *args, high_media=False, smp=2):
         low_delta, high_delta = result['delta_efi_low_kib'], result['delta_efi_high_kib']
         if layouts is HIGH_KIB:
             exact = low_delta == 0 and high_delta == layouts[mode]
-        elif layouts is RANK_KIB:
+        elif layouts is RANK_KIB or layouts is GUARDED_KIB:
             exact = low_delta == layouts[mode] and high_delta == 0
         else:
             exact = low_delta == layouts[mode] and high_delta in (-4, 0, 4)
@@ -294,6 +311,8 @@ if __name__ == '__main__':
                         help='compare withholding the low 512 MiB band with 28 and 63 exposed pieces')
     choices.add_argument('--compare-prefixes', action='store_true',
                          help='use accounting media to compare 31 tails, extended tails and the combined map')
+    choices.add_argument('--compare-guarded', action='store_true',
+                         help='keep rank and high RAM and compare 0, 15 and 30 guarded prefixes')
     choices.add_argument('--compare-rank', action='store_true',
                          help='keep the high extension and compare 0, 128 and 256 MiB at the start of rank 1')
     choices.add_argument('--compare-high-gap', action='store_true',
@@ -310,7 +329,9 @@ if __name__ == '__main__':
                args.fence_candidates, args.reserve_first_tail, args.tails)
     if args.high_media and not args.compare_high_gap:
         parser.error('--high-media requires --compare-high-gap')
-    if args.compare_rank:
+    if args.compare_guarded:
+        results = compare_layouts(GUARDED_KIB, *options, smp=args.smp)
+    elif args.compare_rank:
         results = compare_layouts(RANK_KIB, *options, smp=args.smp)
     elif args.compare_high_gap:
         results = compare_layouts(HIGH_KIB, *options, high_media=args.high_media, smp=args.smp)

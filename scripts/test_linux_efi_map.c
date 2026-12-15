@@ -22,6 +22,36 @@ static int parse(const char *entries, struct linux_efi_kib *report)
 int main(void)
 {
     struct linux_efi_kib map;
+#ifdef HAVE_PREFIX_REPORT
+    const char *bad[] = {"Conventional|WB", "Loader Data|WB", "Reserved|RUN|WB",
+                         "MMIO|UC", "ACPI Reclaim|WB", "Boot Data|WB"};
+    for (unsigned int i = 0; i < 32; i++) {
+        unsigned int base = 0xa0000000u + i * 0x1000000u;
+        unsigned int size = i < 30 ? 0x10000 : 0x600000;
+        char entry[160];
+        snprintf(entry, sizeof(entry), "efi: 0x%x-0x%x [Reserved|WB]\n", base, base + size - 1);
+        assert(!parse(entry, &map) && map.fence_coverage == size / 1024);
+        for (size_t j = 0; j < sizeof(bad) / sizeof(bad[0]); j++) {
+            unsigned int pages[] = {base, base + size / 2, base + size - 0x1000};
+            for (size_t k = 0; k < 3; k++) {
+                unsigned int page = pages[k];
+                snprintf(entry, sizeof(entry), "efi: 0x%x-0x%x [%s]\n", page, page + 4095, bad[j]);
+                assert(parse(entry, &map) < 0);
+            }
+        }
+        if (i < 30) {
+            snprintf(entry, sizeof(entry), "efi: 0x%x-0x%x [Conventional|WB]\n",
+                     base + size, base + 0xffffff);
+            assert(!parse(entry, &map) && !map.fence_coverage);
+            assert(map.prefix_efi == 6080 && map.tail_efi == 10240);
+        }
+    }
+    assert(!parse("efi: 0x80000000-0xa000ffff [Reserved|WB]\n"
+                  "efi: 0xbe000000-0xbe5fffff [Reserved|UC]\n"
+                  "efi: 0xbf000000-0xbf5fffff [Reserved|WB]\n", &map));
+    assert(map.fence_coverage == 12352 && map.sspm_band == 524288);
+    puts("Linux EFI map: 32 fences, 576 forbidden descriptors, contiguous tails.");
+#else
     // Board geometry. Split and extend beyond both edges of the fixed
     // reservation. Leave the band empty with descriptors on either side.
     assert(!parse("efi: 0x7fb40000-0x7fbc0fff [Reserved|UC]\n"
@@ -91,6 +121,7 @@ int main(void)
     assert(!parse("efi: 0xb8000000-0xd0001fff [Conventional|RUN|WB]\n", &map));
     assert(!map.rank_efi && !map.rank_held && !map.high_other && !map.high_count);
 
+#endif
     // Never accept overlapping entries that would double-count coverage.
     assert(parse("efi: 0x7fac0000-0x7fb3ffff [Reserved|WB]\n"
                  "efi: 0x7fac0000-0x7fb3ffff [Reserved|WB]\n", &map) < 0);

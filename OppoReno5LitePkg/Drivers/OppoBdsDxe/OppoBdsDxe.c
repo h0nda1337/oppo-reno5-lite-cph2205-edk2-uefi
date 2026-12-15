@@ -34,7 +34,10 @@ STATIC UINT32 DeadlineSeconds (VOID)
 
 STATIC BOOLEAN LabIdentityValid (VOID)
 {
-#if defined (OPPO_LINUX_RANK_LAB)
+#if defined (OPPO_LINUX_PREFIX_LAB)
+  STATIC CONST volatile CHAR8 PrefixIdentity[] = "OPPO_BDS_LINUX_PREFIX_PIN_V1";
+  if (PrefixIdentity[0] != 'O' || !FeaturePcdGet (PcdNativeLinuxTailLab)) return FALSE;
+#elif defined (OPPO_LINUX_RANK_LAB)
   STATIC CONST volatile CHAR8 RankIdentity[] = "OPPO_BDS_LINUX_RANK_PIN_V1";
   if (RankIdentity[0] != 'O' || !FeaturePcdGet (PcdNativeLinuxTailLab)) return FALSE;
 #elif defined (OPPO_LINUX_HIGH_LAB)
@@ -264,7 +267,9 @@ STATIC VOID EFIAPI Entry (EFI_BDS_ARCH_PROTOCOL *This)
 #ifndef OPPO_LINUX_HIGH_LAB
     BOOLEAN GapsOnly = FeaturePcdGet (PcdNativeRamGapLab);
 #endif
-#ifdef OPPO_LINUX_RANK_LAB
+#if defined (OPPO_LINUX_PREFIX_LAB)
+    CONST UINT64 Rank = OPPO_RANK_WINDOW_SIZE + OPPO_RAM_PREFIX_COUNT * OPPO_RAM_PREFIX_BYTES;
+#elif defined (OPPO_LINUX_RANK_LAB)
     CONST UINT64 Rank = OPPO_RANK_WINDOW_SIZE;
 #else
     CONST UINT64 Rank = 0;
@@ -274,7 +279,11 @@ STATIC VOID EFIAPI Entry (EFI_BDS_ARCH_PROTOCOL *This)
     CONST CHAR8 *Error = LinuxTails ? OppoCheckLinuxRamExclusions (gST, &Sweep.LastAddress) : NULL;
 #ifdef OPPO_LINUX_HIGH_LAB
     CONST UINT64 High = OPPO_HIGH_GAP_SIZE;
+#ifdef OPPO_LINUX_PREFIX_LAB
+    CONST CHAR8 *Label = "RAM PREFIX";
+#else
     CONST CHAR8 *Label = Rank ? "RAM RANK" : "RAM HIGH";
+#endif
     if (!Error) Error = OppoVerifyRamHigh (gST, Plan, &Sweep);
 #else
     CONST UINT64 High = 0;

@@ -52,6 +52,23 @@ class NativeProbeTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     validate_lab(b'', b'', bad)
 
+    def test_prefix_manifest_requires_only_the_prefix_profile(self):
+        manifest = dict(purpose='native-dxe-shell-lab', probe_only=False, kernel_transport='gzip',
+                        bootshim_used=False, reset_request_after_seconds=1800, sd_acpi_boot_lab=True,
+                        os_lk_ram_lab=True, sd_linux_ram_lab=True, sd_linux_tail_lab=True,
+                        sd_linux_high_lab=False, sd_linux_rank_lab=False, sd_linux_prefix_lab=True)
+        raw = linux_tail_fixture(prefix=True)
+        with patch('prepare_native_lab.validate_transport', side_effect=lambda s, c, m, v: v(raw)):
+            validate_lab(b'', b'', manifest)
+            for key, value in (('sd_linux_prefix_lab', False), ('sd_linux_prefix_lab', 1),
+                               ('sd_linux_tail_lab', False), ('sd_linux_rank_lab', True),
+                               ('sd_linux_high_lab', True), ('reset_request_after_seconds', 300)):
+                with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                    validate_lab(b'', b'', manifest | {key: value})
+            for raw in (linux_tail_fixture(), linux_tail_fixture(high=True), linux_tail_fixture(rank=True)):
+                with self.assertRaises(ValueError):
+                    validate_lab(b'', b'', manifest)
+
     def test_rank_manifest_requires_its_own_profile_and_binding(self):
         manifest = dict(purpose='native-dxe-shell-lab', probe_only=False, kernel_transport='gzip',
                         bootshim_used=False, reset_request_after_seconds=1800, sd_acpi_boot_lab=True,

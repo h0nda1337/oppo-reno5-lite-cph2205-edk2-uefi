@@ -50,7 +50,24 @@ cat > "$out/synthetic.dts" <<'DTS'
     wifi@18000000 {
       compatible = "mediatek,wifi"; memory-region = <&wifi_pool>;
     };
+    infra: clock-reset-controller@10001000 {
+      compatible = "mediatek,common-infracfg_ao", "mediatek,infracfg_ao", "mediatek,mt6779-infracfg_ao",
+                   "syscon", "simple-mfd";
+      reg = <0 0x10001000 0 0x1000>; #clock-cells = <1>;
+    };
+    spm@10006000 { compatible = "mediatek,spm"; reg = <0 0x10006000 0 0x1000>; };
+    pwr: scpsys@10006000 {
+      compatible = "mediatek,mt6779-scpsys";
+      reg = <0 0x10001000 0 0x1000>, <0 0x10006000 0 0x1000>, <0 0x1020e000 0 0x1000>,
+            <0 0x10000000 0 0x1000>, <0 0x14019000 0 0x1000>;
+      #power-domain-cells = <1>; #clock-cells = <1>;
+    };
     consys@18002000 {
+      clocks = <&pwr 2>, <&infra 102>; clock-names = "conn", "ccif";
+      reg = <0 0x18002000 0 0x3000>, <0 0x10007000 0 0x100>, <0 0x10001000 0 0x1000>,
+            <0 0x10006000 0 0x1000>, <0 0x18007000 0 0x1000>, <0 0x180b1000 0 0x1000>,
+            <0 0x180a3000 0 0x1000>, <0 0x180a5000 0 0x800>, <0 0x180c1000 0 0x1000>,
+            <0 0 0 0>, <0 0x1024c000 0 0x40>, <0 0x10003000 0 0x1000>;
       compatible = "mediatek,mt6779-consys"; status = "okay"; memory-region = <&consys_pool>;
     };
   };
@@ -107,7 +124,7 @@ ssmr {
 };
 DTS
 # LK writes the two disabled DSP statuses as eight raw bytes without a NUL.
-dtc -Wno-unit_address_vs_reg -Wno-status_is_string -I dts -O dtb "$out/synthetic.dts" -o "$out/synthetic.dtb"
+dtc -Wno-unique_unit_address -Wno-unit_address_vs_reg -Wno-status_is_string -I dts -O dtb "$out/synthetic.dts" -o "$out/synthetic.dtb"
 edk2="${EDK2_HEADERS:?Set EDK2_HEADERS to reviewed EDK2 sources}"
 flags=(-std=c11 -Wall -Wextra -Werror -fshort-wchar -DOPPO_HOST_SSPM_PROJECTION -DOPPO_LK_CONSUMER_INVENTORY
   -I"$edk2/MdePkg/Include" -IOppoReno5LitePkg/Include)
@@ -124,6 +141,9 @@ gcc "${flags[@]}" -I"$edk2/MdePkg/Include/X64" -DNO_MSABI_VA_FUNCS -g -O1 -fsani
 gcc "${flags[@]}" -I"$edk2/MdePkg/Include/X64" -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer \
   scripts/test_linux_efi_map.c "$libs/OppoMemoryPlanLib/OsMemoryMap.c" -o "$out/linux-efi-map"
 "$out/linux-efi-map"
+gcc "${flags[@]}" -I"$edk2/MdePkg/Include/X64" -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer \
+  -DHAVE_PREFIX_REPORT scripts/test_linux_efi_map.c "$libs/OppoMemoryPlanLib/OsMemoryMap.c" -o "$out/linux-prefix-map"
+"$out/linux-prefix-map"
 aarch64-linux-gnu-gcc "${flags[@]}" -I"$edk2/MdePkg/Include/AArch64" -O2 -mstrict-align \
   -static "${sources[@]}" -o "$out/arm64"
 qemu-aarch64 "$out/arm64" "$out/synthetic.dtb" "$@"
