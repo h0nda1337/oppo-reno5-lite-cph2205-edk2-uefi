@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: BSD-2-Clause
-"""CPH2205 control and 6400 MiB AAVMF prefix comparison."""
+"""Physical CPH2205 control and independent AAVMF memory comparisons."""
+import json
 from pathlib import Path
 import unittest
 from unittest.mock import patch
 
 from linux_ram_accounting import accounting, check_phone_control
-from test_linux_ram_screen import PREFIX_KIB, check_prefix_layout, compare_layouts, measure
+from test_linux_ram_screen import (HIGH_KIB, PREFIX_KIB, check_high_layout, check_prefix_layout,
+                                  compare_layouts, measure)
 
 
 def rows(mode='control'):
@@ -35,7 +37,74 @@ def comparison(**changes):
         return compare_layouts(PREFIX_KIB)['runs']
 
 
+def high_rows(mode):
+    gain = HIGH_KIB[mode]
+    held = 98304 - gain
+    lines = rows()
+    lines[1] = f'EFI LOW 2423808 HIGH {2989544 - held}'
+    lines[2] = f'EFI TOTAL {5413352 - held} GAP {gain}'
+    lines[3] = f'MEMTOTAL {5186552 - held} CMA 65536'
+    lines[8] += f' HELD {held}'
+    lines[9] = f'BOOT RESERVED {1370512 + held}'
+    return lines
+
+
 class AccountingTests(unittest.TestCase):
+    def test_recorded_high_sweeps(self):
+        path = Path(__file__).resolve().parents[1] / 'evidence/linux-ram-high-gap-qemu-2026-12-14.json'
+        record = json.loads(path.read_text(encoding='ascii'))
+        for mib in (6400, 7168):
+            runs = record['by_guest_mib'][str(mib)]
+            self.assertEqual(runs.keys(), HIGH_KIB.keys())
+            for mode, data in runs.items():
+                check_high_layout(mib, mode, data)
+                self.assertEqual(data['memtotal_kib'], data['present_kib'] - data['boot_reserved_kib']
+                                 + data['initrd_freed_kib'] + data['init_freed_kib'])
+                measured = {'high-withheld': 0, 'high-half': 49056, 'high-full': 98112}
+                self.assertEqual(data['delta_memtotal_kib'], measured[mode])
+
+            def sample(*, split_band):
+                return dict(runs[split_band], inputs=record['inputs'])
+
+            with patch('test_linux_ram_screen.measure', side_effect=sample):
+                self.assertEqual(compare_layouts(HIGH_KIB)['runs'], runs)
+
+    def test_high_controls(self):
+        def sample(*, split_band):
+            data = accounting(high_rows(split_band))
+            check_high_layout(6400, split_band, data)
+            return dict(data, inputs={'AAVMF': 'same'})
+
+        with patch('test_linux_ram_screen.measure', side_effect=sample):
+            runs = compare_layouts(HIGH_KIB)['runs']
+        for mode, gain in HIGH_KIB.items():
+            self.assertEqual(runs[mode]['delta_efi_low_kib'], 0)
+            self.assertEqual(runs[mode]['delta_efi_high_kib'], gain)
+            self.assertEqual(runs[mode]['delta_memtotal_kib'], gain)
+        for key in ('high_gap', 'high_held', 'efi_high', 'ssmr_reserved', 'prefix_efi', 'split_efi'):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                check_high_layout(6400, 'high-half', runs['high-half'] | {key + '_kib': 4})
+        for moved in (0, 4):
+            def changed(*, split_band):
+                data = sample(split_band=split_band)
+                if split_band == 'high-half':
+                    data['efi_low_kib'] += moved
+                    data['efi_high_kib'] -= 4
+                    data['efi_total_kib'] += moved - 4
+                return data
+
+            with patch('test_linux_ram_screen.measure', side_effect=changed), self.assertRaises(ValueError):
+                compare_layouts(HIGH_KIB)
+
+    def test_high_counters_are_paired_and_bounded(self):
+        lines = high_rows('high-full')
+        for index, value in [(2, rows()[2]), (8, rows()[8]), (8, 'PRESENT 6553600 HELD 4'),
+                             (2, 'EFI TOTAL 5413352 GAP 98303')]:
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                accounting(lines[:index] + [value] + lines[index + 1:])
+        with self.assertRaises(ValueError):
+            check_high_layout(6400, 'high-full', accounting(rows()))
+
     def test_cph2205_control_20261214(self):
         path = Path(__file__).resolve().parents[1] / 'evidence/linux-ram-accounting-cph2205-2026-12-14.txt'
         counters = check_phone_control(path.read_text(encoding='ascii').splitlines())
@@ -48,6 +117,13 @@ class AccountingTests(unittest.TestCase):
         self.assertEqual(counters['delta_previous_tails_kib'], 0)
         self.assertEqual(counters['android_gap_kib'], 2128356)
         self.assertEqual(counters['residual_kib'], 0)
+        lines = path.read_text(encoding='ascii').splitlines()
+        lines[2] += ' GAP 0'
+        lines[8] += ' HELD 0'
+        self.assertEqual(check_phone_control(lines)['memtotal_kib'], 3617740)
+        for index in (2, 8):
+            with self.assertRaises(ValueError):
+                check_phone_control(lines[:index] + [lines[index][:-1] + '4'] + lines[index + 1:])
 
     def test_synthetic_phone_geometry_is_distinct_from_virt(self):
         # Synthetic figures for the parser, not a measurement from the board.

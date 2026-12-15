@@ -61,6 +61,17 @@ int main(void)
                   "efi: 0x1a6000000-0x1beffffff [Reserved|attr=0x8000000000000000]\n", &map));
     assert(map.sspm_fixed == 0 && map.ssmr_reserved == 0);
 
+    // Clip a coalesced range at both boundaries, keeping SSMR separate.
+    assert(!parse("efi: 0x19ffff000-0x1beffffff [Reserved|WB]\n", &map));
+    assert(!map.high_gap && map.high_held == 98304 && map.ssmr_reserved == 409600);
+    assert(!parse("efi: 0x19ffff000-0x1a2ffffff [Conventional|WB]\n"
+                  "efi: 0x1a3000000-0x1beffffff [Reserved|WB]\n", &map));
+    assert(map.high_gap == 49152 && map.high_held == 49152 && map.high == 49156);
+    assert(!parse("efi: 0x1a0000000-0x1a0000fff [Reserved|RUN|WB]\n"
+                  "efi: 0x1a0001000-0x1a0001fff [MMIO|UC]\n"
+                  "efi: 0x1a0003000-0x1a5ffffff [Boot Data|WB]\n", &map));
+    assert(map.high_gap == 98304 - 12 && !map.high_held);
+
     // Never accept overlapping entries that would double-count coverage.
     assert(parse("efi: 0x7fac0000-0x7fb3ffff [Reserved|WB]\n"
                  "efi: 0x7fac0000-0x7fb3ffff [Reserved|WB]\n", &map) < 0);

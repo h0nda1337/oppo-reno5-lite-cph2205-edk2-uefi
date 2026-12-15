@@ -129,7 +129,7 @@ static int count_map(char *log, size_t length, struct linux_efi_kib *report)
         OppoCountOsMemory(map, count * sizeof(*map), sizeof(*map), version, &totals) == EFI_SUCCESS) {
         // The validated descriptors are page-aligned, bounded and disjoint.
         UINT64 reserved = 0, tail_bytes = 0, sspm_fixed = 0, sspm_band = 0;
-        UINT64 prefix_bytes = 0, split_bytes = 0;
+        UINT64 prefix_bytes = 0, split_bytes = 0, gap = 0, held = 0;
         for (size_t i = 0; i < count; ++i) {
             UINT64 start = map[i].PhysicalStart;
             UINT64 end = start + EFI_PAGES_TO_SIZE(map[i].NumberOfPages);
@@ -138,6 +138,7 @@ static int count_map(char *log, size_t length, struct linux_efi_kib *report)
             sspm_band += overlap(start, end, OPPO_SSPM_BAND_BASE, OPPO_SSPM_BAND_BASE + OPPO_SSPM_BAND_SIZE);
             if (map[i].Type == EfiReservedMemoryType && !(map[i].Attribute & EFI_MEMORY_RUNTIME)) {
                 reserved += overlap(start, end, OPPO_SSMR_BASE, OPPO_SSMR_BASE + OPPO_SSMR_SIZE);
+                held += overlap(start, end, OPPO_HIGH_GAP_BASE, OPPO_SSMR_BASE);
                 sspm_fixed += overlap(start, end, OPPO_SSPM_FIXED_BASE, OPPO_SSPM_FIXED_BASE + OPPO_SSPM_FIXED_SIZE);
                 continue;
             }
@@ -146,6 +147,8 @@ static int count_map(char *log, size_t length, struct linux_efi_kib *report)
             OPPO_OS_MEMORY_TOTALS entry;
             if (OppoCountOsMemory(&map[i], sizeof(*map), sizeof(*map), version, &entry) != EFI_SUCCESS)
                 goto done;
+            if (entry.HighBytes)
+                gap += overlap(start, end, OPPO_HIGH_GAP_BASE, OPPO_SSMR_BASE);
             if (!entry.LowBytes)
                 continue;
             for (UINTN j = 0; j < OPPO_RAM_TAIL_COUNT; ++j) {
@@ -163,6 +166,7 @@ static int count_map(char *log, size_t length, struct linux_efi_kib *report)
         struct linux_efi_kib result = {.low = totals.LowBytes >> 10, .high = totals.HighBytes >> 10,
                                        .ssmr_reserved = reserved >> 10, .tail_efi = tail_bytes >> 10,
                                        .prefix_efi = prefix_bytes >> 10, .split_efi = split_bytes >> 10,
+                                       .high_gap = gap >> 10, .high_held = held >> 10,
                                        .sspm_fixed = sspm_fixed >> 10, .sspm_band = sspm_band >> 10};
         project_candidates(map, count, &result);
         *report = result;

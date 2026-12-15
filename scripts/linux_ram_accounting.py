@@ -24,6 +24,10 @@ def accounting(lines):
     """Report the signed residual even if the known releases do not explain it."""
     data = {}
     for (pattern, labels), line in zip(PATTERNS, lines, strict=True):
+        if labels == ('efi_total',) and ' GAP ' in line:
+            pattern, labels = r'EFI TOTAL (\d+) GAP (\d+)', ('efi_total', 'high_gap')
+        if labels == ('present',) and 'high_gap' in data:
+            pattern, labels = r'PRESENT (\d+) HELD (\d+)', ('present', 'high_held')
         match = re.fullmatch(pattern, line, re.ASCII)
         if not match:
             raise ValueError(f'Unexpected Linux accounting row: {line!r}')
@@ -33,6 +37,8 @@ def accounting(lines):
     reserved, pool = data['boot_reserved'], data['swiotlb']
     freed = data['initrd_freed'] + data['init_freed']
     if (any(value % 4 or value > present for value in data.values()) or
+            data.get('high_gap', 0) + data.get('high_held', 0) > 98304 or
+            data.get('high_gap', 0) > data['efi_high'] or
             data['efi_low'] + data['efi_high'] != efi or not 0 < data['cma'] <= total <= efi or
             not 0 < pool <= reserved - freed or not min(data['initrd_freed'], data['init_freed']) or
             reserved + data['cma'] >= present or data['sspm_fixed'] > 1024 or data['sspm_band'] > 524288 or
@@ -55,6 +61,7 @@ def check_phone_control(lines):
     # Each side of 4 GiB contains at most 3 GiB on this board. The fixed
     # reservation and absent band are below it and SSMR is above it.
     if (any(data[k] != v for k, v in expected.items()) or
+            data.get('high_gap_kib', 0) or data.get('high_held_kib', 0) or
             not 0 < data['efi_high_kib'] <= (3072 - 400) * 1024 or
             data['efi_low_kib'] > (3072 - 512 - 1) * 1024 or data['present_kib'] > 6144 * 1024):
         raise ValueError(f'Unexpected CPH2205 control map: {data}')

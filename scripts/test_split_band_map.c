@@ -5,6 +5,7 @@
 #define TEST_RESERVE_FIRST_TAIL 0
 #define TEST_SPLIT_BAND 1
 #define TEST_PREFIX_MIB 1
+#define TEST_HIGH_CHECKS 1
 #include "qemu-hardware/ssmr-reservation.c"
 #include <assert.h>
 #include <stdio.h>
@@ -139,8 +140,36 @@ static EFI_STATUS simulate(BOOLEAN test_prefixes)
   return prefixes ? ReserveMain(NULL, &system) : SplitBand(NULL, &boot, FALSE);
 }
 
+static void check_high_gap(void)
+{
+  const UINT64 base = 0x1a0000000ULL, keep = 48 * SIZE_1MB, cut = base + keep;
+  UINT64 covered = 0;
+  EFI_MEMORY_DESCRIPTOR d = {.PhysicalStart = base - EFI_PAGE_SIZE,
+                             .Type = EfiConventionalMemory, .Attribute = EFI_MEMORY_WB};
+  assert(!CheckHighGap(&d, cut + EFI_PAGE_SIZE, keep, &covered));
+  assert(!CheckHighGap(&d, cut, 0, &covered));
+  const UINT64 masks[] = {EFI_MEMORY_SP, EFI_MEMORY_NV, EFI_MEMORY_RUNTIME};
+  for (UINTN i = 0; i < ARRAY_SIZE(masks); ++i) {
+    d.Attribute = EFI_MEMORY_WB | masks[i];
+    assert(!CheckHighGap(&d, cut, keep, &covered));
+  }
+  d.Attribute = EFI_MEMORY_UC;
+  assert(!CheckHighGap(&d, cut, keep, &covered));
+  d.Attribute = EFI_MEMORY_WB;
+  assert(CheckHighGap(&d, cut, keep, &covered) && covered == keep);
+  d.PhysicalStart = cut;
+  assert(!CheckHighGap(&d, OPPO_SSMR_BASE, keep, &covered));
+  d.Type = EfiReservedMemoryType;
+  d.Attribute |= EFI_MEMORY_RUNTIME;
+  assert(!CheckHighGap(&d, OPPO_SSMR_BASE, keep, &covered));
+  d.Attribute = EFI_MEMORY_WB;
+  assert(CheckHighGap(&d, OPPO_SSMR_BASE + OPPO_SSMR_SIZE, keep, &covered));
+  assert(covered == 96 * SIZE_1MB);
+}
+
 int main(void)
 {
+  check_high_gap();
   for (int i = 0; i <= 2; i++) {
     mode[0] = '0' + i;
     mutation = Normal;

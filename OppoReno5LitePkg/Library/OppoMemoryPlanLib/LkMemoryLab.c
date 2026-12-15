@@ -362,6 +362,8 @@ STATIC EFI_STATUS EFIAPI CountConsumerPages (OPPO_MEMORY_RANGE R, VOID *Context)
 {
   OPPO_LK_CONSUMER_REVIEW *Result = Context;
   Result->ScpBytes += Intersection (R, (OPPO_MEMORY_RANGE){0x8f000000, 0x380000}).Length;
+  Result->HighGapBytes += Intersection (R, (OPPO_MEMORY_RANGE){OPPO_HIGH_GAP_BASE, OPPO_HIGH_GAP_SIZE}).Length;
+  Result->SsmrBytes += Intersection (R, (OPPO_MEMORY_RANGE){OPPO_SSMR_BASE, OPPO_SSMR_SIZE}).Length;
   OPPO_MEMORY_RANGE Part = Intersection (R, (OPPO_MEMORY_RANGE){0xa0000000, 0x1f600000});
   if (!Part.Length) return EFI_SUCCESS;
   Result->BandBytes += Part.Length;
@@ -411,6 +413,7 @@ EFI_STATUS EFIAPI OppoReviewLkConsumers (
   if (!BoardRanksMatch (&Inventory) || Inventory.LogoBufferCount != 1 ||
       Inventory.LogoBuffer.Base != 0x7e800000 || Inventory.LogoBuffer.Length != SIZE_16MB ||
       Result.ScpBytes != 0x380000 || Result.BandBytes != 502ULL * SIZE_1MB ||
+      Result.HighGapBytes != OPPO_HIGH_GAP_SIZE || Result.SsmrBytes != OPPO_SSMR_SIZE ||
       Result.GuardBytes != 30 * SIZE_64KB || Result.HistoricalBytes != 12 * SIZE_1MB ||
       Result.PrefixBytes != 182400ULL * 1024) return EFI_ACCESS_DENIED;
   *Review = Result;

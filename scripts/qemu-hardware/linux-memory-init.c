@@ -126,15 +126,15 @@ int main(int argc, char **argv)
             // Keep the old 12-row display size. Present and managed are
             // independently checked against the boot log and /proc/meminfo.
             int written = snprintf(report, sizeof(report),
-                     "LINUX RAM ACCOUNTING KIB\nEFI LOW %llu HIGH %llu\nEFI TOTAL %llu\n"
+                     "LINUX RAM ACCOUNTING KIB\nEFI LOW %llu HIGH %llu\nEFI TOTAL %llu GAP %llu\n"
                      "MEMTOTAL %llu CMA %llu\nTAIL %llu REACH %llu\n"
                      "SSMR %llu SWIOTLB %llu\nSSPM FIXED %llu BAND %llu\n"
-                     "PREFIX %llu SPLIT %llu\nPRESENT %llu\nBOOT RESERVED %llu\n"
+                     "PREFIX %llu SPLIT %llu\nPRESENT %llu HELD %llu\nBOOT RESERVED %llu\n"
                      "FREED INITRD %llu INIT %llu\nRESET IN 60 SECONDS",
-                     map.low, map.high, map.low + map.high, total, cma,
+                     map.low, map.high, map.low + map.high, map.high_gap, total, cma,
                      map.tail_efi, map.candidate_reachable, map.ssmr_reserved, map.boot.swiotlb,
                      map.sspm_fixed, map.sspm_band, map.prefix_efi, map.split_efi, zones.present,
-                     map.boot.reserved, map.boot.initrd_freed, map.boot.init_freed);
+                     map.high_held, map.boot.reserved, map.boot.initrd_freed, map.boot.init_freed);
             if (written < 0 || (size_t)written >= sizeof(report))
                 stop("FAIL RAM OUTPUT");
 #else

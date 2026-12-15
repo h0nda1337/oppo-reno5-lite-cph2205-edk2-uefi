@@ -397,6 +397,25 @@ Para reproducir el cálculo del [control físico del 14 de diciembre](HARDWARE_V
 python3 scripts/linux_ram_accounting.py < evidence/linux-ram-accounting-cph2205-2026-12-14.txt
 ```
 
+## Intervalo alto anterior a SSMR
+
+Para el [análisis de la reserva](HARDWARE_VALIDATION.md#los-96-mib-anteriores-a-ssmr), usar el FDT de recovery, el árbol de recursos y el registro de SSMR de la captura privada. `CONFIG` designa la configuración extraída del kernel original. `OPPO_TREE` apunta a una copia sin compilar del [kernel de referencia de OPPO](https://github.com/oppo-source/android_kernel_oppo_mt6779/tree/235dfa346382bc864a73f37d2753cd491a072570). La prueba requiere Clang con destino AArch64, llvm-nm y bc. Prepara las cabeceras de límites, tiempo y configuración en un directorio temporal. Sólo compila un objeto para medir los tamaños y desplazamientos definidos en las cabeceras. El informe `vmemmap_geometry` compara la colocación calculada con la reserva registrada y mantiene en cero la memoria incorporada.
+
+```sh
+python3 -B scripts/check_arm64_page_layout.py "$OPPO_TREE" "$CONFIG"
+python3 -B scripts/inspect_lk_memory.py "$DTB" "$IOMEM" --ssmr-log "$SSMR_LOG" \
+  --vmemmap-config "$CONFIG" --reference-tree "$OPPO_TREE"
+```
+
+Para la simulación independiente, generar de nuevo el medio `$accounting` del apartado anterior con los contadores `GAP` y `HELD`. El comparador exige aumentos de 0, 49 152 y 98 304 KiB en EFI alta y la misma cantidad de EFI baja en cada serie. Los controles del teléfono admiten las doce líneas históricas. Si aparecen los dos campos nuevos, ambos deben valer cero en el perfil de las 31 franjas.
+
+```sh
+for mib in 6400 7168; do
+  python3 -B scripts/test_linux_ram_screen.py "$accounting" --tails --memory-mib "$mib" \
+    --reserve-ssmr-mib 400 --fence-candidates --compare-high-gap
+done
+```
+
 ## Comprobación de conectividad y coprocesadores
 
 Las pruebas sintéticas se ejecutan desde la raíz sin conectar el teléfono. Para repetir el contraste con capturas, usar el FDT compacto de recovery en `DTB`, el árbol de recursos de Linux en `IOMEM` y los registros de arranque en `SSMR_LOG` y `LK_LOG`. El argumento opcional `--scp-log` acepta un registro independiente del controlador SCP de fábrica. Mantener estos archivos en privado.

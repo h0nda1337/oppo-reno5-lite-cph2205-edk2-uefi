@@ -410,6 +410,7 @@ static void check_consumers(UINT8 *raw, const OPPO_FDT_VIEW *view,
   assert(result.BandBytes == 514048ULL * 1024 && result.PrefixBytes == 182400ULL * 1024);
   assert(result.GuardBytes == 1920ULL * 1024 && result.HistoricalBytes == 12288ULL * 1024);
   assert(result.ScpBytes == 3584ULL * 1024);
+  assert(result.HighGapBytes == 98304ULL * 1024 && result.SsmrBytes == 409600ULL * 1024);
   assert(result.BandBytes == result.PrefixBytes + result.GuardBytes + result.HistoricalBytes + 317440ULL * 1024);
   consumers_rejected(NULL, handoff, early);
   consumers_rejected(view, NULL, early);
@@ -421,7 +422,8 @@ static void check_consumers(UINT8 *raw, const OPPO_FDT_VIEW *view,
   const UINT64 holes[] = {
     0x8f000000, 0x8f37ffff, 0xa0000000, 0xa000ffff, 0xa0010000, 0xa05fffff,
     0xa0600000, 0xbd00ffff, 0xbd5fffff, 0xbe000000, 0xbe5fffff, 0xbe600000,
-    0xbeffffff, 0xbf000000, 0xbf5fffff
+    0xbeffffff, 0xbf000000, 0xbf5fffff,
+    0x1a0000000ULL, 0x1a5ffffffULL, 0x1a6000000ULL, 0x1beffffffULL
   };
   UINT8 *lca = raw + property_offset(view, "lca_reserved_mem");
   UINT8 saved[16];

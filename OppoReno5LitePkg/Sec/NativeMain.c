@@ -486,6 +486,8 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
               Consumers.BandBytes / 1024, Consumers.PrefixBytes / 1024, Consumers.GuardBytes / 1024));
       DEBUG ((DEBUG_INFO, "LK HISTORICAL=%Lu SCP=%Lu KiB. DMA UNKNOWN\n",
               Consumers.HistoricalBytes / 1024, Consumers.ScpBytes / 1024));
+      DEBUG ((DEBUG_INFO, "LK HIGH GAP=%Lu SSMR=%Lu KiB. BOTH EXCLUDED\n",
+              Consumers.HighGapBytes / 1024, Consumers.SsmrBytes / 1024));
     }
 #endif
     DEBUG ((DEBUG_INFO, "LK END INVENTORY. NO HIGH PAGE MAPPED OR ACCESSED\n"));

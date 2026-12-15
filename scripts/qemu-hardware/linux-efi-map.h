@@ -11,6 +11,7 @@ struct linux_efi_kib {
     unsigned long long candidate_absent, candidate_reachable, tail_efi;
     unsigned long long sspm_fixed, sspm_band;
     unsigned long long prefix_efi, split_efi;
+    unsigned long long high_gap, high_held;
 #ifdef HAVE_RAM_ACCOUNTING
     struct linux_boot_kib boot;
 #endif

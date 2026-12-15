@@ -11,6 +11,9 @@
 // High CMA interval reported by the CPH2205 stock SSMR driver.
 #define OPPO_SSMR_BASE  0x1a6000000ULL
 #define OPPO_SSMR_SIZE  0x19000000ULL
+// Adjacent historical Linux reservation, inventory only.
+#define OPPO_HIGH_GAP_BASE  0x1a0000000ULL
+#define OPPO_HIGH_GAP_SIZE  (OPPO_SSMR_BASE - OPPO_HIGH_GAP_BASE)
 
 // The fixed SSPM firmware is a no-map owner. The separate low band is
 // deliberately absent from the CPH2205 Linux tails diagnostic.
@@ -135,6 +138,8 @@ typedef struct {
   UINT64 GuardBytes;
   UINT64 HistoricalBytes; // Union of both Wi-Fi/consys placement orders.
   UINT64 ScpBytes;        // Separate historical range below this band.
+  UINT64 HighGapBytes;    // LK free coverage only, owner unresolved.
+  UINT64 SsmrBytes;       // Remains excluded regardless of LK coverage.
 } OPPO_LK_CONSUMER_REVIEW;
 
 /** Inventory only. Match recovery device properties and LK free pages.

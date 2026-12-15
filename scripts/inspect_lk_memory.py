@@ -648,7 +648,57 @@ def released_buffer_report(nodes, owners, ranks, protected, fixed_no_map, iomem,
                 retained_owners=len(owners)-len(buffers), buffers=rows)
 
 
-def inspect(raw, iomem, ssmr_log=None, *, analyze_dynamic=False, replay=False, release_log=None, scp_log=None):
+def vmemmap_geometry(config, layout, ranks, available, iomem, ssmr):
+    """Test a 4.19 arm64 sparse_init hypothesis without admitting any RAM."""
+    required = ('CONFIG_ARM64=y', 'CONFIG_64BIT=y', 'CONFIG_ARM64_4K_PAGES=y',
+                'CONFIG_PGTABLE_LEVELS=3', 'CONFIG_SPARSEMEM=y', 'CONFIG_SPARSEMEM_VMEMMAP=y',
+                '# CONFIG_NUMA is not set')
+    lines = config.splitlines()
+    for line in required:
+        key = line.removeprefix('# ').split('=')[0].split()[0]
+        if [s for s in lines if s.startswith((key + '=', '# ' + key + ' '))] != [line]:
+            raise ValueError('Expected single-node arm64 reference configuration: ' + key)
+    expected = dict(page_struct_bytes=64, page_align_bytes=16, page_bytes=4096, section_shift=30, pmd_shift=21)
+    if (ranks != [(0x40000000, 0xc0000000), (0xc0000000, 0x1c0000000)] or
+            ssmr != (0x1a6000000, 0x1bf000000) or layout != expected):
+        raise ValueError('Changed DRAM, SSMR or reference struct page geometry')
+    entries = list(iomem_entries(iomem))
+    ram = disjoint([r for child, name, r in entries if not child and name == 'System RAM'])
+    if subtract(ram, ranks):
+        raise ValueError('Unexpected System RAM outside the two ranks')
+    # The reference uses 1 GiB sections with 4 KiB pages, aligned to a
+    # 2 MiB PMD. Multiple top-level fragments can share one section.
+    shift = layout['section_shift']
+    sections = {i for a, b in ram for i in range(a >> shift, ((b - 1) >> shift) + 1)}
+    if sections != set(range(1, 7)):
+        raise ValueError('Changed sparse section population')
+    pmd = 1 << layout['pmd_shift']
+    pages = (1 << shift) // layout['page_bytes']
+    section_map = (pages * layout['page_struct_bytes'] + pmd - 1) & -pmd
+    size = len(sections) * section_map
+    # Deliberately do not feed the unnamed child into the allocator.
+    # Only the confirmed SSMR allocation is taken out of the high window.
+    window = (1 << 32, ranks[-1][1])
+    free = merge_ranges(intersect(available, ram))
+    request = DynamicRequest('vmemmap', size, layout['page_bytes'], window)
+    plan = descending_layout(subtract(free, [ssmr]), [request])
+    if not plan:
+        raise ValueError('No contiguous high buffer')
+    predicted = dict(plan)['vmemmap']
+    envelope = (predicted[0], ssmr[1])
+    observed = [(child, name, r) for child, name, r in entries
+                if (child or name != 'System RAM') and intersect([r], [envelope])]
+    if (predicted[1] != ssmr[0] or subtract([envelope], free) or
+            observed != [(True, 'reserved', envelope)]):
+        raise ValueError('LK, predicted buffer and Linux child do not agree')
+    return dict(scope='geometry only; ownership unresolved', sections=len(sections),
+                section_map_bytes=section_map, reference_layout=layout,
+                predicted=describe([predicted])[0], predicted_kib=size >> 10,
+                adjacent_ssmr_kib=(ssmr[1] - ssmr[0]) >> 10, admitted_kib=0)
+
+
+def inspect(raw, iomem, ssmr_log=None, *, analyze_dynamic=False, replay=False, release_log=None, scp_log=None,
+            vmemmap_config=None, reference_layout=None):
     nodes = parse_fdt(raw)
     if nodes["/"]["compatible"] != b"mediatek,MT6779\0":
         raise ValueError("Unexpected platform")
@@ -718,18 +768,27 @@ def inspect(raw, iomem, ssmr_log=None, *, analyze_dynamic=False, replay=False, r
             ssmr_log, nodes["/reserved-memory/" + CMA_NAME], iomem, ranks, nodes=nodes)
         report["historical_ssmr"] = ssmr
         named_cma = (int(ssmr["base"], 16), int(ssmr["end_exclusive"], 16))
-    if analyze_dynamic:
+    if analyze_dynamic or vmemmap_config is not None:
         # An unmatched firmware reservation must suppress the new projection
         # without invalidating the original LK/SSMR inventory.
         matches = sspm_firmware_matches(nodes, owners)
         report["sspm_fixed_owner_matches"] = matches
         report["dynamic_coverage"] = dynamic_coverage(nodes, ranks, fixed_no_map, pages, named_cma,
                                                      lk_free=subtract(free, protected) if matches else None)
-    if replay or scp_log is not None:
+    if replay or scp_log is not None or vmemmap_config is not None:
         report["linux_replay"] = replay_linux(nodes, ranks, free, owners, active_fixed, fixed_no_map,
                                               [*header_reserves, dt[0], ramdisk], iomem, named_cma, pages)
         if scp_log is not None:
             report["historical_scp"] = corroborate_scp(scp_log, report["linux_replay"])
+    if vmemmap_config is not None:
+        check_recovery_tags(nodes)
+        if (named_cma is None or not report["dynamic_coverage"].get("prefixes_conditional_on_device_ownership")
+                or report["linux_replay"]["matching_layouts"] != 1):
+            raise ValueError("Need matching recovery inventory, unique replay and named SSMR log")
+        report["vmemmap_geometry"] = vmemmap_geometry(
+            vmemmap_config, reference_layout, ranks, subtract(free, protected + owners), iomem, named_cma)
+    elif reference_layout is not None:
+        raise ValueError("Supply the reference configuration for the geometry check")
     return report
 
 
@@ -743,12 +802,22 @@ def main():
                         help="Compare top-down allocation orders with the captured Linux resource tree")
     parser.add_argument("--lk-release-log", type=Path, help="Private LK log with the final mblock release sequence")
     parser.add_argument("--scp-log", type=Path, help="Check the reconstruction against the stock SCP mapping record")
+    parser.add_argument("--vmemmap-config", type=Path, help="Check the historical 4.19 sparse memory geometry")
+    parser.add_argument("--reference-tree", type=Path, help="Compile the layout probe against OPPO arm64 headers")
     args = parser.parse_args()
+    if bool(args.reference_tree) != bool(args.vmemmap_config):
+        parser.error("--reference-tree and --vmemmap-config must be supplied together")
+    config = layout = None
+    if args.reference_tree:
+        from check_arm64_page_layout import reference_layout
+        config = args.vmemmap_config.read_text()
+        layout = reference_layout(args.reference_tree, config)
     releases = args.lk_release_log.read_text(errors="replace") if args.lk_release_log else None
     log = args.ssmr_log.read_text(errors="replace") if args.ssmr_log else None
     scp = args.scp_log.read_bytes() if args.scp_log else None
     print(json.dumps(inspect(args.dtb.read_bytes(), args.iomem.read_text(), log, scp_log=scp,
-                             analyze_dynamic=args.dynamic_coverage, replay=args.replay_linux, release_log=releases), indent=2))
+                             analyze_dynamic=args.dynamic_coverage, replay=args.replay_linux, release_log=releases,
+                             vmemmap_config=config, reference_layout=layout), indent=2))
 
 
 if __name__ == "__main__":

@@ -18,10 +18,11 @@ from linux_ram_accounting import accounting
 ROOT = Path(__file__).resolve().parents[1]
 SPLIT_KIB = {'withheld': 0, 'pilot': 143304, 'full': 322372}
 PREFIX_KIB = {'control': 0, 'expanded': 182400, 'combined': 182400 + 322372}
+HIGH_KIB = {'high-withheld': 0, 'high-half': 49152, 'high-full': 98304}
 
 
 def build_reservation_fixture(work, size_mib, executable, fence_candidates=False, reserve_first_tail=False,
-                              split_band=False, prefixes=False):
+                              split_band=False, prefixes=False, high_gap=False):
     headers = Path(os.environ.get('EDK2_HEADERS', ROOT / 'third_party/edk2')) / 'MdePkg/Include'
     obj = work / 'reserve.obj'
     subprocess.run(['clang', '--target=aarch64-w64-windows-gnu', '-std=gnu11', '-ffreestanding',
@@ -30,6 +31,7 @@ def build_reservation_fixture(work, size_mib, executable, fence_candidates=False
                     f'-DTEST_FENCE_CANDIDATES={int(fence_candidates)}',
                     f'-DTEST_RESERVE_FIRST_TAIL={int(reserve_first_tail)}',
                     f'-DTEST_SPLIT_BAND={int(split_band)}', f'-DTEST_PREFIX_MIB={int(prefixes)}',
+                    f'-DTEST_HIGH_GAP={int(high_gap)}',
                     '-I', str(headers), '-I', str(headers / 'AArch64'),
                     '-I', str(ROOT / 'OppoReno5LitePkg/Include'), '-c',
                     str(ROOT / 'scripts/qemu-hardware/ssmr-reservation.c'), '-o', str(obj)], check=True)
@@ -71,8 +73,9 @@ def check_candidate_counts(memory, projection, fence_candidates, reserve_first_t
 
 def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, reserve_first_tail=False,
             tails=False, split_band=None):
-    prefixes = split_band in PREFIX_KIB
-    layouts = PREFIX_KIB if prefixes else SPLIT_KIB
+    high_gap = split_band in HIGH_KIB
+    prefixes = high_gap or split_band in PREFIX_KIB
+    layouts = HIGH_KIB if high_gap else PREFIX_KIB if prefixes else SPLIT_KIB
     if split_band is not None and memory < 6144:
         raise ValueError('Split band needs at least 6144 MiB for the high SSMR reservation and firmware')
     if split_band is not None and (split_band not in layouts or not tails or reserve_mib != 400 or
@@ -103,7 +106,7 @@ def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, r
         if reserve_mib or reserve_first_tail:
             fixture = esp / 'RESERVE.EFI'
             build_reservation_fixture(work, reserve_mib or 0, fixture, fence_candidates, reserve_first_tail,
-                                      split_band is not None, prefixes)
+                                      split_band is not None, prefixes, high_gap)
             option = ''
             if split_band is not None:
                 option = ' ' + str(tuple(layouts).index(split_band))
@@ -132,7 +135,10 @@ def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, r
         if prefixes:
             counters = accounting(lines)
             check_candidate_counts(memory, counters, fence_candidates, reserve_first_tail)
-            check_prefix_layout(memory, split_band, counters)
+            if high_gap:
+                check_high_layout(memory, split_band, counters)
+            else:
+                check_prefix_layout(memory, split_band, counters)
             return dict(guest_mib=memory, **counters, **comparison)
         if lines[0] != ('LINUX TAILS MEASURED' if tails else 'LINUX EFI RAM MEASURED'):
             raise ValueError(lines)
@@ -187,19 +193,30 @@ def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, r
                     **projection, **comparison)
 
 
-def check_prefix_layout(memory, mode, counters):
+def check_prefix_layout(memory, mode, counters, *, high_withheld=0):
     # All 32 prefixes start withheld. The last two stay withheld in every guest.
     expected = dict(ssmr_reserved_kib=409600, sspm_fixed_kib=1024, sspm_band_kib=524288,
                     tail_efi_kib=317440, cma_reach_union_kib=0,
                     prefix_efi_kib=0 if mode == 'control' else 182400,
                     split_efi_kib=322372 if mode == 'combined' else 0)
     low_bound = (3072 - 512 - 1 - 32 * 6) * 1024 + PREFIX_KIB[mode]
-    high_bound = (memory - 3072 - 400) * 1024
+    high_bound = (memory - 3072 - 400) * 1024 - high_withheld
     if (any(counters[k] != v for k, v in expected.items()) or
             not 0 <= low_bound - counters['efi_low_kib'] < 32 * 1024 or
             not 0 <= high_bound - counters['efi_high_kib'] < 32 * 1024 or
             counters['present_kib'] != memory * 1024 or counters['residual_kib'] != 0):
         raise ValueError(f'Unexpected map or unexplained accounting in {mode}: {counters}')
+
+
+def check_high_layout(memory, mode, counters):
+    gain = HIGH_KIB[mode]
+    # The low map stays at the prefix control. Account for the high
+    # exclusion when comparing against the theoretical upper bound.
+    withheld = 98304 - gain
+    if (counters.get('high_gap_kib') != gain or counters.get('high_held_kib') != withheld or
+            counters['efi_low_kib'] + counters['efi_high_kib'] != counters['efi_total_kib']):
+        raise ValueError(f'Unexpected high interval in {mode}: {counters}')
+    check_prefix_layout(memory, 'control', counters, high_withheld=withheld)
 
 
 def compare_layouts(layouts, *args):
@@ -214,7 +231,7 @@ def compare_layouts(layouts, *args):
             raise ValueError(f'Changed measurement inputs in {mode}')
         stable = ('cma_kib', 'ssmr_reserved_kib', 'tail_efi_kib', 'cma_reach_union_kib',
                   'sspm_fixed_kib', 'sspm_band_kib')
-        if layouts is PREFIX_KIB:
+        if layouts is PREFIX_KIB or layouts is HIGH_KIB:
             stable += ('initrd_freed_kib', 'init_freed_kib', 'swiotlb_kib')
         for key in stable:
             if result[key] != control[key]:
@@ -223,11 +240,14 @@ def compare_layouts(layouts, *args):
             if result[key] % 4:
                 raise ValueError(f'Non-page-aligned {key} in {mode}')
             result['delta_' + key] = result[key] - control[key]
-        # Only low RAM changes. Report any high-memory difference and
-        # allow at most one 4 KiB page outside it in the final Linux EFI map.
-        if (result['delta_efi_low_kib'] != layouts[mode] or
-                result['delta_efi_high_kib'] not in (-4, 0, 4) or
-                result['delta_efi_total_kib'] != layouts[mode] + result['delta_efi_high_kib'] or
+        # The high experiment requires exact high deltas and no low change.
+        # The earlier low experiments allow a single page of high variation.
+        low_delta, high_delta = result['delta_efi_low_kib'], result['delta_efi_high_kib']
+        if layouts is HIGH_KIB:
+            exact = low_delta == 0 and high_delta == layouts[mode]
+        else:
+            exact = low_delta == layouts[mode] and high_delta in (-4, 0, 4)
+        if (not exact or result['delta_efi_total_kib'] != low_delta + high_delta or
                 (mode != baseline and not 0 < result['delta_memtotal_kib'] <= layouts[mode])):
             raise ValueError(f'Unexpected {mode} memory delta: {runs}')
     if runs[last]['memtotal_kib'] <= runs[middle]['memtotal_kib']:
@@ -248,6 +268,8 @@ if __name__ == '__main__':
                         help='compare withholding the low 512 MiB band with 28 and 63 exposed pieces')
     choices.add_argument('--compare-prefixes', action='store_true',
                          help='use accounting media to compare 31 tails, extended tails and the combined map')
+    choices.add_argument('--compare-high-gap', action='store_true',
+                         help='keep 31 tails fixed and compare 0, 48 and 96 MiB immediately below SSMR')
     parser.add_argument('--memory-mib', type=int, default=4096)
     parser.add_argument('--reserve-ssmr-mib', type=int, help='model 0..400 MiB of EFI reserved memory')
     parser.add_argument('--fence-candidates', action='store_true',
@@ -258,7 +280,9 @@ if __name__ == '__main__':
     args = parser.parse_args()
     options = (args.media, args.memory_mib, args.code, args.reserve_ssmr_mib,
                args.fence_candidates, args.reserve_first_tail, args.tails)
-    if args.compare_prefixes:
+    if args.compare_high_gap:
+        results = compare_layouts(HIGH_KIB, *options)
+    elif args.compare_prefixes:
         results = compare_layouts(PREFIX_KIB, *options)
     elif args.compare_split_band:
         results = compare_split_band(*options)

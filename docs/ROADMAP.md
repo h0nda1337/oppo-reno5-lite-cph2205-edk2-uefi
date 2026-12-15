@@ -16,6 +16,8 @@
 
 **Avance físico del 14 de diciembre de 2026.** Linux ARM64 midió **3 617 740 KiB de RAM utilizable (63,0 % de la referencia)** en el CPH2205. El mapa EFI aportó 1 187 776 KiB por debajo de 4 GiB y 2 619 588 KiB desde esa dirección. Los 2 128 356 KiB pendientes se reparten en 1 938 732 KiB entre la referencia y el mapa EFI y 189 624 KiB entre EFI y Linux. El siguiente paso es comprobar la propiedad de más intervalos bajos en el mismo arranque. [Medición física conjunta](HARDWARE_VALIDATION.md#entrega-de-las-31-franjas-a-linux)
 
+**RAM alta en estudio.** El [análisis de los 96 MiB anteriores a SSMR](HARDWARE_VALIDATION.md#los-96-mib-anteriores-a-ssmr) sitúa en esa franja un posible bloque de metadatos de Linux. La simulación recuperó 98 112 KiB de `MemTotal` en QEMU. Antes de plantear una prueba de escritura en la placa, falta identificar la reserva en el kernel original y comprobar los propietarios activos en el arranque elegido. Los 400 MiB de SSMR se mantienen aparte.
+
 Las 31 franjas del primer banco suman 310 MiB. Linux confirmó el 12 de diciembre que los 317 440 KiB carecían de descriptor EFI. En el [perfil de control](HARDWARE_VALIDATION.md#mapa-efi-y-memtotal-en-el-mismo-arranque) se midieron 3 489 924 KiB de RAM general en EFI y 3 307 056 KiB en Linux.
 
 El primer [barrido aislado](HARDWARE_VALIDATION.md#barrido-aislado-de-las-31-franjas) verificó 313 064 KiB y dejó aparte 4 376 KiB ocupados. Una segunda prueba verificó y liberó los 317 440 KiB completos. En ese mismo arranque Linux recibió los 31 intervalos por EFI y ganó **310 684 KiB en `MemTotal`**.

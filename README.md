@@ -6,6 +6,8 @@ La fase 2 optimizará MSDC1 una vez validada la primera. Los nuevos intentos de
 WinPE y Windows 11 ARM64 quedan suspendidos hasta completar ambas fases.
 [Roadmap y criterios de aceptación](docs/ROADMAP.md)
 
+**Prueba en PC de la RAM alta.** La [reserva anterior a SSMR](docs/HARDWARE_VALIDATION.md#los-96-mib-anteriores-a-ssmr) ocupa 96 MiB. En QEMU, Linux ganó 98 112 KiB al recibir esa franja. El propietario en el CPH2205 sigue pendiente de identificación. El mapa físico permanece igual.
+
 **El OPPO ya entrega a Linux 3,450 GiB utilizables mediante EDK2.** El 14 de diciembre, Linux ARM64 arrancó desde microSD por EFI y ACPI y midió **3 617 740 KiB en `MemTotal`**, el **63,0 %** de los 5 746 096 KiB de Android de fábrica. El mapa EFI aportó 3 807 364 KiB de RAM de propósito general. El aumento respecto al [arranque de control](docs/HARDWARE_VALIDATION.md#mapa-efi-y-memtotal-en-el-mismo-arranque) fue de **303,4 MiB útiles**. [Resultados de la placa y controles de QEMU](docs/HARDWARE_VALIDATION.md#entrega-de-las-31-franjas-a-linux)
 
 **RAM en el OPPO, 8 de diciembre de 2026.** SEC leyó los dos rangos físicos que suman 6 GiB. El inventario mostró 14 bloques libres de LK, 23 reservas de propietarios y seis solicitudes dinámicas. Los valores reproducen el análisis en PC y QEMU ARM64. Después, el asignador UEFI entregó dos páginas de 4 KiB, una por debajo y otra por encima de 4 GiB. El OPPO mostró `RAM PAGE RESULT=PASS` tras verificar los patrones y liberar ambas. [Prueba de dos páginas](docs/HARDWARE_VALIDATION.md#laboratorio-de-dos-páginas-en-dxe)
