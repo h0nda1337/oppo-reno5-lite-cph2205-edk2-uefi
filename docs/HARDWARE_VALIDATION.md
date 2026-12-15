@@ -609,6 +609,21 @@ Las primeras cuatro filas suman 1 264 640 KiB. Identificar esas páginas en las 
          1 578 284 + 196 472 = 1 774 756  (Android − MemTotal de Linux)
 ```
 
+### Páginas del kernel en los extremos del segundo banco
+
+El [recuento de los 16 148 KiB](../evidence/ram-rank-edges-2026-12-15.json) procede del arranque de recovery de fábrica con traza inicial. El análisis se hizo en la PC. LK incluía ambos intervalos en sus bloques libres. En ese arranque los ocupó el kernel. Se cotejaron 254 operaciones de reserva y liberación con el árbol de recursos y el FDT, con el límite final de cada intervalo excluido.
+
+| Intervalo | Páginas de 4 KiB | Bytes en uso | Bytes por redondeo |
+| --- | ---: | ---: | ---: |
+| `0xffff6000–0x100000000` | 10 | 38 208 | 2 752 |
+| `0x1bf044000–0x1bffff000` | 4 027 | 16 490 892 | 3 700 |
+
+Debajo de 4 GiB se solicitaron 1 344 bytes desde `__alloc_memory_core_early` y otros 4 096 y 32 768 bytes desde SWIOTLB. Por encima de SSMR destacan 8 MiB de `alloc_large_system_hash`, 4 MiB de `setup_log_buf` y 2 MiB de `pcpu_dfl_fc_alloc`. Para 220 páginas consecutivas se conoce el asignador `memblock_alloc_range_nid`. La traza no identifica a su consumidor final.
+
+Se descontaron las tres páginas que se liberaron antes de contabilizar su siguiente uso. `sparse_index_alloc` recibió una y `swiotlb_init_with_tbl` recibió dos. Al redondear la unión de bytes vivos a páginas se reproducen exactamente los ocho recursos reservados. Ninguna de las 4 037 páginas quedó libre al final del recuento.
+
+La página siguiente, `0x1bffff000–0x1c0000000`, pertenece a `dramc-rk1`. Está marcada `no-map` y ya se descuenta entre las reservas fijas. El registro permite distinguir las asignaciones del kernel de esa exclusión permanente. El perfil del teléfono sigue sin publicar las dos zonas estudiadas. [Reproducción](BUILD.md#cuenta-de-la-ram-restante-y-tabla-de-sspm)
+
 ### Tabla de memoria compartida de SSPM
 
 En las copias de fábrica del CPH2205, `boot` y `recovery` contienen el mismo kernel. El [análisis de su configuración integrada y su tabla de ocho entradas](../evidence/sspm-layout-2026-12-15.json) identificó la variante de MT6779 con MET incluido. La tabla suma 5 300 224 bytes. Los 8 192 bytes de relleno se conservan dentro de los 5 184 KiB de la solicitud completa. Este relleno es independiente de los 8 KiB de ACPI de la franja alta.

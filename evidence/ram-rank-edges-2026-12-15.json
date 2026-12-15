@@ -1,0 +1,64 @@
+{
+  "scope": "One original recovery kernel boot. No additional EFI pages tested or released.",
+  "below_4g": {
+    "start": "0xffff6000",
+    "end_exclusive": "0x100000000",
+    "requests": {
+      "early_allocations": 1,
+      "paired_requests": 2
+    },
+    "allocated_bytes": {
+      "__alloc_memory_core_early": 1344,
+      "swiotlb_init": 4096,
+      "swiotlb_init_with_tbl": 32768
+    },
+    "freed_bytes": {},
+    "reused_by_bytes": {},
+    "allocated_again_bytes": 0,
+    "live_bytes": 38208,
+    "padding_bytes": 2752,
+    "pages": 10,
+    "reserved_resource_count": 2
+  },
+  "above_ssmr": {
+    "start": "0x1bf044000",
+    "end_exclusive": "0x1bffff000",
+    "requests": {
+      "range_pages": 220,
+      "paired_requests": 28
+    },
+    "allocated_bytes": {
+      "memblock_alloc_range_nid": 901120,
+      "early_init_dt_alloc_memory_arch": 881160,
+      "memory_present": 8192,
+      "sparse_index_alloc": 4096,
+      "sparse_init_nid": 768,
+      "__earlyonly_bootmem_alloc": 4096,
+      "setup_command_line": 3624,
+      "pcpu_alloc_alloc_info": 4096,
+      "pcpu_embed_first_chunk": 4096,
+      "pcpu_dfl_fc_alloc": 2097152,
+      "pcpu_setup_first_chunk": 400,
+      "pcpu_alloc_first_chunk": 3276,
+      "setup_log_buf": 4194304,
+      "alloc_large_system_hash": 8388608,
+      "swiotlb_init_with_tbl": 8192
+    },
+    "freed_bytes": {
+      "paging_init": 4096,
+      "__memblock_free_early": 8192
+    },
+    "reused_by_bytes": {
+      "sparse_index_alloc": 4096,
+      "swiotlb_init_with_tbl": 8192
+    },
+    "allocated_again_bytes": 12288,
+    "live_bytes": 16490892,
+    "padding_bytes": 3700,
+    "pages": 4027,
+    "reserved_resource_count": 6
+  },
+  "lk_free_kernel_reserved_kib": 16148,
+  "dramc_no_map_kib": 4,
+  "added_kib": 0
+}

@@ -410,6 +410,13 @@ python3 -B -m unittest discover -s scripts -p 'test_sspm_layout.py'
 
 Los dos primeros comandos requieren los archivos privados. Las pruebas públicas usan la transcripción del arranque EFI, los informes sin identificadores y entradas sintéticas. Se comprueban la partición por páginas, el residuo de la cuenta, el perfil de compilación del kernel de fábrica y los cambios de tamaño o dirección de SSPM. Los cálculos no alteran el mapa de EDK2.
 
+Para reconstruir [las asignaciones en ambos extremos del banco](HARDWARE_VALIDATION.md#páginas-del-kernel-en-los-extremos-del-segundo-banco), usar la misma captura privada en el primer comando. La prueba pública del segundo comprueba la transcripción reducida, el redondeo a páginas y el rechazo de conflictos con el último propietario de la DRAM.
+
+```sh
+python3 -B scripts/inspect_rank_edges.py "$CAPTURE"
+python3 -B -m unittest discover -s scripts -p 'test_rank_edges.py'
+```
+
 ## Escenarios de video y ciclos de CMA
 
 La [comprobación de la configuración de SSMR](HARDWARE_VALIDATION.md#uso-previsto-de-los-400-mib-de-ssmr) lee las copias locales, la captura de recovery y los dos registros de inicio históricos del CPH2205. El informe omite el contenido de los registros. Las pruebas unitarias generan entradas sintéticas.
