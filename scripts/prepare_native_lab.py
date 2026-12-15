@@ -19,7 +19,7 @@ from recovery_image import AndroidV2
 ISOLATED_MODES = ('acpi_profile_read_only_lab', 'acpi_install_no_os_lab',
                   'cpu_profile_read_only_lab', 'cpu_start_no_os_lab', 'ram_page_no_os_lab')
 EXCLUSIVE_MODES = (*ISOLATED_MODES, 'sd_acpi_boot_lab', *SWEEP_MODES, 'ram_handoff_lab')
-LAB_MODES = (*EXCLUSIVE_MODES, 'os_lk_ram_lab', 'sd_linux_ram_lab', 'sd_linux_tail_lab')
+LAB_MODES = (*EXCLUSIVE_MODES, 'os_lk_ram_lab', 'sd_linux_ram_lab', 'sd_linux_tail_lab', 'sd_linux_high_lab')
 
 
 def require_lab_manifest(manifest, explicit_lab, direct_entry):
@@ -34,6 +34,7 @@ def require_lab_manifest(manifest, explicit_lab, direct_entry):
             sum(bool(manifest.get(mode)) for mode in EXCLUSIVE_MODES) > 1 or
             (any(manifest.get(mode) for mode in ISOLATED_MODES) and
              manifest['reset_request_after_seconds'] != 90) or
+            (manifest.get('sd_linux_high_lab') and not manifest.get('sd_linux_tail_lab')) or
             (manifest.get('sd_linux_tail_lab') and not manifest.get('sd_linux_ram_lab')) or
             (manifest.get('sd_linux_ram_lab') and
              not (manifest.get('sd_acpi_boot_lab') and manifest.get('os_lk_ram_lab'))) or

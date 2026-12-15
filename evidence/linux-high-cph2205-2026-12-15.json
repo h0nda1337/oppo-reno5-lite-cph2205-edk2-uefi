@@ -1,0 +1,24 @@
+{
+  "scope": "CPH2205, native sd-linux-high-lab, physical display transcription. No Linux handoff.",
+  "fd_sha256": "179244d8adaf5b7ae1e488bf9463ce7d02dcaf0fed80b82456fa4a6429369121",
+  "ram_high": "PASS",
+  "plan_kib": 415744,
+  "verified_low_kib": 317440,
+  "verified_high_kib": 98304,
+  "occupied_kib": 0,
+  "high_start": "0x1a0000000",
+  "high_end_exclusive": "0x1a6000000",
+  "acpi": {
+    "installed": 1,
+    "rsdp": "0x1a5fff000",
+    "pages": 1,
+    "bytes": 1528,
+    "memory": "SUCCESS",
+    "readback": "SUCCESS"
+  },
+  "sd_file_prefix_bytes": 4096,
+  "sd_efi_ready_to_boot": "SUCCESS",
+  "map": "LINUX TAIL EFI MAP REJECTED BEFORE LOADIMAGE ACCESS DENIED",
+  "linux_started": false,
+  "memtotal_kib": null
+}

@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: BSD-2-Clause
 """Decode 12 framebuffer lines. The CLI checks a transcribed CPH2205 control on stdin."""
+import argparse
 import json
 import re
 import sys
@@ -53,26 +54,34 @@ def accounting(lines):
     return {name + '_kib': value for name, value in data.items()}
 
 
-def check_phone_control(lines):
-    """Check the existing 31-tail map only. This cannot establish the origin of a report."""
+def check_phone_control(lines, *, high=False):
+    """Check one explicit CPH2205 profile. This cannot establish the origin of a report."""
     data = accounting(lines)
     expected = dict(ssmr_reserved_kib=409600, sspm_fixed_kib=1024, sspm_band_kib=0,
                     tail_efi_kib=317440, cma_reach_union_kib=0, prefix_efi_kib=0, split_efi_kib=0)
     # Each side of 4 GiB contains at most 3 GiB on this board. The fixed
     # reservation and absent band are below it and SSMR is above it.
     if (any(data[k] != v for k, v in expected.items()) or
-            data.get('high_gap_kib', 0) or data.get('high_held_kib', 0) or
+            data.get('high_gap_kib', 0) != (98304 if high else 0) or data.get('high_held_kib', 0) or
             not 0 < data['efi_high_kib'] <= (3072 - 400) * 1024 or
             data['efi_low_kib'] > (3072 - 512 - 1) * 1024 or data['present_kib'] > 6144 * 1024):
         raise ValueError(f'Unexpected CPH2205 control map: {data}')
+    if high and (data['efi_high_kib'] > 2621712 + 98304 or data['efi_high_kib'] <= 2619588 or
+                 data['cma_kib'] != 65536 or data['swiotlb_kib'] != 65536):
+        raise ValueError(f'Unexpected high lab coverage or allocation profile: {data}')
     data['delta_previous_tails_kib'] = data['memtotal_kib'] - 3617740
+    data['delta_efi_high_kib'] = data['efi_high_kib'] - 2619588
+    data['delta_efi_low_kib'] = data['efi_low_kib'] - 1187776
     data['android_gap_kib'] = 5746096 - data['memtotal_kib']
     return data
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--high', action='store_true', help='require the entire 96 MiB high extension')
+    args = parser.parse_args()
     try:
-        counters = check_phone_control(sys.stdin.read().splitlines())
+        counters = check_phone_control(sys.stdin.read().splitlines(), high=args.high)
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc
     print(json.dumps(counters, indent=2))

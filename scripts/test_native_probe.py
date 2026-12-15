@@ -42,6 +42,15 @@ class NativeProbeTests(unittest.TestCase):
             validate_lab(b'', b'', manifest)
             with self.assertRaises(ValueError):
                 validate_lab(b'', b'', dict(manifest, sd_linux_tail_lab=False))
+            with self.assertRaises(ValueError):
+                validate_lab(b'', b'', dict(manifest, sd_linux_high_lab=True))
+        high = linux_tail_fixture(high=True)
+        with patch('prepare_native_lab.validate_transport', side_effect=lambda s, c, m, v: v(high)):
+            validate_lab(b'', b'', dict(manifest, sd_linux_high_lab=True))
+            for bad in (manifest, dict(manifest, sd_linux_high_lab=1),
+                        dict(manifest, sd_linux_high_lab=True, sd_linux_tail_lab=False)):
+                with self.assertRaises(ValueError):
+                    validate_lab(b'', b'', bad)
 
     def test_only_kernel_ramdisk_sizes_id_and_dtbo_offset_change(self):
         stock = stock_fixture()

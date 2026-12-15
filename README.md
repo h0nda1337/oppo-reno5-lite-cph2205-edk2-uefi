@@ -6,6 +6,8 @@ La fase 2 optimizará MSDC1 una vez validada la primera. Los nuevos intentos de
 WinPE y Windows 11 ARM64 quedan suspendidos hasta completar ambas fases.
 [Roadmap y criterios de aceptación](docs/ROADMAP.md)
 
+**Prueba de RAM alta con EDK2, 15 de diciembre de 2026.** El OPPO [verificó los 96 MiB adicionales y los 310 MiB de control](docs/HARDWARE_VALIDATION.md#barrido-alto-en-el-cph2205). ACPI utilizó la última página alta después del barrido y el control del mapa detuvo la carga de Linux. Esta prueba aún no aporta una nueva medición de RAM utilizable.
+
 **RAM alta en el OPPO, 15 de diciembre de 2026.** El [kernel de recovery del CPH2205](docs/HARDWARE_VALIDATION.md#reservas-del-kernel-de-recovery-en-el-cph2205) solicitó los **96 MiB** anteriores a SSMR para los metadatos de las páginas. El mismo arranque confirmó las seis asignaciones dinámicas y registró 5 956 240 KiB en Linux con el inicio mínimo. Esta prueba usó la ruta de recovery. El último resultado de EDK2 sigue siendo **3 617 740 KiB**. En [QEMU con EFI](docs/HARDWARE_VALIDATION.md#los-96-mib-anteriores-a-ssmr), exponer la franja aumentó la RAM utilizable en 98 112 KiB.
 
 **El OPPO ya entrega a Linux 3,450 GiB utilizables mediante EDK2.** El 14 de diciembre, Linux ARM64 arrancó desde microSD por EFI y ACPI y midió **3 617 740 KiB en `MemTotal`**, el **63,0 %** de los 5 746 096 KiB de Android de fábrica. El mapa EFI aportó 3 807 364 KiB de RAM de propósito general. El aumento respecto al [arranque de control](docs/HARDWARE_VALIDATION.md#mapa-efi-y-memtotal-en-el-mismo-arranque) fue de **303,4 MiB útiles**. [Resultados de la placa y controles de QEMU](docs/HARDWARE_VALIDATION.md#entrega-de-las-31-franjas-a-linux)

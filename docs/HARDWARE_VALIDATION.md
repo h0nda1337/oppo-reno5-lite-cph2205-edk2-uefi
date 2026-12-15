@@ -501,9 +501,9 @@ Los dos conjuntos se solapan. Cada cifra es la unión de ubicaciones posibles pa
 
 **Inventario nativo probado en PC.** En el FDT archivado, `OppoReviewLkConsumers` contó 514 048 KiB libres según LK tras las exclusiones fijas en `[0xa0000000, 0xbf600000)`. El total comprende 317 440 KiB de las 31 franjas conocidas, 182 400 KiB de prefijos propuestos, 1 920 KiB de separación y los 12 288 KiB apartados para ambos órdenes históricos. La comprobación exige también el intervalo del logotipo y los 3 584 KiB correspondientes a SCP fuera de esa banda. Valida los enlaces esperados y la unicidad de los proveedores. La búsqueda de otros consumidores por referencia se realiza en PC.
 
-Las pruebas cubrieron 19 exclusiones de un byte, incluidos ambos extremos de los dos intervalos altos, y 42 cambios de propiedades. Se usaron un FDT sintético y la captura privada. En x86-64 con ASan y UBSan y en AArch64 con QEMU de usuario, el inventario rechazó las alteraciones y conservó la salida anterior. El perfil sólo lee las tablas y termina en SEC. Esta versión del inventario aún no se ha ejecutado en el teléfono. [Pasos de reproducción](BUILD.md#comprobación-de-conectividad-y-coprocesadores)
+Las pruebas cubrieron 19 exclusiones de un byte, incluidos ambos extremos de los dos intervalos altos, y 42 cambios de propiedades. Se usaron un FDT sintético y la captura privada. En x86-64 con ASan y UBSan y en AArch64 con QEMU de usuario, el inventario rechazó las alteraciones y conservó la salida anterior. El perfil de inventario aislado sólo lee las tablas y termina en SEC. [Pasos de reproducción](BUILD.md#comprobación-de-conectividad-y-coprocesadores) El perfil `sd-linux-high-lab` incorporó después esa comprobación antes de iniciar DXE y alcanzó el [barrido en el teléfono](#barrido-alto-en-el-cph2205).
 
-**Separación de perfiles.** La compilación incluye la nueva comprobación sólo en `lk-memory-probe`. El análisis estático estimó un uso máximo de la pila inicial de SEC de 11 664 de 16 384 bytes en ese perfil y 11 856 en `sd-linux-tail-lab`. Los 8 MiB del FD de Linux recompilado coincidieron byte por byte con el FD del [control físico](#cuenta-de-ram-en-el-cph2205). Su SHA-256 es `ca7cf49e5aa6035346ff8f11760c0bd7eb0166da556d04b954fcbd7b634a6349`.
+**Separación de perfiles antes del ensayo de 96 MiB.** La compilación inicial sólo incorporó la nueva comprobación en `lk-memory-probe`. El análisis estático estimó un uso máximo de la pila inicial de SEC de 11 664 de 16 384 bytes en ese perfil y 11 856 en `sd-linux-tail-lab`. Los 8 MiB del FD de Linux recompilado coincidieron byte por byte con el FD del [control físico](#cuenta-de-ram-en-el-cph2205). Su SHA-256 es `ca7cf49e5aa6035346ff8f11760c0bd7eb0166da556d04b954fcbd7b634a6349`.
 
 ### Los 96 MiB anteriores a SSMR
 
@@ -527,6 +527,31 @@ El [modelo](../scripts/inspect_lk_memory.py) deduce la dirección antes de compa
 | 7 168 | 98 304 | 0 | 3 775 976 | 6 199 784 | 1 384 336 | 5 959 160 | 98 112 |
 
 En los seis casos, la RAM baja de EFI se mantuvo en 2 423 808 KiB y la cuenta de Linux cerró con residuo cero. Al exponer toda la franja, la diferencia entre el aumento de EFI y el de Linux fue de 192 KiB. Los mapas de QEMU tienen descriptores para toda la zona. En el perfil físico anterior, el espacio de 96 MiB queda fuera del plan. **El incremento simulado no se suma al resultado del OPPO.** [Reproducir la prueba](BUILD.md#intervalo-alto-anterior-a-ssmr) · [Contadores y SHA-256 de las seis ejecuciones de QEMU](../evidence/linux-ram-high-gap-qemu-2026-12-14.json)
+
+### Barrido alto en el CPH2205
+
+El 15 de diciembre de 2026 se ejecutó el [primer perfil de 96 MiB](../evidence/linux-high-cph2205-2026-12-15.json) con la microSD de pruebas. La pantalla indicó `RAM HIGH PASS`. El plan sumó 415 744 KiB, con 317 440 KiB verificados por debajo de 4 GiB, 98 304 KiB por encima y 0 KiB ocupados. En ese mismo arranque pasaron las comprobaciones de perfil de recovery y consumidores de SEC. El resultado acredita el barrido de las páginas verificadas. Las solicitudes de los coprocesadores continúan excluidas.
+
+Al terminar el barrido se liberó la franja alta. ACPI publicó una tabla con `RSDP=1A5FFF000` y lectura de vuelta correcta. La página `[0x1a5fff000, 0x1a6000000)` es la última de los 96 MiB. La comprobación de ACPI exige `EfiACPIReclaimMemory` para esa página. El verificador de entrega sólo admite RAM general en los 96 MiB completos. Tras leer la cabecera de Linux de 4 096 bytes y recibir `ReadyToBoot`, BDS indicó `LINUX TAIL EFI MAP REJECTED BEFORE LOADIMAGE ACCESS DENIED`. La [prueba de mapa](../scripts/test_sd_read.c) reprodujo ese rechazo cambiando sólo el tipo de la última página de la franja.
+
+Linux no arrancó, por lo que esta ejecución carece de `MemTotal`. El último total medido a través de EDK2 sigue siendo 3 617 740 KiB. La corrección prevista mantiene la franja ocupada hasta que terminen las asignaciones de las tablas y la carga de la imagen. Se conserva la exclusión de las páginas ACPI al contar RAM general.
+
+Fastboot confirmó la escritura del respaldo de recovery previamente verificado. Android F.72 completó el arranque y se retiraron los dos archivos temporales de la microSD después de comprobar sus huellas. El cargador de respaldo de la tarjeta conservó su SHA-256. ADB no permitió una lectura independiente de la partición.
+
+### Prueba virtual de los 96 MiB con reserva temporal
+
+El 15 de diciembre de 2026 se compiló el perfil opcional `sd-linux-high-lab` para el CPH2205. El intervalo `[0x1a0000000, 0x1a6000000)` corresponde a los metadatos de páginas que el kernel de recovery solicita en su propio arranque. Antes de incluirlo, SEC comprueba el perfil de LK, los consumidores, las seis solicitudes dinámicas y las 38 extensiones del control. Con el FDT capturado en recovery, el plan pasa de 3 735 520 a 3 833 824 KiB adicionales en 39 extensiones. Los 400 MiB de SSMR siguen separados.
+
+SEC crea un HOB de recurso y una asignación con nombre de tipo `EfiLoaderData` para los 96 MiB completos. BDS comprueba quién los posee, que las 31 franjas estén libres, que la caché sea WB, que los descriptores de GCD y EFI coincidan y que cada página admita escritura por identidad. Comprueba también las exclusiones de SSPM y SSMR. Con todos los intervalos retenidos escribe y verifica dos patrones complementarios, distintos para cada dirección, con limpieza e invalidación de caché. Sólo después de verificar los patrones y liberar las franjas se libera la reserva alta. Se exige memoria convencional antes de iniciar el flujo de carga de Linux. Si falla la comprobación, se detiene el ensayo.
+
+| Comprobación en PC | Resultado |
+| --- | --- |
+| Pila de entrada SEC, estimación estática hasta el cambio de pila | Al suprimir dos copias del plan pasó de 15 120 a 11 888 bytes sobre 16 384. Quedan 4 496 bytes de margen en ese análisis. |
+| FD ARM64, 8 MiB | SHA-256 `179244d8adaf5b7ae1e488bf9463ce7d02dcaf0fed80b82456fa4a6429369121`. El transporte se descomprimió y comparó byte a byte. AVB con algoritmo `NONE`, sin firma OEM. |
+| QEMU virt, 8 CPU, 6 144 y 6 208 MiB | El ensayo con AAVMF y una copia de sus HOB rechazó cuatro descripciones defectuosas sin alterar las palabras de control. Con una descripción válida pasó el barrido de 317 440 KiB bajos y 98 304 KiB altos, la liberación y una nueva asignación. |
+| QEMU virt, Linux 6.12.117, 6 400 y 7 168 MiB, 2 y 8 CPU virtuales | [Doce lecturas con los mismos cuatro archivos](../evidence/linux-high-qemu-2026-12-15.json). Al entregar 48 y 96 MiB, EFI alta aumentó 49 152 y 98 304 KiB. Linux ganó 49 056 y 98 112 KiB respectivamente. EFI baja quedó constante y el residuo fue cero en cada lectura. |
+
+En QEMU se ejercitó el código del barrido bajo AAVMF. El [barrido físico](#barrido-alto-en-el-cph2205) comprobó la reserva de SEC. Falta medir el mapa final en Linux. En las comparaciones de Linux se usó `maxcpus=1`. AAVMF presenta la banda de 512 MiB de SSPM como reservada y el control físico la omite. La comparación pertinente entre ambas plataformas es el cambio de cada una respecto a su control. [Reproducción en PC](BUILD.md#ensayo-de-96-mib-con-reserva-temporal)
 
 ### Reservas del kernel de recovery en el CPH2205
 

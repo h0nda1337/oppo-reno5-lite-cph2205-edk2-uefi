@@ -82,8 +82,13 @@ STATIC VOID SnapshotMemory (OPPO_BOOT_FLOW *Flow)
       Flow->ConventionalBytes += Item.NumberOfPages * EFI_PAGE_SIZE;
     }
   }
-  if (FeaturePcdGet (PcdNativeLinuxTailLab) && Flow->MapStatus == EFI_SUCCESS)
+  if (FeaturePcdGet (PcdNativeLinuxTailLab) && Flow->MapStatus == EFI_SUCCESS) {
+#ifdef OPPO_LINUX_HIGH_LAB
+    Flow->MapStatus = OppoCheckLinuxHighMap (Map, Bytes, Step, Version, FALSE);
+#else
     Flow->MapStatus = OppoCheckLinuxTailMap (Map, Bytes, Step, Version);
+#endif
+  }
   if (EFI_ERROR (Flow->MapStatus)) Flow->ConventionalBytes = 0;
   FreePool (Map);
   // The EFI stub must obtain its own final key for ExitBootServices.

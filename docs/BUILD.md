@@ -397,6 +397,36 @@ Para reproducir el cálculo del [control físico del 14 de diciembre](HARDWARE_V
 python3 scripts/linux_ram_accounting.py < evidence/linux-ram-accounting-cph2205-2026-12-14.txt
 ```
 
+## Ensayo de 96 MiB con reserva temporal
+
+El modo `NATIVE_LINUX_HIGH_LAB` depende del control de 31 franjas. Mantiene ese modo disponible por separado. Los comandos siguientes preparan y prueban el candidato en PC. `EDK2_SOURCE` y `EDK2_HEADERS` deben apuntar a las fuentes de EDK2 revisadas. Las pruebas con Linux usan un `Image` ARM64 con stub EFI.
+
+```sh
+export EDK2_SOURCE="$PWD/third_party/edk2" EDK2_HEADERS="$PWD/third_party/edk2"
+NATIVE_SD_BOOT_LAB=1 NATIVE_SD_POWER_LAB=1 NATIVE_SD_FAST_READ_LAB=1 \
+  NATIVE_EXTRA_MEMORY_LAB=1 NATIVE_OS_RAM_LAB=1 NATIVE_SD_ACPI_BOOT_LAB=1 \
+  NATIVE_LINUX_RAM_LAB=1 NATIVE_LINUX_TAIL_LAB=1 NATIVE_LINUX_HIGH_LAB=1 \
+  bash scripts/build_native_firmware.sh
+bash scripts/test_lk_inventory.sh "${DTB:?Use a private recovery FDT}"
+bash scripts/test_bds.sh
+bash scripts/test_sd_read.sh
+bash scripts/test_qemu_hardware.sh
+QEMU_RAM_GAP_RELOCATE=1 bash scripts/test_qemu_hardware.sh
+high=$(NATIVE_LINUX_TAIL_LAB=1 NATIVE_LINUX_RAM_ACCOUNTING=1 NATIVE_LINUX_HIGH_LAB=1 \
+  bash scripts/prepare_linux_ram_media.sh /ruta/al/Image)
+for cpus in 2 8; do
+  for mib in 6400 7168; do
+    python3 -B scripts/test_linux_ram_screen.py "$high" --tails --high-media --smp "$cpus" \
+      --memory-mib "$mib" --reserve-ssmr-mib 400 --fence-candidates --compare-high-gap
+  done
+done
+python3 -B -m unittest discover -s scripts -p 'test_*.py'
+```
+
+Revisar `.build/native/sd-linux-high-lab/OPPONATIVE.fd` con el inspector de laboratorio. Para la pila, aplicar `scripts/check_sec_stack.py` al desensamblado del SEC de esa misma compilación. El medio incluye sólo `EFI/OPPO/HIGH/LINUX.EFI` e `INITRD.GZ`. El programa `RESERVE.EFI` pertenece a la máquina virtual. Linux conserva `maxcpus=1` en las cuatro configuraciones.
+
+El validador de la transcripción física es `python3 -B scripts/linux_ram_accounting.py --high < medidas.txt`. Exige las doce líneas, `GAP 98304` y `HELD 0`, comprueba las reservas, calcula los cambios respecto al control de 31 franjas y señala cualquier residuo. La salida virtual con una banda SSPM de 524 288 KiB se procesa por separado.
+
 ## Intervalo alto anterior a SSMR
 
 Para el [análisis de la reserva](HARDWARE_VALIDATION.md#los-96-mib-anteriores-a-ssmr), usar el FDT de recovery, el árbol de recursos y el registro de SSMR de la captura privada. `CONFIG` designa la configuración extraída del kernel original. `OPPO_TREE` apunta a una copia sin compilar del [kernel de referencia de OPPO](https://github.com/oppo-source/android_kernel_oppo_mt6779/tree/235dfa346382bc864a73f37d2753cd491a072570). La prueba requiere Clang con destino AArch64, llvm-nm y bc. Prepara las cabeceras de límites, tiempo y configuración en un directorio temporal. Sólo compila un objeto para medir los tamaños y desplazamientos definidos en las cabeceras. El informe `vmemmap_geometry` compara la colocación calculada con la reserva registrada y mantiene en cero la memoria incorporada.

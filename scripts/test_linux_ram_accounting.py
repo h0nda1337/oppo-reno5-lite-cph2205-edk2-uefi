@@ -53,8 +53,33 @@ class AccountingTests(unittest.TestCase):
     def test_recorded_high_sweeps(self):
         path = Path(__file__).resolve().parents[1] / 'evidence/linux-ram-high-gap-qemu-2026-12-14.json'
         record = json.loads(path.read_text(encoding='ascii'))
+        self.check_high_sweeps(record['inputs'], record['by_guest_mib'])
+
+    def test_high_boot_stopped_before_linux(self):
+        path = Path(__file__).resolve().parents[1] / 'evidence/linux-high-cph2205-2026-12-15.json'
+        record = json.loads(path.read_text(encoding='ascii'))
+        self.assertEqual(record['ram_high'], 'PASS')
+        self.assertEqual(record['plan_kib'], record['verified_low_kib'] + record['verified_high_kib'])
+        self.assertEqual(record['occupied_kib'], 0)
+        end = int(record['high_end_exclusive'], 16)
+        self.assertEqual(end - int(record['high_start'], 16), record['verified_high_kib'] * 1024)
+        self.assertEqual(end - int(record['acpi']['rsdp'], 16), 4096 * record['acpi']['pages'])
+        self.assertIn('REJECTED BEFORE LOADIMAGE', record['map'])
+        self.assertFalse(record['linux_started'])
+        self.assertIsNone(record['memtotal_kib'])
+
+    def test_recorded_high_media_sweeps(self):
+        path = Path(__file__).resolve().parents[1] / 'evidence/linux-high-qemu-2026-12-15.json'
+        record = json.loads(path.read_text(encoding='ascii'))
+        self.assertEqual(set(record['by_vcpu']), {'2', '8'})
+        for cpu, guests in record['by_vcpu'].items():
+            with self.subTest(vcpus=cpu):
+                self.check_high_sweeps(record['inputs'], guests)
+
+    def check_high_sweeps(self, inputs, guests):
+        self.assertEqual(set(guests), {'6400', '7168'})
         for mib in (6400, 7168):
-            runs = record['by_guest_mib'][str(mib)]
+            runs = guests[str(mib)]
             self.assertEqual(runs.keys(), HIGH_KIB.keys())
             for mode, data in runs.items():
                 check_high_layout(mib, mode, data)
@@ -64,7 +89,7 @@ class AccountingTests(unittest.TestCase):
                 self.assertEqual(data['delta_memtotal_kib'], measured[mode])
 
             def sample(*, split_band):
-                return dict(runs[split_band], inputs=record['inputs'])
+                return dict(runs[split_band], inputs=inputs)
 
             with patch('test_linux_ram_screen.measure', side_effect=sample):
                 self.assertEqual(compare_layouts(HIGH_KIB)['runs'], runs)
@@ -104,6 +129,29 @@ class AccountingTests(unittest.TestCase):
                 accounting(lines[:index] + [value] + lines[index + 1:])
         with self.assertRaises(ValueError):
             check_high_layout(6400, 'high-full', accounting(rows()))
+
+    def test_high_lab_requires_all_counters_and_a_distinct_profile(self):
+        path = Path(__file__).resolve().parents[1] / 'evidence/linux-ram-accounting-cph2205-2026-12-14.txt'
+        lines = path.read_text(encoding='ascii').splitlines()
+        with self.assertRaises(ValueError):
+            check_phone_control(lines, high=True)
+        # Synthetic extension of the measured control, not a board result.
+        lines[1:4] = ['EFI LOW 1187776 HIGH 2717892', 'EFI TOTAL 3905668 GAP 98304',
+                      'MEMTOTAL 3715852 CMA 65536']
+        lines[8:10] = ['PRESENT 4045212 HELD 0', 'BOOT RESERVED 332824']
+        high = check_phone_control(lines, high=True)
+        self.assertEqual(high['delta_efi_high_kib'], 98304)
+        self.assertEqual(high['delta_efi_low_kib'], 0)
+        self.assertEqual(high['delta_previous_tails_kib'], 98112)
+        self.assertEqual(high['residual_kib'], 0)
+        with self.assertRaises(ValueError):
+            check_phone_control(lines)
+        for index, text in ((1, 'EFI LOW 1187776 HIGH 2717896'), (2, 'EFI TOTAL 3905668 GAP 98300'),
+                            (4, 'TAIL 317436 REACH 0'), (5, 'SSMR 409596 SWIOTLB 65536'),
+                            (6, 'SSPM FIXED 1024 BAND 4'), (8, 'PRESENT 4045212 HELD 4'),
+                            (8, 'PRESENT 4045212'), (5, 'SSMR 409600 SWIOTLB 32768')):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                check_phone_control(lines[:index] + [text] + lines[index + 1:], high=True)
 
     def test_cph2205_control_20261214(self):
         path = Path(__file__).resolve().parents[1] / 'evidence/linux-ram-accounting-cph2205-2026-12-14.txt'

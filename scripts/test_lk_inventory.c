@@ -178,6 +178,8 @@ static void linux_tail_rejected(const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDO
   memcpy(&tails, &saved, sizeof tails);
   assert(OppoPlanLkLinuxTailMemory(view, handoff, early, &plan, &tails) != EFI_SUCCESS);
   assert(memcmp(&plan, &before, sizeof plan) == 0 && memcmp(&tails, &saved, sizeof tails) == 0);
+  assert(OppoPlanLkLinuxHighMemory(view, handoff, early, &plan, &tails) != EFI_SUCCESS);
+  assert(memcmp(&plan, &before, sizeof plan) == 0 && memcmp(&tails, &saved, sizeof tails) == 0);
 }
 
 static void projection_rejected(const OPPO_ADDITIONAL_MEMORY_PLAN *control)
@@ -317,6 +319,20 @@ static void check_linux_tail_plan(const OPPO_FDT_VIEW *view, const OPPO_BOOT_HAN
     }
   }
   assert(total == combined.TotalBytes && c == control.Count && t == tails.Count);
+  OPPO_ADDITIONAL_MEMORY_PLAN high, low;
+  assert(OppoPlanLkLinuxHighMemory(view, handoff, early, &high, &low) == EFI_SUCCESS);
+  assert(high.Count == 39 && high.TotalBytes == 3833824ULL * 1024);
+  assert(high.Free[37].Base == 0x1a0000000ULL && high.Free[37].Length == 96 * SIZE_1MB);
+  for (UINTN i = 0; i < combined.Count; i++) {
+    OPPO_MEMORY_RANGE r = high.Free[i < 37 ? i : i+1];
+    assert(r.Base == combined.Free[i].Base && r.Length == combined.Free[i].Length);
+  }
+  assert(low.Count == tails.Count && low.TotalBytes == tails.TotalBytes &&
+         memcmp(low.Free, tails.Free, low.Count * sizeof(low.Free[0])) == 0);
+  assert(OppoPlanLkLinuxHighMemory(view, handoff, early, NULL, &low) == EFI_INVALID_PARAMETER);
+  assert(OppoPlanLkLinuxHighMemory(view, handoff, early, &high, NULL) == EFI_INVALID_PARAMETER);
+  assert(OppoPlanLkLinuxHighMemory(view, handoff, early, &high, &high) == EFI_INVALID_PARAMETER);
+  puts("High lab plan: 39 ranges, 3833824 KiB, only 98304 KiB added to control, SSMR unchanged.");
   check_sspm_projection(&combined);
 }
 
@@ -400,6 +416,11 @@ static void consumers_rejected(const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDOF
   memcpy(&result, &saved, sizeof result);
   assert(OppoReviewLkConsumers(view, handoff, early, &result) != EFI_SUCCESS);
   assert(memcmp(&result, &saved, sizeof result) == 0);
+  OPPO_ADDITIONAL_MEMORY_PLAN combined, tails, before;
+  memset(&before, 0x5a, sizeof before);
+  combined = tails = before;
+  assert(OppoPlanLkLinuxHighMemory(view, handoff, early, &combined, &tails) != EFI_SUCCESS);
+  assert(memcmp(&combined, &before, sizeof before) == 0 && memcmp(&tails, &before, sizeof before) == 0);
 }
 
 static void check_consumers(UINT8 *raw, const OPPO_FDT_VIEW *view,

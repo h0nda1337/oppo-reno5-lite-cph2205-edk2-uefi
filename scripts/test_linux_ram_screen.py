@@ -72,8 +72,12 @@ def check_candidate_counts(memory, projection, fence_candidates, reserve_first_t
 
 
 def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, reserve_first_tail=False,
-            tails=False, split_band=None):
+            tails=False, split_band=None, *, high_media=False, smp=2):
+    if smp not in (2, 8):
+        raise ValueError('Use a 2 or 8 CPU guest')
     high_gap = split_band in HIGH_KIB
+    if high_media and not high_gap:
+        raise ValueError('Dedicated HIGH media require the high interval comparison')
     prefixes = high_gap or split_band in PREFIX_KIB
     layouts = HIGH_KIB if high_gap else PREFIX_KIB if prefixes else SPLIT_KIB
     if split_band is not None and memory < 6144:
@@ -95,12 +99,12 @@ def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, r
     with tempfile.TemporaryDirectory(prefix='linux-ram-') as tmp:
         work = Path(tmp)
         esp = work / 'esp'
-        folder = Path('EFI/OPPO') / ('TAILS' if tails else 'RAMLAB')
+        folder = Path('EFI/OPPO') / ('HIGH' if high_media else 'TAILS' if tails else 'RAMLAB')
         dest = esp / folder
         dest.mkdir(parents=True)
         for filename in ('LINUX.EFI', 'INITRD.GZ'):
             shutil.copyfile(media / folder / filename, dest / filename)
-        profile = 'OPPO_LINUX_TAIL' if tails else 'OPPO_LINUX_RAM'
+        profile = 'OPPO_LINUX_HIGH' if high_media else 'OPPO_LINUX_TAIL' if tails else 'OPPO_LINUX_RAM'
         command = 'fs0:' + setting(profile + '_PATH') + ' ' + setting(profile + '_OPTIONS')
         comparison = {}
         if reserve_mib or reserve_first_tail:
@@ -118,7 +122,7 @@ def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, r
                        command + '\r\nendif\r\nreset -s')
         (esp / 'startup.nsh').write_bytes((command + '\r\n').encode('ascii'))
         args = ['qemu-system-aarch64', '-machine', 'virt,gic-version=3,acpi=on',
-                '-accel', 'tcg', '-cpu', 'cortex-a76', '-smp', '2', '-m', str(memory),
+                '-accel', 'tcg', '-cpu', 'cortex-a76', '-smp', str(smp), '-m', str(memory),
                 '-bios', str(firmware), '-device', 'ramfb', '-display', 'none', '-nic', 'none',
                 '-no-reboot', '-monitor', 'none', '-serial', f'file:{work}/serial.log',
                 '-drive', f'if=none,id=esp,format=vvfat,readonly=on,file=fat:{esp}',
@@ -219,10 +223,13 @@ def check_high_layout(memory, mode, counters):
     check_prefix_layout(memory, 'control', counters, high_withheld=withheld)
 
 
-def compare_layouts(layouts, *args):
+def compare_layouts(layouts, *args, high_media=False, smp=2):
     """Keep all inputs identical except for the EFI reservation fixture's mode."""
+    options = {'high_media': True} if high_media else {}
+    if smp != 2:
+        options['smp'] = smp
     with ThreadPoolExecutor(max_workers=3) as pool:
-        runs = dict(zip(layouts, pool.map(lambda mode: measure(*args, split_band=mode), layouts), strict=True))
+        runs = dict(zip(layouts, pool.map(lambda mode: measure(*args, split_band=mode, **options), layouts), strict=True))
     baseline, middle, last = layouts
     control = runs[baseline]
     inputs = control['inputs']
@@ -263,6 +270,8 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('media', type=Path)
     parser.add_argument('--tails', action='store_true', help='boot the dedicated 31-tail Linux measurement')
+    parser.add_argument('--smp', type=int, choices=(2, 8), default=2, help='guest CPUs advertised by QEMU')
+    parser.add_argument('--high-media', action='store_true', help='use the dedicated HIGH path and kernel options')
     choices = parser.add_mutually_exclusive_group()
     choices.add_argument('--compare-split-band', action='store_true',
                         help='compare withholding the low 512 MiB band with 28 and 63 exposed pieces')
@@ -280,12 +289,14 @@ if __name__ == '__main__':
     args = parser.parse_args()
     options = (args.media, args.memory_mib, args.code, args.reserve_ssmr_mib,
                args.fence_candidates, args.reserve_first_tail, args.tails)
+    if args.high_media and not args.compare_high_gap:
+        parser.error('--high-media requires --compare-high-gap')
     if args.compare_high_gap:
-        results = compare_layouts(HIGH_KIB, *options)
+        results = compare_layouts(HIGH_KIB, *options, high_media=args.high_media, smp=args.smp)
     elif args.compare_prefixes:
-        results = compare_layouts(PREFIX_KIB, *options)
+        results = compare_layouts(PREFIX_KIB, *options, smp=args.smp)
     elif args.compare_split_band:
-        results = compare_split_band(*options)
+        results = compare_layouts(SPLIT_KIB, *options, smp=args.smp)
     else:
-        results = measure(*options)
+        results = measure(*options, smp=args.smp)
     print(json.dumps(results))

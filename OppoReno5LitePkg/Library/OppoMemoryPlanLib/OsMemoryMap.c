@@ -45,13 +45,13 @@ EFI_STATUS EFIAPI OppoCountOsMemory (
   return EFI_SUCCESS;
 }
 
-EFI_STATUS EFIAPI OppoCheckLinuxTailMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN Bytes,
-                                        UINTN Stride, UINT32 Version)
+STATIC EFI_STATUS CheckLinuxMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN Bytes,
+                                 UINTN Stride, UINT32 Version, BOOLEAN High, BOOLEAN Pinned)
 {
   OPPO_OS_MEMORY_TOTALS Totals;
   EFI_STATUS Status = OppoCountOsMemory (Map, Bytes, Stride, Version, &Totals);
   if (Status != EFI_SUCCESS) return Status;
-  UINT64 Reserved = 0, Fixed = 0, Verified = 0;
+  UINT64 Reserved = 0, Fixed = 0, Verified = 0, HighBytes = 0;
   // The full map is already proven disjoint, including reserved descriptors.
   // Every 16 MiB aligned placement touching a tail must cover its 6 MiB
   // prefix. Accept only holes or explicitly reserved descriptors there.
@@ -62,6 +62,13 @@ EFI_STATUS EFIAPI OppoCheckLinuxTailMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN
     // Even an unexpected reserved descriptor indicates a different layout.
     if (Start < OPPO_SSPM_BAND_BASE + OPPO_SSPM_BAND_SIZE && End > OPPO_SSPM_BAND_BASE)
       return EFI_ACCESS_DENIED;
+    if (Start < OPPO_SSMR_BASE && End > OPPO_HIGH_GAP_BASE) {
+      if (!High || (Pinned && D->Type != EfiLoaderData) ||
+          (D->Attribute & (EFI_MEMORY_RP | EFI_MEMORY_RO | EFI_MEMORY_WP)) ||
+          OppoCountOsMemory (D, Stride, Stride, Version, &Totals) != EFI_SUCCESS || !Totals.HighBytes)
+        return EFI_ACCESS_DENIED;
+      HighBytes += MIN (End, OPPO_SSMR_BASE) - MAX (Start, OPPO_HIGH_GAP_BASE);
+    }
     BOOLEAN ReservedOnly = D->Type == EfiReservedMemoryType && !(D->Attribute & EFI_MEMORY_RUNTIME);
     if (Start < OPPO_SSPM_FIXED_BASE + OPPO_SSPM_FIXED_SIZE && End > OPPO_SSPM_FIXED_BASE) {
       if (!ReservedOnly) return EFI_ACCESS_DENIED;
@@ -83,6 +90,19 @@ EFI_STATUS EFIAPI OppoCheckLinuxTailMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN
     }
   }
   return Fixed == OPPO_SSPM_FIXED_SIZE && Reserved == OPPO_SSMR_SIZE &&
+         HighBytes == (High ? OPPO_HIGH_GAP_SIZE : 0) &&
          Verified == OPPO_RAM_TAIL_COUNT * OPPO_RAM_TAIL_BYTES ?
          EFI_SUCCESS : EFI_ACCESS_DENIED;
+}
+
+EFI_STATUS EFIAPI OppoCheckLinuxTailMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN Bytes,
+                                        UINTN Stride, UINT32 Version)
+{
+  return CheckLinuxMap (Map, Bytes, Stride, Version, FALSE, FALSE);
+}
+
+EFI_STATUS EFIAPI OppoCheckLinuxHighMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN Bytes,
+                                        UINTN Stride, UINT32 Version, BOOLEAN Pinned)
+{
+  return CheckLinuxMap (Map, Bytes, Stride, Version, TRUE, Pinned);
 }

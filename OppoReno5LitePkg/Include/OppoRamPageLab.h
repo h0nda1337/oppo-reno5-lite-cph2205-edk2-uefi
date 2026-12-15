@@ -66,6 +66,12 @@ CONST CHAR8 *OppoCheckLinuxRamExclusions (EFI_SYSTEM_TABLE *System, UINT64 *Last
 CONST CHAR8 *OppoVerifyRamTails (EFI_SYSTEM_TABLE *System, CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
                                 OPPO_RAM_SWEEP_RESULT *Result);
 
+#if defined (OPPO_LINUX_HIGH_LAB) || defined (OPPO_QEMU_HIGH_SWEEP)
+/** Test the named high allocation and all 31 tails while held together. */
+CONST CHAR8 *OppoVerifyRamHigh (EFI_SYSTEM_TABLE *System, CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
+                               OPPO_RAM_SWEEP_RESULT *Result);
+#endif
+
 #ifdef OPPO_QEMU_SSPM_SWEEP
 // Only built by scripts/test_qemu_hardware.sh, never by native firmware.
 CONST CHAR8 *OppoVerifySspmProjection (EFI_SYSTEM_TABLE *System, CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
@@ -77,5 +83,10 @@ CONST CHAR8 *OppoVerifySspmProjection (EFI_SYSTEM_TABLE *System, CONST OPPO_ADDI
     Never consumes a map key. */
 EFI_STATUS EFIAPI OppoCheckLinuxTailMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN Bytes,
                                         UINTN Stride, UINT32 Version);
+
+/** Same reservations and tails, plus complete volatile high RAM.
+    Before the sweep, SEC must own the entire extent as loader data. */
+EFI_STATUS EFIAPI OppoCheckLinuxHighMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN Bytes,
+                                        UINTN Stride, UINT32 Version, BOOLEAN Pinned);
 
 #endif

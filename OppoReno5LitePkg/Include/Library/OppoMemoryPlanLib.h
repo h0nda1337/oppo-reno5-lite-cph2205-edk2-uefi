@@ -11,7 +11,7 @@
 // High CMA interval reported by the CPH2205 stock SSMR driver.
 #define OPPO_SSMR_BASE  0x1a6000000ULL
 #define OPPO_SSMR_SIZE  0x19000000ULL
-// Adjacent historical Linux reservation, inventory only.
+// Adjacent Linux sparse metadata. Only the high lab may test this range.
 #define OPPO_HIGH_GAP_BASE  0x1a0000000ULL
 #define OPPO_HIGH_GAP_SIZE  (OPPO_SSMR_BASE - OPPO_HIGH_GAP_BASE)
 
@@ -138,7 +138,7 @@ typedef struct {
   UINT64 GuardBytes;
   UINT64 HistoricalBytes; // Union of both Wi-Fi/consys placement orders.
   UINT64 ScpBytes;        // Separate historical range below this band.
-  UINT64 HighGapBytes;    // LK free coverage only, owner unresolved.
+  UINT64 HighGapBytes;    // LK free coverage before Linux sparse initialization.
   UINT64 SsmrBytes;       // Remains excluded regardless of LK coverage.
 } OPPO_LK_CONSUMER_REVIEW;
 
@@ -147,6 +147,15 @@ typedef struct {
 EFI_STATUS EFIAPI OppoReviewLkConsumers (
   IN CONST OPPO_FDT_VIEW *View, IN CONST OPPO_BOOT_HANDOFF *Handoff,
   IN CONST OPPO_EARLY_MEMORY_PLAN *Early, OUT OPPO_LK_CONSUMER_REVIEW *Review
+  );
+
+/** Extend only the measured Linux tails control with the exact high window.
+    The additional extent must be pinned by SEC until the DXE integrity test.
+    Failure leaves both outputs unchanged. */
+EFI_STATUS EFIAPI OppoPlanLkLinuxHighMemory (
+  IN CONST OPPO_FDT_VIEW *View, IN CONST OPPO_BOOT_HANDOFF *Handoff,
+  IN CONST OPPO_EARLY_MEMORY_PLAN *Early, OUT OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
+  OUT OPPO_ADDITIONAL_MEMORY_PLAN *Tails
   );
 #endif
 

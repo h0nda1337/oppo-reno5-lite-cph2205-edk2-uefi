@@ -11,9 +11,14 @@ case "${NATIVE_LINUX_TAIL_LAB:-0}" in
     *) echo "NATIVE_LINUX_TAIL_LAB must be 0 or 1" >&2; exit 2 ;;
 esac
 accounting=()
+case "${NATIVE_LINUX_HIGH_LAB:-0}:$profile:${NATIVE_LINUX_RAM_ACCOUNTING:-0}" in
+    0:*) ;;
+    1:TAILS:1) profile=HIGH ;;
+    *) echo "High RAM measurement requires TAILS and Linux accounting" >&2; exit 2 ;;
+esac
 case "${NATIVE_LINUX_RAM_ACCOUNTING:-0}:$profile" in
     0:*) ;;
-    1:TAILS) accounting=(-DHAVE_RAM_ACCOUNTING scripts/qemu-hardware/linux-{zones,boot-counts}.c) ;;
+    1:TAILS|1:HIGH) accounting=(-DHAVE_RAM_ACCOUNTING scripts/qemu-hardware/linux-{zones,boot-counts}.c) ;;
     *) echo "Linux RAM accounting requires the TAILS profile and a 0 or 1 switch" >&2; exit 2 ;;
 esac
 mkdir -p .build/hardware

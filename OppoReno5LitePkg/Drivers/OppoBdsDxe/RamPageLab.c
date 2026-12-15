@@ -74,9 +74,11 @@ STATIC VOID *ConfigTable (EFI_SYSTEM_TABLE *St, CONST EFI_GUID *Guid)
   return NULL;
 }
 
-STATIC BOOLEAN CheckHobs (CONST EFI_HOB_GENERIC_HEADER *Header, UINT64 Limit, UINT64 Page, UINT64 Length)
+STATIC BOOLEAN CheckHobs (CONST EFI_HOB_GENERIC_HEADER *Header, UINT64 Limit, UINT64 Page, UINT64 Length,
+                          CONST EFI_GUID *AllocationName)
 {
   UINTN Resources = 0;
+  BOOLEAN Pinned = FALSE;
   UINT64 Cursor = (UINTN)Header;
   if (Cursor % 8 || Cursor >= Limit || Limit - Cursor < sizeof (EFI_HOB_HANDOFF_INFO_TABLE) ||
       Header->HobType != EFI_HOB_TYPE_HANDOFF || Header->HobLength != sizeof (EFI_HOB_HANDOFF_INFO_TABLE))
@@ -86,7 +88,8 @@ STATIC BOOLEAN CheckHobs (CONST EFI_HOB_GENERIC_HEADER *Header, UINT64 Limit, UI
     Header = (CONST VOID *)(UINTN)Cursor;
     UINTN Size = Header->HobLength;
     if (Size < sizeof (*Header) || Size % 8 || Size > Limit - Cursor) return FALSE;
-    if (Header->HobType == EFI_HOB_TYPE_END_OF_HOB_LIST) return Size == sizeof (*Header) && Resources == 1;
+    if (Header->HobType == EFI_HOB_TYPE_END_OF_HOB_LIST)
+      return Size == sizeof (*Header) && Resources == 1 && Pinned == (AllocationName != NULL);
     if (Header->HobType == EFI_HOB_TYPE_RESOURCE_DESCRIPTOR) {
       CONST EFI_HOB_RESOURCE_DESCRIPTOR *R = (CONST VOID *)Header;
       if (Size < sizeof (*R) || R->ResourceLength > MAX_UINT64 - R->PhysicalStart) return FALSE;
@@ -101,10 +104,19 @@ STATIC BOOLEAN CheckHobs (CONST EFI_HOB_GENERIC_HEADER *Header, UINT64 Limit, UI
       CONST EFI_HOB_MEMORY_ALLOCATION *Hob = (CONST VOID *)Header;
       if (Size < sizeof (*Hob)) return FALSE;
       CONST EFI_HOB_MEMORY_ALLOCATION_HEADER *A = &Hob->AllocDescriptor;
-      if (A->MemoryLength > MAX_UINT64 - A->MemoryBaseAddress ||
-          (A->MemoryLength && A->MemoryBaseAddress < Page + Length &&
-           Page < A->MemoryBaseAddress + A->MemoryLength && A->MemoryType != EfiConventionalMemory))
-        return FALSE;
+      if (A->MemoryLength > MAX_UINT64 - A->MemoryBaseAddress) return FALSE;
+      if (A->MemoryLength && A->MemoryBaseAddress < Page + Length &&
+          Page < A->MemoryBaseAddress + A->MemoryLength) {
+        if (!AllocationName) {
+          if (A->MemoryType != EfiConventionalMemory) return FALSE;
+        } else {
+          if (Pinned || Size != sizeof (*Hob) || A->MemoryType != EfiLoaderData ||
+              A->MemoryBaseAddress != Page || A->MemoryLength != Length) return FALSE;
+          for (UINTN I = 0; I < sizeof (*AllocationName); I++)
+            if (((CONST UINT8 *)&A->Name)[I] != ((CONST UINT8 *)AllocationName)[I]) return FALSE;
+          Pinned = TRUE;
+        }
+      }
     }
     Cursor += Size;
   }
@@ -128,9 +140,14 @@ CONST CHAR8 *OppoCheckLinuxRamExclusions (EFI_SYSTEM_TABLE *St, UINT64 *LastAddr
 {
   EFI_DXE_SERVICES *Dxe = ConfigTable (St, &mDxeGuid);
   CONST EFI_HOB_GENERIC_HEADER *Hobs = ConfigTable (St, &mHobGuid);
-  if (!RefreshMap (St->BootServices, NULL) ||
-      OppoCheckLinuxTailMap ((CONST VOID *)mStorage, mBytes, mStride,
+  if (!RefreshMap (St->BootServices, NULL)) return "pre-sweep map";
+#ifdef OPPO_LINUX_HIGH_LAB
+  if (OppoCheckLinuxHighMap ((CONST VOID *)mStorage, mBytes, mStride,
+                             EFI_MEMORY_DESCRIPTOR_VERSION, TRUE) != EFI_SUCCESS) return "pre-sweep high map";
+#else
+  if (OppoCheckLinuxTailMap ((CONST VOID *)mStorage, mBytes, mStride,
                              EFI_MEMORY_DESCRIPTOR_VERSION) != EFI_SUCCESS) return "pre-sweep map";
+#endif
   CONST EFI_MEMORY_DESCRIPTOR *Container = FindAddress ((UINTN)Hobs);
   if (!Hobs || !Container) return "missing HOB container";
   return OppoCheckRamExclusions (Hobs, MapEnd (Container), Dxe, OppoRamReadPar, LastAddress);
@@ -182,7 +199,7 @@ STATIC CONST CHAR8 *CheckOwnedPair (EFI_SYSTEM_TABLE *St, CONST EFI_PHYSICAL_ADD
     CONST EFI_MEMORY_DESCRIPTOR *D = FindAddress (Page);
     EFI_GCD_MEMORY_SPACE_DESCRIPTOR Gcd;
     if (!D || D->Type != EfiLoaderData || !(D->Attribute & EFI_MEMORY_WB)) return "claimed page type/cache";
-    if (!CheckHobs (Hobs, MapEnd (Container), Page, EFI_PAGE_SIZE)) return "HOB resource/allocation";
+    if (!CheckHobs (Hobs, MapEnd (Container), Page, EFI_PAGE_SIZE, NULL)) return "HOB resource/allocation";
     if (EFI_ERROR (Dxe->GetMemorySpaceDescriptor (Page, &Gcd)) ||
         Gcd.GcdMemoryType != EfiGcdMemoryTypeSystemMemory || Gcd.BaseAddress > Page ||
         Gcd.Length > MAX_UINT64 - Gcd.BaseAddress || Gcd.BaseAddress + Gcd.Length < Page + EFI_PAGE_SIZE ||
@@ -337,7 +354,8 @@ STATIC BOOLEAN GcdCovers (EFI_DXE_SERVICES *Dxe, OPPO_MEMORY_RANGE R)
   return TRUE;
 }
 
-STATIC CONST CHAR8 *VerifySweepMappings (EFI_SYSTEM_TABLE *St, UINTN Count, OPPO_RAM_SWEEP_RESULT *Result)
+STATIC CONST CHAR8 *VerifySweepMappings (EFI_SYSTEM_TABLE *St, UINTN Count, CONST EFI_GUID *HighOwner,
+                                         OPPO_RAM_SWEEP_RESULT *Result)
 {
   EFI_DXE_SERVICES *Dxe = ConfigTable (St, &mDxeGuid);
   CONST EFI_HOB_GENERIC_HEADER *Hobs = ConfigTable (St, &mHobGuid);
@@ -347,7 +365,8 @@ STATIC CONST CHAR8 *VerifySweepMappings (EFI_SYSTEM_TABLE *St, UINTN Count, OPPO
     OPPO_MEMORY_RANGE R = mSweepRuns[I];
     Result->LastAddress = R.Base;
     if (!TypeCovers (R, EfiLoaderData)) return "claimed range type/cache";
-    if (!CheckHobs (Hobs, MapEnd (Container), R.Base, R.Length)) return "range HOB";
+    CONST EFI_GUID *Owner = I + 1 == Count ? HighOwner : NULL;
+    if (!CheckHobs (Hobs, MapEnd (Container), R.Base, R.Length, Owner)) return "range HOB";
     if (!GcdCovers (Dxe, R)) return "range GCD";
     for (UINT64 Page = R.Base; Page < R.Base + R.Length; Page += EFI_PAGE_SIZE) {
       if (!CheckTranslation (Page)) { Result->LastAddress = Page; return "range MMU"; }
@@ -396,7 +415,7 @@ STATIC CONST CHAR8 *SweepPatterns (EFI_CPU_ARCH_PROTOCOL *Cpu, UINTN Count, OPPO
 }
 
 STATIC CONST CHAR8 *VerifyRam (EFI_SYSTEM_TABLE *St, CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
-                               SWEEP_MODE Mode, OPPO_RAM_SWEEP_RESULT *Result)
+                               SWEEP_MODE Mode, CONST EFI_GUID *HighOwner, OPPO_RAM_SWEEP_RESULT *Result)
 {
   EFI_BOOT_SERVICES *Boot = St->BootServices;
   EFI_CPU_ARCH_PROTOCOL *Cpu;
@@ -406,6 +425,13 @@ STATIC CONST CHAR8 *VerifyRam (EFI_SYSTEM_TABLE *St, CONST OPPO_ADDITIONAL_MEMOR
   if (!RefreshMap (Boot, &Result->ConventionalBytes) || !DisjointMap ()) return "initial map";
   CONST CHAR8 *Failure = CollectSweepRuns (Plan, Mode, Result, &Count);
   if (Failure != NULL) return Failure;
+  if (HighOwner) {
+    if (Mode != SweepTails || Result->OccupiedBytes || Count >= ARRAY_SIZE (mSweepRuns))
+      return "high sweep coverage";
+    // Separate SEC allocation. Never include it in AllocatePages or free
+    // any part of it on a failed ownership, mapping or integrity check.
+    mSweepRuns[Count] = (OPPO_MEMORY_RANGE){OPPO_HIGH_GAP_BASE, OPPO_HIGH_GAP_SIZE};
+  }
   // Take high addresses first, leaving lower ranges available to DXE until needed.
   while (Owned < Count) {
     OPPO_MEMORY_RANGE R = mSweepRuns[Count - 1 - Owned];
@@ -422,8 +448,10 @@ STATIC CONST CHAR8 *VerifyRam (EFI_SYSTEM_TABLE *St, CONST OPPO_ADDITIONAL_MEMOR
     Owned++;
   }
   if (!Failure) {
-    Failure = RefreshMap (Boot, NULL) && DisjointMap () ? VerifySweepMappings (St, Count, Result) : "claimed map";
-    if (!Failure) Failure = SweepPatterns (Cpu, Count, Result);
+    UINTN Runs = Count + (HighOwner != NULL);
+    Failure = RefreshMap (Boot, NULL) && DisjointMap () ?
+              VerifySweepMappings (St, Runs, HighOwner, Result) : "claimed map";
+    if (!Failure) Failure = SweepPatterns (Cpu, Runs, Result);
   }
   for (UINTN I = Count - Owned; I < Count; I++) {
     OPPO_MEMORY_RANGE R = mSweepRuns[I];
@@ -431,6 +459,15 @@ STATIC CONST CHAR8 *VerifyRam (EFI_SYSTEM_TABLE *St, CONST OPPO_ADDITIONAL_MEMOR
       Failure = "free range";
       Result->LastAddress = R.Base;
     }
+  }
+  if (!Failure && HighOwner) {
+    Result->LastAddress = OPPO_HIGH_GAP_BASE;
+    if (Result->VerifiedHighBytes != OPPO_HIGH_GAP_SIZE || Result->VerifiedLowBytes != Plan->TotalBytes)
+      return "high incomplete";
+    if (EFI_ERROR (Boot->FreePages (OPPO_HIGH_GAP_BASE, EFI_SIZE_TO_PAGES (OPPO_HIGH_GAP_SIZE))))
+      return "high release";
+    Count++;
+    Owned++;
   }
   if (!RefreshMap (Boot, NULL) || !DisjointMap ()) return "released map";
   for (UINTN I = Count - Owned; I < Count; I++) {
@@ -445,25 +482,33 @@ STATIC CONST CHAR8 *VerifyRam (EFI_SYSTEM_TABLE *St, CONST OPPO_ADDITIONAL_MEMOR
 CONST CHAR8 *OppoVerifyRamPlan (EFI_SYSTEM_TABLE *St, CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
                                OPPO_RAM_SWEEP_RESULT *Result)
 {
-  return VerifyRam (St, Plan, SweepWindows, Result);
+  return VerifyRam (St, Plan, SweepWindows, NULL, Result);
 }
 
 CONST CHAR8 *OppoVerifyRamGaps (EFI_SYSTEM_TABLE *St, CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
                                OPPO_RAM_SWEEP_RESULT *Result)
 {
-  return VerifyRam (St, Plan, SweepGaps, Result);
+  return VerifyRam (St, Plan, SweepGaps, NULL, Result);
 }
 
 CONST CHAR8 *OppoVerifyRamTails (EFI_SYSTEM_TABLE *St, CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
                                 OPPO_RAM_SWEEP_RESULT *Result)
 {
-  return VerifyRam (St, Plan, SweepTails, Result);
+  return VerifyRam (St, Plan, SweepTails, NULL, Result);
 }
+
+#if defined (OPPO_LINUX_HIGH_LAB) || defined (OPPO_QEMU_HIGH_SWEEP)
+CONST CHAR8 *OppoVerifyRamHigh (EFI_SYSTEM_TABLE *St, CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
+                               OPPO_RAM_SWEEP_RESULT *Result)
+{
+  return VerifyRam (St, Plan, SweepTails, &gOppoRamSweepPlanGuid, Result);
+}
+#endif
 
 #ifdef OPPO_QEMU_SSPM_SWEEP
 CONST CHAR8 *OppoVerifySspmProjection (EFI_SYSTEM_TABLE *St, CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
                                       OPPO_RAM_SWEEP_RESULT *Result)
 {
-  return VerifyRam (St, Plan, SweepSspm, Result);
+  return VerifyRam (St, Plan, SweepSspm, NULL, Result);
 }
 #endif

@@ -568,10 +568,10 @@ STATIC CONST OPPO_MEMORY_RANGE mLinuxControl[] = {
   {0x1bf000000ULL, 0x44000}
 };
 
-EFI_STATUS EFIAPI OppoPlanLkLinuxTailMemory (
+STATIC EFI_STATUS PlanLinuxMemory (
   CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff,
   CONST OPPO_EARLY_MEMORY_PLAN *Early, OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
-  OPPO_ADDITIONAL_MEMORY_PLAN *Tails
+  OPPO_ADDITIONAL_MEMORY_PLAN *Tails, BOOLEAN High
   )
 {
   OPPO_ADDITIONAL_MEMORY_PLAN Combined;
@@ -614,10 +614,52 @@ EFI_STATUS EFIAPI OppoPlanLkLinuxTailMemory (
     if (R.Base < End || Intersection (R, mSsmr).Length != 0) return EFI_ACCESS_DENIED;
     End = R.Base + R.Length;
   }
+  if (High) {
+    // Keep a distinct resource and allocation HOB for the whole extension.
+    // No change to the seven control extents, low tails or the SSMR boundary.
+    STATIC_ASSERT (OPPO_HIGH_GAP_SIZE == 96ULL * SIZE_1MB, "Unexpected high window");
+    STATIC_ASSERT (OPPO_HIGH_GAP_BASE == OPPO_RAM_LAB_HIGH_LIMIT, "Unexpected control end");
+    if (Combined.Count != 38 || Combined.Count >= ARRAY_SIZE (Combined.Free) ||
+        Combined.TotalBytes != 3735520ULL * 1024) return EFI_ACCESS_DENIED;
+    UINTN Index = Combined.Count - 1;
+    OPPO_MEMORY_RANGE Prev = Combined.Free[Index - 1];
+    if (Prev.Base + Prev.Length != OPPO_HIGH_GAP_BASE ||
+        Combined.Free[Index].Base != OPPO_SSMR_BASE + OPPO_SSMR_SIZE) return EFI_ACCESS_DENIED;
+    Combined.Free[Index + 1] = Combined.Free[Index];
+    Combined.Free[Index] = (OPPO_MEMORY_RANGE){OPPO_HIGH_GAP_BASE, OPPO_HIGH_GAP_SIZE};
+    Combined.Count++;
+    Combined.TotalBytes += OPPO_HIGH_GAP_SIZE;
+  }
   *Plan = Combined;
   SetTailPlan (Tails);
   return EFI_SUCCESS;
 }
+
+EFI_STATUS EFIAPI OppoPlanLkLinuxTailMemory (
+  CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff,
+  CONST OPPO_EARLY_MEMORY_PLAN *Early, OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
+  OPPO_ADDITIONAL_MEMORY_PLAN *Tails
+  )
+{
+  return PlanLinuxMemory (View, Handoff, Early, Plan, Tails, FALSE);
+}
+
+#ifdef OPPO_LK_CONSUMER_INVENTORY
+EFI_STATUS EFIAPI OppoPlanLkLinuxHighMemory (
+  CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff,
+  CONST OPPO_EARLY_MEMORY_PLAN *Early, OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
+  OPPO_ADDITIONAL_MEMORY_PLAN *Tails
+  )
+{
+  OPPO_LK_CONSUMER_REVIEW Review;
+  if (!Plan || !Tails) return EFI_INVALID_PARAMETER;
+  EFI_STATUS Status = OppoReviewLkConsumers (View, Handoff, Early, &Review);
+  if (Status != EFI_SUCCESS) return Status;
+  // Reuse the control plan's stack frame. Do not stage two further copies
+  // of its 101-slot buffers on the 16 KiB SEC entry stack.
+  return PlanLinuxMemory (View, Handoff, Early, Plan, Tails, TRUE);
+}
+#endif
 
 #ifdef OPPO_HOST_SSPM_PROJECTION
 EFI_STATUS EFIAPI OppoProjectSspmMemory (

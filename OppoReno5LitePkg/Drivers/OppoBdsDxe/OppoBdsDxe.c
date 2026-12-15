@@ -34,6 +34,10 @@ STATIC UINT32 DeadlineSeconds (VOID)
 
 STATIC BOOLEAN LabIdentityValid (VOID)
 {
+#ifdef OPPO_LINUX_HIGH_LAB
+  STATIC CONST volatile CHAR8 HighIdentity[] = "OPPO_BDS_LINUX_HIGH_PIN_V1";
+  if (HighIdentity[0] != 'O' || !FeaturePcdGet (PcdNativeLinuxTailLab)) return FALSE;
+#endif
   if (FeaturePcdGet (PcdNativeLinuxTailLab)) {
     STATIC CONST volatile CHAR8 Identity[] = "OPPO_BDS_LINUX_TAILS_V2";
     if (Identity[0] != 'O' || !FeaturePcdGet (PcdNativeLinuxRamLab) ||
@@ -254,28 +258,38 @@ STATIC VOID EFIAPI Entry (EFI_BDS_ARCH_PROTOCOL *This)
         GetNextGuidHob (&gOppoRamSweepPlanGuid, GET_NEXT_HOB (Hob)) == NULL)
       Plan = GET_GUID_HOB_DATA (Hob);
     OPPO_RAM_SWEEP_RESULT Sweep = {0};
+#ifndef OPPO_LINUX_HIGH_LAB
     BOOLEAN GapsOnly = FeaturePcdGet (PcdNativeRamGapLab);
+#endif
     BOOLEAN LinuxTails = FeaturePcdGet (PcdNativeLinuxTailLab);
     BOOLEAN TailsOnly = LinuxTails || FeaturePcdGet (PcdNativeRamTailLab);
     CONST CHAR8 *Error = LinuxTails ? OppoCheckLinuxRamExclusions (gST, &Sweep.LastAddress) : NULL;
+#ifdef OPPO_LINUX_HIGH_LAB
+    CONST UINT64 High = OPPO_HIGH_GAP_SIZE;
+    CONST CHAR8 *Label = "RAM HIGH";
+    if (!Error) Error = OppoVerifyRamHigh (gST, Plan, &Sweep);
+#else
+    CONST UINT64 High = 0;
     if (!Error)
       Error = TailsOnly ? OppoVerifyRamTails (gST, Plan, &Sweep) :
               GapsOnly ? OppoVerifyRamGaps (gST, Plan, &Sweep) : OppoVerifyRamPlan (gST, Plan, &Sweep);
     CONST CHAR8 *Label = TailsOnly ? "RAM TAILS" : GapsOnly ? "RAM GAPS" : "RAM SWEEP";
+#endif
     // Linux may use the entire extension. A partial sweep is insufficient.
     if (LinuxTails && !Error &&
         (!Plan || Plan->TotalBytes != OPPO_RAM_TAIL_COUNT * OPPO_RAM_TAIL_BYTES ||
-         Sweep.VerifiedLowBytes != Plan->TotalBytes || Sweep.VerifiedHighBytes || Sweep.OccupiedBytes))
+         Sweep.VerifiedLowBytes != Plan->TotalBytes || Sweep.VerifiedHighBytes != High || Sweep.OccupiedBytes))
       Error = "incomplete coverage";
+    UINT64 PlannedKiB = Plan ? (Plan->TotalBytes + High) / 1024 : 0;
     CHAR16 Summary[320];
     UnicodeSPrint (Summary, sizeof (Summary),
       L"\r\n\r\n\r\n\r\n\r\n\r\n%a %a\r\nPlan KiB: %Lu\r\nVerified low KiB: %Lu\r\nVerified high KiB: %Lu\r\nOccupied KiB: %Lu\r\nUEFI conventional KiB before: %Lu\r\n",
-      Label, Error ? Error : "PASS", Plan ? Plan->TotalBytes / 1024 : 0, Sweep.VerifiedLowBytes / 1024,
+      Label, Error ? Error : "PASS", PlannedKiB, Sweep.VerifiedLowBytes / 1024,
       Sweep.VerifiedHighBytes / 1024, Sweep.OccupiedBytes / 1024, Sweep.ConventionalBytes / 1024);
     DEBUG ((DEBUG_INFO, "%a %a LOW=%Lu HIGH=%Lu KiB\n", Label, Error ? Error : "PASS",
             Sweep.VerifiedLowBytes / 1024, Sweep.VerifiedHighBytes / 1024));
-    if (TailsOnly) DEBUG ((DEBUG_INFO, "RAM TAILS %a PLAN=%Lu LOW=%Lu OCCUPIED=%Lu KiB\n",
-                          Error ? "FAIL" : "PASS", Plan ? Plan->TotalBytes / 1024 : 0,
+    if (TailsOnly) DEBUG ((DEBUG_INFO, "%a %a PLAN=%Lu LOW=%Lu OCCUPIED=%Lu KiB\n",
+                          Label, Error ? "FAIL" : "PASS", PlannedKiB,
                           Sweep.VerifiedLowBytes / 1024, Sweep.OccupiedBytes / 1024));
     if (Error) DEBUG ((DEBUG_ERROR, "RAM SWEEP ADDRESS=%Lx\n", Sweep.LastAddress));
     if (!EFI_ERROR (ConsoleStatus)) gST->ConOut->OutputString (gST->ConOut, Summary);

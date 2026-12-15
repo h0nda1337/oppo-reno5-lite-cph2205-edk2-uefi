@@ -58,6 +58,9 @@ int main(int argc, char **argv)
         return 1;
     }
     int tails = argc == 2 && !strcmp(argv[1], "ram-tails");
+#ifdef HAVE_RAM_ACCOUNTING
+    tails |= argc == 2 && !strcmp(argv[1], "ram-high");
+#endif
     int map_report = tails || (argc == 2 && !strcmp(argv[1], "ram-map"));
     on_screen = map_report || (argc == 2 && !strcmp(argv[1], "ram-screen"));
     if (on_screen && mount("devtmpfs", "/dev", "devtmpfs", MS_NOSUID | MS_NOEXEC, NULL) &&

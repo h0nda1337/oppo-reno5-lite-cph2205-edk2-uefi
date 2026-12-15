@@ -197,6 +197,17 @@ STATIC VOID EFIAPI ContinueBoot (VOID *Context, VOID *Unused)
     OPPO_MEMORY_RANGE R = State->Extra.Free[Index];
     BuildResourceDescriptorHob (EFI_RESOURCE_SYSTEM_MEMORY, Attributes, R.Base, R.Length);
   }
+#ifdef OPPO_LINUX_HIGH_LAB
+  // Keep DXE's general allocator out of the untested high extent. The BDS
+  // sweep must match this named allocation and release it only after success.
+  EFI_HOB_MEMORY_ALLOCATION *Hold = CreateHob (EFI_HOB_TYPE_MEMORY_ALLOCATION, sizeof (*Hold));
+  if (!Hold) Stop ();
+  ZeroMem (&Hold->AllocDescriptor, sizeof (Hold->AllocDescriptor));
+  Hold->AllocDescriptor.Name = gOppoRamSweepPlanGuid;
+  Hold->AllocDescriptor.MemoryBaseAddress = OPPO_HIGH_GAP_BASE;
+  Hold->AllocDescriptor.MemoryLength = OPPO_HIGH_GAP_SIZE;
+  Hold->AllocDescriptor.MemoryType = EfiLoaderData;
+#endif
   for (Index = 0; Index < Plan->ProtectedCount; Index++) {
     OPPO_MEMORY_RANGE R = Plan->Protected[Index];
     EFI_MEMORY_TYPE Type = Plan->ProtectedType[Index];
@@ -283,6 +294,10 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
   ARM_SMC_ARGS Args;
   UINT64 Fdt = Entry->Fdt;
   EFI_STATUS Status;
+#ifdef OPPO_LINUX_HIGH_LAB
+  if (!FeaturePcdGet (PcdNativeLinuxTailLab) || !FeaturePcdGet (PcdNativeExtraMemoryLab) ||
+      !FeaturePcdGet (PcdNativeSdBootLab) || !FeaturePcdGet (PcdNativeSdReadLab)) Stop ();
+#endif
   if (FeaturePcdGet (PcdNativeLinuxTailLab) &&
       (!FeaturePcdGet (PcdNativeLinuxRamLab) || !FeaturePcdGet (PcdNativeOsRamLab) ||
        !FeaturePcdGet (PcdNativeSdAcpiBootLab) || FeaturePcdGet (PcdNativeRamPageLab) ||
@@ -386,7 +401,13 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
       if (FeaturePcdGet (PcdNativeLinuxTailLab)) {
         STATIC CONST volatile CHAR8 TailIdentity[] = "OPPO_SEC_LINUX_TAILS_V2";
         if (TailIdentity[0] != 'O') Stop ();
+#ifdef OPPO_LINUX_HIGH_LAB
+        STATIC CONST volatile CHAR8 HighIdentity[] = "OPPO_SEC_LINUX_HIGH_PIN_V1";
+        if (HighIdentity[0] != 'O') Stop ();
+        Status = OppoPlanLkLinuxHighMemory (&View, &State.Handoff, &State.Plan, &State.Extra, &mLinuxTails);
+#else
         Status = OppoPlanLkLinuxTailMemory (&View, &State.Handoff, &State.Plan, &State.Extra, &mLinuxTails);
+#endif
       } else {
         Status = OppoPlanLkOsMemory (&View, &State.Handoff, &State.Plan, &State.Extra);
       }

@@ -118,6 +118,11 @@ case "${NATIVE_LINUX_TAIL_LAB:-0}:$mode" in
   1:sd-linux-ram-lab) mode=sd-linux-tail-lab; extra+=(-D OPPO_LINUX_TAIL_LAB=TRUE) ;;
   *) echo 'Linux tail measurement requires the Linux RAM lab and a 0 or 1 flag' >&2; exit 1 ;;
 esac
+case "${NATIVE_LINUX_HIGH_LAB:-0}:$mode" in
+  0:*) ;;
+  1:sd-linux-tail-lab) mode=sd-linux-high-lab; extra+=(-D OPPO_LINUX_HIGH_LAB=TRUE) ;;
+  *) echo 'The high RAM test requires the Linux tails profile and a 0 or 1 flag' >&2; exit 1 ;;
+esac
 export WORKSPACE="$edk2" PACKAGES_PATH="$root"
 export GCC_AARCH64_PREFIX="${GCC_AARCH64_PREFIX:-aarch64-linux-gnu-}"
 export SOURCE_DATE_EPOCH="$(git -C "$edk2" show -s --format=%ct HEAD)"

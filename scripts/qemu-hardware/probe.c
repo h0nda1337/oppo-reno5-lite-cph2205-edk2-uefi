@@ -9,6 +9,7 @@
 #include <Protocol/DevicePath.h>
 #include <Protocol/SimplePointer.h>
 #include <IndustryStandard/ArmStdSmc.h>
+#include <Guid/HobList.h>
 
 #include "CpuStart.h"
 #include "RamExclusions.h"
@@ -53,6 +54,98 @@ static VOID ReportKib (UINT64 Bytes)
     Kib /= 10;
   } while (Kib);
   Report (Cursor);
+}
+
+// AAVMF has a different SEC. Hold a real 96 MiB EFI allocation, then append
+// the corresponding named HOB to a private copy of its resource list. The
+// firmware's configuration table and original HOB list are never modified.
+EFI_GUID gOppoRamSweepPlanGuid = {0x7e6a1bbd,0x09bd,0x4c38,{0x8a,0x46,0xb3,0x29,0x55,0xc1,0xd4,0x19}};
+static VOID CheckHighSweep (EFI_SYSTEM_TABLE *Table, CONST OPPO_ADDITIONAL_MEMORY_PLAN *Tails)
+{
+  static EFI_CONFIGURATION_TABLE Entries[128];
+  static EFI_SYSTEM_TABLE Shadow;
+  static UINT64 Copy[8192];
+  EFI_GUID Guid = HOB_LIST_GUID;
+  UINTN HobIndex = MAX_UINTN;
+  if (Table->NumberOfTableEntries > ARRAY_SIZE (Entries)) Fail ("FAIL configuration table count\n");
+  Boot->CopyMem (&Shadow, Table, sizeof (Shadow));
+  Boot->CopyMem (Entries, Table->ConfigurationTable, Table->NumberOfTableEntries * sizeof (*Entries));
+  Shadow.ConfigurationTable = Entries;
+  for (UINTN I = 0; I < Table->NumberOfTableEntries; I++) {
+    UINTN J = 0;
+    while (J < sizeof (Guid) && ((UINT8 *)&Entries[I].VendorGuid)[J] == ((UINT8 *)&Guid)[J]) J++;
+    if (J == sizeof (Guid)) HobIndex = I;
+  }
+  if (HobIndex == MAX_UINTN) Fail ("FAIL missing guest HOB list\n");
+  EFI_HOB_HANDOFF_INFO_TABLE *List = Entries[HobIndex].VendorTable;
+  // DXE can move the list without rebasing the original PHIT addresses.
+  // Bound the walk by the current EFI descriptor, not by the old end address.
+  UINTN Bytes = 0, MapBytes = sizeof (MapStorage), Stride, Key, Limit = 0;
+  UINT32 Version;
+  if (!List || EFI_ERROR (Boot->GetMemoryMap (&MapBytes, (VOID *)MapStorage, &Key, &Stride, &Version)) ||
+      Stride < sizeof (EFI_MEMORY_DESCRIPTOR) || MapBytes % Stride || Version != EFI_MEMORY_DESCRIPTOR_VERSION)
+    Fail ("FAIL guest HOB map\n");
+  for (UINTN Offset = 0; Offset < MapBytes; Offset += Stride) {
+    EFI_MEMORY_DESCRIPTOR *D = (VOID *)((UINT8 *)MapStorage + Offset);
+    if (D->NumberOfPages > (MAX_UINT64 - D->PhysicalStart) / EFI_PAGE_SIZE) Fail ("FAIL guest HOB overflow\n");
+    UINT64 EndAddress = D->PhysicalStart + EFI_PAGES_TO_SIZE (D->NumberOfPages);
+    if (D->PhysicalStart <= (UINTN)List && (UINTN)List < EndAddress)
+      Limit = MIN (EndAddress - (UINTN)List, sizeof (Copy) - 2 * sizeof (EFI_HOB_MEMORY_ALLOCATION));
+  }
+  for (;;) {
+    if (Limit - Bytes < sizeof (EFI_HOB_GENERIC_HEADER)) Fail ("FAIL guest HOB size\n");
+    EFI_HOB_GENERIC_HEADER *Header = (VOID *)((UINT8 *)List + Bytes);
+    if (Header->HobLength < sizeof (*Header) || Header->HobLength % 8 || Header->HobLength > Limit - Bytes)
+      Fail ("FAIL guest HOB bounds\n");
+    if (Header->HobType == EFI_HOB_TYPE_END_OF_HOB_LIST) break;
+    Bytes += Header->HobLength;
+  }
+  Boot->CopyMem (Copy, List, Bytes);
+  Entries[HobIndex].VendorTable = Copy;
+  EFI_HOB_MEMORY_ALLOCATION *Hold = (VOID *)((UINT8 *)Copy + Bytes);
+  Hold->Header.HobType = EFI_HOB_TYPE_MEMORY_ALLOCATION;
+  Hold->Header.HobLength = sizeof (*Hold);
+  Hold->AllocDescriptor.Name = gOppoRamSweepPlanGuid;
+  Hold->AllocDescriptor.MemoryBaseAddress = OPPO_HIGH_GAP_BASE;
+  Hold->AllocDescriptor.MemoryLength = OPPO_HIGH_GAP_SIZE;
+  Hold->AllocDescriptor.MemoryType = EfiLoaderData;
+  EFI_HOB_GENERIC_HEADER *End = (VOID *)(Hold + 1);
+  End->HobType = EFI_HOB_TYPE_END_OF_HOB_LIST;
+  End->HobLength = sizeof (*End);
+  ((EFI_HOB_HANDOFF_INFO_TABLE *)Copy)->EfiEndOfHobList = (UINTN)End;
+  EFI_PHYSICAL_ADDRESS Base = OPPO_HIGH_GAP_BASE;
+  UINTN Pages = EFI_SIZE_TO_PAGES (OPPO_HIGH_GAP_SIZE);
+  OPPO_RAM_SWEEP_RESULT Sweep;
+  if (EFI_ERROR (Boot->AllocatePages (AllocateAddress, EfiLoaderData, Pages, &Base)) ||
+      Base != OPPO_HIGH_GAP_BASE) Fail ("FAIL virtual high allocation\n");
+  volatile UINT64 *First = (VOID *)(UINTN)Base;
+  volatile UINT64 *Last = (VOID *)(UINTN)(OPPO_SSMR_BASE - sizeof (UINT64));
+  *First = 123;
+  *Last = 456;
+  if (!OppoVerifyRamHigh (Table, Tails, &Sweep)) Fail ("FAIL unnamed high allocation accepted\n");
+  Hold->AllocDescriptor.Name.Data1 ^= 1;
+  if (!OppoVerifyRamHigh (&Shadow, Tails, &Sweep)) Fail ("FAIL wrong high owner accepted\n");
+  Hold->AllocDescriptor.Name.Data1 ^= 1;
+  Hold->AllocDescriptor.MemoryLength -= EFI_PAGE_SIZE;
+  if (!OppoVerifyRamHigh (&Shadow, Tails, &Sweep)) Fail ("FAIL short high pin accepted\n");
+  Hold->AllocDescriptor.MemoryLength += EFI_PAGE_SIZE;
+  Boot->CopyMem (Hold + 1, Hold, sizeof (*Hold));
+  EFI_HOB_GENERIC_HEADER *After = (VOID *)(Hold + 2);
+  After->HobType = EFI_HOB_TYPE_END_OF_HOB_LIST;
+  After->HobLength = sizeof (*After);
+  ((EFI_HOB_HANDOFF_INFO_TABLE *)Copy)->EfiEndOfHobList = (UINTN)After;
+  if (!OppoVerifyRamHigh (&Shadow, Tails, &Sweep)) Fail ("FAIL duplicate high pin accepted\n");
+  End->HobType = EFI_HOB_TYPE_END_OF_HOB_LIST;
+  End->HobLength = sizeof (*End);
+  ((EFI_HOB_HANDOFF_INFO_TABLE *)Copy)->EfiEndOfHobList = (UINTN)End;
+  if (*First != 123 || *Last != 456) Fail ("FAIL writes before high ownership\n");
+  CONST CHAR8 *Failure = OppoVerifyRamHigh (&Shadow, Tails, &Sweep);
+  if (Failure) { Report ("FAIL high test: "); Fail (Failure); }
+  if (Sweep.VerifiedHighBytes != OPPO_HIGH_GAP_SIZE || Sweep.VerifiedLowBytes != Tails->TotalBytes ||
+      Sweep.OccupiedBytes || EFI_ERROR (Boot->AllocatePages (AllocateAddress, EfiLoaderData, Pages, &Base)) ||
+      Base != OPPO_HIGH_GAP_BASE || EFI_ERROR (Boot->FreePages (Base, Pages)))
+    Fail ("FAIL high coverage or reallocation\n");
+  Report ("PASS high pin: 4 invalid HOBs rejected, 317440 low + 98304 high KiB, two patterns and reallocation\n");
 }
 
 // Sentinels use fixed offsets independent of the firmware geometry helper.
@@ -337,6 +430,7 @@ EFI_STATUS EFIAPI ProbeMain (EFI_HANDLE Image, EFI_SYSTEM_TABLE *Table)
       Fail ("FAIL occupied page or tail margin changed\n");
   Report ("PASS RAM tails: 31 spans, two patterns, margin and occupied page preserved, releases. KiB: ");
   ReportKib (Sweep.VerifiedLowBytes); Report ("\n");
+  CheckHighSweep (Table, &Tails);
   CheckSspmProjection (Table);
   CheckCpus ();
   EFI_EVENT Tick;

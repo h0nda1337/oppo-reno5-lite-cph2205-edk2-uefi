@@ -9,7 +9,7 @@ work=$(mktemp -d "$PWD/.build/hardware/virt.XXXXXXXX")
 edk2=$(realpath "${EDK2_HEADERS:-third_party/edk2}")
 src="$root/scripts/qemu-hardware"
 cd "$work"
-cc=(clang --target=aarch64-w64-windows-gnu -std=gnu11 -ffreestanding -fno-stack-protector
+cc=(clang --target=aarch64-w64-windows-gnu -std=gnu11 -ffreestanding -fno-stack-protector -DOPPO_QEMU_HIGH_SWEEP
     -mgeneral-regs-only -fshort-wchar -Wall -Wextra -Werror -O2
     -I"$root/OppoReno5LitePkg/Include" -I"$edk2/MdePkg/Include" -I"$edk2/MdePkg/Include/AArch64")
 smp="$root/OppoReno5LitePkg/Drivers/OppoBdsDxe"
@@ -65,6 +65,7 @@ python3 "$src/run.py" qemu-system-aarch64 -machine "$machine" "${args[@]}" \
   -drive if=none,id=media,format=raw,file=usb.img,readonly=on \
   -device usb-storage,bus=xhci.0,port=1.3,drive=media,bootindex=1
 grep -Eq '^PASS RAM tails: .* KiB: 317436$' result.txt
+grep -Fq 'PASS high pin: 4 invalid HOBs rejected, 317440 low + 98304 high KiB, two patterns and reallocation' result.txt
 grep -Fq 'PASS stage-one translation: mapped RAM and unmapped guest address' result.txt
 grep -Eq '^PASS simulated SSPM: .* KiB: 322368$' result.txt
 if [[ "$memory" == 6208M ]]; then

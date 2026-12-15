@@ -103,7 +103,11 @@ CONST CHAR8 *OppoCheckLinuxRamExclusions(EFI_SYSTEM_TABLE *System,UINT64 *Last)
   *Last=0x91600000;
   return "excluded MMU";
 }
+#ifdef OPPO_LINUX_HIGH_LAB
+CONST CHAR8 *OppoVerifyRamHigh(EFI_SYSTEM_TABLE *System,CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
+#else
 CONST CHAR8 *OppoVerifyRamTails(EFI_SYSTEM_TABLE *System,CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
+#endif
                                OPPO_RAM_SWEEP_RESULT *Result)
 {
   assert(System==&mSystem && mLinuxTail && !mSdCalls && mHobCalls==1 && Result);
@@ -116,7 +120,11 @@ CONST CHAR8 *OppoVerifyRamTails(EFI_SYSTEM_TABLE *System,CONST OPPO_ADDITIONAL_M
   assert(Plan==&mTailHob.Plan && (mMemoryCase==TailShortPlan || Plan->TotalBytes==310ULL*SIZE_1MB));
   Result->VerifiedLowBytes=Plan->TotalBytes;
   if(mMemoryCase==TailPartial)Result->VerifiedLowBytes-=EFI_PAGE_SIZE;
+#ifdef OPPO_LINUX_HIGH_LAB
+  Result->VerifiedHighBytes=OPPO_HIGH_GAP_SIZE-(mMemoryCase==TailHigh?EFI_PAGE_SIZE:0);
+#else
   if(mMemoryCase==TailHigh)Result->VerifiedHighBytes=EFI_PAGE_SIZE;
+#endif
   if(mMemoryCase==TailOccupied)Result->OccupiedBytes=EFI_PAGE_SIZE;
   return mMemoryCase==TailVerifyError?"RELEASE FAILED":NULL;
 }
@@ -298,7 +306,12 @@ int main(void)
   mInfo.HorizontalResolution=1080;mInfo.VerticalResolution=2400;
   mOut.ClearScreen=Clear;mOut.OutputString=Output;mOut.QueryMode=Query;mOut.SetMode=SetMode;
   mVolume.ReadSection=ReadSection;
-  for(mMemoryCase=0;mMemoryCase<TailEnd;mMemoryCase++)for(mScenario=0;mScenario<14;mScenario++) {
+#ifdef OPPO_LINUX_HIGH_LAB
+  const UINTN first=TailOk;
+#else
+  const UINTN first=0;
+#endif
+  for(mMemoryCase=first;mMemoryCase<TailEnd;mMemoryCase++)for(mScenario=0;mScenario<14;mScenario++) {
     mHandoff=(BOOLEAN)(mMemoryCase==7);
     mLinuxRam=mLinuxTail=(BOOLEAN)(mMemoryCase>=TailOk);
     mTailStalls=mHobCalls=mVerifyCalls=mExclusionCalls=0;
@@ -335,6 +348,12 @@ int main(void)
     if(mCounterDeadlineReady)assert(mCounterTicks==13000000ULL*(mExtraMemory ? 1800ULL : 90ULL));
   }
   mHandoff=mLinuxRam=mLinuxTail=FALSE;
+#ifdef OPPO_LINUX_HIGH_LAB
+  assert(!LabIdentityValid());
+  mAcpiLab=mCpuLab=mAcpiInstall=FALSE;
+  mSdRead=mSdBoot=mSdFast=mSdAcpi=mExtraMemory=TRUE;
+  assert(!LabIdentityValid());
+#else
   mSdRead=mSdBoot=mSdFast=mSdAcpi=FALSE;
   mCpuLab=TRUE;
   mAcpiLab=TRUE;mExtraMemory=TRUE;assert(!LabIdentityValid());
@@ -347,6 +366,7 @@ int main(void)
   for(UINTN i=0;i<ARRAY_SIZE(required);i++){*required[i]=FALSE;assert(!LabIdentityValid());*required[i]=TRUE;}
   BOOLEAN *denied[]={&mAcpiLab,&mAcpiInstall,&mCpuLab};
   for(UINTN i=0;i<ARRAY_SIZE(denied);i++){*denied[i]=TRUE;assert(!LabIdentityValid());*denied[i]=FALSE;}
+#endif
   mLinuxRam=mLinuxTail=TRUE;
   assert(LabIdentityValid());
   BOOLEAN *tailRequired[]={&mLinuxRam,&mSdAcpi,&mSdRead,&mSdBoot,&mSdFast,&mExtraMemory};
@@ -357,6 +377,6 @@ int main(void)
   for(UINTN i=0;i<ARRAY_SIZE(tailDenied);i++) {
     *tailDenied[i]=TRUE;assert(!LabIdentityValid());*tailDenied[i]=FALSE;
   }
-  printf("Original BDS: %u host scenarios including Linux tail verification before SD, embedded EFI app, ACPI, console, deadlines and incompatible modes. No hardware test.\n",TailEnd*14U);
+  printf("Original BDS: %u host scenarios including Linux tail verification before SD, embedded EFI app, ACPI, console, deadlines and incompatible modes. No hardware test.\n",(unsigned)(TailEnd-first)*14U);
   return 0;
 }
