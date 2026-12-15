@@ -153,6 +153,36 @@ class AccountingTests(unittest.TestCase):
             with self.subTest(text=text), self.assertRaises(ValueError):
                 check_phone_control(lines[:index] + [text] + lines[index + 1:], high=True)
 
+    def test_high_phone_observation_does_not_certify_the_window(self):
+        folder = Path(__file__).resolve().parents[1] / 'evidence'
+        record = json.loads((folder / 'linux-high-v2-cph2205-2026-12-15.json').read_text(encoding='ascii'))
+        self.assertEqual(record['ram_high'], 'PASS')
+        self.assertTrue(record['linux_started'])
+        self.assertEqual(record['plan_kib'], record['verified_low_kib'] + record['verified_high_kib'])
+        self.assertEqual(record['verified_high_kib'], 98304)
+        self.assertEqual(record['occupied_kib'], 0)
+        self.assertLessEqual(int(record['acpi']['rsdp'], 16) + 4096 * record['acpi']['pages'],
+                             int(record['high_start'], 16))
+        lines = (folder / record['transcription']).read_text(encoding='ascii').splitlines()
+        counters = check_phone_control(lines, observe_high=True)
+        self.assertEqual(counters['memtotal_kib'], record['memtotal_kib'])
+        self.assertEqual(counters['delta_efi_high_kib'], 98304)
+        self.assertEqual(counters['delta_efi_low_kib'], 0)
+        self.assertEqual(counters['high_unclassified_kib'], 8)
+        self.assertEqual(counters['delta_boot_reserved_kib'], 2240)
+        self.assertEqual(counters['delta_previous_tails_kib'], 96064)
+        self.assertEqual(counters['residual_kib'], 0)
+        self.assertEqual(counters['android_gap_kib'], 2032292)
+        for mode in ({}, dict(high=True), dict(high=True, observe_high=True)):
+            with self.assertRaises(ValueError):
+                check_phone_control(lines, **mode)
+        for index, text in ((1, 'EFI LOW 1187780 HIGH 2717888'), (2, 'EFI TOTAL 3905668 GAP 0'),
+                            (8, 'PRESENT 4045212 HELD 4'), (8, 'PRESENT 4045208 HELD 0'),
+                            (5, 'SSMR 409596 SWIOTLB 65536'), (6, 'SSPM FIXED 1024 BAND 4'),
+                            (4, 'TAIL 317440 REACH 4')):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                check_phone_control(lines[:index] + [text] + lines[index + 1:], observe_high=True)
+
     def test_cph2205_control_20261214(self):
         path = Path(__file__).resolve().parents[1] / 'evidence/linux-ram-accounting-cph2205-2026-12-14.txt'
         counters = check_phone_control(path.read_text(encoding='ascii').splitlines())

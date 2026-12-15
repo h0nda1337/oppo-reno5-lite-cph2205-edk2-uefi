@@ -1,0 +1,30 @@
+{
+  "scope": "CPH2205, native sd-linux-high-lab V2, physical display transcription.",
+  "fd_sha256": "494403d085d8b546a4b9393c7e32d163fceeaae3492a00d7f76d2cb922bee6aa",
+  "ram_high": "PASS",
+  "plan_kib": 415744,
+  "verified_low_kib": 317440,
+  "verified_high_kib": 98304,
+  "occupied_kib": 0,
+  "high_start": "0x1a0000000",
+  "high_end_exclusive": "0x1a6000000",
+  "acpi": {
+    "installed": 1,
+    "rsdp": "0x19f719000",
+    "pages": 1,
+    "bytes": 1528,
+    "memory": "SUCCESS",
+    "readback": "SUCCESS"
+  },
+  "sd_file_prefix_bytes": 4096,
+  "sd_efi_ready_to_boot": "SUCCESS",
+  "linux_started": true,
+  "memtotal_kib": 3713804,
+  "transcription": "linux-high-accounting-cph2205-2026-12-15.txt",
+  "restore": {
+    "stock_recovery_write_acknowledged": true,
+    "partition_readback": false,
+    "android_boot_completed": true,
+    "temporary_files_removed": 2
+  }
+}

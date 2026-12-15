@@ -425,7 +425,15 @@ python3 -B -m unittest discover -s scripts -p 'test_*.py'
 
 Revisar `.build/native/sd-linux-high-lab/OPPONATIVE.fd` con el inspector de laboratorio. Para la pila, aplicar `scripts/check_sec_stack.py` al desensamblado del SEC de esa misma compilación. El medio incluye sólo `EFI/OPPO/HIGH/LINUX.EFI` e `INITRD.GZ`. El programa `RESERVE.EFI` pertenece a la máquina virtual. La versión V2 del [perfil alto](HARDWARE_VALIDATION.md#reserva-alta-durante-la-carga-de-linux) mantiene la franja asignada durante `LoadImage`. El ensayo de QEMU debe mostrar `PASS high pin` y `PASS high release`. Linux conserva `maxcpus=1` en las cuatro configuraciones.
 
-El validador de la transcripción física es `python3 -B scripts/linux_ram_accounting.py --high < medidas.txt`. Exige las doce líneas, `GAP 98304` y `HELD 0`, comprueba las reservas, calcula los cambios respecto al control de 31 franjas y señala cualquier residuo. La salida virtual con una banda SSPM de 524 288 KiB se procesa por separado.
+#### Medición de la franja alta en el teléfono
+
+El modo `--high` del validador exige las doce líneas, `GAP 98304` y `HELD 0`. El modo `--observe-high` exige que las variaciones de EFI baja, EFI alta y memoria presente frente al control sean 0, 98 304 y 98 304 KiB respectivamente. Conserva las comprobaciones de las reservas y permite estudiar una cobertura local parcial sin certificar la franja completa. Los dos modos fallan si queda un residuo en la suma de Linux. La salida virtual con una banda SSPM de 524 288 KiB se procesa por separado.
+
+```sh
+python3 -B scripts/linux_ram_accounting.py --observe-high < evidence/linux-high-accounting-cph2205-2026-12-15.txt
+```
+
+Para la [medición de V2](HARDWARE_VALIDATION.md#linux-con-los-96-mib-altos-en-el-cph2205) se esperan `delta_previous_tails_kib=96064`, `high_unclassified_kib=8` y `residual_kib=0`. Con `--high` se espera rechazo, ya que `GAP` indica 98 296 KiB.
 
 ## Intervalo alto anterior a SSMR
 

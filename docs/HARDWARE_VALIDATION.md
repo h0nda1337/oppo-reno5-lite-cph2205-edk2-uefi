@@ -528,6 +528,26 @@ El [modelo](../scripts/inspect_lk_memory.py) deduce la dirección antes de compa
 
 En los seis casos, la RAM baja de EFI se mantuvo en 2 423 808 KiB y la cuenta de Linux cerró con residuo cero. Al exponer toda la franja, la diferencia entre el aumento de EFI y el de Linux fue de 192 KiB. Los mapas de QEMU tienen descriptores para toda la zona. En el perfil físico anterior, el espacio de 96 MiB queda fuera del plan. **El incremento simulado no se suma al resultado del OPPO.** [Reproducir la prueba](BUILD.md#intervalo-alto-anterior-a-ssmr) · [Contadores y SHA-256 de las seis ejecuciones de QEMU](../evidence/linux-ram-high-gap-qemu-2026-12-14.json)
 
+### Linux con los 96 MiB altos en el CPH2205
+
+El 15 de diciembre de 2026, el OPPO arrancó desde microSD con el perfil alto V2, el mismo kernel e initramfs de la prueba anterior y `maxcpus=1`. La [pantalla de EDK2](../evidence/linux-high-v2-cph2205-2026-12-15.json) registró `RAM HIGH PASS` con 317 440 KiB bajos, 98 304 KiB altos y 0 KiB ocupados. La lectura de vuelta de ACPI pasó con el RSDP en `0x19f719000`, por debajo de `0x1a0000000`. La [pantalla de Linux](../evidence/linux-high-accounting-cph2205-2026-12-15.txt) permite comparar la memoria del mismo arranque con el [control de 31 franjas](../evidence/linux-ram-accounting-cph2205-2026-12-14.txt).
+
+| Medida en KiB | 31 franjas | 31 franjas y 96 MiB altos | Cambio |
+| --- | ---: | ---: | ---: |
+| EFI general bajo 4 GiB | 1 187 776 | 1 187 776 | 0 |
+| EFI general desde 4 GiB | 2 619 588 | 2 717 892 | +98 304 |
+| EFI general total | 3 807 364 | 3 905 668 | +98 304 |
+| RAM presente en Linux | 3 946 908 | 4 045 212 | +98 304 |
+| Reserva al arrancar | 332 632 | 334 872 | +2 240 |
+| Liberada tras el inicio | 3 464 | 3 464 | 0 |
+| **Linux `MemTotal`** | **3 617 740** | **3 713 804** | **+96 064** |
+
+La suma `4 045 212 − 334 872 + 328 + 3 136` explica exactamente el total. La ganancia útil fue de **93,8125 MiB**. La reserva inicial creció 2 048 KiB más que en el ensayo virtual de 98 112 KiB de ganancia. La pantalla no desglosa qué asignación causó esa diferencia. CMA y SWIOTLB conservaron 65 536 KiB cada uno. SSMR mantuvo sus 409 600 KiB y SSPM su MiB fijo. `BAND`, `PREFIX`, `SPLIT` y `REACH` quedaron a cero.
+
+**Dos páginas pendientes de clasificar.** La cantidad global de EFI creció en 98 304 KiB, pero el solapamiento con `[0x1a0000000, 0x1a6000000)` que Linux contó como RAM general fue de 98 296 KiB. `HELD 0` indica que tampoco encontró páginas de tipo reservado sin el atributo de runtime en esa franja. La diferencia de 8 KiB queda fuera de ambos contadores. La lista de descriptores puede cambiar entre `StartImage` y la salida de los servicios de arranque. Hace falta identificar el tipo y los atributos de esas dos páginas para explicar la diferencia local. Los 8 KiB no se suman al total ni se descuentan otra vez. La comprobación estricta `--high` sigue rechazando esta cobertura parcial. [Reproducir la comparación](BUILD.md#medición-de-la-franja-alta-en-el-teléfono).
+
+**Regreso a Android.** Fastboot confirmó la escritura del recovery original cotejado por SHA-256 y se comprobó el inicio completo de ColorOS F.72 con 100 % de batería. Se retiraron los dos archivos temporales de la microSD después de comprobar sus huellas y la del cargador preexistente. ADB no permitió una lectura independiente de la partición. Esta prueba mide un arranque del perfil de laboratorio. Quedan pendientes la repetición y la estabilidad con carga prolongada.
+
 ### Reserva alta durante la carga de Linux
 
 El FD ARM64 de esta compilación ocupa 8 MiB. Su SHA-256 es `494403d085d8b546a4b9393c7e32d163fceeaae3492a00d7f76d2cb922bee6aa`. El análisis estático de SEC volvió a dar un máximo de 11 888 bytes sobre 16 384. Se verificaron el transporte de la imagen y la correspondencia exacta con el FD. El algoritmo AVB es `NONE`.
@@ -546,7 +566,7 @@ El 15 de diciembre de 2026 se ejecutó el [primer perfil de 96 MiB](../evidence/
 
 Al terminar el barrido se liberó la franja alta. ACPI publicó una tabla con `RSDP=1A5FFF000` y lectura de vuelta correcta. La página `[0x1a5fff000, 0x1a6000000)` es la última de los 96 MiB. La comprobación de ACPI exige `EfiACPIReclaimMemory` para esa página. El verificador de entrega sólo admite RAM general en los 96 MiB completos. Tras leer la cabecera de Linux de 4 096 bytes y recibir `ReadyToBoot`, BDS indicó `LINUX TAIL EFI MAP REJECTED BEFORE LOADIMAGE ACCESS DENIED`. La [prueba de mapa](../scripts/test_sd_read.c) reprodujo ese rechazo cambiando sólo el tipo de la última página de la franja.
 
-Linux no arrancó, por lo que esta ejecución carece de `MemTotal`. El último total medido a través de EDK2 sigue siendo 3 617 740 KiB. La [segunda versión](#reserva-alta-durante-la-carga-de-linux) mantiene la franja ocupada hasta que terminen las asignaciones de las tablas y la carga de la imagen. Se conserva la exclusión de las páginas ACPI al contar RAM general.
+El primer intento se detuvo antes de Linux. La [segunda versión](#reserva-alta-durante-la-carga-de-linux) mantiene la franja ocupada hasta terminar las asignaciones de las tablas y la carga de la imagen. Se conserva la exclusión de las páginas ACPI al contar RAM general. El [resultado de V2](#linux-con-los-96-mib-altos-en-el-cph2205) incluye la medición de Linux.
 
 Fastboot confirmó la escritura del respaldo de recovery previamente verificado. Android F.72 completó el arranque y se retiraron los dos archivos temporales de la microSD después de comprobar sus huellas. El cargador de respaldo de la tarjeta conservó su SHA-256. ADB no permitió una lectura independiente de la partición.
 
