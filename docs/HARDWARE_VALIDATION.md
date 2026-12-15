@@ -259,7 +259,7 @@ El teléfono inició la prueba con 79 % de batería. Tras su regreso a Android, 
 
 **Capturas del CPH2205.** En el primer banco se identificaron 31 intervalos adicionales de 10 MiB en la intersección de las páginas libres de LK y la RAM ordinaria de Android. Quedan fuera de todas las posiciones posibles de las cinco solicitudes dinámicas bajas. Son los últimos 10 MiB de cada bloque de 16 MiB entre `0xa0000000` y `0xbf000000` (fin exclusivo). A partir de `0xa0000000`, las ventanas de SSPM, ADSP y SCP ya terminaron. Conectividad y Wi-Fi parten de bases alineadas a 16 MiB y ocupan a lo sumo los primeros 6 MiB de cada bloque. El cálculo comprueba cada solicitud con su propia alineación.
 
-Los 31 intervalos suman **317 440 KiB**. Una CMA móvil de 400 MiB podría solaparse con ellos. En la captura histórica, el controlador SSMR identificó su reserva en `[0x1a6000000, 0x1bf000000)`. El comparador verifica el enlace FDT entre el controlador y la reserva y aparta también la ventana singular `alloc-range`. Un registro del controlador SCP corrobora por separado la base `0x8f000000` y la longitud `0x380000` que predice la reconstrucción de Android. Los 31 tramos forman parte del inventario candidato de 5,019 GiB. Para incorporarlos al mapa EFI del OPPO falta establecer qué región corresponde a SSMR en el arranque que va a entregar esas páginas. [Lectura de la reserva por SSMR en el kernel de OPPO](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/misc/mediatek/trusted_mem/ssmr/memory_ssmr.c#L367-L394)
+Los 31 intervalos suman **317 440 KiB**. Una CMA móvil de 400 MiB podría solaparse con ellos. En la captura histórica, el controlador SSMR identificó su reserva en `[0x1a6000000, 0x1bf000000)`. El comparador verifica el enlace FDT entre el controlador y la reserva y aparta también la ventana singular `alloc-range`. Un registro del controlador SCP corrobora por separado la base `0x8f000000` y la longitud `0x380000` que predice la reconstrucción de Android. Los 31 tramos forman parte del inventario candidato de 5,019 GiB. La [prueba conjunta posterior](#entrega-de-las-31-franjas-a-linux) comprobó en el OPPO el mapa de SSMR y las 31 franjas en un mismo arranque. [Lectura de la reserva por SSMR en el kernel de OPPO](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/misc/mediatek/trusted_mem/ssmr/memory_ssmr.c#L367-L394)
 
 **Linux ARM64 en QEMU con AAVMF y árbol de dispositivos.** Con la misma CMA alta en ambos arranques, Linux registró los 31 intervalos como `no-map` en uno y los recibió como RAM en el otro. El ensayo comprobó las 31 parejas de direcciones en el registro del kernel.
 
@@ -380,9 +380,41 @@ El diagnóstico `RAM TAILS` comprueba las páginas antes de arrancar un sistema 
 
 Ambas ejecuciones conservaron una página testigo ocupada en la franja 17 y otra inmediatamente antes de su inicio. El verificador rechazó planes incompletos y desplazados. El ensayo confía en que LK y el FDT declaren los propietarios del hardware. Una ampliación del perfil del SO requiere validar por separado sus reservas y medir el mapa EFI final y `MemTotal` en ese mismo arranque. [Reproducción en PC](BUILD.md#barrido-aislado-de-310-mib-del-primer-banco)
 
-**CPH2205, 14 de diciembre de 2026.** La fotografía de `RAM TAILS` muestra 317 440 KiB previstos, 4 376 KiB ocupados, **313 064 KiB verificados en RAM baja** y 0 KiB en RAM alta. El código incrementa estos contadores al terminar la segunda lectura de cada tramo. Se comprobaron 78 266 páginas de 4 KiB. Las 1 094 páginas ocupadas quedaron fuera del barrido. El recorte de la cámara frontal tapa el estado final y el registro visible conserva la línea del plan. No se ve un error de liberación, pero tampoco se lee directamente `PASS`. La comprobación posterior a `FreePages` queda pendiente de confirmación explícita.
+**CPH2205, 14 de diciembre de 2026.** La fotografía de `RAM TAILS` muestra 317 440 KiB previstos, 4 376 KiB ocupados, **313 064 KiB verificados en RAM baja** y 0 KiB en RAM alta. El código incrementa estos contadores al terminar la segunda lectura de cada tramo. Se comprobaron 78 266 páginas de 4 KiB. Las 1 094 páginas ocupadas quedaron fuera del barrido. El recorte de la cámara frontal tapa el estado final y el registro visible conserva la línea del plan. No se ve un error de liberación, pero tampoco se lee directamente `PASS`. El siguiente ensayo repitió la verificación y mostró el estado final fuera del recorte.
 
-Los tres barridos sobre intervalos distintos acumulan **3 722 404 KiB (3,550 GiB)** con dos patrones comprobados. La medición de Linux sigue en 3 307 056 KiB. El perfil aislado arrancó con 82 % de batería, sin usar la microSD. Fastboot confirmó la escritura del recovery original verificado por SHA-256 y ADB confirmó el arranque completo de Android con 83 %.
+Los tres barridos sobre intervalos distintos acumulan **3 722 404 KiB (3,550 GiB)** con dos patrones comprobados. La referencia de Linux anterior a la ampliación era de 3 307 056 KiB. El perfil aislado arrancó con 82 % de batería, sin usar la microSD. Fastboot confirmó la escritura del recovery original verificado por SHA-256 y ADB confirmó el arranque completo de Android con 83 %.
+
+### Entrega de las 31 franjas a Linux
+
+El perfil opcional `sd-linux-tail-lab` conserva los siete intervalos de control y añade 31 franjas de 10 MiB. SEC vuelve a comprobar la propiedad con LK, el FDT y las exclusiones del arranque actual. Con la captura del CPH2205, el plan de PC y QEMU AArch64 suma 3 735 520 KiB adicionales al área inicial, repartidos en 38 intervalos. Sólo las 31 franjas entran en el HOB de la prueba de escritura.
+
+BDS exige dos pasadas completas sobre los 317 440 KiB, cero páginas ocupadas y la devolución de todas las asignaciones a memoria convencional. El texto se ha desplazado por debajo de la cámara. Si falta una página o falla la liberación, el barrido termina sin iniciar la microSD. Antes de iniciar la imagen de Linux, BDS valida los descriptores EFI tras cargarla. Cada franja debe quedar cubierta por RAM útil, los prefijos de 6 MiB deben seguir ausentes o reservados y los 400 MiB históricos de SSMR deben figurar como reservados. El kernel obtiene su propio mapa final al salir de los servicios de arranque.
+
+El diagnóstico sólo se ha diseñado para el kernel de laboratorio con ACPI y un initramfs mínimo. PID 1 comprueba el perfil y la ausencia de las rutas de SSMR y `trusted_mem` en sysfs. La pantalla `LINUX TAILS MEASURED` informa de una medición. Se buscan 317 440 KiB en `TAIL EFI`, 409 600 KiB en `SSMR RESERVED` y 0 KiB en `CMA REACH UNION`. El último valor comprueba la geometría para una posible ubicación contigua de 400 MiB con la alineación estudiada. La ganancia se calcula restando 3 307 056 KiB al nuevo `MemTotal`. CMA ya está incluida en ese total.
+
+**Simulación en QEMU ARM64, 7 168 MiB.** Los tres casos arrancaron Linux y reiniciaron la máquina virtual. En todos se midieron 409 600 KiB reservados en el intervalo histórico y 65 536 KiB de CMA. Un cuarto arranque comprobó el perfil anterior. [Reproducción en PC](BUILD.md#medición-de-las-31-franjas-en-linux)
+
+| Configuración virtual | Franjas útiles, KiB | Alcance de CMA, KiB | Total EFI, KiB | MemTotal, KiB |
+| --- | ---: | ---: | ---: | ---: |
+| Prefijos excluidos | 317 440 | 0 | 6 919 720 | 6 677 688 |
+| Prefijos y primera franja excluidos | 307 200 | 0 | 6 909 480 | 6 667 468 |
+| Sin excluir los prefijos | 317 440 | 317 440 | 6 921 708 | 6 679 680 |
+
+**CPH2205, 14 de diciembre de 2026.** La primera foto muestra `RAM TAILS PASS`, 317 440 KiB previstos, 317 440 KiB verificados en RAM baja, 0 KiB altos y 0 KiB ocupados en las franjas. Quedó confirmada la liberación de las 79 360 páginas. En la misma foto se ve la instalación de ACPI, la lectura de `EFI/OPPO/TAILS/LINUX.EFI` desde la microSD a cuatro bits y 13 MHz y el paso por `ReadyToBoot`. La segunda foto muestra `LINUX TAILS MEASURED`.
+
+| Medición física, KiB | Control | Con 31 franjas | Cambio |
+| --- | ---: | ---: | ---: |
+| EFI por debajo de 4 GiB | 870 336 | 1 187 776 | +317 440 |
+| EFI desde 4 GiB | 2 619 588 | 2 619 588 | 0 |
+| EFI total de propósito general | 3 489 924 | 3 807 364 | +317 440 |
+| **Linux MemTotal** | **3 307 056** | **3 617 740** | **+310 684** |
+| Linux CmaTotal | 65 536 | 65 536 | 0 |
+| Reserva EFI de SSMR | 409 600 | 409 600 | 0 |
+| Alcance calculado de la CMA sobre las franjas | 0 | 0 | 0 |
+
+Linux contó **317 440 KiB en `TAIL EFI`**. La diferencia entre el total EFI y `MemTotal` pasó de 182 868 a 189 624 KiB. Quedan 6 756 KiB del incremento de EFI sin reflejar en el aumento neto de Linux. Estas mediciones por sí solas no permiten atribuirlos a un componente concreto. El teléfono alcanzó **3,450 GiB utilizables**, frente a los 5,480 GiB de referencia. Los tres barridos de regiones distintas, tomando la verificación completa más reciente de las franjas una sola vez, suman 3 726 780 KiB comprobados con dos patrones en ejecuciones distintas.
+
+Se verificaron los hashes de los dos archivos temporales de la microSD. La prueba y la restauración comenzaron con 85 % de batería. Fastboot confirmó la escritura del recovery original cuyo SHA-256 se cotejó con el respaldo. ADB confirmó el arranque completo de Android con 85 %. Tras comprobar sus hashes se retiraron ambos archivos y se verificó que el cargador EFI previo seguía intacto. Esta medición corresponde al Linux de diagnóstico con una CPU y ACPI. La entrega a otros sistemas requiere validar su política de reservas.
 
 ### Recursos de placa que condicionan los controladores
 

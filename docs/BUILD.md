@@ -334,6 +334,23 @@ python3 scripts/test_ram_handoff_qemu.py /ruta/a/edk2/.build/OppoNative/RELEASE_
 
 El FD queda en `.build/native/ram-handoff-lab/OPPONATIVE.fd`. La prueba en Linux necesita QEMU AArch64 y AAVMF. Lee los siete renglones del framebuffer virtual, comprueba la suma de las clases de memoria y espera el reinicio. La opción `--memory-mib` permite cambiar la RAM de la máquina virtual.
 
+## Medición de las 31 franjas en Linux
+
+El perfil independiente `sd-linux-tail-lab` combina el plan de siete intervalos con las 31 franjas. El firmware sólo inicia Linux tras verificar las 79 360 páginas y su liberación en el mismo arranque. Este perfil requiere el kernel de diagnóstico ARM64 con EFI stub y el initramfs específico, con una CPU y ACPI.
+
+```sh
+EDK2_SOURCE=/ruta/a/edk2 NATIVE_SD_BOOT_LAB=1 NATIVE_SD_POWER_LAB=1 \
+  NATIVE_SD_FAST_READ_LAB=1 NATIVE_EXTRA_MEMORY_LAB=1 NATIVE_OS_RAM_LAB=1 \
+  NATIVE_SD_ACPI_BOOT_LAB=1 NATIVE_LINUX_RAM_LAB=1 NATIVE_LINUX_TAIL_LAB=1 \
+  bash scripts/build_native_firmware.sh
+media=$(EDK2_HEADERS=/ruta/a/edk2 NATIVE_LINUX_TAIL_LAB=1 bash scripts/prepare_linux_ram_media.sh /ruta/al/Image)
+for flags in "--fence-candidates" "--fence-candidates --reserve-first-tail" ""; do
+  python3 scripts/test_linux_ram_screen.py "$media" --tails --memory-mib 7168 --reserve-ssmr-mib 400 $flags
+done
+```
+
+El FD se genera en `.build/native/sd-linux-tail-lab/OPPONATIVE.fd`. Los dos archivos de la tarjeta se preparan en `EFI/OPPO/TAILS`. El inspector comprueba la pareja de marcadores de SEC y BDS, la ruta de Linux y el argumento `-- ram-tails`. La prueba en QEMU usa AAVMF y reservas sintéticas. Para interpretar la pantalla hay que contrastar los contadores con [las condiciones del diagnóstico](HARDWARE_VALIDATION.md#entrega-de-las-31-franjas-a-linux).
+
 ## Medición de MemTotal en Linux desde microSD
 
 Este perfil carga un kernel ARM64 con EFI stub y un initramfs con un programa de medición. Ambos residen en `EFI/OPPO/RAMLAB` en la microSD. La ruta de WinPE sigue disponible para su propio perfil de arranque. El firmware conserva el mapa de LK y el perfil MSDC1 de cuatro bits a 13 MHz. Para aislar la medición de la RAM, Linux arranca con un solo núcleo.

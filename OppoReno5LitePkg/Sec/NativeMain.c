@@ -43,6 +43,8 @@ typedef struct {
 } BOOT_STATE;
 
 STATIC BOOLEAN mResetReady;
+// Keep the separate verification subset out of SEC's 16 KiB entry stack.
+STATIC OPPO_ADDITIONAL_MEMORY_PLAN mLinuxTails;
 STATIC BOOLEAN mMarkerReady;
 STATIC OPPO_FB_CONTEXT mMarker;
 
@@ -204,6 +206,8 @@ STATIC VOID EFIAPI ContinueBoot (VOID *Context, VOID *Unused)
   }
   if (FeaturePcdGet (PcdNativeRamSweepLab) &&
       BuildGuidDataHob (&gOppoRamSweepPlanGuid, &State->Extra, sizeof (State->Extra)) == NULL) Stop ();
+  if (FeaturePcdGet (PcdNativeLinuxTailLab) &&
+      BuildGuidDataHob (&gOppoRamSweepPlanGuid, &mLinuxTails, sizeof (mLinuxTails)) == NULL) Stop ();
   BuildStackHob (StackBase, OPPO_NATIVE_STACK_BYTES);
   BuildMemoryAllocationHob (OPPO_NATIVE_DEBUG_BASE, 4096, EfiBootServicesData);
   BuildCpuHob ((UINT8)ArmGetPhysicalAddressBits (), 0);
@@ -279,6 +283,10 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
   ARM_SMC_ARGS Args;
   UINT64 Fdt = Entry->Fdt;
   EFI_STATUS Status;
+  if (FeaturePcdGet (PcdNativeLinuxTailLab) &&
+      (!FeaturePcdGet (PcdNativeLinuxRamLab) || !FeaturePcdGet (PcdNativeOsRamLab) ||
+       !FeaturePcdGet (PcdNativeSdAcpiBootLab) || FeaturePcdGet (PcdNativeRamPageLab) ||
+       FeaturePcdGet (PcdNativeRamHandoffLab))) Stop ();
   if (FeaturePcdGet (PcdNativeRamHandoffLab) &&
       (!FeaturePcdGet (PcdNativeOsRamLab) || FeaturePcdGet (PcdNativeSdReadLab) ||
        FeaturePcdGet (PcdNativeSdBootLab) || FeaturePcdGet (PcdNativeExtraMemoryLab) ||
@@ -375,7 +383,13 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
     if (FeaturePcdGet (PcdNativeOsRamLab)) {
       STATIC CONST volatile CHAR8 Identity[] = "OPPO_SEC_OS_LK_RAM_V1";
       if (Identity[0] != 'O') Stop ();
-      Status = OppoPlanLkOsMemory (&View, &State.Handoff, &State.Plan, &State.Extra);
+      if (FeaturePcdGet (PcdNativeLinuxTailLab)) {
+        STATIC CONST volatile CHAR8 TailIdentity[] = "OPPO_SEC_LINUX_TAILS_V1";
+        if (TailIdentity[0] != 'O') Stop ();
+        Status = OppoPlanLkLinuxTailMemory (&View, &State.Handoff, &State.Plan, &State.Extra, &mLinuxTails);
+      } else {
+        Status = OppoPlanLkOsMemory (&View, &State.Handoff, &State.Plan, &State.Extra);
+      }
     } else {
       Status = OppoPlanAdditionalMemory (&State.Handoff, State.Plan.Image, State.Plan.Pool,
         (OPPO_MEMORY_RANGE){OPPO_NATIVE_EXTRA_BASE, OPPO_NATIVE_EXTRA_BYTES}, &State.Extra);

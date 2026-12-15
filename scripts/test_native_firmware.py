@@ -8,6 +8,7 @@ from inspect_native_firmware import (FD_BASE, FD_SIZE, FV_START, REQUIRED, inspe
     ENTRY_PROBE_MARKER, MMU_PROBE_MARKER, NATIVE_LAB_MARKER, NATIVE_MEMORY_LAB_MARKER, ACPI_PROFILE_LAB_MARKER, ACPI_INSTALL_LAB_MARKER, CPU_PROFILE_LAB_MARKER, CPU_START_LAB_MARKER, PCD_DRIVER_GUID,
     LINUX_RAM_BDS_MARKER, RAM_HANDOFF_APP_GUID, RAM_HANDOFF_BDS_MARKER, OS_RAM_SEC_MARKER, RAM_PAGE_SEC_MARKER, RAM_PAGE_BDS_MARKER, RAM_SWEEP_SEC_MARKER, RAM_SWEEP_BDS_MARKER,
     RAM_GAP_SEC_MARKER, RAM_GAP_BDS_MARKER, RAM_TAIL_SEC_MARKER, RAM_TAIL_BDS_MARKER,
+    LINUX_TAIL_SEC_MARKER, LINUX_TAIL_BDS_MARKER,
     require_entry_probe, require_native_lab, SD_ACPI_BOOT_LAB_MARKER, DISPLAY_PROBE_MARKER, LK_MEMORY_PROBE_MARKER)
 
 
@@ -86,7 +87,43 @@ def fixture(probe=False, mmu=False, lab=False, pcd_depex=b'\x06\x08', pcd_presen
     return raw
 
 
+def linux_tail_fixture(**overrides):
+    path = '\\EFI\\OPPO\\TAILS\\LINUX.EFI\0'.encode('utf-16le')
+    options = 'initrd=\\EFI\\OPPO\\TAILS\\INITRD.GZ acpi=force -- ram-tails\0'.encode('utf-16le')
+    params = dict(lab=True, sd=True, ram_sec=OS_RAM_SEC_MARKER + LINUX_TAIL_SEC_MARKER,
+                  lab_marker=NATIVE_MEMORY_LAB_MARKER + SD_ACPI_BOOT_LAB_MARKER +
+                             LINUX_RAM_BDS_MARKER + LINUX_TAIL_BDS_MARKER + path + options)
+    return fixture(**(params | overrides))
+
+
 class NativeFirmwareTests(unittest.TestCase):
+    def test_linux_tail_requires_complete_profile_and_matching_markers(self):
+        raw = linux_tail_fixture()
+        report = require_native_lab(raw)
+        for mode in ('sd_linux_tail_lab', 'sd_linux_ram_lab', 'os_lk_ram_lab', 'sd_acpi_boot_lab'):
+            self.assertTrue(report[mode])
+        self.assertFalse(report['ram_tail_no_os_lab'])
+        self.assertEqual(report['reset_request_after_seconds'], 1800)
+        for marker in (OS_RAM_SEC_MARKER, LINUX_TAIL_SEC_MARKER, NATIVE_MEMORY_LAB_MARKER,
+                       SD_ACPI_BOOT_LAB_MARKER, LINUX_RAM_BDS_MARKER, LINUX_TAIL_BDS_MARKER,
+                       'LINUX.EFI'.encode('utf-16le'), 'INITRD.GZ'.encode('utf-16le'),
+                       'ram-tails'.encode('utf-16le'), 'acpi=force'.encode('utf-16le')):
+            with self.subTest(missing=marker), self.assertRaises(ValueError):
+                require_native_lab(raw.replace(marker, bytes(len(marker))))
+        for changes in (dict(sd=False), dict(memory=True), dict(app_type=9),
+                        dict(ram_sec=OS_RAM_SEC_MARKER + LINUX_TAIL_SEC_MARKER * 2),
+                        dict(ram_sec=OS_RAM_SEC_MARKER + LINUX_TAIL_SEC_MARKER + RAM_TAIL_SEC_MARKER)):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                require_native_lab(linux_tail_fixture(**changes))
+        ordinary = raw.replace(LINUX_TAIL_SEC_MARKER, bytes(len(LINUX_TAIL_SEC_MARKER)))
+        ordinary = ordinary.replace(LINUX_TAIL_BDS_MARKER, bytes(len(LINUX_TAIL_BDS_MARKER)))
+        with self.assertRaises(ValueError):
+            require_native_lab(ordinary)
+        with self.assertRaises(ValueError):
+            require_entry_probe(fixture(memory=True, ram_sec=LINUX_TAIL_SEC_MARKER), 'memory')
+        with self.assertRaises(ValueError):
+            require_entry_probe(fixture(memory=True, lab=True, lab_marker=LINUX_TAIL_BDS_MARKER), 'memory')
+
     def test_embedded_ram_handoff_requires_its_app_and_no_storage(self):
         params = dict(lab=True, ram_sec=OS_RAM_SEC_MARKER, lab_marker=RAM_HANDOFF_BDS_MARKER, app_type=9)
         report = require_native_lab(fixture(**params))

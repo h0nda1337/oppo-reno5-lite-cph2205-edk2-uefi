@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
 /* Read the map printed by Linux/arm64 with efi=debug. Only metadata is used. */
 #include <Library/OppoMemoryPlanLib.h>
+#include <OppoRamPageLab.h>
 #include <ctype.h>
 #include <errno.h>
 #include <stdio.h>
@@ -127,18 +128,28 @@ static int count_map(char *log, size_t length, struct linux_efi_kib *report)
     if (map && count == expected &&
         OppoCountOsMemory(map, count * sizeof(*map), sizeof(*map), version, &totals) == EFI_SUCCESS) {
         // The validated descriptors are page-aligned, bounded and disjoint.
-        UINT64 reserved = 0;
+        UINT64 reserved = 0, tail_bytes = 0;
         for (size_t i = 0; i < count; ++i) {
-            if (map[i].Type != EfiReservedMemoryType)
+            UINT64 start = map[i].PhysicalStart;
+            UINT64 end = start + EFI_PAGES_TO_SIZE(map[i].NumberOfPages);
+            if (map[i].Type == EfiReservedMemoryType) {
+                reserved += overlap(start, end, OPPO_SSMR_BASE, OPPO_SSMR_BASE + OPPO_SSMR_SIZE);
                 continue;
-            UINT64 end = map[i].PhysicalStart + EFI_PAGES_TO_SIZE(map[i].NumberOfPages);
-            UINT64 start = MAX(map[i].PhysicalStart, OPPO_SSMR_BASE);
-            end = MIN(end, OPPO_SSMR_BASE + OPPO_SSMR_SIZE);
-            if (end > start)
-                reserved += end - start;
+            }
+            // Descriptor coverage alone includes runtime, MMIO and unusable
+            // memory. Apply the handoff's exact type and attribute filters.
+            OPPO_OS_MEMORY_TOTALS entry;
+            if (OppoCountOsMemory(&map[i], sizeof(*map), sizeof(*map), version, &entry) != EFI_SUCCESS)
+                goto done;
+            if (!entry.LowBytes)
+                continue;
+            for (UINTN j = 0; j < OPPO_RAM_TAIL_COUNT; ++j) {
+                OPPO_MEMORY_RANGE tail = OppoRamTail(j);
+                tail_bytes += overlap(start, end, tail.Base, tail.Base + tail.Length);
+            }
         }
         struct linux_efi_kib result = {.low = totals.LowBytes >> 10, .high = totals.HighBytes >> 10,
-                                       .ssmr_reserved = reserved >> 10};
+                                       .ssmr_reserved = reserved >> 10, .tail_efi = tail_bytes >> 10};
         project_candidates(map, count, &result);
         *report = result;
         status = 0;

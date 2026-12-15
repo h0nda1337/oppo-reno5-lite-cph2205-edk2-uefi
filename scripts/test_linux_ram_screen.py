@@ -35,7 +35,14 @@ def check_candidate_counts(memory, projection, fence_candidates, reserve_first_t
     ram_end_mib = 1024 + memory
     tail_ends_mib = range(0xa10, 0xbf1, 16)
     absent_mib = sum(min(10, max(0, end - ram_end_mib)) for end in tail_ends_mib)
-    if projection['candidate_absent_kib'] != absent_mib * 1024:
+    if 'tail_efi_kib' in projection:
+        available = (31 * 10 - absent_mib - (10 if reserve_first_tail else 0)) * 1024
+        # In smaller guests the firmware's own allocations near the end of
+        # RAM can fall inside the candidates. At >= 3 GiB all 31 are clear.
+        actual = projection['tail_efi_kib']
+        if actual % 4 or not 0 <= actual <= available or (memory >= 3072 and actual != available):
+            raise ValueError(f'Unexpected tail EFI memory (limit {available} KiB): {projection}')
+    elif projection['candidate_absent_kib'] != absent_mib * 1024:
         raise ValueError(f'Expected {absent_mib} MiB without descriptors: {projection}')
 
     # Even after projecting a tail, its block needs the preceding 6 MiB.
@@ -55,7 +62,8 @@ def check_candidate_counts(memory, projection, fence_candidates, reserve_first_t
         raise ValueError(f'Expected {expected} reachable tails: {projection}')
 
 
-def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, reserve_first_tail=False):
+def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, reserve_first_tail=False,
+            tails=False):
     if reserve_mib is not None and not 0 <= reserve_mib <= 400:
         raise ValueError('SSMR fixture size must be between 0 and 400 MiB')
     if fence_candidates and not reserve_mib:
@@ -70,11 +78,13 @@ def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, r
     with tempfile.TemporaryDirectory(prefix='linux-ram-') as tmp:
         work = Path(tmp)
         esp = work / 'esp'
-        dest = esp / 'EFI/OPPO/RAMLAB'
+        folder = Path('EFI/OPPO') / ('TAILS' if tails else 'RAMLAB')
+        dest = esp / folder
         dest.mkdir(parents=True)
         for filename in ('LINUX.EFI', 'INITRD.GZ'):
-            shutil.copyfile(media / 'EFI/OPPO/RAMLAB' / filename, dest / filename)
-        command = 'fs0:' + setting('OPPO_LINUX_RAM_PATH') + ' ' + setting('OPPO_LINUX_RAM_OPTIONS')
+            shutil.copyfile(media / folder / filename, dest / filename)
+        profile = 'OPPO_LINUX_TAIL' if tails else 'OPPO_LINUX_RAM'
+        command = 'fs0:' + setting(profile + '_PATH') + ' ' + setting(profile + '_OPTIONS')
         if reserve_mib or reserve_first_tail:
             build_reservation_fixture(work, reserve_mib or 0, esp / 'RESERVE.EFI', fence_candidates, reserve_first_tail)
             command = ('fs0:\\RESERVE.EFI\r\nif %lasterror% eq 0 then\r\n' +
@@ -95,7 +105,7 @@ def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, r
             if serial.exists():
                 print(serial.read_text(errors='replace')[-1200:])
             raise
-        if lines[0] != 'LINUX EFI RAM MEASURED':
+        if lines[0] != ('LINUX TAILS MEASURED' if tails else 'LINUX EFI RAM MEASURED'):
             raise ValueError(lines)
         counts = {}
         for label, line in zip(('EFI LOW', 'EFI HIGH', 'EFI TOTAL', 'MEMTOTAL', 'CMA'), lines[1:6], strict=True):
@@ -115,9 +125,9 @@ def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, r
         if reserve_mib is not None and reserved_kib != reserve_mib * 1024:
             raise ValueError(lines)
         projection = {}
-        if lines[7].startswith('GAPS ') or fence_candidates or reserve_first_tail:
-            for key, label, row in [('candidate_absent_kib', 'GAPS ABSENT', 7),
-                                    ('cma_reach_union_kib', 'CMA REACH UNION', 8)]:
+        if tails or lines[7].startswith('GAPS ') or fence_candidates or reserve_first_tail:
+            counter = ('tail_efi_kib', 'TAIL EFI', 7) if tails else ('candidate_absent_kib', 'GAPS ABSENT', 7)
+            for key, label, row in [counter, ('cma_reach_union_kib', 'CMA REACH UNION', 8)]:
                 match = re.fullmatch(label + r' KIB (\d+)', lines[row])
                 if not match:
                     raise ValueError(lines)
@@ -125,6 +135,8 @@ def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, r
             if lines[9] != 'RESET IN 60 SECONDS':
                 raise ValueError(lines)
             check_candidate_counts(memory, projection, fence_candidates, reserve_first_tail)
+            if tails and (reserved_kib is None or projection['tail_efi_kib'] > low):
+                raise ValueError(lines)
         # The virt board starts RAM at 1 GiB and straddles the 4 GiB boundary.
         low_limit = (min(memory, 3072) - (10 if reserve_first_tail else 0)) * 1024
         high_limit = (max(memory - 3072, 0) - (reserve_mib or 0)) * 1024
@@ -140,6 +152,7 @@ def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, r
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('media', type=Path)
+    parser.add_argument('--tails', action='store_true', help='boot the dedicated 31-tail Linux measurement')
     parser.add_argument('--memory-mib', type=int, default=4096)
     parser.add_argument('--reserve-ssmr-mib', type=int, help='model 0..400 MiB of EFI reserved memory')
     parser.add_argument('--fence-candidates', action='store_true',
@@ -149,4 +162,4 @@ if __name__ == '__main__':
     parser.add_argument('--code', type=Path, default=Path('/usr/share/AAVMF/AAVMF_CODE.fd'))
     args = parser.parse_args()
     print(json.dumps(measure(args.media, args.memory_mib, args.code, args.reserve_ssmr_mib,
-                             args.fence_candidates, args.reserve_first_tail)))
+                             args.fence_candidates, args.reserve_first_tail, args.tails)))

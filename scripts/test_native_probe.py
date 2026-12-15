@@ -10,6 +10,7 @@ from recovery_image import AndroidV2, align, parse_newc
 from recovery_diagnostic_session import require_native_probe, require_minimal_readout
 from prepare_native_lab import require_lab_manifest, validate_candidate as validate_lab
 from inspect_native_firmware import RAM_TAIL_SEC_MARKER, RAM_TAIL_BDS_MARKER
+from test_native_firmware import linux_tail_fixture
 from test_native_firmware import fixture as lab_fixture, NATIVE_MEMORY_LAB_MARKER, NATIVE_LAB_MARKER, ACPI_PROFILE_LAB_MARKER, ACPI_INSTALL_LAB_MARKER, CPU_PROFILE_LAB_MARKER, SD_ACPI_BOOT_LAB_MARKER
 
 
@@ -28,6 +29,20 @@ def stock_fixture():
 
 
 class NativeProbeTests(unittest.TestCase):
+    def test_linux_tail_manifest_requires_complete_linux_profile_and_opt_in(self):
+        manifest = dict(purpose='native-dxe-shell-lab', probe_only=False, kernel_transport='gzip',
+                        bootshim_used=False, reset_request_after_seconds=1800, sd_acpi_boot_lab=True,
+                        os_lk_ram_lab=True, sd_linux_ram_lab=True, sd_linux_tail_lab=True)
+        for changes in (dict(sd_linux_tail_lab=1), dict(sd_linux_ram_lab=False), dict(sd_acpi_boot_lab=False),
+                        dict(os_lk_ram_lab=False), dict(ram_tail_no_os_lab=True), dict(reset_request_after_seconds=300)):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                require_lab_manifest(manifest | changes, True, True)
+        raw = linux_tail_fixture()
+        with patch('prepare_native_lab.validate_transport', side_effect=lambda s, c, m, v: v(raw)):
+            validate_lab(b'', b'', manifest)
+            with self.assertRaises(ValueError):
+                validate_lab(b'', b'', dict(manifest, sd_linux_tail_lab=False))
+
     def test_only_kernel_ramdisk_sizes_id_and_dtbo_offset_change(self):
         stock = stock_fixture()
         fd = (b'native-fd' * 1024).ljust(FD_SIZE, b'\xff')

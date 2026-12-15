@@ -62,4 +62,9 @@ CONST CHAR8 *OppoVerifyRamGaps (EFI_SYSTEM_TABLE *System, CONST OPPO_ADDITIONAL_
 CONST CHAR8 *OppoVerifyRamTails (EFI_SYSTEM_TABLE *System, CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
                                 OPPO_RAM_SWEEP_RESULT *Result);
 
+/** Require the high reservation, 31 usable tails and all intervening fences
+    in the Linux diagnostic's pre-StartImage map. Never consumes a map key. */
+EFI_STATUS EFIAPI OppoCheckLinuxTailMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN Bytes,
+                                        UINTN Stride, UINT32 Version);
+
 #endif

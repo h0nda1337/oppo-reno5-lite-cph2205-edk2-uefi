@@ -2,7 +2,7 @@
   Count general-purpose volatile RAM handed to an OS loader by an EFI map.
   SPDX-License-Identifier: BSD-2-Clause
 **/
-#include <Library/OppoMemoryPlanLib.h>
+#include <OppoRamPageLab.h>
 
 EFI_STATUS EFIAPI OppoCountOsMemory (
   CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN Bytes, UINTN Stride, UINT32 Version,
@@ -43,4 +43,36 @@ EFI_STATUS EFIAPI OppoCountOsMemory (
   }
   *Totals = Result;
   return EFI_SUCCESS;
+}
+
+EFI_STATUS EFIAPI OppoCheckLinuxTailMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN Bytes,
+                                        UINTN Stride, UINT32 Version)
+{
+  OPPO_OS_MEMORY_TOTALS Totals;
+  EFI_STATUS Status = OppoCountOsMemory (Map, Bytes, Stride, Version, &Totals);
+  if (Status != EFI_SUCCESS) return Status;
+  UINT64 Reserved = 0, Verified = 0;
+  // The full map is already proven disjoint, including reserved descriptors.
+  // Every 16 MiB aligned placement touching a tail must cover its 6 MiB
+  // prefix. Accept only holes or explicitly reserved descriptors there.
+  for (UINTN I = 0; I < Bytes; I += Stride) {
+    CONST EFI_MEMORY_DESCRIPTOR *D = (CONST VOID *)((CONST UINT8 *)Map + I);
+    UINT64 Start = D->PhysicalStart, End = Start + EFI_PAGES_TO_SIZE (D->NumberOfPages);
+    if (Start < OPPO_SSMR_BASE + OPPO_SSMR_SIZE && End > OPPO_SSMR_BASE) {
+      if (D->Type != EfiReservedMemoryType) return EFI_ACCESS_DENIED;
+      Reserved += MIN (End, OPPO_SSMR_BASE + OPPO_SSMR_SIZE) - MAX (Start, OPPO_SSMR_BASE);
+    }
+    if (D->Type == EfiReservedMemoryType) continue;
+    for (UINTN J = 0; J < OPPO_RAM_TAIL_COUNT; J++) {
+      OPPO_MEMORY_RANGE Tail = OppoRamTail (J);
+      UINT64 Limit = Tail.Base + Tail.Length;
+      if (Start >= Limit || End <= Limit - SIZE_16MB) continue;
+      if (Start < Tail.Base) return EFI_ACCESS_DENIED;
+      if (OppoCountOsMemory (D, Stride, Stride, Version, &Totals) != EFI_SUCCESS ||
+          Totals.LowBytes + Totals.HighBytes == 0) return EFI_ACCESS_DENIED;
+      Verified += MIN (End, Limit) - Start;
+    }
+  }
+  return Reserved == OPPO_SSMR_SIZE && Verified == OPPO_RAM_TAIL_COUNT * OPPO_RAM_TAIL_BYTES ?
+         EFI_SUCCESS : EFI_ACCESS_DENIED;
 }

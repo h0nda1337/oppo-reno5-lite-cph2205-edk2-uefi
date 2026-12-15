@@ -11,8 +11,18 @@
 #define MOUNT_FLAGS (MS_RDONLY | MS_NOSUID | MS_NODEV | MS_NOEXEC)
 
 #ifdef HAVE_FRAMEBUFFER_REPORT
+#include <errno.h>
+#include <sys/stat.h>
 #include "linux-efi-map.h"
 int show_linux_ram(const char *report);
+
+// The dedicated ACPI measurement is for an initramfs without the Android
+// SSMR consumer. An inaccessible sysfs path is not evidence of absence.
+static int absent(const char *path)
+{
+    struct stat st;
+    return lstat(path, &st) == -1 && errno == ENOENT;
+}
 #endif
 static int on_screen;
 
@@ -44,7 +54,8 @@ int main(int argc, char **argv)
     if (getpid() != 1) {
         return 1;
     }
-    int map_report = argc == 2 && !strcmp(argv[1], "ram-map");
+    int tails = argc == 2 && !strcmp(argv[1], "ram-tails");
+    int map_report = tails || (argc == 2 && !strcmp(argv[1], "ram-map"));
     on_screen = map_report || (argc == 2 && !strcmp(argv[1], "ram-screen"));
     if (on_screen && mount("devtmpfs", "/dev", "devtmpfs", MS_NOSUID | MS_NOEXEC, NULL) &&
         access("/dev/console", F_OK)) {
@@ -90,14 +101,20 @@ int main(int argc, char **argv)
             struct linux_efi_kib map;
             if (sysconf(_SC_PAGESIZE) != 4096 || sysconf(_SC_NPROCESSORS_ONLN) != 1)
                 stop("FAIL LINUX RAM PROFILE");
+            if (tails && (access("/sys/bus/platform/drivers", R_OK | X_OK) ||
+                          !absent("/sys/bus/platform/drivers/trusted_mem") ||
+                          !absent("/sys/firmware/devicetree/base/ssmr")))
+                stop("FAIL SSMR PROFILE");
             if (read_linux_efi_kib(&map))
                 stop("FAIL EFI MAP");
             snprintf(report, sizeof(report),
-                     "LINUX EFI RAM MEASURED\nEFI LOW KIB %llu\nEFI HIGH KIB %llu\n"
+                     "%s\nEFI LOW KIB %llu\nEFI HIGH KIB %llu\n"
                      "EFI TOTAL KIB %llu\nMEMTOTAL KIB %llu\nCMA KIB %llu\n"
-                     "SSMR RESERVED KIB %llu\nGAPS ABSENT KIB %llu\nCMA REACH UNION KIB %llu\nRESET IN 60 SECONDS",
+                     "SSMR RESERVED KIB %llu\n%s KIB %llu\nCMA REACH UNION KIB %llu\nRESET IN 60 SECONDS",
+                     tails ? "LINUX TAILS MEASURED" : "LINUX EFI RAM MEASURED",
                      map.low, map.high, map.low + map.high, total, cma, map.ssmr_reserved,
-                     map.candidate_absent, map.candidate_reachable);
+                     tails ? "TAIL EFI" : "GAPS ABSENT", tails ? map.tail_efi : map.candidate_absent,
+                     map.candidate_reachable);
         } else {
             snprintf(report, sizeof(report),
                      "LINUX RAM MEASURED\nMEMTOTAL KIB %llu\nCMA KIB %llu\nPAGE BYTES %ld\n"

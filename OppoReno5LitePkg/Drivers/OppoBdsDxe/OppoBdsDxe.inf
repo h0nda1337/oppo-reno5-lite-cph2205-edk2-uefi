@@ -36,6 +36,7 @@
   IoLib
   OppoAcpiProbeLib
   OppoAcpiInstallLib
+  OppoMemoryPlanLib
   OppoCpuProbeLib
   ArmSmcLib
 [Protocols]
@@ -57,6 +58,7 @@
   gEfiEndOfDxeEventGroupGuid
   gEfiEventReadyToBootGuid
 [FeaturePcd]
+  gOppoNativeTokenSpaceGuid.PcdNativeLinuxTailLab
   gOppoNativeTokenSpaceGuid.PcdNativeLinuxRamLab
   gOppoNativeTokenSpaceGuid.PcdNativeRamHandoffLab
   gOppoNativeTokenSpaceGuid.PcdNativeRamGapLab

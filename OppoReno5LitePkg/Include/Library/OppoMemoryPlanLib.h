@@ -139,6 +139,17 @@ EFI_STATUS EFIAPI OppoPlanLkOsMemory (
   IN CONST OPPO_EARLY_MEMORY_PLAN *Early, OUT OPPO_ADDITIONAL_MEMORY_PLAN *Plan
   );
 
+/** Guarded Linux diagnostic only. Require the exact seven reviewed OS ranges,
+    static OS protections and all 31 independently checked tails in this boot.
+    Return the sorted union in Plan and the tails alone in Tails. The caller
+    must still check the final EFI map for SSMR and movable CMA exclusions.
+    Outputs must not overlap. Failure leaves both unchanged. */
+EFI_STATUS EFIAPI OppoPlanLkLinuxTailMemory (
+  IN CONST OPPO_FDT_VIEW *View, IN CONST OPPO_BOOT_HANDOFF *Handoff,
+  IN CONST OPPO_EARLY_MEMORY_PLAN *Early, OUT OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
+  OUT OPPO_ADDITIONAL_MEMORY_PLAN *Tails
+  );
+
 typedef struct {
   UINT64 ConventionalBytes;
   UINT64 BootServicesBytes;

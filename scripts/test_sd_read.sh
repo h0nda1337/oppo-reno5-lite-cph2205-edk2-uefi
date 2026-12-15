@@ -8,5 +8,6 @@ mkdir -p .build/msdc
 gcc -std=c11 -Wall -Wextra -Werror -fshort-wchar -DNO_MSABI_VA_FUNCS -O1 -g \
   -fsanitize=address,undefined -fno-omit-frame-pointer \
   -I"$edk2/MdePkg/Include" -I"$edk2/MdePkg/Include/X64" -IOppoReno5LitePkg/Include \
-  scripts/test_sd_read.c -o .build/msdc/test-sd-read
+  scripts/test_sd_read.c OppoReno5LitePkg/Library/OppoMemoryPlanLib/OsMemoryMap.c \
+  -o .build/msdc/test-sd-read
 .build/msdc/test-sd-read

@@ -5,6 +5,7 @@
 #include <Protocol/DevicePath.h>
 #include <Protocol/LoadedImage.h>
 #include <OppoLinuxRamBoot.h>
+#include <OppoRamPageLab.h>
 #include <Protocol/OppoSdStatus.h>
 #include <Guid/EventGroup.h>
 #include <Library/BaseMemoryLib.h>
@@ -81,14 +82,16 @@ STATIC VOID SnapshotMemory (OPPO_BOOT_FLOW *Flow)
       Flow->ConventionalBytes += Item.NumberOfPages * EFI_PAGE_SIZE;
     }
   }
+  if (FeaturePcdGet (PcdNativeLinuxTailLab) && Flow->MapStatus == EFI_SUCCESS)
+    Flow->MapStatus = OppoCheckLinuxTailMap (Map, Bytes, Step, Version);
   if (EFI_ERROR (Flow->MapStatus)) Flow->ConventionalBytes = 0;
   FreePool (Map);
-  // This is an observation while the map buffer was allocated. It is not used
-  // for allocation, address selection or ExitBootServices and its key is unused.
+  // The EFI stub must obtain its own final key for ExitBootServices.
 }
 
 STATIC CONST CHAR16 *BootFileName (VOID)
 {
+  if (FeaturePcdGet (PcdNativeLinuxTailLab)) return OPPO_LINUX_TAIL_PATH;
   return FeaturePcdGet (PcdNativeLinuxRamLab) ? OPPO_LINUX_RAM_PATH : L"\\EFI\\BOOT\\BOOTAA64.EFI";
 }
 
@@ -139,6 +142,7 @@ STATIC VOID BootFromSd (EFI_HANDLE Parent, EFI_HANDLE Medium)
   if (FeaturePcdGet (PcdNativeLinuxRamLab)) {
     STATIC CONST volatile CHAR8 Identity[] = "OPPO_SD_LINUX_MEMTOTAL_V1";
     STATIC CHAR16 Options[] = OPPO_LINUX_RAM_OPTIONS;
+    STATIC CHAR16 TailOptions[] = OPPO_LINUX_TAIL_OPTIONS;
     EFI_LOADED_IMAGE_PROTOCOL *Loaded = NULL;
     Status = gBS->HandleProtocol (Child, &gEfiLoadedImageProtocolGuid, (VOID **)&Loaded);
     if (EFI_ERROR (Status) || Loaded == NULL || Loaded->DeviceHandle != Medium || Identity[0] != 'O') {
@@ -146,11 +150,16 @@ STATIC VOID BootFromSd (EFI_HANDLE Parent, EFI_HANDLE Medium)
       gBS->UnloadImage (Child);
       return;
     }
-    Loaded->LoadOptions = Options;
-    Loaded->LoadOptionsSize = sizeof (Options);
+    Loaded->LoadOptions = FeaturePcdGet (PcdNativeLinuxTailLab) ? TailOptions : Options;
+    Loaded->LoadOptionsSize = FeaturePcdGet (PcdNativeLinuxTailLab) ? sizeof (TailOptions) : sizeof (Options);
+  }
+  SnapshotMemory (&Flow);
+  if (FeaturePcdGet (PcdNativeLinuxTailLab) && Flow.MapStatus != EFI_SUCCESS) {
+    DEBUG ((DEBUG_ERROR, "LINUX TAIL EFI MAP REJECTED %r\n", Flow.MapStatus));
+    gBS->UnloadImage (Child);
+    return;
   }
   Flow.Stage = OPPO_BOOT_START_ACTIVE;
-  SnapshotMemory (&Flow);
   OppoDebugRecordBootFlow (&Flow);
   Status = gBS->StartImage (Child, NULL, NULL);
   Flow.Stage = OPPO_BOOT_START_RETURNED; Flow.StartStatus = Status;

@@ -27,6 +27,7 @@
   DEFINE OPPO_EXTRA_MEMORY_LAB = FALSE
   DEFINE OPPO_RAM_HANDOFF_LAB = FALSE
   DEFINE OPPO_LINUX_RAM_LAB = FALSE
+  DEFINE OPPO_LINUX_TAIL_LAB = FALSE
   DEFINE OPPO_OS_RAM_LAB = FALSE
   DEFINE OPPO_SD_FAST_READ_LAB = FALSE
   DEFINE OPPO_ACPI_PROFILE_LAB = FALSE
@@ -141,6 +142,7 @@
   gOppoNativeTokenSpaceGuid.PcdNativeSdPowerLab|$(OPPO_SD_POWER_LAB)
   gOppoNativeTokenSpaceGuid.PcdNativeRamHandoffLab|$(OPPO_RAM_HANDOFF_LAB)
   gOppoNativeTokenSpaceGuid.PcdNativeLinuxRamLab|$(OPPO_LINUX_RAM_LAB)
+  gOppoNativeTokenSpaceGuid.PcdNativeLinuxTailLab|$(OPPO_LINUX_TAIL_LAB)
   gOppoNativeTokenSpaceGuid.PcdNativeOsRamLab|$(OPPO_OS_RAM_LAB)
   gOppoNativeTokenSpaceGuid.PcdNativeExtraMemoryLab|$(OPPO_EXTRA_MEMORY_LAB)
   gOppoNativeTokenSpaceGuid.PcdNativeSdFastReadLab|$(OPPO_SD_FAST_READ_LAB)

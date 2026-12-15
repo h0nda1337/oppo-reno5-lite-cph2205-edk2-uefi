@@ -5,8 +5,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-STATIC BOOLEAN mBootEnabled, mLinuxRam;
+STATIC BOOLEAN mBootEnabled, mLinuxRam, mLinuxTail;
 #define _PCD_GET_MODE_BOOL_PcdNativeLinuxRamLab mLinuxRam
+#define _PCD_GET_MODE_BOOL_PcdNativeLinuxTailLab mLinuxTail
 #define _PCD_GET_MODE_BOOL_PcdNativeSdBootLab mBootEnabled
 #define _PCD_GET_MODE_BOOL_PcdNativeSdFastReadLab FALSE
 #include "../OppoReno5LitePkg/Drivers/OppoBdsDxe/SdRead.c"
@@ -29,12 +30,97 @@ STATIC EFI_GUID *mPhaseGroup;
 STATIC EFI_EVENT_NOTIFY mPhaseNotify;
 STATIC BOOLEAN mEndOfDxe, mReadyToBoot;
 STATIC OPPO_BOOT_FLOW mFlow;
-STATIC UINTN mFlowRecords, mMapCalls;
+STATIC UINTN mFlowRecords, mMapCalls, mTailRejections;
+
+// The loader sees padded descriptors in arbitrary order. The 31 disjoint
+// ranges are intentionally built independently of the planner's helper.
+typedef struct {EFI_MEMORY_DESCRIPTOR Desc; UINT64 Padding;} MAP_ENTRY;
+enum { TAIL_ROWS=32, FIRST_LIVE_FAILURE=33, LAST_LIVE_FAILURE=38 };
+
+STATIC VOID TailMap(MAP_ENTRY *Map)
+{
+  Map[0]=(MAP_ENTRY){.Desc={.Type=EfiReservedMemoryType, .PhysicalStart=0x1a6000000ULL,
+                           .NumberOfPages=400*SIZE_1MB/EFI_PAGE_SIZE}};
+  for(UINTN i=1;i<TAIL_ROWS;i++) {
+    Map[i]=(MAP_ENTRY){.Desc={.Type=EfiConventionalMemory, .Attribute=EFI_MEMORY_WB,
+      .PhysicalStart=0xa0600000ULL+(31-i)*SIZE_16MB, .NumberOfPages=10*SIZE_1MB/EFI_PAGE_SIZE}};
+  }
+}
+
+STATIC EFI_STATUS CheckMap(CONST MAP_ENTRY *Map,UINTN Count)
+{
+  return OppoCheckLinuxTailMap(&Map[0].Desc,Count*sizeof(*Map),sizeof(*Map),EFI_MEMORY_DESCRIPTOR_VERSION);
+}
+
+STATIC VOID CheckTailMaps(VOID)
+{
+  MAP_ENTRY Map[TAIL_ROWS+2];
+  TailMap(Map);
+  assert(CheckMap(Map,TAIL_ROWS)==EFI_SUCCESS);
+  assert(CheckMap(Map,TAIL_ROWS-1)==EFI_ACCESS_DENIED);
+  assert(CheckMap(Map+1,TAIL_ROWS-1)==EFI_ACCESS_DENIED);
+  assert(CheckMap(Map,0)==EFI_INVALID_PARAMETER);
+  assert(OppoCheckLinuxTailMap(NULL,sizeof(Map),sizeof(*Map),EFI_MEMORY_DESCRIPTOR_VERSION)==EFI_INVALID_PARAMETER);
+  assert(OppoCheckLinuxTailMap(&Map->Desc,sizeof(Map),sizeof(*Map)-1,EFI_MEMORY_DESCRIPTOR_VERSION)==EFI_INVALID_PARAMETER);
+  assert(OppoCheckLinuxTailMap(&Map->Desc,sizeof(Map),sizeof(*Map),99)==EFI_UNSUPPORTED);
+  Map[TAIL_ROWS]=Map[1];
+  assert(CheckMap(Map,TAIL_ROWS+1)==EFI_COMPROMISED_DATA);
+  Map[1].Desc.PhysicalStart++;
+  assert(CheckMap(Map,TAIL_ROWS)==EFI_COMPROMISED_DATA);
+  TailMap(Map);
+  Map[0].Desc.NumberOfPages--;
+  assert(CheckMap(Map,TAIL_ROWS)==EFI_ACCESS_DENIED);
+  // Split SSMR and a low tail at a page boundary. Even a single page with
+  // the wrong ownership must block the guarded handoff.
+  Map[TAIL_ROWS]=Map[0];
+  Map[TAIL_ROWS].Desc.PhysicalStart+=Map[0].Desc.NumberOfPages*EFI_PAGE_SIZE;
+  Map[TAIL_ROWS].Desc.NumberOfPages=1;
+  assert(CheckMap(Map,TAIL_ROWS+1)==EFI_SUCCESS);
+  Map[TAIL_ROWS].Desc.Type=EfiBootServicesData;
+  assert(CheckMap(Map,TAIL_ROWS+1)==EFI_ACCESS_DENIED);
+  Map[TAIL_ROWS].Desc.Type=EfiReservedMemoryType;
+  Map[12].Desc.NumberOfPages--;
+  assert(CheckMap(Map,TAIL_ROWS+1)==EFI_ACCESS_DENIED);
+  Map[TAIL_ROWS+1]=Map[12];
+  EFI_MEMORY_DESCRIPTOR *Last=&Map[TAIL_ROWS+1].Desc;
+  Last->PhysicalStart+=Map[12].Desc.NumberOfPages*EFI_PAGE_SIZE;
+  Last->NumberOfPages=1;
+  const UINT32 Allowed[]={EfiLoaderCode,EfiLoaderData,EfiBootServicesCode,EfiBootServicesData,EfiConventionalMemory};
+  for(UINTN i=0;i<ARRAY_SIZE(Allowed);i++) {
+    Last->Type=Allowed[i];
+    assert(CheckMap(Map,ARRAY_SIZE(Map))==EFI_SUCCESS);
+  }
+  const UINT64 BadAttributes[]={0,EFI_MEMORY_WB|EFI_MEMORY_RUNTIME,EFI_MEMORY_WB|EFI_MEMORY_NV,
+                               EFI_MEMORY_WB|EFI_MEMORY_SP};
+  for(UINTN i=0;i<ARRAY_SIZE(BadAttributes);i++) {
+    Last->Attribute=BadAttributes[i];
+    assert(CheckMap(Map,ARRAY_SIZE(Map))==EFI_ACCESS_DENIED);
+  }
+  Last->Attribute=EFI_MEMORY_WB;
+  Last->Type=EfiReservedMemoryType;
+  assert(CheckMap(Map,ARRAY_SIZE(Map))==EFI_ACCESS_DENIED);
+  Last->Type=EfiRuntimeServicesData;
+  assert(CheckMap(Map,ARRAY_SIZE(Map))==EFI_ACCESS_DENIED);
+
+  TailMap(Map);
+  EFI_MEMORY_DESCRIPTOR *Prefix=&Map[TAIL_ROWS].Desc;
+  for(UINTN i=1;i<TAIL_ROWS;i++) {
+    *Prefix=(EFI_MEMORY_DESCRIPTOR){.Type=EfiReservedMemoryType,
+      .PhysicalStart=Map[i].Desc.PhysicalStart-EFI_PAGE_SIZE,.NumberOfPages=1};
+    assert(CheckMap(Map,TAIL_ROWS+1)==EFI_SUCCESS);
+    Prefix->Type=EfiRuntimeServicesCode;
+    assert(CheckMap(Map,TAIL_ROWS+1)==EFI_ACCESS_DENIED);
+  }
+}
 
 BOOLEAN EFIAPI DebugPrintEnabled(VOID) {return TRUE;}
 BOOLEAN EFIAPI DebugPrintLevelEnabled(UINTN Level) {(VOID)Level;return TRUE;}
 VOID EFIAPI DebugPrint(UINTN Level, CONST CHAR8 *Format, ...)
-{(VOID)Level;if(strstr(Format,"ARM64 UEFI header verified"))mVerified++;}
+{
+  (VOID)Level;
+  if(strstr(Format,"ARM64 UEFI header verified"))mVerified++;
+  if(strstr(Format,"LINUX TAIL EFI MAP REJECTED"))mTailRejections++;
+}
 VOID *EFIAPI AllocatePool(UINTN Bytes)
 {if(mScenario==26 && Bytes==480)return NULL;mAllocations++;return malloc(Bytes);}
 VOID EFIAPI FreePool(VOID *P) {assert(P && mAllocations);mAllocations--;free(P);}
@@ -42,6 +128,7 @@ VOID *EFIAPI CopyMem(VOID *To, CONST VOID *From, UINTN Bytes) {return memcpy(To,
 VOID *EFIAPI ZeroMem(VOID *To, UINTN Bytes) {return memset(To,0,Bytes);}
 STATIC EFI_STATUS ExpectedMap(VOID)
 {
+  if(mScenario>=FIRST_LIVE_FAILURE)return EFI_SUCCESS; // Only the pre-load snapshot is recorded.
   if(mScenario==23)return EFI_DEVICE_ERROR;
   if(mScenario==26)return EFI_OUT_OF_RESOURCES;
   if(mScenario==27)return EFI_BUFFER_TOO_SMALL;
@@ -50,13 +137,38 @@ STATIC EFI_STATUS ExpectedMap(VOID)
 VOID EFIAPI OppoDebugRecordBootFlow(CONST OPPO_BOOT_FLOW *Flow)
 {
   assert(Flow && Flow->Stage==mFlow.Stage+1 && Flow->MapStatus==ExpectedMap());
-  assert(Flow->ConventionalBytes==(EFI_ERROR(ExpectedMap()) ? 0ULL : 32ULL*1024*1024));
+  assert(Flow->ConventionalBytes==(EFI_ERROR(ExpectedMap()) ? 0ULL : (mLinuxTail ? 310ULL : 32ULL)*SIZE_1MB));
   mFlow=*Flow;mFlowRecords++;
 }
 STATIC EFI_STATUS EFIAPI MemoryMap(UINTN *Bytes,EFI_MEMORY_DESCRIPTOR *Map,UINTN *Key,
   UINTN *Step,UINT32 *Version)
 {
   assert(Bytes && Key && Step && Version);mMapCalls++;*Step=48;*Version=EFI_MEMORY_DESCRIPTOR_VERSION;*Key=1;
+  if(mLinuxTail && (mScenario<23 || mScenario>=FIRST_LIVE_FAILURE)) {
+    *Step=sizeof(MAP_ENTRY);
+    UINTN Required=TAIL_ROWS*sizeof(MAP_ENTRY);
+    if(!Map) {
+      assert(*Bytes==0);
+      *Bytes=Required;
+      return EFI_BUFFER_TOO_SMALL;
+    }
+    assert(*Bytes==Required+8*sizeof(MAP_ENTRY));
+    *Bytes=Required;
+    MAP_ENTRY *Rows=(VOID *)Map;
+    TailMap(Rows);
+    if(mAlive) {
+      assert(mFlow.Stage==OPPO_BOOT_LOAD_RETURNED && mMapCalls==4);
+      switch(mScenario) {
+        case 33: Rows[0].Desc.NumberOfPages--; break;
+        case 34: Rows[31].Desc.NumberOfPages--; break;
+        case 35: Rows[9].Desc.Attribute|=EFI_MEMORY_RUNTIME; break;
+        case 36: Rows[1].Desc.PhysicalStart-=EFI_PAGE_SIZE; Rows[1].Desc.NumberOfPages++; break;
+        case 37: Rows[10]=Rows[11]; break;
+        case 38: return EFI_DEVICE_ERROR;
+      }
+    }
+    return EFI_SUCCESS;
+  }
   if(!Map) {
     assert(*Bytes==0);*Bytes=96;
     if(mScenario==23)return EFI_DEVICE_ERROR;
@@ -78,11 +190,21 @@ STATIC EFI_STATUS EFIAPI MemoryMap(UINTN *Bytes,EFI_MEMORY_DESCRIPTOR *Map,UINTN
 BOOLEAN EFIAPI CompareGuid(CONST GUID *A, CONST GUID *B) {return !memcmp(A,B,sizeof(*A));}
 UINTN EFIAPI DevicePathNodeLength(CONST VOID *Node)
 {CONST EFI_DEVICE_PATH_PROTOCOL *P=Node;return P->Length[0]|((UINT16)P->Length[1]<<8);}
+STATIC VOID CheckBootName(CONST CHAR16 *Name)
+{
+  CONST CHAR16 *Expected=mLinuxTail ? L"\\EFI\\OPPO\\TAILS\\LINUX.EFI" :
+    mLinuxRam ? OPPO_LINUX_RAM_PATH : L"\\EFI\\BOOT\\BOOTAA64.EFI";
+  assert(Name);
+  while(*Expected) {
+    assert(*Name==*Expected);
+    Name++;Expected++;
+  }
+  assert(!*Name);
+}
 EFI_DEVICE_PATH_PROTOCOL *EFIAPI FileDevicePath(EFI_HANDLE Medium, CONST CHAR16 *Name)
 {
-  assert(Medium==(VOID *)2 && mCloses==2 &&
-    (mLinuxRam ? !memcmp(Name,OPPO_LINUX_RAM_PATH,sizeof(OPPO_LINUX_RAM_PATH)) :
-                 !memcmp(Name,L"\\EFI\\BOOT\\BOOTAA64.EFI",sizeof(L"\\EFI\\BOOT\\BOOTAA64.EFI"))));
+  assert(Medium==(VOID *)2 && mCloses==2);
+  CheckBootName(Name);
   mPaths++;return mScenario==10 ? NULL : AllocatePool(sizeof(EFI_DEVICE_PATH_PROTOCOL));
 }
 STATIC EFI_STATUS EFIAPI CreatePhase(UINT32 Type, EFI_TPL Tpl, EFI_EVENT_NOTIFY Notify,
@@ -127,14 +249,23 @@ STATIC EFI_STATUS EFIAPI Start(EFI_HANDLE Child, UINTN *Bytes, CHAR16 **Data)
 {
   assert(Child==(VOID *)4 && mAlive && !Bytes && !Data && mCloses==2 && mAllocations==1);
   assert(mFlow.Stage==OPPO_BOOT_START_ACTIVE && mFlow.LoadStatus==EFI_SUCCESS && mFlow.StartStatus==EFI_NOT_STARTED);
-  if(mLinuxRam) {
+  if(mLinuxTail) {
+    STATIC CONST CHAR16 Options[]=L"initrd=\\EFI\\OPPO\\TAILS\\INITRD.GZ acpi=force efi=debug maxcpus=1 "
+                                  L"rdinit=/init ro noresume console=tty0 quiet panic=15 -- ram-tails";
+    assert(mMapCalls==4 && mFlow.MapStatus==EFI_SUCCESS && !mTailRejections);
+    assert(mLoaded.LoadOptionsSize==sizeof(Options) && !memcmp(mLoaded.LoadOptions,Options,sizeof(Options)));
+  } else if(mLinuxRam) {
     assert(mLoaded.LoadOptionsSize==sizeof(OPPO_LINUX_RAM_OPTIONS));
     assert(!memcmp(mLoaded.LoadOptions,OPPO_LINUX_RAM_OPTIONS,sizeof(OPPO_LINUX_RAM_OPTIONS)));
   }
   mStarts++;mAlive=FALSE;return mScenario==13 ? EFI_SUCCESS : EFI_UNSUPPORTED;
 }
 STATIC EFI_STATUS EFIAPI Unload(EFI_HANDLE Child)
-{assert(Child==(VOID *)4 && mAlive && (mScenario==9 || (mLinuxRam && mScenario==32)));mAlive=FALSE;mUnloads++;return EFI_SUCCESS;}
+{
+  assert(Child==(VOID *)4 && mAlive && !mStarts && !mUnloads);
+  assert(mScenario==9 || (mLinuxRam && mScenario==32) || (mLinuxTail && mTailRejections==1));
+  mAlive=FALSE;mUnloads++;return EFI_SUCCESS;
+}
 STATIC EFI_STATUS EFIAPI Locate(EFI_GUID *Guid, VOID *Registration, VOID **Out)
 {assert(Guid==&gOppoSdStatusProtocolGuid && !Registration);*Out=&mSd;return EFI_SUCCESS;}
 STATIC EFI_STATUS EFIAPI Handles(EFI_LOCATE_SEARCH_TYPE Type, EFI_GUID *Guid, VOID *Key,
@@ -163,6 +294,7 @@ STATIC EFI_STATUS EFIAPI Open(EFI_FILE_PROTOCOL *This, EFI_FILE_PROTOCOL **File,
                               CHAR16 *Name, UINT64 Mode, UINT64 Attributes)
 {
   assert(This==&mRoot && Mode==EFI_FILE_MODE_READ && !Attributes && Name[0]=='\\');
+  CheckBootName(Name);
   mOpens++;*File=&mFile;return mScenario==4 ? EFI_NOT_FOUND : EFI_SUCCESS;
 }
 STATIC EFI_STATUS EFIAPI Close(EFI_FILE_PROTOCOL *This)
@@ -181,6 +313,7 @@ STATIC EFI_STATUS EFIAPI Read(EFI_FILE_PROTOCOL *This, UINTN *Bytes, VOID *Buffe
 }
 int main(void)
 {
+  CheckTailMaps();
   gOppoSdDeviceGuid.Data1=1;
   mSdPath.Header.Type=HARDWARE_DEVICE_PATH;mSdPath.Header.SubType=HW_VENDOR_DP;
   mSdPath.Header.Length[0]=sizeof(mSdPath);mSdPath.Guid=gOppoSdDeviceGuid;
@@ -190,8 +323,12 @@ int main(void)
   mBoot.CreateEventEx=CreatePhase;mBoot.SignalEvent=SignalPhase;mBoot.CloseEvent=ClosePhase;
   mBoot.GetMemoryMap=MemoryMap;
   mFs.OpenVolume=Volume;mRoot.Open=Open;mRoot.Close=Close;mFile.Close=Close;mFile.Read=Read;
-  for(UINTN mode=0;mode<2;mode++) for(mScenario=0;mScenario<33;mScenario++) {
-    mLinuxRam=(BOOLEAN)mode;
+  UINTN cases=0;
+  for(UINTN mode=0;mode<3;mode++) for(mScenario=0;mScenario<=(mode==2 ? LAST_LIVE_FAILURE : 32);mScenario++) {
+    mLinuxRam=mode!=0;
+    mLinuxTail=mode==2;
+    mTailRejections=0;
+    cases++;
     mAllocations=mCloses=mOpens=mReads=mVerified=0;
     mPaths=mLoads=mStarts=mUnloads=0;mAlive=FALSE;mBootEnabled=mScenario>=7;
     mPhaseCreates=mPhaseSignals=mPhaseCloses=0;mPhaseGroup=NULL;mPhaseNotify=NULL;
@@ -206,8 +343,12 @@ int main(void)
     assert(mPaths==((mScenario>=7 && mScenario<14) || mScenario>=16 ? 1U : 0U));
     BOOLEAN Loads=(mScenario>=7 && mScenario<14 && mScenario!=10) || mScenario==16 || mScenario>=23;
     assert(mLoads==(Loads ? 1U : 0U));
-    assert(mStarts==(mScenario==7 || mScenario==13 || (mScenario>=23 && !(mLinuxRam && mScenario==32)) ? 1U : 0U));
-    assert(mUnloads==(mScenario==9 || (mLinuxRam && mScenario==32) ? 1U : 0U));
+    BOOLEAN WrongMedium=mLinuxRam && mScenario==32;
+    BOOLEAN MapRejected=mLinuxTail && mScenario>=23 && !WrongMedium;
+    assert(mStarts==(mScenario==7 || mScenario==13 || (mScenario>=23 && !WrongMedium && !MapRejected) ? 1U : 0U));
+    assert(mUnloads==(mScenario==9 || WrongMedium || MapRejected ? 1U : 0U));
+    assert(mTailRejections==(MapRejected ? 1U : 0U));
+    if(mScenario>=FIRST_LIVE_FAILURE)assert(mMapCalls==4 && mFlow.Stage==OPPO_BOOT_LOAD_RETURNED);
     if(Loads)assert(mPhaseCreates==2 && mPhaseSignals==2 && mPhaseCloses==2);
     else if(mScenario<17)assert(mPhaseCreates==0 && mPhaseSignals==0 && mPhaseCloses==0);
     else {
@@ -219,6 +360,8 @@ int main(void)
     if(mStarts)assert(mFlow.Stage==OPPO_BOOT_START_RETURNED && mFlow.StartStatus==(mScenario==13 ? EFI_SUCCESS : EFI_UNSUPPORTED));
     if(!mLoads)assert(!mMapCalls);
   }
-  puts("SD EFI: 66 host scenarios; boot phase ordering and security guards retained, memory descriptors/overflow validated, snapshot failures remain diagnostic, load/start trace copied, no internal storage or physical Windows execution.");
+  printf("SD EFI: %zu host scenarios. Standard and RAMLAB keep diagnostic snapshots. "
+         "TAILS verifies its path, load options, 31 tails, prefix exclusions and high SSMR. "
+         "A rejected live map unloads the child before StartImage.\n",(size_t)cases);
   return 0;
 }

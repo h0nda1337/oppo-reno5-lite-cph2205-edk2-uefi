@@ -253,40 +253,56 @@ EFI_STATUS EFIAPI OppoReviewLkReservations (
   return EFI_SUCCESS;
 }
 
-EFI_STATUS EFIAPI OppoPlanLkTailMemory (
+STATIC EFI_STATUS CheckTailMemory (
   CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff,
-  CONST OPPO_EARLY_MEMORY_PLAN *Early, OPPO_ADDITIONAL_MEMORY_PLAN *Plan
+  CONST OPPO_EARLY_MEMORY_PLAN *Early, BOOLEAN ForLinux
   )
 {
   OPPO_EARLY_MEMORY_PLAN Current;
   OPPO_LK_RESERVATION_REVIEW Review;
-  OPPO_ADDITIONAL_MEMORY_PLAN Candidate = {0};
-  STATIC_ASSERT (OPPO_RAM_TAIL_COUNT <= ARRAY_SIZE (Candidate.Free), "Tail plan too large");
-  if (View == NULL || Handoff == NULL || Early == NULL || Plan == NULL) return EFI_INVALID_PARAMETER;
+  if (View == NULL || Handoff == NULL || Early == NULL) return EFI_INVALID_PARAMETER;
   // Recheck the fixed exclusions against this handoff before trusting Early.
-  EFI_STATUS Status = OppoPlanEarlyMemory (Handoff, Early->Image, Early->Pool, FALSE, &Current);
+  EFI_STATUS Status = OppoPlanEarlyMemory (Handoff, Early->Image, Early->Pool, ForLinux, &Current);
   if (Status != EFI_SUCCESS) return Status;
   if (Current.ProtectedCount != Early->ProtectedCount ||
       Current.DynamicReservationsDeferredToOs != Early->DynamicReservationsDeferredToOs)
     return EFI_COMPROMISED_DATA;
-  for (UINTN I = 0; I < Current.ProtectedCount; I++)
+  for (UINTN I = 0; I < Current.ProtectedCount; I++) {
     if (Current.Protected[I].Base != Early->Protected[I].Base ||
         Current.Protected[I].Length != Early->Protected[I].Length) return EFI_COMPROMISED_DATA;
+    if (ForLinux && (Current.ProtectedType[I] != Early->ProtectedType[I] ||
+                     Current.ProtectedWriteBack[I] != Early->ProtectedWriteBack[I])) return EFI_ACCESS_DENIED;
+  }
   Status = OppoReviewLkReservations (View, Handoff, Early, &Review);
   if (Status != EFI_SUCCESS) return Status;
   if (Review.CompleteFreeClaims != ARRAY_SIZE (mLinuxFreeClaims) || !Review.LogoMatchesAdsp ||
       Review.CompleteTailMask != (1U << OPPO_RAM_TAIL_COUNT) - 1U) return EFI_ACCESS_DENIED;
 
-  // Only the isolated diagnostic can use this policy. No OS allocator runs,
-  // and the complete historical SSMR window stays outside the returned plan.
-  // The tails are NOT a general proof of exclusion from a future movable CMA.
-  for (UINTN I = 0; I < OPPO_RAM_TAIL_COUNT; I++) {
-    OPPO_MEMORY_RANGE Tail = OppoRamTail (I);
-    if (!LowRequestsClear (Tail, Handoff)) return EFI_ACCESS_DENIED;
-    Candidate.Free[Candidate.Count++] = Tail;
-    Candidate.TotalBytes += Tail.Length;
-  }
-  *Plan = Candidate;
+  // The five low requests are checked here. Excluding a movable 400 MiB
+  // allocation under Linux additionally requires the final EFI map.
+  for (UINTN I = 0; I < OPPO_RAM_TAIL_COUNT; I++)
+    if (!LowRequestsClear (OppoRamTail (I), Handoff)) return EFI_ACCESS_DENIED;
+  return EFI_SUCCESS;
+}
+
+STATIC VOID SetTailPlan (OPPO_ADDITIONAL_MEMORY_PLAN *Plan)
+{
+  STATIC_ASSERT (OPPO_RAM_TAIL_COUNT <= ARRAY_SIZE (Plan->Free), "Tail plan too large");
+  *Plan = (OPPO_ADDITIONAL_MEMORY_PLAN){0};
+  Plan->Count = OPPO_RAM_TAIL_COUNT;
+  Plan->TotalBytes = OPPO_RAM_TAIL_COUNT * OPPO_RAM_TAIL_BYTES;
+  for (UINTN I = 0; I < Plan->Count; I++) Plan->Free[I] = OppoRamTail (I);
+}
+
+EFI_STATUS EFIAPI OppoPlanLkTailMemory (
+  CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff,
+  CONST OPPO_EARLY_MEMORY_PLAN *Early, OPPO_ADDITIONAL_MEMORY_PLAN *Plan
+  )
+{
+  if (Plan == NULL) return EFI_INVALID_PARAMETER;
+  EFI_STATUS Status = CheckTailMemory (View, Handoff, Early, FALSE);
+  if (Status != EFI_SUCCESS) return Status;
+  SetTailPlan (Plan);
   return EFI_SUCCESS;
 }
 
@@ -372,4 +388,48 @@ EFI_STATUS EFIAPI OppoPlanLkOsMemory (
   )
 {
   return PlanMemory (View, Handoff, Early, OsWindowsAndGaps, Plan);
+}
+
+EFI_STATUS EFIAPI OppoPlanLkLinuxTailMemory (
+  CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff,
+  CONST OPPO_EARLY_MEMORY_PLAN *Early, OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
+  OPPO_ADDITIONAL_MEMORY_PLAN *Tails
+  )
+{
+  // Pin the measured control even if the general OS policy later expands.
+  STATIC CONST OPPO_MEMORY_RANGE Control[] = {
+    {0x7fa41000, 0x7f000}, {0xbf600000, 0x900000}, {0xbff40000, 0x30000},
+    {0xbfff0000, 0xf000}, {0xd0000000, 0x2fff6000}, {0x100000000ULL, 0xa0000000},
+    {0x1bf000000ULL, 0x44000}
+  };
+  OPPO_ADDITIONAL_MEMORY_PLAN Combined;
+  UINTN A = (UINTN)Plan, B = (UINTN)Tails;
+  if (Plan == NULL || Tails == NULL || (A > B ? A - B : B - A) < sizeof (*Plan))
+    return EFI_INVALID_PARAMETER;
+  EFI_STATUS Status = CheckTailMemory (View, Handoff, Early, TRUE);
+  if (Status != EFI_SUCCESS) return Status;
+  Status = OppoPlanLkOsMemory (View, Handoff, Early, &Combined);
+  if (Status != EFI_SUCCESS) return Status;
+  if (Combined.Count != ARRAY_SIZE (Control) || Combined.TotalBytes != 3418080ULL * 1024)
+    return EFI_ACCESS_DENIED;
+  for (UINTN I = 0; I < Combined.Count; I++)
+    if (Combined.Free[I].Base != Control[I].Base || Combined.Free[I].Length != Control[I].Length)
+      return EFI_ACCESS_DENIED;
+
+  // All tails lie between control ranges 0 and 1. Expand in place to keep
+  // just one full plan on the SEC stack, then check the ordered union.
+  if (OPPO_RAM_TAIL_COUNT > ARRAY_SIZE (Combined.Free) - Combined.Count) return EFI_OUT_OF_RESOURCES;
+  for (UINTN I = Combined.Count - 1; I > 0; I--) Combined.Free[I + OPPO_RAM_TAIL_COUNT] = Combined.Free[I];
+  for (UINTN I = 0; I < OPPO_RAM_TAIL_COUNT; I++) Combined.Free[I + 1] = OppoRamTail (I);
+  Combined.Count += OPPO_RAM_TAIL_COUNT;
+  Combined.TotalBytes += OPPO_RAM_TAIL_COUNT * OPPO_RAM_TAIL_BYTES;
+  UINT64 End = 0;
+  for (UINTN I = 0; I < Combined.Count; I++) {
+    OPPO_MEMORY_RANGE R = Combined.Free[I];
+    if (R.Base < End || Intersection (R, mSsmr).Length != 0) return EFI_ACCESS_DENIED;
+    End = R.Base + R.Length;
+  }
+  *Plan = Combined;
+  SetTailPlan (Tails);
+  return EFI_SUCCESS;
 }

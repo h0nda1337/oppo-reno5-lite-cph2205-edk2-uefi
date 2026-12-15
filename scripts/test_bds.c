@@ -9,11 +9,14 @@
 #include <stdio.h>
 STATIC BOOLEAN mHandoff;
 #define _PCD_GET_MODE_BOOL_PcdNativeRamHandoffLab mHandoff
-#define _PCD_GET_MODE_BOOL_PcdNativeRamPageLab FALSE
-#define _PCD_GET_MODE_BOOL_PcdNativeRamSweepLab FALSE
-#define _PCD_GET_MODE_BOOL_PcdNativeRamGapLab FALSE
-#define _PCD_GET_MODE_BOOL_PcdNativeRamTailLab FALSE
-#define _PCD_GET_MODE_BOOL_PcdNativeLinuxRamLab FALSE
+STATIC BOOLEAN mRamPage,mRamSweep,mRamGap,mRamTail;
+#define _PCD_GET_MODE_BOOL_PcdNativeRamPageLab mRamPage
+#define _PCD_GET_MODE_BOOL_PcdNativeRamSweepLab mRamSweep
+#define _PCD_GET_MODE_BOOL_PcdNativeRamGapLab mRamGap
+#define _PCD_GET_MODE_BOOL_PcdNativeRamTailLab mRamTail
+STATIC BOOLEAN mLinuxRam,mLinuxTail;
+#define _PCD_GET_MODE_BOOL_PcdNativeLinuxRamLab mLinuxRam
+#define _PCD_GET_MODE_BOOL_PcdNativeLinuxTailLab mLinuxTail
 STATIC BOOLEAN mSdRead,mSdBoot,mSdFast,mSdAcpi;
 #define _PCD_GET_MODE_BOOL_PcdNativeSdReadLab mSdRead
 #define _PCD_GET_MODE_BOOL_PcdNativeSdBootLab mSdBoot
@@ -24,15 +27,26 @@ STATIC BOOLEAN mAcpiInstall;
 STATIC BOOLEAN mCpuLab;
 #define _PCD_GET_MODE_BOOL_PcdNativeAcpiProfileLab mAcpiLab
 #define _PCD_GET_MODE_BOOL_PcdNativeAcpiInstallLab mAcpiInstall
-#define _PCD_GET_MODE_BOOL_PcdNativeCpuStartLab FALSE
+STATIC BOOLEAN mCpuStart;
+#define _PCD_GET_MODE_BOOL_PcdNativeCpuStartLab mCpuStart
 #define _PCD_GET_MODE_BOOL_PcdNativeCpuProfileLab mCpuLab
 STATIC UINTN mAcpiCalls;
 VOID OppoAcpiProbeLab(VOID) { assert(mAcpiLab);mAcpiCalls++; }
 STATIC BOOLEAN mExtraMemory;
 STATIC UINTN mMemoryCase;
 STATIC UINTN mPlatformCalls,mSdCalls;
+enum {
+  TailOk=8, TailMissingHob, TailShortHob, TailDuplicateHob, TailVerifyError,
+  TailShortPlan, TailPartial, TailHigh, TailOccupied, TailEnd
+};
+STATIC UINTN mTailStalls,mHobCalls,mVerifyCalls;
 EFI_STATUS OppoAcpiPrepareForOs(VOID) {assert(mSdAcpi && mSdCalls==0);mPlatformCalls++;return mMemoryCase==6?EFI_COMPROMISED_DATA:EFI_SUCCESS;}
-VOID OppoSdReadLab(EFI_HANDLE Parent) {assert(Parent==(EFI_HANDLE)(UINTN)0x100 && mPlatformCalls==1);mSdCalls++;}
+VOID OppoSdReadLab(EFI_HANDLE Parent)
+{
+  assert(Parent==(EFI_HANDLE)(UINTN)0x100 && mPlatformCalls==1);
+  if(mLinuxTail)assert(mMemoryCase==TailOk && mVerifyCalls==1 && mTailStalls==50);
+  mSdCalls++;
+}
 #define _PCD_GET_MODE_BOOL_PcdNativeExtraMemoryLab mExtraMemory
 #include "../OppoReno5LitePkg/Drivers/OppoBdsDxe/OppoBdsDxe.c"
 
@@ -61,6 +75,58 @@ STATIC BOOLEAN mTimerAttempted, mSetTimer, mApplicationAlive, mEventFired;
 STATIC UINTN mModeSets, mClears;
 STATIC BOOLEAN ExpectConsole(VOID) { return mScenario<5 || mScenario==12; }
 STATIC BOOLEAN ExpectShellStart(VOID) { return !mAcpiLab && !mSdRead && (ExpectConsole() || mHandoff); }
+
+EFI_GUID gOppoRamSweepPlanGuid;
+STATIC struct { EFI_HOB_GUID_TYPE Header; OPPO_ADDITIONAL_MEMORY_PLAN Plan; } mTailHob;
+VOID *EFIAPI GetFirstGuidHob(CONST EFI_GUID *Guid)
+{
+  assert(mLinuxTail && Guid==&gOppoRamSweepPlanGuid && mSdCalls==0);
+  mHobCalls++;
+  if(mMemoryCase==TailMissingHob)return NULL;
+  mTailHob.Header.Header.HobLength=sizeof(mTailHob)-(mMemoryCase==TailShortHob?8:0);
+  mTailHob.Plan.Count=OPPO_RAM_TAIL_COUNT;
+  mTailHob.Plan.TotalBytes=OPPO_RAM_TAIL_COUNT*OPPO_RAM_TAIL_BYTES;
+  if(mMemoryCase==TailShortPlan)mTailHob.Plan.TotalBytes-=EFI_PAGE_SIZE;
+  for(UINTN i=0;i<OPPO_RAM_TAIL_COUNT;i++)mTailHob.Plan.Free[i]=OppoRamTail(i);
+  return &mTailHob;
+}
+VOID *EFIAPI GetNextGuidHob(CONST EFI_GUID *Guid,CONST VOID *Start)
+{
+  assert(Guid==&gOppoRamSweepPlanGuid && Start==&mTailHob+1);
+  return mMemoryCase==TailDuplicateHob?&mTailHob:NULL;
+}
+CONST CHAR8 *OppoVerifyRamTails(EFI_SYSTEM_TABLE *System,CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
+                               OPPO_RAM_SWEEP_RESULT *Result)
+{
+  assert(System==&mSystem && mLinuxTail && !mSdCalls && mHobCalls==1 && Result);
+  mVerifyCalls++;
+  memset(Result,0,sizeof(*Result));
+  if(mMemoryCase>=TailMissingHob && mMemoryCase<=TailDuplicateHob) {
+    assert(Plan==NULL);
+    return "INVALID HOB";
+  }
+  assert(Plan==&mTailHob.Plan && (mMemoryCase==TailShortPlan || Plan->TotalBytes==310ULL*SIZE_1MB));
+  Result->VerifiedLowBytes=Plan->TotalBytes;
+  if(mMemoryCase==TailPartial)Result->VerifiedLowBytes-=EFI_PAGE_SIZE;
+  if(mMemoryCase==TailHigh)Result->VerifiedHighBytes=EFI_PAGE_SIZE;
+  if(mMemoryCase==TailOccupied)Result->OccupiedBytes=EFI_PAGE_SIZE;
+  return mMemoryCase==TailVerifyError?"RELEASE FAILED":NULL;
+}
+// A Linux tail boot must never dispatch an isolated RAM diagnostic instead.
+CONST CHAR8 *OppoVerifyRamPlan(EFI_SYSTEM_TABLE *System,CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
+                              OPPO_RAM_SWEEP_RESULT *Result)
+{ (VOID)System;(VOID)Plan;(VOID)Result;abort(); }
+CONST CHAR8 *OppoVerifyRamGaps(EFI_SYSTEM_TABLE *System,CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
+                              OPPO_RAM_SWEEP_RESULT *Result)
+{ (VOID)System;(VOID)Plan;(VOID)Result;abort(); }
+CONST CHAR8 *OppoVerifyRamPages(EFI_SYSTEM_TABLE *System,OPPO_RAM_PAGE_RESULT *Result)
+{ (VOID)System;(VOID)Result;abort(); }
+UINTN EFIAPI UnicodeSPrint(CHAR16 *Buffer, UINTN Bytes, CONST CHAR16 *Format, ...)
+{
+  assert(mLinuxTail && Format && Buffer && Bytes>=sizeof(CHAR16));
+  Buffer[0]=0;
+  return 0;
+}
 
 BOOLEAN EFIAPI DebugPrintEnabled(VOID) { return TRUE; }
 BOOLEAN EFIAPI DebugPrintLevelEnabled(UINTN Level) { (VOID)Level;return TRUE; }
@@ -199,6 +265,11 @@ STATIC VOID EFIAPI Reset(EFI_RESET_TYPE Type, EFI_STATUS Status, UINTN Bytes, VO
 STATIC EFI_STATUS EFIAPI Stall(UINTN Microseconds)
 {
   assert(Microseconds==100000);
+  if(mLinuxTail && mTailStalls<(mMemoryCase==TailOk?50U:600U)) {
+    assert(!mSdCalls && !mPlatformCalls && mVerifyCalls==1);
+    mTailStalls++;
+    return EFI_SUCCESS;
+  }
   if(mScenario==0 || mScenario==4) { assert(mSetTimer && mNotify);mEventFired=TRUE;mNotify((EFI_EVENT)(UINTN)5,NULL); }
   mCounter=mCounterStart+mCounterTicks;return EFI_SUCCESS;
 }
@@ -218,10 +289,14 @@ int main(void)
   mInfo.HorizontalResolution=1080;mInfo.VerticalResolution=2400;
   mOut.ClearScreen=Clear;mOut.OutputString=Output;mOut.QueryMode=Query;mOut.SetMode=SetMode;
   mVolume.ReadSection=ReadSection;
-  for(mMemoryCase=0;mMemoryCase<8;mMemoryCase++)for(mScenario=0;mScenario<14;mScenario++) {
+  for(mMemoryCase=0;mMemoryCase<TailEnd;mMemoryCase++)for(mScenario=0;mScenario<14;mScenario++) {
     mHandoff=(BOOLEAN)(mMemoryCase==7);
-    mExtraMemory=(BOOLEAN)(mMemoryCase==1 || mMemoryCase==5 || mMemoryCase==6);mAcpiLab=(BOOLEAN)(mMemoryCase>=2 && mMemoryCase<=4);
-    mSdRead=mSdBoot=mSdFast=mSdAcpi=(BOOLEAN)(mMemoryCase==5 || mMemoryCase==6);mPlatformCalls=mSdCalls=0;
+    mLinuxRam=mLinuxTail=(BOOLEAN)(mMemoryCase>=TailOk);
+    mTailStalls=mHobCalls=mVerifyCalls=0;
+    mSdRead=mSdBoot=mSdFast=mSdAcpi=(BOOLEAN)(mMemoryCase==5 || mMemoryCase==6 || mLinuxTail);
+    mExtraMemory=(BOOLEAN)(mMemoryCase==1 || mSdAcpi);
+    mAcpiLab=(BOOLEAN)(mMemoryCase>=2 && mMemoryCase<=4);
+    mPlatformCalls=mSdCalls=0;
     mAcpiInstall=(BOOLEAN)(mMemoryCase==3);mAcpiCalls=0;
     mCpuLab=(BOOLEAN)(mMemoryCase==4);
     mAllocated=mFreed=mStarts=mUnloads=mClosed=0;
@@ -238,16 +313,18 @@ int main(void)
     assert(mTimerAttempted && mStarts==(ExpectShellStart()?1U:0U) && mUnloads==0 && mFreed==mAllocated);
     assert((mSystem.ConOut==&mOut)==ExpectConsole());
     assert(mAcpiCalls==((mAcpiLab && ExpectConsole())?1U:0U));
-    assert(mPlatformCalls==((mSdAcpi && ExpectConsole())?1U:0U));
-    assert(mSdCalls==((mMemoryCase==5 && ExpectConsole())?1U:0U));
+    assert(mHobCalls==(UINTN)mLinuxTail && mVerifyCalls==(UINTN)mLinuxTail);
+    assert(mTailStalls==(mLinuxTail?(mMemoryCase==TailOk?50U:600U):0U));
+    assert(mPlatformCalls==((mSdAcpi && mMemoryCase<=TailOk && ExpectConsole())?1U:0U));
+    assert(mSdCalls==(((mMemoryCase==5 || mMemoryCase==TailOk) && ExpectConsole())?1U:0U));
     assert(mClears==(ExpectConsole() || mScenario==6?1U:0U));
     assert(mModeSets==(mScenario<=6 || mScenario>=12?1U:0U));
-    assert(mEventFired==(mScenario==0 || mScenario==4));
+    assert(mEventFired==(mMemoryCase<=TailOk && (mScenario==0 || mScenario==4)));
     assert(mClosed==(mScenario==2?1U:0U));
     assert(mCounterDeadlineReady==(mScenario!=4) && mSystem.Hdr.CRC32==0x1234);
     if(mCounterDeadlineReady)assert(mCounterTicks==13000000ULL*(mExtraMemory ? 1800ULL : 90ULL));
   }
-  mHandoff=FALSE;
+  mHandoff=mLinuxRam=mLinuxTail=FALSE;
   mSdRead=mSdBoot=mSdFast=mSdAcpi=FALSE;
   mCpuLab=TRUE;
   mAcpiLab=TRUE;mExtraMemory=TRUE;assert(!LabIdentityValid());
@@ -260,6 +337,16 @@ int main(void)
   for(UINTN i=0;i<ARRAY_SIZE(required);i++){*required[i]=FALSE;assert(!LabIdentityValid());*required[i]=TRUE;}
   BOOLEAN *denied[]={&mAcpiLab,&mAcpiInstall,&mCpuLab};
   for(UINTN i=0;i<ARRAY_SIZE(denied);i++){*denied[i]=TRUE;assert(!LabIdentityValid());*denied[i]=FALSE;}
-  puts("Original BDS:112 host scenarios including the embedded EFI app; combined ACPI gate success/failure before SD, isolated labs, console/deadline and incompatible-mode checks passed sanitizers; no hardware test.");
+  mLinuxRam=mLinuxTail=TRUE;
+  assert(LabIdentityValid());
+  BOOLEAN *tailRequired[]={&mLinuxRam,&mSdAcpi,&mSdRead,&mSdBoot,&mSdFast,&mExtraMemory};
+  for(UINTN i=0;i<ARRAY_SIZE(tailRequired);i++) {
+    *tailRequired[i]=FALSE;assert(!LabIdentityValid());*tailRequired[i]=TRUE;
+  }
+  BOOLEAN *tailDenied[]={&mAcpiLab,&mAcpiInstall,&mCpuLab,&mCpuStart,&mHandoff,&mRamPage,&mRamSweep,&mRamGap,&mRamTail};
+  for(UINTN i=0;i<ARRAY_SIZE(tailDenied);i++) {
+    *tailDenied[i]=TRUE;assert(!LabIdentityValid());*tailDenied[i]=FALSE;
+  }
+  printf("Original BDS: %u host scenarios including Linux tail verification before SD, embedded EFI app, ACPI, console, deadlines and incompatible modes. No hardware test.\n",TailEnd*14U);
   return 0;
 }

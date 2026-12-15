@@ -5,9 +5,15 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 kernel=$(realpath "${1:?Pass an uncompressed ARM64 Linux EFI-stub Image}")
 edk2=$(realpath "${EDK2_HEADERS:?Set EDK2_HEADERS to reviewed EDK2 sources}")
+case "${NATIVE_LINUX_TAIL_LAB:-0}" in
+    0) profile=RAMLAB ;;
+    1) profile=TAILS ;;
+    *) echo "NATIVE_LINUX_TAIL_LAB must be 0 or 1" >&2; exit 2 ;;
+esac
 mkdir -p .build/hardware
 work=$(mktemp -d "$PWD/.build/hardware/linux-ram-media.XXXXXXXX")
-mkdir -p "$work/initrd"/{proc,sys,dev} "$work/EFI/OPPO/RAMLAB"
+media="$work/EFI/OPPO/$profile"
+mkdir -p "$work/initrd"/{proc,sys,dev} "$media"
 python3 - "$kernel" <<'PY'
 from pathlib import Path
 import struct
@@ -30,6 +36,6 @@ aarch64-linux-gnu-gcc -std=gnu11 -O2 -Wall -Wextra -Werror -static -fshort-wchar
     scripts/qemu-hardware/linux-efi-map.c OppoReno5LitePkg/Library/OppoMemoryPlanLib/OsMemoryMap.c \
     OppoReno5LitePkg/Library/OppoFrameBufferLib/OppoFrameBufferLib.c -o "$work/initrd/init"
 (cd "$work/initrd" && printf '%s\n' init proc sys dev | cpio --quiet -o -H newc) \
-    | gzip -n > "$work/EFI/OPPO/RAMLAB/INITRD.GZ"
-cp "$kernel" "$work/EFI/OPPO/RAMLAB/LINUX.EFI"
+    | gzip -n > "$media/INITRD.GZ"
+cp "$kernel" "$media/LINUX.EFI"
 printf '%s\n' "$work"

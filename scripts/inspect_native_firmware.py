@@ -42,6 +42,11 @@ SWEEP_MODES = {
     'ram_tail_no_os_lab': (RAM_TAIL_SEC_MARKER, RAM_TAIL_BDS_MARKER),
 }
 LINUX_RAM_BDS_MARKER = b'OPPO_SD_LINUX_MEMTOTAL_V1\0'
+LINUX_TAIL_SEC_MARKER = b'OPPO_SEC_LINUX_TAILS_V1\0'
+LINUX_TAIL_BDS_MARKER = b'OPPO_BDS_LINUX_TAILS_V1\0'
+LINUX_TAIL_PATH = '\\EFI\\OPPO\\TAILS\\LINUX.EFI\0'.encode('utf-16le')
+LINUX_TAIL_INITRD = 'initrd=\\EFI\\OPPO\\TAILS\\INITRD.GZ '.encode('utf-16le')
+LINUX_TAIL_OPTION = ' -- ram-tails\0'.encode('utf-16le')
 RAM_HANDOFF_APP_GUID = '0bc9ff81-016b-41be-984a-fe88a0018d14'
 RAM_HANDOFF_BDS_MARKER = b'OPPO_BDS_EFI_RAM_HANDOFF_90S_V1\0'
 LAB_DEADLINES = {RAM_HANDOFF_BDS_MARKER: 90, NATIVE_LAB_MARKER: 90, NATIVE_MEMORY_LAB_MARKER: 1800,
@@ -181,7 +186,7 @@ def require_entry_probe(raw, phase='handoff'):
     sec = next(item for item in report['files'] if item.get('role') == 'original-sec')
     te = next(item for item in sec['sections'] if item['type'] == 0x12)
     payload = raw[te['offset']:te['offset'] + te['size']]
-    if (RAM_PAGE_SEC_MARKER in payload or OS_RAM_SEC_MARKER in payload or
+    if (RAM_PAGE_SEC_MARKER in payload or OS_RAM_SEC_MARKER in payload or LINUX_TAIL_SEC_MARKER in payload or
             any(marker in payload for marker, _ in SWEEP_MODES.values()) or
             payload.count(PROBE_MARKERS[phase]) != 1 or
             any(marker in payload for name, marker in PROBE_MARKERS.items() if name != phase)):
@@ -190,8 +195,8 @@ def require_entry_probe(raw, phase='handoff'):
         raise ValueError('Read-only SEC observation must exclude the SD driver')
     bds = next(item for item in report['files'] if item.get('role') == 'original-bds')
     payload = raw[bds['offset']:bds['offset'] + bds['size']]
-    if any(marker in payload for _, marker in SWEEP_MODES.values()):
-        raise ValueError('Short SEC probes cannot include a RAM sweep BDS')
+    if LINUX_TAIL_BDS_MARKER in payload or any(marker in payload for _, marker in SWEEP_MODES.values()):
+        raise ValueError('Short SEC probes cannot include a RAM sweep or Linux tail BDS')
     return report
 
 
@@ -203,6 +208,7 @@ def require_native_lab(raw):
     ram_sec = payload.count(RAM_PAGE_SEC_MARKER)
     sweep_sec = {mode: payload.count(marker) for mode, (marker, _) in SWEEP_MODES.items()}
     os_ram = payload.count(OS_RAM_SEC_MARKER)
+    linux_tail = payload.count(LINUX_TAIL_SEC_MARKER)
     if any(marker in payload for marker in PROBE_MARKERS.values()):
         raise ValueError('Short SEC probes cannot run as the DXE/Shell lab')
     bds = next(item for item in report['files'] if item.get('role') == 'original-bds')
@@ -278,7 +284,18 @@ def require_native_lab(raw):
     linux_ram = payload.count(LINUX_RAM_BDS_MARKER)
     if linux_ram and (linux_ram != 1 or not combined or not os_ram or handoff):
         raise ValueError('Linux RAM measurement requires the ACPI SD boot and LK OS memory profiles')
+    if (linux_tail > 1 or (linux_tail and not linux_ram) or
+            any(payload.count(marker) != linux_tail for marker in
+                (LINUX_TAIL_BDS_MARKER, LINUX_TAIL_PATH, LINUX_TAIL_INITRD, LINUX_TAIL_OPTION))):
+        raise ValueError('Linux tail measurement requires paired markers and its dedicated SD paths and options')
+    if linux_tail:
+        # The initrd and diagnostic selector must belong to the same CHAR16 string.
+        initrd = payload.index(LINUX_TAIL_INITRD)
+        selector = payload.index(LINUX_TAIL_OPTION)
+        if selector < initrd or '\0' in payload[initrd:selector].decode('utf-16le'):
+            raise ValueError('Linux tail initrd and selector must be in one command line')
     report['sd_linux_ram_lab'] = bool(linux_ram)
+    report['sd_linux_tail_lab'] = bool(linux_tail)
     report['sd_acpi_boot_lab'] = bool(combined)
     # Check the emitted FFS bytecode, not only the DSC source: the producer
     # must bootstrap without the protocol that its consumers wait for.

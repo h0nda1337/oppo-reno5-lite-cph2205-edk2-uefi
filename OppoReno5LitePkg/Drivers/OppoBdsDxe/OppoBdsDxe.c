@@ -34,6 +34,14 @@ STATIC UINT32 DeadlineSeconds (VOID)
 
 STATIC BOOLEAN LabIdentityValid (VOID)
 {
+  if (FeaturePcdGet (PcdNativeLinuxTailLab)) {
+    STATIC CONST volatile CHAR8 Identity[] = "OPPO_BDS_LINUX_TAILS_V1";
+    if (Identity[0] != 'O' || !FeaturePcdGet (PcdNativeLinuxRamLab) ||
+        !FeaturePcdGet (PcdNativeSdAcpiBootLab) || FeaturePcdGet (PcdNativeRamHandoffLab) ||
+        FeaturePcdGet (PcdNativeRamPageLab) || FeaturePcdGet (PcdNativeRamSweepLab) ||
+        FeaturePcdGet (PcdNativeRamGapLab) || FeaturePcdGet (PcdNativeRamTailLab) ||
+        FeaturePcdGet (PcdNativeCpuStartLab)) return FALSE;
+  }
   if (FeaturePcdGet (PcdNativeRamTailLab) &&
       (!FeaturePcdGet (PcdNativeRamPageLab) || !FeaturePcdGet (PcdNativeRamSweepLab) ||
        FeaturePcdGet (PcdNativeRamGapLab) || FeaturePcdGet (PcdNativeRamHandoffLab) ||
@@ -239,34 +247,47 @@ STATIC VOID EFIAPI Entry (EFI_BDS_ARCH_PROTOCOL *This)
   HiiString = ProbeProtocol (&gEfiHiiStringProtocolGuid, "HII string");
   gST->Hdr.CRC32 = 0;
   gBS->CalculateCrc32 (gST, gST->Hdr.HeaderSize, &gST->Hdr.CRC32);
-  if (FeaturePcdGet (PcdNativeRamPageLab)) {
-    if (FeaturePcdGet (PcdNativeRamSweepLab)) {
-      VOID *Hob = GetFirstGuidHob (&gOppoRamSweepPlanGuid);
-      CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan = NULL;
-      if (Hob != NULL && GET_GUID_HOB_DATA_SIZE (Hob) == sizeof (*Plan) &&
-          GetNextGuidHob (&gOppoRamSweepPlanGuid, GET_NEXT_HOB (Hob)) == NULL)
-        Plan = GET_GUID_HOB_DATA (Hob);
-      OPPO_RAM_SWEEP_RESULT Sweep;
-      BOOLEAN GapsOnly = FeaturePcdGet (PcdNativeRamGapLab);
-      BOOLEAN TailsOnly = FeaturePcdGet (PcdNativeRamTailLab);
-      CONST CHAR8 *Error = TailsOnly ? OppoVerifyRamTails (gST, Plan, &Sweep) :
-                           GapsOnly ? OppoVerifyRamGaps (gST, Plan, &Sweep) : OppoVerifyRamPlan (gST, Plan, &Sweep);
-      CONST CHAR8 *Label = TailsOnly ? "RAM TAILS" : GapsOnly ? "RAM GAPS" : "RAM SWEEP";
-      CHAR16 Summary[320];
-      UnicodeSPrint (Summary, sizeof (Summary),
-        L"%a %a\r\nPlan KiB: %Lu\r\nVerified low KiB: %Lu\r\nVerified high KiB: %Lu\r\nOccupied KiB: %Lu\r\nUEFI conventional KiB before: %Lu\r\n",
-        Label, Error ? Error : "PASS", Plan ? Plan->TotalBytes / 1024 : 0, Sweep.VerifiedLowBytes / 1024,
-        Sweep.VerifiedHighBytes / 1024, Sweep.OccupiedBytes / 1024, Sweep.ConventionalBytes / 1024);
-      DEBUG ((DEBUG_INFO, "%a %a LOW=%Lu HIGH=%Lu KiB\n", Label, Error ? Error : "PASS",
-              Sweep.VerifiedLowBytes / 1024, Sweep.VerifiedHighBytes / 1024));
-      if (TailsOnly) DEBUG ((DEBUG_INFO, "RAM TAILS PLAN=%Lu OCCUPIED=%Lu KiB\n",
-                            Plan ? Plan->TotalBytes / 1024 : 0, Sweep.OccupiedBytes / 1024));
-      if (Error) DEBUG ((DEBUG_ERROR, "RAM SWEEP ADDRESS=%Lx\n", Sweep.LastAddress));
-      if (!EFI_ERROR (ConsoleStatus)) gST->ConOut->OutputString (gST->ConOut, Summary);
-      for (UINTN I = 0; I < 600; I++) { CheckDeadline (); gBS->Stall (100000); }
+  if (FeaturePcdGet (PcdNativeRamSweepLab) || FeaturePcdGet (PcdNativeLinuxTailLab)) {
+    VOID *Hob = GetFirstGuidHob (&gOppoRamSweepPlanGuid);
+    CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan = NULL;
+    if (Hob != NULL && GET_GUID_HOB_DATA_SIZE (Hob) == sizeof (*Plan) &&
+        GetNextGuidHob (&gOppoRamSweepPlanGuid, GET_NEXT_HOB (Hob)) == NULL)
+      Plan = GET_GUID_HOB_DATA (Hob);
+    OPPO_RAM_SWEEP_RESULT Sweep;
+    BOOLEAN GapsOnly = FeaturePcdGet (PcdNativeRamGapLab);
+    BOOLEAN LinuxTails = FeaturePcdGet (PcdNativeLinuxTailLab);
+    BOOLEAN TailsOnly = LinuxTails || FeaturePcdGet (PcdNativeRamTailLab);
+    CONST CHAR8 *Error = TailsOnly ? OppoVerifyRamTails (gST, Plan, &Sweep) :
+                         GapsOnly ? OppoVerifyRamGaps (gST, Plan, &Sweep) : OppoVerifyRamPlan (gST, Plan, &Sweep);
+    CONST CHAR8 *Label = TailsOnly ? "RAM TAILS" : GapsOnly ? "RAM GAPS" : "RAM SWEEP";
+    // Linux may use the entire extension. A partial sweep is insufficient.
+    if (LinuxTails && !Error &&
+        (!Plan || Plan->TotalBytes != OPPO_RAM_TAIL_COUNT * OPPO_RAM_TAIL_BYTES ||
+         Sweep.VerifiedLowBytes != Plan->TotalBytes || Sweep.VerifiedHighBytes || Sweep.OccupiedBytes))
+      Error = "incomplete coverage";
+    CHAR16 Summary[320];
+    UnicodeSPrint (Summary, sizeof (Summary),
+      L"\r\n\r\n\r\n\r\n\r\n\r\n%a %a\r\nPlan KiB: %Lu\r\nVerified low KiB: %Lu\r\nVerified high KiB: %Lu\r\nOccupied KiB: %Lu\r\nUEFI conventional KiB before: %Lu\r\n",
+      Label, Error ? Error : "PASS", Plan ? Plan->TotalBytes / 1024 : 0, Sweep.VerifiedLowBytes / 1024,
+      Sweep.VerifiedHighBytes / 1024, Sweep.OccupiedBytes / 1024, Sweep.ConventionalBytes / 1024);
+    DEBUG ((DEBUG_INFO, "%a %a LOW=%Lu HIGH=%Lu KiB\n", Label, Error ? Error : "PASS",
+            Sweep.VerifiedLowBytes / 1024, Sweep.VerifiedHighBytes / 1024));
+    if (TailsOnly) DEBUG ((DEBUG_INFO, "RAM TAILS %a PLAN=%Lu LOW=%Lu OCCUPIED=%Lu KiB\n",
+                          Error ? "FAIL" : "PASS", Plan ? Plan->TotalBytes / 1024 : 0,
+                          Sweep.VerifiedLowBytes / 1024, Sweep.OccupiedBytes / 1024));
+    if (Error) DEBUG ((DEBUG_ERROR, "RAM SWEEP ADDRESS=%Lx\n", Sweep.LastAddress));
+    if (!EFI_ERROR (ConsoleStatus)) gST->ConOut->OutputString (gST->ConOut, Summary);
+    BOOLEAN ContinueToLinux = LinuxTails && Error == NULL;
+    for (UINTN I = 0; I < (ContinueToLinux ? 50U : 600U); I++) {
+      CheckDeadline ();
+      gBS->Stall (100000);
+    }
+    if (!ContinueToLinux) {
       Timeout (NULL, NULL);
       for (;;) CheckDeadline ();
     }
+  }
+  if (FeaturePcdGet (PcdNativeRamPageLab)) {
     STATIC CONST volatile CHAR8 Identity[] = "OPPO_BDS_LK_TWO_PAGES_V1";
     if (Identity[0] != 'O') { Timeout (NULL, NULL); return; }
     OPPO_RAM_PAGE_RESULT Result;

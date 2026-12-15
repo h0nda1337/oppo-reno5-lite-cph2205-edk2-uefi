@@ -51,6 +51,8 @@
   gOppoAcpiHandoffHobGuid
 
 [FeaturePcd]
+  gOppoNativeTokenSpaceGuid.PcdNativeLinuxRamLab
+  gOppoNativeTokenSpaceGuid.PcdNativeLinuxTailLab
   gOppoNativeTokenSpaceGuid.PcdNativeRamGapLab
   gOppoNativeTokenSpaceGuid.PcdNativeRamTailLab
   gOppoNativeTokenSpaceGuid.PcdNativeRamSweepLab
