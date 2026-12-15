@@ -124,6 +124,9 @@ CONST CHAR8 *OppoVerifyRamTails(EFI_SYSTEM_TABLE *System,CONST OPPO_ADDITIONAL_M
   Result->VerifiedLowBytes=Plan->TotalBytes;
   if(mMemoryCase==TailPartial)Result->VerifiedLowBytes-=EFI_PAGE_SIZE;
 #ifdef OPPO_LINUX_HIGH_LAB
+#ifdef OPPO_LINUX_RANK_LAB
+  Result->VerifiedLowBytes+=OPPO_RANK_WINDOW_SIZE;
+#endif
   Result->VerifiedHighBytes=OPPO_HIGH_GAP_SIZE-(mMemoryCase==TailHigh?EFI_PAGE_SIZE:0);
 #else
   if(mMemoryCase==TailHigh)Result->VerifiedHighBytes=EFI_PAGE_SIZE;

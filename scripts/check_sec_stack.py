@@ -88,6 +88,33 @@ def measure(text):
             raise ValueError(f'Unsupported code at {pc:x}: {op} {args}')
         return 0
 
+    # The ten-argument Scan has the node visitor in x5 and the property
+    # visitor in the second outgoing stack slot. Older builds have no
+    # property call. A register or layout change requires fresh ABI review.
+    scan_calls = [args for owner, op, args in code.values() if labels[owner] == 'Scan' and op == 'blr']
+    two_visitors = 'x5' in scan_calls
+    if two_visitors and sorted(scan_calls) != ['x2', 'x5']:
+        raise ValueError('Unexpected Scan visitor call sites')
+
+    def property_at(site):
+        pc = site
+        while pc not in targets and pc - 4 in code and code[pc - 4][0] == code[site][0]:
+            pc -= 4
+            _, op, args = code[pc]
+            if op == 'str' and (match := re.fullmatch(r'(xzr|x\d+), \[sp, #8\]', args)):
+                if match[1] == 'xzr':
+                    return 0
+                address = literal(pc, match[1])
+                if labels.get(address) != 'CheckRankLinks':
+                    raise ValueError(f'Unknown property visitor at {site:x}')
+                return address
+            # Do not search across branches, calls, intervening writes,
+            # stack changes or indirect addressing of the outgoing slot.
+            if (DIRECT.fullmatch(op) or op in ('br', 'blr', 'ret') or op.startswith('st') or
+                    re.match(r'w?sp\b', args) or '[sp' in args):
+                break
+        raise ValueError(f'Unknown property visitor argument at {site:x}')
+
     def visitor_at(pc, callee):
         if callee not in VISITORS:
             return None
@@ -95,7 +122,10 @@ def measure(text):
         callback = literal(pc, reg)
         if callback and labels.get(callback) not in allowed:
             raise ValueError(f'Unknown visitor at {pc:x}')
-        return callback
+        prop = property_at(pc) if callee == 'Scan' and two_visitors else 0
+        if callback and prop:
+            raise ValueError(f'Conflicting Scan visitors at {pc:x}')
+        return callback, prop
 
     seen, active = set(), set()
 
@@ -144,12 +174,13 @@ def measure(text):
                 pending.append((pc + 4, depth))
                 continue
             if op == 'blr':
-                if name not in VISITORS or args != VISITORS[name][1] or visitor is None:
+                property_call = name == 'Scan' and two_visitors and args == 'x5'
+                if visitor is None or name not in VISITORS or (not property_call and args != VISITORS[name][1]):
                     raise ValueError(f'Unknown indirect call at {pc:x} in {name}')
-                if not visitor:  # NULL callback, the call is guarded by the visitor API.
+                dest = visitor[1 if property_call else 0]
+                if not dest:  # NULL callback, the call is guarded by the visitor API.
                     pending.append((pc + 4, depth))
                     continue
-                dest = visitor
             elif DIRECT.fullmatch(op):
                 if not (m := TARGET.search(args)):
                     raise ValueError(f'Unresolved branch at {pc:x}')

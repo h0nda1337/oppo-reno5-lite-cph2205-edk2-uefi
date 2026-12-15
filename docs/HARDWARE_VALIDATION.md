@@ -528,6 +528,25 @@ El [modelo](../scripts/inspect_lk_memory.py) deduce la dirección antes de compa
 
 En los seis casos, la RAM baja de EFI se mantuvo en 2 423 808 KiB y la cuenta de Linux cerró con residuo cero. Al exponer toda la franja, la diferencia entre el aumento de EFI y el de Linux fue de 192 KiB. Los mapas de QEMU tienen descriptores para toda la zona. En el perfil físico anterior, el espacio de 96 MiB queda fuera del plan. **El incremento simulado no se suma al resultado del OPPO.** [Reproducir la prueba](BUILD.md#intervalo-alto-anterior-a-ssmr) · [Contadores y SHA-256 de las seis ejecuciones de QEMU](../evidence/linux-ram-high-gap-qemu-2026-12-14.json)
 
+### Segundo banco y dos reservas temporales en PC
+
+El perfil experimental `sd-linux-rank-lab` conserva los [controles del ensayo de 96 MiB](#linux-con-los-96-mib-altos-en-el-cph2205). Su única ampliación de RAM es el intervalo `[0xc0000000, 0xd0000000)`. El plan de SEC suma 4 095 968 KiB en 40 intervalos. Ese total describe los intervalos adicionales de SEC y no equivale a `MemTotal`.
+
+1. SEC verifica las etiquetas de recovery y exige el bloque libre exacto en el banco 1 después de descontar los propietarios. Comprueba el tamaño, el límite y los consumidores de las seis solicitudes dinámicas. Sólo admite el antiguo `alloc-range` de SSMR con la geometría observada y una única referencia desde `/ssmr`. Los 400 MiB de SSMR siguen reservados en su ubicación alta.
+2. SEC mantiene dos asignaciones con nombre de tipo `EfiLoaderData`. BDS contrasta sus límites y propietario con los HOB, el mapa EFI, GCD y la traducción de direcciones. Comprueba dos patrones dependientes de la dirección en 310 + 256 + 96 MiB. Mantiene los dos bloques nuevos ocupados mientras instala ACPI y carga el ejecutable desde la microSD.
+3. Antes de soltar ninguna reserva, BDS vuelve a leer todas sus palabras tras la operación de caché. Exige que se conserve el segundo patrón y confirma el estado de ambos intervalos tras cada liberación. Si falla un control, se cancela la entrega a Linux. Un barrido de memoria no prueba la inactividad futura de un periférico.
+
+La prueba con el árbol capturado y los casos sintéticos rechazó un bloque recortado o dividido, una exclusión de un byte y un consumidor adicional. En dos configuraciones de QEMU se confirmó el ciclo de asignación y liberación. Se rechazaron el propietario incorrecto, los límites alterados, una intrusión de ACPI, una palabra modificada y la reutilización de la prueba.
+
+| Incremento frente al control virtual | EFI bajo | EFI alto | `MemTotal` con 6 400 MiB | `MemTotal` con 7 168 MiB |
+| --- | ---: | ---: | ---: | ---: |
+| 128 MiB | 131 072 KiB | 0 | 130 808 KiB | 130 816 KiB |
+| 256 MiB | 262 144 KiB | 0 | 261 632 KiB | 261 632 KiB |
+
+Los [doce arranques de Linux en QEMU](../evidence/linux-rank-qemu-2026-12-15.json) usaron AAVMF con 2 y 8 CPU virtuales, `maxcpus=1` y los mismos cuatro binarios. Las cuatro comparaciones mantuvieron intactos los 96 MiB altos y cerraron con residuo cero. El aumento de **255,5 MiB** corresponde a la simulación. En la placa hace falta comprobar cuánto cambia `MemTotal` y clasificar los 8 KiB pendientes del ensayo anterior.
+
+La compilación ARM64 produjo un FD de 8 MiB con SHA-256 `3d84f4765a325a22313ca403ab534367665634c87c54834eb64afe6f40897fcf`. El [análisis de pila](../scripts/check_sec_stack.py) incluyó las llamadas a los visitantes de nodos y de propiedades. Calculó un máximo de 13 536 bytes de los 16 384 disponibles en SEC. Dos reconstrucciones independientes de los archivos de diagnóstico dieron las mismas huellas. El empaquetado verificó el transporte, el pie AVB con algoritmo `NONE` y el hash de la imagen. El candidato carece de firma del fabricante. [Reproducción en PC](BUILD.md#ensayo-de-los-primeros-256-mib-del-segundo-banco)
+
 ### Primeros 256 MiB del segundo banco
 
 La [revisión de la captura de recovery](../evidence/second-rank-review-2026-12-15.json) del CPH2205 separa la petición de memoria de SSMR de la dirección en la que Linux la atendió. En `[0xc0000000, 0xd0000000)` coinciden un bloque libre exacto de LK y RAM de sistema sin recursos hijos en el árbol de Linux. El intervalo queda por debajo de 4 GiB aunque corresponde al segundo banco.

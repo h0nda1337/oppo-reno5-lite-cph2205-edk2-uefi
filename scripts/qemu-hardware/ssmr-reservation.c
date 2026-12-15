@@ -8,6 +8,12 @@
 #ifndef TEST_HIGH_GAP
 #define TEST_HIGH_GAP 0
 #endif
+#ifndef TEST_RANK
+#define TEST_RANK 0
+#endif
+#if TEST_RANK
+STATIC_ASSERT (TEST_RANK == 1 && TEST_HIGH_GAP == 1, "The rank test keeps the high gap exposed");
+#endif
 #if TEST_HIGH_GAP
 STATIC_ASSERT (TEST_HIGH_GAP == 1 && TEST_PREFIX_MIB == 1,
                "High gap tests keep all 32 original low prefixes out");
@@ -40,18 +46,25 @@ typedef struct {
 // At every step the first Keep bytes must be conventional WB and the rest
 // withheld up to the unchanged SSMR boundary. Validate placement, not just
 // the aggregate size. Adjacent mapped descriptors can be coalesced.
-STATIC BOOLEAN CheckHighGap (CONST EFI_MEMORY_DESCRIPTOR *D, UINT64 Limit, UINT64 Keep, UINT64 *Covered)
+STATIC BOOLEAN CheckWindow (CONST EFI_MEMORY_DESCRIPTOR *D, UINT64 Limit, UINT64 Keep, UINT64 *Covered,
+                            UINT64 Base, UINT64 Boundary)
 {
-  UINT64 Start = MAX (D->PhysicalStart, OPPO_HIGH_GAP_BASE);
-  UINT64 End = MIN (Limit, OPPO_SSMR_BASE);
+  if (Keep > Boundary - Base || (Keep & EFI_PAGE_MASK)) return FALSE;
+  UINT64 Start = MAX (D->PhysicalStart, Base);
+  UINT64 End = MIN (Limit, Boundary);
   if (End <= Start) return TRUE;
-  UINT64 Cut = OPPO_HIGH_GAP_BASE + Keep;
+  UINT64 Cut = Base + Keep;
   if (Start < Cut) {
     if (End > Cut || D->Type != EfiConventionalMemory || !(D->Attribute & EFI_MEMORY_WB) ||
         (D->Attribute & (EFI_MEMORY_RUNTIME | EFI_MEMORY_SP | EFI_MEMORY_NV))) return FALSE;
   } else if (D->Type != EfiReservedMemoryType || (D->Attribute & EFI_MEMORY_RUNTIME)) return FALSE;
   *Covered += End - Start;
   return TRUE;
+}
+
+STATIC BOOLEAN CheckHighGap (CONST EFI_MEMORY_DESCRIPTOR *D, UINT64 Limit, UINT64 Keep, UINT64 *Covered)
+{
+  return CheckWindow (D, Limit, Keep, Covered, OPPO_HIGH_GAP_BASE, OPPO_SSMR_BASE);
 }
 #endif
 
@@ -94,6 +107,18 @@ STATIC EFI_STATUS SplitBand (EFI_HANDLE Image, EFI_BOOT_SERVICES *Boot, BOOLEAN 
     return EFI_INVALID_PARAMETER;
   UINTN Mode = Args->Argv[1][0] - '0';
 #if TEST_HIGH_GAP
+#if TEST_RANK
+  UINT64 RankKeep = Mode * (OPPO_RANK_WINDOW_SIZE / 2);
+  UINT64 RankCovered = 0;
+  if (Mode < 2) {
+    EFI_PHYSICAL_ADDRESS Start = OPPO_RANK_WINDOW_BASE + RankKeep;
+    Status = Boot->AllocatePages (AllocateAddress, EfiReservedMemoryType,
+              EFI_SIZE_TO_PAGES (OPPO_RANK_WINDOW_END - Start), &Start);
+    if (EFI_ERROR (Status)) return Status;
+    if (Start != OPPO_RANK_WINDOW_BASE + RankKeep) return EFI_COMPROMISED_DATA;
+  }
+  Mode = 2;
+#endif
   UINT64 Keep = Mode * 48ULL * SIZE_1MB;
   UINT64 GapCovered = 0;
   if (Mode < 2) {
@@ -181,6 +206,10 @@ STATIC EFI_STATUS SplitBand (EFI_HANDLE Image, EFI_BOOT_SERVICES *Boot, BOOLEAN 
     if (Prefixes && !CheckPrefixes (D, Limit, Wide, &Totals)) return EFI_COMPROMISED_DATA;
 #if TEST_HIGH_GAP
     if (!CheckHighGap (D, Limit, Keep, &GapCovered)) return EFI_COMPROMISED_DATA;
+#if TEST_RANK
+    if (!CheckWindow (D, Limit, RankKeep, &RankCovered, OPPO_RANK_WINDOW_BASE, OPPO_RANK_WINDOW_END))
+      return EFI_COMPROMISED_DATA;
+#endif
 #endif
     if (Start >= End) continue;
     Covered += End - Start;
@@ -202,6 +231,9 @@ STATIC EFI_STATUS SplitBand (EFI_HANDLE Image, EFI_BOOT_SERVICES *Boot, BOOLEAN 
   UINTN ExpectedKiB = Mode == 2 ? 322372 : Mode == 1 ? 143304 : 0;
 #if TEST_HIGH_GAP
   if (GapCovered != OPPO_HIGH_GAP_SIZE) return EFI_COMPROMISED_DATA;
+#if TEST_RANK
+  if (RankCovered != OPPO_RANK_WINDOW_SIZE) return EFI_COMPROMISED_DATA;
+#endif
 #endif
   if (Prefixes && (Totals.Covered != 502 * SIZE_1MB || Totals.HighReserved != OPPO_SSMR_SIZE ||
                    Totals.Usable != (Wide ? 499840 : 317440) * 1024ULL)) return EFI_COMPROMISED_DATA;

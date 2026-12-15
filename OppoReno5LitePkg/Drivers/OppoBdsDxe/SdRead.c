@@ -84,7 +84,7 @@ STATIC VOID SnapshotMemory (OPPO_BOOT_FLOW *Flow)
   }
   if (FeaturePcdGet (PcdNativeLinuxTailLab) && Flow->MapStatus == EFI_SUCCESS) {
 #ifdef OPPO_LINUX_HIGH_LAB
-    Flow->MapStatus = OppoCheckLinuxHighMap (Map, Bytes, Step, Version, TRUE);
+    Flow->MapStatus = OppoCheckPinnedLinuxMap (Map, Bytes, Step, Version, TRUE);
 #else
     Flow->MapStatus = OppoCheckLinuxTailMap (Map, Bytes, Step, Version);
 #endif

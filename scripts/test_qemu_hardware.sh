@@ -12,6 +12,11 @@ cd "$work"
 cc=(clang --target=aarch64-w64-windows-gnu -std=gnu11 -ffreestanding -fno-stack-protector -DOPPO_QEMU_HIGH_SWEEP
     -mgeneral-regs-only -fshort-wchar -Wall -Wextra -Werror -O2
     -I"$root/OppoReno5LitePkg/Include" -I"$edk2/MdePkg/Include" -I"$edk2/MdePkg/Include/AArch64")
+case "${QEMU_RANK_SWEEP:-0}" in
+  0) ;;
+  1) cc+=(-DOPPO_QEMU_RANK_SWEEP) ;;
+  *) echo 'QEMU_RANK_SWEEP must be 0 or 1' >&2; exit 1 ;;
+esac
 smp="$root/OppoReno5LitePkg/Drivers/OppoBdsDxe"
 "${cc[@]}" -DOPPO_QEMU_SSPM_SWEEP -I"$smp" -c "$src/probe.c" -o probe.obj
 "${cc[@]}" -c "$smp/AArch64/SecondaryEntry.S" -o secondary.obj
@@ -65,7 +70,12 @@ python3 "$src/run.py" qemu-system-aarch64 -machine "$machine" "${args[@]}" \
   -drive if=none,id=media,format=raw,file=usb.img,readonly=on \
   -device usb-storage,bus=xhci.0,port=1.3,drive=media,bootindex=1
 grep -Eq '^PASS RAM tails: .* KiB: 317436$' result.txt
-grep -Fq 'PASS high pin: 4 invalid HOBs rejected, 317440 low + 98304 high KiB, two patterns and reallocation' result.txt
+if [[ "${QEMU_RANK_SWEEP:-0}" == 1 ]]; then
+  grep -Fq 'PASS rank pin: 579584 low + 98304 high KiB, dual pin and reallocation' result.txt
+  grep -Fq 'PASS rank faults: owner, size, ACPI, held word and stale proof rejected' result.txt
+else
+  grep -Fq 'PASS high pin: 4 invalid HOBs rejected, 317440 low + 98304 high KiB, two patterns and reallocation' result.txt
+fi
 grep -Fq 'PASS high release: ACPI page excluded, changed HOB and stale proof rejected, one release' result.txt
 grep -Fq 'PASS stage-one translation: mapped RAM and unmapped guest address' result.txt
 grep -Eq '^PASS simulated SSPM: .* KiB: 322368$' result.txt

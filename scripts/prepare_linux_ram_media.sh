@@ -21,6 +21,11 @@ case "${NATIVE_LINUX_RAM_ACCOUNTING:-0}:$profile" in
     1:TAILS|1:HIGH) accounting=(-DHAVE_RAM_ACCOUNTING scripts/qemu-hardware/linux-{zones,boot-counts}.c) ;;
     *) echo "Linux RAM accounting requires the TAILS profile and a 0 or 1 switch" >&2; exit 2 ;;
 esac
+case "${NATIVE_LINUX_RANK_LAB:-0}:$profile" in
+    0:*) ;;
+    1:HIGH) profile=RANK; accounting+=(-DHAVE_RANK_REPORT) ;;
+    *) echo "Rank RAM measurement requires the high profile" >&2; exit 2 ;;
+esac
 mkdir -p .build/hardware
 work=$(mktemp -d "$PWD/.build/hardware/linux-ram-media.XXXXXXXX")
 media="$work/EFI/OPPO/$profile"
@@ -46,7 +51,27 @@ aarch64-linux-gnu-gcc -std=gnu11 -O2 -Wall -Wextra -Werror -static -fshort-wchar
     -IOppoReno5LitePkg/Include scripts/qemu-hardware/linux-memory-{init,screen}.c "${accounting[@]}" \
     scripts/qemu-hardware/linux-efi-map.c OppoReno5LitePkg/Library/OppoMemoryPlanLib/OsMemoryMap.c \
     OppoReno5LitePkg/Library/OppoFrameBufferLib/OppoFrameBufferLib.c -o "$work/initrd/init"
-(cd "$work/initrd" && printf '%s\n' init proc sys dev | cpio --quiet -o -H newc) \
-    | gzip -n > "$media/INITRD.GZ"
+if [[ $profile == RANK ]]; then
+    # Keep host inode numbers, permissions and creation times out of the
+    # comparison. Use the same bounded newc writer as the native transport.
+    python3 -B - "$work/initrd/init" <<'PY' | gzip -n > "$media/INITRD.GZ"
+from pathlib import Path
+import sys
+sys.path.insert(0, 'scripts')
+from recovery_image import Entry, pack_newc, parse_newc
+
+init = Path(sys.argv[1]).read_bytes()
+items = [Entry(name, (ino, 0o040755 if ino > 1 else 0o100755, 0, 0, 2 if ino > 1 else 1,
+                      0, 0, 0, 0, 0, 0, 0, 0), b'' if ino > 1 else init)
+         for ino, name in enumerate(('init', 'proc', 'sys', 'dev'), 1)]
+archive = pack_newc(items)
+if [(item.name, item.data) for item in parse_newc(archive)] != [(item.name, item.data) for item in items]:
+    raise ValueError('Inconsistent diagnostic ramdisk')
+sys.stdout.buffer.write(archive)
+PY
+else
+    (cd "$work/initrd" && printf '%s\n' init proc sys dev | cpio --quiet -o -H newc) \
+        | gzip -n > "$media/INITRD.GZ"
+fi
 cp "$kernel" "$media/LINUX.EFI"
 printf '%s\n' "$work"

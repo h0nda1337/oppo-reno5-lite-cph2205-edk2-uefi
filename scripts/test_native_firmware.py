@@ -10,6 +10,7 @@ from inspect_native_firmware import (FD_BASE, FD_SIZE, FV_START, REQUIRED, inspe
     RAM_GAP_SEC_MARKER, RAM_GAP_BDS_MARKER, RAM_TAIL_SEC_MARKER, RAM_TAIL_BDS_MARKER,
     LINUX_TAIL_SEC_MARKER, LINUX_TAIL_BDS_MARKER,
     LINUX_HIGH_SEC_MARKER, LINUX_HIGH_BDS_MARKER, LINUX_HIGH_PATH, LINUX_HIGH_OPTIONS,
+    LINUX_RANK_SEC_MARKER, LINUX_RANK_BDS_MARKER, LINUX_RANK_PATH, LINUX_RANK_OPTIONS,
     require_entry_probe, require_native_lab, SD_ACPI_BOOT_LAB_MARKER, DISPLAY_PROBE_MARKER, LK_MEMORY_PROBE_MARKER)
 
 
@@ -88,12 +89,16 @@ def fixture(probe=False, mmu=False, lab=False, pcd_depex=b'\x06\x08', pcd_presen
     return raw
 
 
-def linux_tail_fixture(high=False, **overrides):
+def linux_tail_fixture(high=False, rank=False, **overrides):
     path = '\\EFI\\OPPO\\TAILS\\LINUX.EFI\0'.encode('utf-16le')
     options = 'initrd=\\EFI\\OPPO\\TAILS\\INITRD.GZ acpi=force -- ram-tails\0'.encode('utf-16le')
     params = dict(lab=True, sd=True, ram_sec=OS_RAM_SEC_MARKER + LINUX_TAIL_SEC_MARKER,
                   lab_marker=NATIVE_MEMORY_LAB_MARKER + SD_ACPI_BOOT_LAB_MARKER +
                              LINUX_RAM_BDS_MARKER + LINUX_TAIL_BDS_MARKER + path + options)
+    if rank:
+        params['ram_sec'] += LINUX_RANK_SEC_MARKER
+        params['lab_marker'] = (params['lab_marker'].removesuffix(path + options) +
+                                LINUX_RANK_BDS_MARKER + LINUX_RANK_PATH + LINUX_RANK_OPTIONS)
     if high:
         params['ram_sec'] += LINUX_HIGH_SEC_MARKER
         params['lab_marker'] = (params['lab_marker'].removesuffix(path + options) +
@@ -102,6 +107,26 @@ def linux_tail_fixture(high=False, **overrides):
 
 
 class NativeFirmwareTests(unittest.TestCase):
+    def test_rank_requires_dedicated_sec_bds_options_and_media(self):
+        raw = linux_tail_fixture(rank=True)
+        report = require_native_lab(raw)
+        self.assertTrue(report['sd_linux_rank_lab'] and report['sd_linux_tail_lab'])
+        self.assertFalse(report['sd_linux_high_lab'])
+        self.assertFalse(require_native_lab(linux_tail_fixture(high=True))['sd_linux_rank_lab'])
+        for marker in (LINUX_TAIL_SEC_MARKER, LINUX_TAIL_BDS_MARKER, LINUX_RANK_SEC_MARKER,
+                       LINUX_RANK_BDS_MARKER, LINUX_RANK_PATH, 'RANK\\INITRD.GZ'.encode('utf-16le'),
+                       'ram-rank'.encode('utf-16le'), 'efi=debug'.encode('utf-16le'),
+                       'maxcpus=1'.encode('utf-16le'), 'noresume'.encode('utf-16le')):
+            self.assertEqual(raw.count(marker), 1)
+            with self.subTest(marker=marker), self.assertRaises(ValueError):
+                require_native_lab(raw.replace(marker, bytes(len(marker))))
+        with self.assertRaises(ValueError):
+            require_native_lab(linux_tail_fixture(rank=True, high=True))
+        with self.assertRaises(ValueError):
+            require_native_lab(raw.replace(LINUX_RANK_PATH, LINUX_HIGH_PATH))
+        with self.assertRaises(ValueError):
+            require_native_lab(raw.replace(LINUX_RANK_BDS_MARKER, LINUX_HIGH_BDS_MARKER))
+
     def test_pinned_high_requires_control_and_distinct_media(self):
         raw = linux_tail_fixture(high=True)
         report = require_native_lab(raw)

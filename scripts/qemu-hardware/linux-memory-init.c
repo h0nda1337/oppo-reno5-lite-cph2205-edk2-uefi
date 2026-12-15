@@ -60,6 +60,10 @@ int main(int argc, char **argv)
     int tails = argc == 2 && !strcmp(argv[1], "ram-tails");
 #ifdef HAVE_RAM_ACCOUNTING
     tails |= argc == 2 && !strcmp(argv[1], "ram-high");
+#ifdef HAVE_RANK_REPORT
+    int rank_report = argc == 2 && !strcmp(argv[1], "ram-rank");
+    tails |= rank_report;
+#endif
 #endif
     int map_report = tails || (argc == 2 && !strcmp(argv[1], "ram-map"));
     on_screen = map_report || (argc == 2 && !strcmp(argv[1], "ram-screen"));
@@ -128,7 +132,22 @@ int main(int argc, char **argv)
                 stop("FAIL RAM COUNTERS");
             // Keep the old 12-row display size. Present and managed are
             // independently checked against the boot log and /proc/meminfo.
-            int written = snprintf(report, sizeof(report),
+            int written;
+#ifdef HAVE_RANK_REPORT
+            if (rank_report) {
+                written = snprintf(report, sizeof(report),
+                         "LINUX RANK KIB X %llu N %u\nEFI LOW %llu HIGH %llu\nEFI TOTAL %llu GAP %llu\n"
+                         "MEMTOTAL %llu CMA %llu\nTAIL %llu REACH %llu\nSSMR %llu SWIOTLB %llu\n"
+                         "F %llu B %llu P %llu S %llu\nRANK %llu HOLD %llu\nPRESENT %llu HELD %llu\n"
+                         "BOOT %llu RD %llu INIT %llu\nTYPE %u ATTR %016llX\nRESET IN 60 SECONDS",
+                         map.high_other, map.high_count, map.low, map.high, map.low + map.high, map.high_gap,
+                         total, cma, map.tail_efi, map.candidate_reachable, map.ssmr_reserved, map.boot.swiotlb,
+                         map.sspm_fixed, map.sspm_band, map.prefix_efi, map.split_efi, map.rank_efi,
+                         map.rank_held, zones.present, map.high_held, map.boot.reserved,
+                         map.boot.initrd_freed, map.boot.init_freed, map.high_type, map.high_flags);
+            } else
+#endif
+            written = snprintf(report, sizeof(report),
                      "LINUX RAM ACCOUNTING KIB\nEFI LOW %llu HIGH %llu\nEFI TOTAL %llu GAP %llu\n"
                      "MEMTOTAL %llu CMA %llu\nTAIL %llu REACH %llu\n"
                      "SSMR %llu SWIOTLB %llu\nSSPM FIXED %llu BAND %llu\n"
@@ -140,6 +159,16 @@ int main(int argc, char **argv)
                      map.high_held, map.boot.reserved, map.boot.initrd_freed, map.boot.init_freed);
             if (written < 0 || (size_t)written >= sizeof(report))
                 stop("FAIL RAM OUTPUT");
+#ifdef HAVE_RANK_REPORT
+            // Avoid wrapping the short 30-column framebuffer report.
+            for (const char *p = report; *p;) {
+                size_t span = strcspn(p, "\n");
+                if (span > 30)
+                    stop("FAIL RAM WIDTH");
+                p += span;
+                if (*p) ++p;
+            }
+#endif
 #else
             char sspm[96] = "";
             if (tails)

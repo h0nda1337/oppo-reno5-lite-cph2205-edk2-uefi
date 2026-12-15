@@ -34,7 +34,10 @@ STATIC UINT32 DeadlineSeconds (VOID)
 
 STATIC BOOLEAN LabIdentityValid (VOID)
 {
-#ifdef OPPO_LINUX_HIGH_LAB
+#if defined (OPPO_LINUX_RANK_LAB)
+  STATIC CONST volatile CHAR8 RankIdentity[] = "OPPO_BDS_LINUX_RANK_PIN_V1";
+  if (RankIdentity[0] != 'O' || !FeaturePcdGet (PcdNativeLinuxTailLab)) return FALSE;
+#elif defined (OPPO_LINUX_HIGH_LAB)
   STATIC CONST volatile CHAR8 HighIdentity[] = "OPPO_BDS_LINUX_HIGH_PIN_V2";
   if (HighIdentity[0] != 'O' || !FeaturePcdGet (PcdNativeLinuxTailLab)) return FALSE;
 #endif
@@ -261,12 +264,17 @@ STATIC VOID EFIAPI Entry (EFI_BDS_ARCH_PROTOCOL *This)
 #ifndef OPPO_LINUX_HIGH_LAB
     BOOLEAN GapsOnly = FeaturePcdGet (PcdNativeRamGapLab);
 #endif
+#ifdef OPPO_LINUX_RANK_LAB
+    CONST UINT64 Rank = OPPO_RANK_WINDOW_SIZE;
+#else
+    CONST UINT64 Rank = 0;
+#endif
     BOOLEAN LinuxTails = FeaturePcdGet (PcdNativeLinuxTailLab);
     BOOLEAN TailsOnly = LinuxTails || FeaturePcdGet (PcdNativeRamTailLab);
     CONST CHAR8 *Error = LinuxTails ? OppoCheckLinuxRamExclusions (gST, &Sweep.LastAddress) : NULL;
 #ifdef OPPO_LINUX_HIGH_LAB
     CONST UINT64 High = OPPO_HIGH_GAP_SIZE;
-    CONST CHAR8 *Label = "RAM HIGH";
+    CONST CHAR8 *Label = Rank ? "RAM RANK" : "RAM HIGH";
     if (!Error) Error = OppoVerifyRamHigh (gST, Plan, &Sweep);
 #else
     CONST UINT64 High = 0;
@@ -278,9 +286,9 @@ STATIC VOID EFIAPI Entry (EFI_BDS_ARCH_PROTOCOL *This)
     // Linux may use the entire extension. A partial sweep is insufficient.
     if (LinuxTails && !Error &&
         (!Plan || Plan->TotalBytes != OPPO_RAM_TAIL_COUNT * OPPO_RAM_TAIL_BYTES ||
-         Sweep.VerifiedLowBytes != Plan->TotalBytes || Sweep.VerifiedHighBytes != High || Sweep.OccupiedBytes))
+         Sweep.VerifiedLowBytes != Plan->TotalBytes + Rank || Sweep.VerifiedHighBytes != High || Sweep.OccupiedBytes))
       Error = "incomplete coverage";
-    UINT64 PlannedKiB = Plan ? (Plan->TotalBytes + High) / 1024 : 0;
+    UINT64 PlannedKiB = Plan ? (Plan->TotalBytes + Rank + High) / 1024 : 0;
     CHAR16 Summary[320];
     UnicodeSPrint (Summary, sizeof (Summary),
       L"\r\n\r\n\r\n\r\n\r\n\r\n%a %a\r\nPlan KiB: %Lu\r\nVerified low KiB: %Lu\r\nVerified high KiB: %Lu\r\nOccupied KiB: %Lu\r\nUEFI conventional KiB before: %Lu\r\n",

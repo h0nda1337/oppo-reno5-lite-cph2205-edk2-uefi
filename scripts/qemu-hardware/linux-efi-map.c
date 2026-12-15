@@ -65,12 +65,13 @@ static int descriptor(char *line, EFI_MEMORY_DESCRIPTOR *out)
             return -1;
         out->Attribute = bits;
     } else {
-        /* Reconstruct just the flags used by OppoCountOsMemory. The kernel
-           emits one field per flag, including blanks for flags which are off. */
+        /* Reconstruct all flags printed by efi=debug. Blanks are inactive. */
         static const struct { const char *name; UINT64 bit; } flags[] = {
             {"WB", EFI_MEMORY_WB}, {"SP", EFI_MEMORY_SP}, {"NV", EFI_MEMORY_NV},
-            {"RUN", EFI_MEMORY_RUNTIME}, {"", 0}, {"MR", 0}, {"CC", 0}, {"XP", 0},
-            {"RP", 0}, {"WP", 0}, {"RO", 0}, {"UCE", 0}, {"WT", 0}, {"WC", 0}, {"UC", 0}
+            {"RUN", EFI_MEMORY_RUNTIME}, {"", 0}, {"MR", EFI_MEMORY_MORE_RELIABLE},
+            {"CC", EFI_MEMORY_CPU_CRYPTO}, {"XP", EFI_MEMORY_XP}, {"RP", EFI_MEMORY_RP},
+            {"WP", EFI_MEMORY_WP}, {"RO", EFI_MEMORY_RO}, {"UCE", EFI_MEMORY_UCE},
+            {"WT", EFI_MEMORY_WT}, {"WC", EFI_MEMORY_WC}, {"UC", EFI_MEMORY_UC}
         };
         char *field;
         while ((field = strsep(&fields, "|")) != NULL) {
@@ -130,15 +131,20 @@ static int count_map(char *log, size_t length, struct linux_efi_kib *report)
         // The validated descriptors are page-aligned, bounded and disjoint.
         UINT64 reserved = 0, tail_bytes = 0, sspm_fixed = 0, sspm_band = 0;
         UINT64 prefix_bytes = 0, split_bytes = 0, gap = 0, held = 0;
+        UINT64 rank = 0, rank_held = 0, other = 0, flags = 0;
+        unsigned int type = 0, descriptors = 0;
         for (size_t i = 0; i < count; ++i) {
             UINT64 start = map[i].PhysicalStart;
             UINT64 end = start + EFI_PAGES_TO_SIZE(map[i].NumberOfPages);
+            UINT64 high_part = overlap(start, end, OPPO_HIGH_GAP_BASE, OPPO_SSMR_BASE);
+            UINT64 rank_part = overlap(start, end, OPPO_RANK_WINDOW_BASE, OPPO_RANK_WINDOW_END);
             // The band should have no descriptors at all on the board, even
             // Reserved or MMIO. Only non-runtime Reserved counts as withheld.
             sspm_band += overlap(start, end, OPPO_SSPM_BAND_BASE, OPPO_SSPM_BAND_BASE + OPPO_SSPM_BAND_SIZE);
             if (map[i].Type == EfiReservedMemoryType && !(map[i].Attribute & EFI_MEMORY_RUNTIME)) {
                 reserved += overlap(start, end, OPPO_SSMR_BASE, OPPO_SSMR_BASE + OPPO_SSMR_SIZE);
-                held += overlap(start, end, OPPO_HIGH_GAP_BASE, OPPO_SSMR_BASE);
+                held += high_part;
+                rank_held += rank_part;
                 sspm_fixed += overlap(start, end, OPPO_SSPM_FIXED_BASE, OPPO_SSPM_FIXED_BASE + OPPO_SSPM_FIXED_SIZE);
                 continue;
             }
@@ -147,10 +153,22 @@ static int count_map(char *log, size_t length, struct linux_efi_kib *report)
             OPPO_OS_MEMORY_TOTALS entry;
             if (OppoCountOsMemory(&map[i], sizeof(*map), sizeof(*map), version, &entry) != EFI_SUCCESS)
                 goto done;
-            if (entry.HighBytes)
-                gap += overlap(start, end, OPPO_HIGH_GAP_BASE, OPPO_SSMR_BASE);
+            if (entry.HighBytes) {
+                gap += high_part;
+            } else if (high_part) {
+                // Represent a mixed set explicitly, never infer a type for an
+                // absent page. Report the union of flags if it is heterogeneous.
+                if (!descriptors)
+                    type = map[i].Type;
+                else if (type != map[i].Type || flags != map[i].Attribute)
+                    type = 255;
+                ++descriptors;
+                flags |= map[i].Attribute;
+                other += high_part;
+            }
             if (!entry.LowBytes)
                 continue;
+            rank += rank_part;
             for (UINTN j = 0; j < OPPO_RAM_TAIL_COUNT; ++j) {
                 OPPO_MEMORY_RANGE tail = OppoRamTail(j);
                 tail_bytes += overlap(start, end, tail.Base, tail.Base + tail.Length);
@@ -167,6 +185,9 @@ static int count_map(char *log, size_t length, struct linux_efi_kib *report)
                                        .ssmr_reserved = reserved >> 10, .tail_efi = tail_bytes >> 10,
                                        .prefix_efi = prefix_bytes >> 10, .split_efi = split_bytes >> 10,
                                        .high_gap = gap >> 10, .high_held = held >> 10,
+                                       .rank_efi = rank >> 10, .rank_held = rank_held >> 10,
+                                       .high_type = type, .high_count = descriptors,
+                                       .high_flags = flags, .high_other = other >> 10,
                                        .sspm_fixed = sspm_fixed >> 10, .sspm_band = sspm_band >> 10};
         project_candidates(map, count, &result);
         *report = result;

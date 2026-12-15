@@ -397,6 +397,42 @@ Para reproducir el cálculo del [control físico del 14 de diciembre](HARDWARE_V
 python3 scripts/linux_ram_accounting.py < evidence/linux-ram-accounting-cph2205-2026-12-14.txt
 ```
 
+## Ensayo de los primeros 256 MiB del segundo banco
+
+El perfil `NATIVE_LINUX_RANK_LAB` amplía el de 96 MiB y usa una ruta privada distinta. Compilar en PC con el árbol revisado de EDK2, un `Image` ARM64 con stub EFI y la captura de recovery. La lectura de imágenes originales se explica en la sección siguiente.
+
+```sh
+export EDK2_SOURCE="$PWD/third_party/edk2" EDK2_HEADERS="$PWD/third_party/edk2"
+NATIVE_SD_BOOT_LAB=1 NATIVE_SD_POWER_LAB=1 NATIVE_SD_FAST_READ_LAB=1 \
+  NATIVE_EXTRA_MEMORY_LAB=1 NATIVE_OS_RAM_LAB=1 NATIVE_SD_ACPI_BOOT_LAB=1 \
+  NATIVE_LINUX_RAM_LAB=1 NATIVE_LINUX_TAIL_LAB=1 NATIVE_LINUX_HIGH_LAB=1 \
+  NATIVE_LINUX_RANK_LAB=1 bash scripts/build_native_firmware.sh
+sec=third_party/edk2/.build/OppoNative/RELEASE_GCC/AARCH64/OppoReno5LitePkg/Sec/OppoSec/DEBUG/OppoSec.dll
+out=.build/native/sd-linux-rank-lab
+aarch64-linux-gnu-objdump -d "$sec" > "$out/sec.dis"
+python3 -B scripts/check_sec_stack.py "$out/sec.dis"
+bash scripts/test_lk_inventory.sh "$CAPTURE/runtime.dtb"
+bash scripts/test_bds.sh
+bash scripts/test_sd_read.sh
+for relocate in 0 1; do
+  QEMU_RANK_SWEEP=1 QEMU_RAM_GAP_RELOCATE=$relocate bash scripts/test_qemu_hardware.sh
+done
+rank=$(NATIVE_LINUX_TAIL_LAB=1 NATIVE_LINUX_RAM_ACCOUNTING=1 \
+  NATIVE_LINUX_HIGH_LAB=1 NATIVE_LINUX_RANK_LAB=1 \
+  bash scripts/prepare_linux_ram_media.sh "$IMAGE")
+for cpus in 2 8; do
+  for mib in 6400 7168; do
+    python3 -B scripts/test_linux_ram_screen.py "$rank" --tails --smp "$cpus" \
+      --memory-mib "$mib" --reserve-ssmr-mib 400 --fence-candidates --compare-rank
+  done
+done
+python3 -B -m unittest discover -s scripts -p 'test_*.py'
+```
+
+El inspector debe reconocer el par de identificadores `RANK` de SEC y BDS, el plazo de 1 800 s y la opción de Linux correspondiente. El manifiesto distingue el ensayo de doble reserva del anterior. Revisar `PASS rank pin`, `PASS rank faults` y `PASS high release`. En QEMU, `RESERVE.EFI` sólo prepara las tres variantes virtuales. En el perfil `RANK` se fijan los modos de los cuatro elementos de `newc` y se eliminan los datos de fecha, usuario e inodo del equipo que compila. Para el teléfono se comprueban las huellas de `EFI/OPPO/RANK/LINUX.EFI` e `INITRD.GZ` frente al [registro de simulación](../evidence/linux-rank-qemu-2026-12-15.json).
+
+La orden `python3 -B scripts/linux_ram_accounting.py --rank < pantalla.txt` comprueba las doce líneas transcritas. Exige 262 144 KiB completos en `RANK` y distingue páginas con otro tipo de descriptor (`X`), cantidad de descriptores (`N`) y páginas sin descripción. `TYPE 255` indica varias clases o atributos y `ATTR` reúne los bits observados. La orden devuelve error si la cuenta deja un residuo. Conservar la captura original en privado aunque falle.
+
 ## Comparación del segundo banco con las imágenes de fábrica
 
 Usar el directorio privado con `boot.bin`, `recovery.bin`, `lk.bin` y `lk2.bin` del equipo. La captura debe contener `capture.json`, `runtime.dtb`, `iomem.txt`, `meminfo.txt` y `ram-trace.txt` de una misma sesión completa. El [comparador](../scripts/inspect_second_rank.py) sólo lee archivos en la PC. La salida de referencia conserva las medidas agregadas.

@@ -192,6 +192,8 @@ EFI_STATUS EFIAPI OppoVisitLkFreePages (
     CONST UINT8 *Entry = Free + I * LK_FREE_STRIDE;
     OPPO_MEMORY_RANGE R = LkRange (Entry);
     UINTN Rank = (UINTN)Little (Entry + 16, 4);
+    if (Rank == 1 && R.Base == OPPO_RANK_WINDOW_BASE && R.Length == OPPO_RANK_WINDOW_SIZE)
+      Result.RankWindowCount++;
     if (!Valid (R) || Rank >= Result.RankCount || !Covered (R, &Result.Ranks[Rank], 1))
       return EFI_COMPROMISED_DATA;
     for (UINTN J = 0; J < I; J++)

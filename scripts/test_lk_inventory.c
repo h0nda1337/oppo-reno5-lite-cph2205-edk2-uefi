@@ -420,6 +420,7 @@ static void consumers_rejected(const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDOF
   memset(&before, 0x5a, sizeof before);
   combined = tails = before;
   assert(OppoPlanLkLinuxHighMemory(view, handoff, early, &combined, &tails) != EFI_SUCCESS);
+  assert(OppoPlanLkLinuxRankMemory(view, handoff, early, &combined, &tails) != EFI_SUCCESS);
   assert(memcmp(&combined, &before, sizeof before) == 0 && memcmp(&tails, &before, sizeof before) == 0);
 }
 
@@ -539,6 +540,102 @@ static void recovery_synthetic(UINT8 *raw, const OPPO_FDT_VIEW *view,
   puts("Recovery-only plans rejected non-recovery and conflicting or truncated modem tags.");
 }
 
+static void rank_rejected(const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDOFF *handoff,
+                          const OPPO_EARLY_MEMORY_PLAN *early)
+{
+  OPPO_ADDITIONAL_MEMORY_PLAN plan, tails, before;
+  memset(&before, 0x5a, sizeof before);
+  plan = tails = before;
+  assert(OppoPlanLkLinuxRankMemory(view, handoff, early, &plan, &tails) != EFI_SUCCESS);
+  assert(!memcmp(&plan, &before, sizeof before) && !memcmp(&tails, &before, sizeof before));
+}
+
+static void rank_plan(UINT8 *raw, const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDOFF *handoff,
+                      const OPPO_EARLY_MEMORY_PLAN *early)
+{
+  OPPO_ADDITIONAL_MEMORY_PLAN high, rank, low, tails;
+  assert(OppoPlanLkLinuxHighMemory(view, handoff, early, &high, &low) == EFI_SUCCESS);
+  assert(OppoPlanLkLinuxRankMemory(view, handoff, early, &rank, &tails) == EFI_SUCCESS);
+  assert(rank.Count == 40 && rank.TotalBytes == 4095968ULL * 1024);
+  assert(rank.Free[35].Base == 0xc0000000 && rank.Free[35].Length == 256 * SIZE_1MB);
+  for (UINTN i = 0; i < high.Count; ++i) {
+    OPPO_MEMORY_RANGE r = rank.Free[i < 35 ? i : i + 1];
+    assert(r.Base == high.Free[i].Base && r.Length == high.Free[i].Length);
+  }
+  assert(low.Count == tails.Count && low.TotalBytes == tails.TotalBytes &&
+         !memcmp(low.Free, tails.Free, low.Count * sizeof(low.Free[0])));
+  assert(OppoPlanLkLinuxRankMemory(view, handoff, early, &rank, &rank) == EFI_INVALID_PARAMETER);
+  assert(OppoPlanLkLinuxRankMemory(view, handoff, early, &rank, NULL) == EFI_INVALID_PARAMETER);
+  rank_rejected(NULL, handoff, early);
+  rank_rejected(view, NULL, early);
+  rank_rejected(view, handoff, NULL);
+
+  UINT8 *lca = raw + property_offset(view, "lca_reserved_mem");
+  UINT8 saved[16];
+  memcpy(saved, lca, sizeof saved);
+  write_le(lca + 8, 1, 8);
+  const UINT64 holes[] = {0xc0000000, 0xc0000fff, 0xc8123456, 0xcfffffff};
+  for (UINTN i = 0; i < ARRAY_SIZE(holes); i++) {
+    write_le(lca, holes[i], 8);
+    rank_rejected(view, handoff, early);
+    assert(OppoPlanLkLinuxHighMemory(view, handoff, early, &high, &low) == EFI_SUCCESS);
+  }
+  memcpy(lca, saved, sizeof saved);
+  puts("Rank lab plan: 40 ranges, 4095968 KiB, only 262144 KiB added to high control.");
+}
+
+static void rank_synthetic(const UINT8 *input, UINTN bytes)
+{
+  UINT8 *raw = malloc(bytes);
+  assert(raw);
+  memcpy(raw, input, bytes);
+  OPPO_FDT_VIEW view;
+  OPPO_BOOT_HANDOFF handoff;
+  OPPO_EARLY_MEMORY_PLAN early;
+  assert(OppoFdtOpen(raw, bytes, &view));
+  const char *cma = "/reserved-memory/ssmr-reserved-cma_memory";
+  const void *value;
+  UINT32 length;
+  // The common fixture includes three optional properties for other tests.
+  // Replace their complete tokens with FDT_NOP, preserving all offsets.
+  const char *extras[] = {"linux,phandle", "test-flag", "status"};
+  for (unsigned i = 0; i < ARRAY_SIZE(extras); ++i) {
+    assert(OppoFdtProperty(&view, i == 2 ? "/ssmr" : cma, extras[i], &value, &length) == EFI_SUCCESS);
+    UINT8 *start = raw + ((const UINT8 *)value - view.Data) - 12;
+    for (unsigned j = 0; j < 12 + length; j += 4) {
+      start[j] = start[j+1] = start[j+2] = 0;
+      start[j+3] = 4;
+    }
+  }
+  assert(OppoFdtOpen(raw, bytes, &view));
+  UINT8 *blocks = raw + property_offset(&view, "mblock_info");
+  assert(OppoInspectHandoff(raw, bytes, 0x57300000, &handoff) == EFI_SUCCESS);
+  assert(OppoPlanEarlyMemory(&handoff, image, pool, TRUE, &early) == EFI_SUCCESS);
+  rank_rejected(&view, &handoff, &early); // Missing row.
+  write_le(blocks, 6, 4);
+  write_le(blocks + 128, 0xc0000000, 8);
+  write_le(blocks + 136, 0x10000000, 8);
+  write_le(blocks + 144, 1, 4);
+  rank_plan(raw, &view, &handoff, &early);
+  assert(OppoFdtProperty(&view, "/observer", "memory-region", &value, &length) == EFI_SUCCESS && length == 8);
+  UINT8 *peer = raw + ((const UINT8 *)value - view.Data);
+  peer[7] = 0x34; // SSMR handle in the second cell of an unrelated consumer.
+  rank_rejected(&view, &handoff, &early);
+  peer[7] = 0x33;
+  write_le(blocks + 144, 0, 4);
+  rank_rejected(&view, &handoff, &early); // Wrong rank.
+  write_le(blocks + 144, 1, 4);
+  write_le(blocks + 136, 0x0fffffff, 8);
+  rank_rejected(&view, &handoff, &early); // Short row.
+  write_le(blocks + 136, 0x08000000, 8);
+  write_le(blocks, 7, 4);
+  write_le(blocks + 152, 0xc8000000, 8);
+  write_le(blocks + 160, 0x08000000, 8);
+  write_le(blocks + 168, 1, 4);
+  rank_rejected(&view, &handoff, &early); // Correct sum but a different LK table.
+  free(raw);
+}
+
 static void linux_tail_synthetic(UINT8 *raw, UINTN bytes, OPPO_FDT_VIEW *view)
 {
   OPPO_BOOT_HANDOFF handoff;
@@ -568,6 +665,7 @@ static void linux_tail_synthetic(UINT8 *raw, UINTN bytes, OPPO_FDT_VIEW *view)
   memcpy(owner + 20, "SSPM-reserved", sizeof("SSPM-reserved"));
   check_linux_tail_plan(view, &handoff, &early);
   check_consumers(raw, view, &handoff, &early);
+  rank_synthetic(raw, bytes);
   owner[16] = 1;
   sspm_rejected(view, &handoff, &early);
   owner[16] = 0;
@@ -917,6 +1015,7 @@ static void run(const char *path, int capture)
     check_tail_plan(&view, &handoff, &early);
     puts("Captured FDT: isolated plan covers all 31 tails, 317440 KiB, mask 0x7fffffff.");
     check_linux_tail_plan(&view, &handoff, &early);
+    rank_plan(raw, &view, &handoff, &early);
     puts("Captured FDT model only: 66 pilot / 101 full ranges, 3878824 / 4057892 KiB additional RAM.");
     sspm_capture(raw, &view, &handoff, &early);
     check_consumers(raw, &view, &handoff, &early);

@@ -33,6 +33,17 @@ BOOLEAN EFIAPI OppoFdtOpen (IN CONST VOID *Data, IN UINTN Bytes, OUT OPPO_FDT_VI
 /** Verify a single owner of Handle across phandle and linux,phandle aliases. */
 BOOLEAN EFIAPI OppoFdtUniquePhandle (IN CONST OPPO_FDT_VIEW *View, IN UINT32 Handle);
 
+typedef EFI_STATUS (EFIAPI *OPPO_FDT_PROPERTY_VISITOR)(
+  IN CONST CHAR8 *Path, IN CONST CHAR8 *Name, IN CONST UINT8 *Data, IN UINT32 Bytes,
+  IN OUT VOID *Context
+  );
+
+/** Visit every property once after validating the tree. No allocation or mutation.
+    Names, paths and input data may be inspected only during the callback. */
+EFI_STATUS EFIAPI OppoFdtVisitProperties (
+  IN CONST OPPO_FDT_VIEW *View, IN OPPO_FDT_PROPERTY_VISITOR Visitor, IN OUT VOID *Context
+  );
+
 /**
   Read a property by absolute path, rejecting duplicate selected properties or
   ambiguous duplicate selected nodes. Revalidates the token stream. Value points

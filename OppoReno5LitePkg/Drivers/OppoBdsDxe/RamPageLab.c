@@ -142,7 +142,7 @@ CONST CHAR8 *OppoCheckLinuxRamExclusions (EFI_SYSTEM_TABLE *St, UINT64 *LastAddr
   CONST EFI_HOB_GENERIC_HEADER *Hobs = ConfigTable (St, &mHobGuid);
   if (!RefreshMap (St->BootServices, NULL)) return "pre-sweep map";
 #ifdef OPPO_LINUX_HIGH_LAB
-  if (OppoCheckLinuxHighMap ((CONST VOID *)mStorage, mBytes, mStride,
+  if (OppoCheckPinnedLinuxMap ((CONST VOID *)mStorage, mBytes, mStride,
                              EFI_MEMORY_DESCRIPTOR_VERSION, TRUE) != EFI_SUCCESS) return "pre-sweep high map";
 #else
   if (OppoCheckLinuxTailMap ((CONST VOID *)mStorage, mBytes, mStride,
@@ -251,6 +251,14 @@ CONST CHAR8 *OppoVerifyRamPages (EFI_SYSTEM_TABLE *St, OPPO_RAM_PAGE_RESULT *Res
 // Keep the list outside the firmware stack. Each entry is a conventional
 // descriptor clipped to one authorized SEC extent; gaps are never coalesced.
 STATIC OPPO_MEMORY_RANGE mSweepRuns[256];
+// Only the explicit rank build requires both named SEC allocations.
+// They are always appended after the allocated tail runs, in this order.
+STATIC CONST OPPO_MEMORY_RANGE mPins[] = {
+#if defined (OPPO_LINUX_RANK_LAB) || defined (OPPO_QEMU_RANK_SWEEP)
+  {OPPO_RANK_WINDOW_BASE, OPPO_RANK_WINDOW_SIZE},
+#endif
+  {OPPO_HIGH_GAP_BASE, OPPO_HIGH_GAP_SIZE}
+};
 
 typedef enum {
   SweepWindows, SweepGaps, SweepTails,
@@ -361,11 +369,17 @@ STATIC CONST CHAR8 *VerifySweepMappings (EFI_SYSTEM_TABLE *St, UINTN Count, CONS
   CONST EFI_HOB_GENERIC_HEADER *Hobs = ConfigTable (St, &mHobGuid);
   CONST EFI_MEMORY_DESCRIPTOR *Container = FindAddress ((UINTN)Hobs);
   if (!Dxe || !Hobs || !Container) return "missing DXE or HOB list";
+  if (HighOwner && Count < ARRAY_SIZE (mPins)) return "missing named pins";
   for (UINTN I = 0; I < Count; I++) {
     OPPO_MEMORY_RANGE R = mSweepRuns[I];
     Result->LastAddress = R.Base;
     if (!TypeCovers (R, EfiLoaderData)) return "claimed range type/cache";
-    CONST EFI_GUID *Owner = I + 1 == Count ? HighOwner : NULL;
+    CONST EFI_GUID *Owner = NULL;
+    if (HighOwner && Count - I <= ARRAY_SIZE (mPins)) {
+      OPPO_MEMORY_RANGE Pin = mPins[ARRAY_SIZE (mPins) - (Count - I)];
+      if (R.Base != Pin.Base || R.Length != Pin.Length) return "unexpected pinned bounds";
+      Owner = HighOwner;
+    }
     if (!CheckHobs (Hobs, MapEnd (Container), R.Base, R.Length, Owner)) return "range HOB";
     if (!GcdCovers (Dxe, R)) return "range GCD";
     for (UINT64 Page = R.Base; Page < R.Base + R.Length; Page += EFI_PAGE_SIZE) {
@@ -426,11 +440,11 @@ STATIC CONST CHAR8 *VerifyRam (EFI_SYSTEM_TABLE *St, CONST OPPO_ADDITIONAL_MEMOR
   CONST CHAR8 *Failure = CollectSweepRuns (Plan, Mode, Result, &Count);
   if (Failure != NULL) return Failure;
   if (HighOwner) {
-    if (Mode != SweepTails || Result->OccupiedBytes || Count >= ARRAY_SIZE (mSweepRuns))
+    if (Mode != SweepTails || Result->OccupiedBytes || Count > ARRAY_SIZE (mSweepRuns) - ARRAY_SIZE (mPins))
       return "high sweep coverage";
-    // Separate SEC allocation. Never include it in AllocatePages or free
-    // any part of it on a failed ownership, mapping or integrity check.
-    mSweepRuns[Count] = (OPPO_MEMORY_RANGE){OPPO_HIGH_GAP_BASE, OPPO_HIGH_GAP_SIZE};
+    // Never pass a named SEC allocation to AllocatePages or to the tail
+    // unwind path, including after any failed mapping or integrity check.
+    for (UINTN I = 0; I < ARRAY_SIZE (mPins); I++) mSweepRuns[Count + I] = mPins[I];
   }
   // Take high addresses first, leaving lower ranges available to DXE until needed.
   while (Owned < Count) {
@@ -448,7 +462,7 @@ STATIC CONST CHAR8 *VerifyRam (EFI_SYSTEM_TABLE *St, CONST OPPO_ADDITIONAL_MEMOR
     Owned++;
   }
   if (!Failure) {
-    UINTN Runs = Count + (HighOwner != NULL);
+    UINTN Runs = Count + (HighOwner ? ARRAY_SIZE (mPins) : 0);
     Failure = RefreshMap (Boot, NULL) && DisjointMap () ?
               VerifySweepMappings (St, Runs, HighOwner, Result) : "claimed map";
     if (!Failure) Failure = SweepPatterns (Cpu, Runs, Result);
@@ -460,13 +474,18 @@ STATIC CONST CHAR8 *VerifyRam (EFI_SYSTEM_TABLE *St, CONST OPPO_ADDITIONAL_MEMOR
       Result->LastAddress = R.Base;
     }
   }
-  // Release only the low allocations here. Keep SEC's named high allocation
-  // out of the allocator through ACPI installation and the EFI image load.
+  // Release only the tails here. Keep the SEC pins out of the allocator
+  // through ACPI installation and the EFI image load.
   if (!RefreshMap (Boot, NULL) || !DisjointMap ()) return "released map";
   if (!Failure && HighOwner) {
-    Result->LastAddress = OPPO_HIGH_GAP_BASE;
-    if (Result->VerifiedHighBytes != OPPO_HIGH_GAP_SIZE || Result->VerifiedLowBytes != Plan->TotalBytes ||
-        !TypeCovers (mSweepRuns[Count], EfiLoaderData)) return "high incomplete";
+    UINT64 Low = Plan->TotalBytes;
+    for (UINTN I = 0; I < ARRAY_SIZE (mPins); I++) {
+      Result->LastAddress = mPins[I].Base;
+      if (!TypeCovers (mPins[I], EfiLoaderData)) return "pin incomplete";
+      if (mPins[I].Base < OPPO_RAM_LAB_HIGH) Low += mPins[I].Length;
+    }
+    if (Result->VerifiedHighBytes != OPPO_HIGH_GAP_SIZE || Result->VerifiedLowBytes != Low)
+      return "high incomplete";
   }
   for (UINTN I = Count - Owned; I < Count; I++) {
     if (!TypeCovers (mSweepRuns[I], EfiConventionalMemory)) {
@@ -510,25 +529,44 @@ CONST CHAR8 *OppoVerifyRamHigh (EFI_SYSTEM_TABLE *St, CONST OPPO_ADDITIONAL_MEMO
 CONST CHAR8 *OppoReleaseRamHigh (EFI_SYSTEM_TABLE *St, UINT64 *ConventionalBytes)
 {
   OPPO_RAM_SWEEP_RESULT Check = {0};
-  OPPO_MEMORY_RANGE High = {OPPO_HIGH_GAP_BASE, OPPO_HIGH_GAP_SIZE};
   if (!St || mVerifiedHighOwner != St || !ConventionalBytes) return "high not verified";
   // Consume the proof once, including on error. No retry from stale state.
   mVerifiedHighOwner = NULL;
   *ConventionalBytes = 0;
   EFI_BOOT_SERVICES *Boot = St->BootServices;
   if (!RefreshMap (Boot, NULL) || !DisjointMap ()) return "high held map";
-  mSweepRuns[0] = High;
-  CONST CHAR8 *Failure = VerifySweepMappings (St, 1, &gOppoRamSweepPlanGuid, &Check);
+  for (UINTN I = 0; I < ARRAY_SIZE (mPins); I++) mSweepRuns[I] = mPins[I];
+  CONST CHAR8 *Failure = VerifySweepMappings (St, ARRAY_SIZE (mPins), &gOppoRamSweepPlanGuid, &Check);
   if (Failure) return Failure;
-  if (Boot->FreePages (High.Base, EFI_SIZE_TO_PAGES (High.Length)) != EFI_SUCCESS)
-    return "high release";
-  UINT64 Total;
-  if (!RefreshMap (Boot, &Total) || !DisjointMap () || !TypeCovers (High, EfiConventionalMemory))
-    return "high released coverage";
+#if defined (OPPO_LINUX_RANK_LAB) || defined (OPPO_QEMU_RANK_SWEEP)
+  // A writer intervening during ACPI or SD activity invalidates the whole
+  // proof. Check both pins before releasing either and never repair the data.
+  EFI_CPU_ARCH_PROTOCOL *Cpu;
+  if (EFI_ERROR (Boot->LocateProtocol (&mCpuGuid, NULL, (VOID **)&Cpu))) return "pin CPU";
+  for (UINTN I = 0; I < ARRAY_SIZE (mPins); I++) {
+    OPPO_MEMORY_RANGE R = mPins[I];
+    if (EFI_ERROR (Cpu->FlushDataCache (Cpu, R.Base, R.Length, EfiCpuFlushTypeWriteBackInvalidate)))
+      return "pin cache";
+    volatile CONST UINT64 *Words = (CONST VOID *)(UINTN)R.Base;
+    for (UINTN J = 0; J < R.Length / sizeof (*Words); J++)
+      if (Words[J] != SweepPattern (R.Base + J * sizeof (*Words), 0x5aa55aa55aa55aa5ULL))
+        return "pin changed";
+  }
+#endif
+  UINT64 Total = 0;
+  for (UINTN I = 0; I < ARRAY_SIZE (mPins); I++) {
+    OPPO_MEMORY_RANGE R = mPins[I];
+    if (Boot->FreePages (R.Base, EFI_SIZE_TO_PAGES (R.Length)) != EFI_SUCCESS)
+      return "high release";
+    if (!RefreshMap (Boot, &Total) || !DisjointMap ()) return "high released coverage";
+    for (UINTN J = 0; J < ARRAY_SIZE (mPins); J++)
+      if (!TypeCovers (mPins[J], J <= I ? EfiConventionalMemory : EfiLoaderData))
+        return "high released coverage";
+  }
 #ifdef OPPO_LINUX_HIGH_LAB
   // Recheck all board-specific reservations without allocating from the
   // newly available range. The EFI stub will obtain its own final map key.
-  if (OppoCheckLinuxHighMap ((CONST VOID *)mStorage, mBytes, mStride,
+  if (OppoCheckPinnedLinuxMap ((CONST VOID *)mStorage, mBytes, mStride,
                              EFI_MEMORY_DESCRIPTOR_VERSION, FALSE) != EFI_SUCCESS)
     return "high released map";
 #endif

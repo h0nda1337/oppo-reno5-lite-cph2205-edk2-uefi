@@ -142,11 +142,11 @@ STATIC BOOLEAN DynamicProfile (CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOF
         !Absent (View, Path, "alloc-range") || (ReviewOwnership && !Absent (View, Path, "reusable")))
       return FALSE;
   }
-  // Linux ignores the singular property in its generic allocator. Withhold
-  // that window too, and explicitly set aside the observed 400 MiB at the top.
+  // The generic allocator reads the plural property. Require the exact
+  // historical hint and keep the observed high 400 MiB exclusion in all labs.
   if (!ActiveRequest (View, Cma) || !TextIs (View, Cma, "compatible", "shared-dma-pool") ||
       !Property (View, Cma, "reusable", 0, &Data) || !Absent (View, Cma, "alloc-ranges") ||
-      !WindowIs (View, Cma, "alloc-range", 0xc0000000, 0x10000000) ||
+      !WindowIs (View, Cma, "alloc-range", OPPO_RANK_WINDOW_BASE, OPPO_RANK_WINDOW_SIZE) ||
       !ValueIs (View, Cma, "size", 8, mSsmr.Length) || !ValueIs (View, Cma, "alignment", 8, 0x1000000) ||
       !TextIs (View, "/ssmr", "compatible", "mediatek,trusted_mem") ||
       !Property (View, Cma, "phandle", 4, &Data)) return FALSE;
@@ -362,6 +362,7 @@ STATIC EFI_STATUS EFIAPI CountConsumerPages (OPPO_MEMORY_RANGE R, VOID *Context)
 {
   OPPO_LK_CONSUMER_REVIEW *Result = Context;
   Result->ScpBytes += Intersection (R, (OPPO_MEMORY_RANGE){0x8f000000, 0x380000}).Length;
+  Result->RankWindowBytes += Intersection (R, (OPPO_MEMORY_RANGE){OPPO_RANK_WINDOW_BASE, OPPO_RANK_WINDOW_SIZE}).Length;
   Result->HighGapBytes += Intersection (R, (OPPO_MEMORY_RANGE){OPPO_HIGH_GAP_BASE, OPPO_HIGH_GAP_SIZE}).Length;
   Result->SsmrBytes += Intersection (R, (OPPO_MEMORY_RANGE){OPPO_SSMR_BASE, OPPO_SSMR_SIZE}).Length;
   OPPO_MEMORY_RANGE Part = Intersection (R, (OPPO_MEMORY_RANGE){0xa0000000, 0x1f600000});
@@ -416,6 +417,7 @@ EFI_STATUS EFIAPI OppoReviewLkConsumers (
       Result.HighGapBytes != OPPO_HIGH_GAP_SIZE || Result.SsmrBytes != OPPO_SSMR_SIZE ||
       Result.GuardBytes != 30 * SIZE_64KB || Result.HistoricalBytes != 12 * SIZE_1MB ||
       Result.PrefixBytes != 182400ULL * 1024) return EFI_ACCESS_DENIED;
+  Result.RankWindowCount = Inventory.RankWindowCount;
   *Review = Result;
   return EFI_SUCCESS;
 }
@@ -571,7 +573,7 @@ STATIC CONST OPPO_MEMORY_RANGE mLinuxControl[] = {
 STATIC EFI_STATUS PlanLinuxMemory (
   CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff,
   CONST OPPO_EARLY_MEMORY_PLAN *Early, OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
-  OPPO_ADDITIONAL_MEMORY_PLAN *Tails, BOOLEAN High
+  OPPO_ADDITIONAL_MEMORY_PLAN *Tails, BOOLEAN High, BOOLEAN Rank
   )
 {
   OPPO_ADDITIONAL_MEMORY_PLAN Combined;
@@ -630,6 +632,20 @@ STATIC EFI_STATUS PlanLinuxMemory (
     Combined.Count++;
     Combined.TotalBytes += OPPO_HIGH_GAP_SIZE;
   }
+  if (Rank) {
+    STATIC_ASSERT (OPPO_RANK_WINDOW_END == OPPO_RAM_LAB_LOW, "Unexpected rank boundary");
+    STATIC_ASSERT (OPPO_SSMR_SIZE > OPPO_RANK_WINDOW_SIZE, "Review SSMR hint again");
+    // Preserve exact HOB bounds even though the next control range is adjacent.
+    UINTN Index = 4 + OPPO_RAM_TAIL_COUNT;
+    if (!High || Combined.Count != 39 || Combined.Count >= ARRAY_SIZE (Combined.Free) ||
+        Combined.TotalBytes != 3833824ULL * 1024 ||
+        Combined.Free[Index - 1].Base + Combined.Free[Index - 1].Length > OPPO_RANK_WINDOW_BASE ||
+        Combined.Free[Index].Base != OPPO_RANK_WINDOW_END) return EFI_ACCESS_DENIED;
+    for (UINTN I = Combined.Count; I > Index; I--) Combined.Free[I] = Combined.Free[I - 1];
+    Combined.Free[Index] = (OPPO_MEMORY_RANGE){OPPO_RANK_WINDOW_BASE, OPPO_RANK_WINDOW_SIZE};
+    Combined.Count++;
+    Combined.TotalBytes += OPPO_RANK_WINDOW_SIZE;
+  }
   *Plan = Combined;
   SetTailPlan (Tails);
   return EFI_SUCCESS;
@@ -641,7 +657,7 @@ EFI_STATUS EFIAPI OppoPlanLkLinuxTailMemory (
   OPPO_ADDITIONAL_MEMORY_PLAN *Tails
   )
 {
-  return PlanLinuxMemory (View, Handoff, Early, Plan, Tails, FALSE);
+  return PlanLinuxMemory (View, Handoff, Early, Plan, Tails, FALSE, FALSE);
 }
 
 #ifdef OPPO_LK_CONSUMER_INVENTORY
@@ -657,7 +673,67 @@ EFI_STATUS EFIAPI OppoPlanLkLinuxHighMemory (
   if (Status != EFI_SUCCESS) return Status;
   // Reuse the control plan's stack frame. Do not stage two further copies
   // of its 101-slot buffers on the 16 KiB SEC entry stack.
-  return PlanLinuxMemory (View, Handoff, Early, Plan, Tails, TRUE);
+  return PlanLinuxMemory (View, Handoff, Early, Plan, Tails, TRUE, FALSE);
+}
+
+typedef struct {
+  UINT32 Handle;
+  UINT32 Hints;
+  UINT32 References;
+} RANK_LINKS;
+
+STATIC BOOLEAN SameText (CONST CHAR8 *A, CONST CHAR8 *B)
+{
+  while (*A && *A == *B) { A++; B++; }
+  return *A == *B;
+}
+
+STATIC EFI_STATUS EFIAPI CheckRankLinks (CONST CHAR8 *Path, CONST CHAR8 *Name,
+                                         CONST UINT8 *Data, UINT32 Bytes, VOID *Context)
+{
+  RANK_LINKS *Links = Context;
+  if (SameText (Name, "alloc-range") &&
+      (!SameText (Path, "/reserved-memory/ssmr-reserved-cma_memory") || ++Links->Hints != 1))
+    return EFI_ACCESS_DENIED;
+  if (SameText (Name, "memory-region")) {
+    if (Bytes % 4) return EFI_COMPROMISED_DATA;
+    for (UINT32 I = 0; I < Bytes; I += 4) {
+      if (Number (Data + I, 4) == Links->Handle &&
+          (!SameText (Path, "/ssmr") || Bytes != 4 || ++Links->References != 1))
+        return EFI_ACCESS_DENIED;
+    }
+  }
+  return EFI_SUCCESS;
+}
+
+EFI_STATUS EFIAPI OppoPlanLkLinuxRankMemory (
+  CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff,
+  CONST OPPO_EARLY_MEMORY_PLAN *Early, OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
+  OPPO_ADDITIONAL_MEMORY_PLAN *Tails
+  )
+{
+  OPPO_LK_CONSUMER_REVIEW Review;
+  CONST CHAR8 *Cma = "/reserved-memory/ssmr-reserved-cma_memory";
+  CONST VOID *Handle;
+  UINT32 Count;
+  if (!Plan || !Tails) return EFI_INVALID_PARAMETER;
+  EFI_STATUS Status = OppoReviewLkConsumers (View, Handoff, Early, &Review);
+  if (Status != EFI_SUCCESS) return Status;
+  // The only singular hint belongs to a reusable dynamic request. A live
+  // 400 MiB request cannot fit the 256 MiB hint. This ACPI lab keeps its
+  // entire high placement reserved and never hands the device DT to Linux.
+  if (Review.RankWindowCount != 1 || Review.RankWindowBytes != OPPO_RANK_WINDOW_SIZE ||
+      OppoFdtPropertyCount (View, Cma, &Count) != EFI_SUCCESS || Count != 6 ||
+      OppoFdtPropertyCount (View, "/ssmr", &Count) != EFI_SUCCESS || Count != 2 ||
+      !Property (View, Cma, "phandle", 4, &Handle))
+    return EFI_ACCESS_DENIED;
+  for (UINTN I = 0; I < ARRAY_SIZE (mLowRequests); I++)
+    if (0x40000000ULL + mLowRequests[I].WindowLength > OPPO_RANK_WINDOW_BASE)
+      return EFI_ACCESS_DENIED;
+  RANK_LINKS Links = {(UINT32)Number (Handle, 4), 0, 0};
+  if (OppoFdtVisitProperties (View, CheckRankLinks, &Links) != EFI_SUCCESS ||
+      Links.Hints != 1 || Links.References != 1) return EFI_ACCESS_DENIED;
+  return PlanLinuxMemory (View, Handoff, Early, Plan, Tails, TRUE, TRUE);
 }
 #endif
 

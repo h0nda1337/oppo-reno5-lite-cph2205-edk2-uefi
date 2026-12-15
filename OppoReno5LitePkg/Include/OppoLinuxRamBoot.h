@@ -7,7 +7,15 @@
 #define OPPO_LINUX_RAM_OPTIONS L"initrd=\\EFI\\OPPO\\RAMLAB\\INITRD.GZ acpi=force efi=debug maxcpus=1 rdinit=/init ro noresume console=tty0 quiet panic=15 -- ram-map"
 #define OPPO_LINUX_HIGH_PATH L"\\EFI\\OPPO\\HIGH\\LINUX.EFI"
 #define OPPO_LINUX_HIGH_OPTIONS L"initrd=\\EFI\\OPPO\\HIGH\\INITRD.GZ acpi=force efi=debug maxcpus=1 rdinit=/init ro noresume console=tty0 quiet panic=15 -- ram-high"
-#ifdef OPPO_LINUX_HIGH_LAB
+#define OPPO_LINUX_RANK_PATH L"\\EFI\\OPPO\\RANK\\LINUX.EFI"
+#define OPPO_LINUX_RANK_OPTIONS L"initrd=\\EFI\\OPPO\\RANK\\INITRD.GZ acpi=force efi=debug maxcpus=1 rdinit=/init ro noresume console=tty0 quiet panic=15 -- ram-rank"
+#if defined (OPPO_LINUX_RANK_LAB)
+#ifndef OPPO_LINUX_HIGH_LAB
+#error "The rank lab extends the high lab"
+#endif
+#define OPPO_LINUX_TAIL_PATH OPPO_LINUX_RANK_PATH
+#define OPPO_LINUX_TAIL_OPTIONS OPPO_LINUX_RANK_OPTIONS
+#elif defined (OPPO_LINUX_HIGH_LAB)
 #define OPPO_LINUX_TAIL_PATH OPPO_LINUX_HIGH_PATH
 #define OPPO_LINUX_TAIL_OPTIONS OPPO_LINUX_HIGH_OPTIONS
 #else

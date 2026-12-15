@@ -33,6 +33,7 @@ cat > "$out/synthetic.dts" <<'DTS'
   };
   mddriver { ccci,modem_info_v2 = <0 0 0 0 0 0 0 0 0 0 0 0>; };
   unused@0 { };
+  observer { memory-region = <0x7788 0x1233>; };
   soc {
     #address-cells = <2>;
     #size-cells = <2>;

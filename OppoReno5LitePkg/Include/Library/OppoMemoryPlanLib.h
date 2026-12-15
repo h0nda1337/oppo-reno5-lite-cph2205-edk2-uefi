@@ -15,6 +15,12 @@
 #define OPPO_HIGH_GAP_BASE  0x1a0000000ULL
 #define OPPO_HIGH_GAP_SIZE  (OPPO_SSMR_BASE - OPPO_HIGH_GAP_BASE)
 
+// First 256 MiB in rank 1. The SSMR request in the live handoff is
+// larger than this historical hint. Only the rank lab may add the interval.
+#define OPPO_RANK_WINDOW_BASE  0xc0000000ULL
+#define OPPO_RANK_WINDOW_SIZE  0x10000000ULL
+#define OPPO_RANK_WINDOW_END   (OPPO_RANK_WINDOW_BASE + OPPO_RANK_WINDOW_SIZE)
+
 // The fixed SSPM firmware is a no-map owner. The separate low band is
 // deliberately absent from the CPH2205 Linux tails diagnostic.
 #define OPPO_SSPM_FIXED_BASE  0x7fac0000ULL
@@ -75,6 +81,7 @@ typedef struct {
   UINT32 RankCount;
   UINT32 FreeCount;
   UINT32 OwnerCount;
+  UINT32 RankWindowCount; // Exact free LK records, before page-rounded exclusions.
   UINT32 LogoBufferCount;
   OPPO_MEMORY_RANGE LogoBuffer;
   UINT32 SspmOwnerCount;
@@ -140,6 +147,8 @@ typedef struct {
   UINT64 ScpBytes;        // Separate historical range below this band.
   UINT64 HighGapBytes;    // LK free coverage before Linux sparse initialization.
   UINT64 SsmrBytes;       // Remains excluded regardless of LK coverage.
+  UINT64 RankWindowBytes; // After all exclusions, used only for the rank lab.
+  UINT32 RankWindowCount;
 } OPPO_LK_CONSUMER_REVIEW;
 
 /** Inventory only. Match recovery device properties and LK free pages.
@@ -153,6 +162,15 @@ EFI_STATUS EFIAPI OppoReviewLkConsumers (
     The additional extent must be pinned by SEC until the DXE integrity test.
     Failure leaves both outputs unchanged. */
 EFI_STATUS EFIAPI OppoPlanLkLinuxHighMemory (
+  IN CONST OPPO_FDT_VIEW *View, IN CONST OPPO_BOOT_HANDOFF *Handoff,
+  IN CONST OPPO_EARLY_MEMORY_PLAN *Early, OUT OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
+  OUT OPPO_ADDITIONAL_MEMORY_PLAN *Tails
+  );
+
+/** Add the exact first 256 MiB of rank 1 only after verifying ownership,
+    the high plan and the unique SSMR consumer. Both extensions must be
+    pinned in separate HOBs before the general-purpose allocator runs. */
+EFI_STATUS EFIAPI OppoPlanLkLinuxRankMemory (
   IN CONST OPPO_FDT_VIEW *View, IN CONST OPPO_BOOT_HANDOFF *Handoff,
   IN CONST OPPO_EARLY_MEMORY_PLAN *Early, OUT OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
   OUT OPPO_ADDITIONAL_MEMORY_PLAN *Tails

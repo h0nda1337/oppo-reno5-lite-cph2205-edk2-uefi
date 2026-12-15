@@ -8,7 +8,7 @@ WinPE y Windows 11 ARM64 quedan suspendidos hasta completar ambas fases.
 
 **3,542 GiB utilizables mediante EDK2 en el OPPO, 15 de diciembre de 2026.** Tras la corrección de ACPI, [Linux arrancó y midió 3 713 804 KiB](docs/HARDWARE_VALIDATION.md#linux-con-los-96-mib-altos-en-el-cph2205), el **64,6 %** de la referencia de Android. Son **93,8 MiB útiles más** que con las 31 franjas solas. El mapa EFI creció en 96 MiB. Queda por aclarar el tipo de dos páginas dentro de la franja alta. Se restauró el recovery original y se comprobó el regreso a ColorOS.
 
-**Segundo banco de RAM.** La [comparación de las imágenes de fábrica y la traza de recovery](docs/HARDWARE_VALIDATION.md#primeros-256-mib-del-segundo-banco) sitúa la reserva real de SSMR fuera de los primeros 256 MiB del segundo banco. El análisis en PC deja ese bloque como candidato para una prueba en EDK2.
+**Segundo banco de RAM.** La [comparación con el kernel original](docs/HARDWARE_VALIDATION.md#primeros-256-mib-del-segundo-banco) identificó 256 MiB por debajo de 4 GiB. En [doce arranques de Linux en QEMU](docs/HARDWARE_VALIDATION.md#segundo-banco-y-dos-reservas-temporales-en-pc) la ampliación completa aportó 255,5 MiB útiles respecto al control virtual. Falta medirla en el teléfono.
 
 **Primer intento con los 96 MiB.** El OPPO [verificó los 96 MiB adicionales y los 310 MiB de control](docs/HARDWARE_VALIDATION.md#barrido-alto-en-el-cph2205). ACPI utilizó la última página alta después del barrido y el control del mapa detuvo la carga de Linux. La [segunda versión del ensayo](docs/HARDWARE_VALIDATION.md#reserva-alta-durante-la-carga-de-linux) conserva la franja durante la publicación de ACPI y la carga de la imagen.
 

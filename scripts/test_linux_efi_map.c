@@ -72,6 +72,25 @@ int main(void)
                   "efi: 0x1a0003000-0x1a5ffffff [Boot Data|WB]\n", &map));
     assert(map.high_gap == 98304 - 12 && !map.high_held);
 
+    assert(map.high_other == 8 && map.high_count == 2 && map.high_type == 255);
+    assert(map.high_flags == (EFI_MEMORY_RUNTIME | EFI_MEMORY_WB | EFI_MEMORY_UC));
+    assert(!parse("efi: 0x1a0000000-0x1a5ffdfff [Conventional|WB]\n"
+                  "efi: 0x1a5ffe000-0x1a5ffffff [Runtime Data|RUN|XP|WB|WC|WT|UC]\n"
+                  "efi: 0xbffff000-0xc7ffffff [Conventional|WB]\n"
+                  "efi: 0xc8000000-0xd0000fff [Reserved|WB]\n", &map));
+    assert(map.high_gap == 98296 && !map.high_held && map.high_other == 8);
+    assert(map.high_type == EfiRuntimeServicesData && map.high_count == 1);
+    assert(map.high_flags == (EFI_MEMORY_RUNTIME | EFI_MEMORY_XP | 15));
+    assert(map.rank_efi == 131072 && map.rank_held == 131072);
+    assert(!parse("efi: 0xc0000000-0xcfffffff [Boot Data|WB]\n"
+                  "efi: 0x1a0000000-0x1a0000fff [ACPI Reclaim|attr=0x0000000000000008]\n"
+                  "efi: 0x1a0001000-0x1a0001fff [ACPI Reclaim|WB]\n", &map));
+    assert(map.high_type == EfiACPIReclaimMemory && map.high_count == 2 && map.high_other == 8);
+    assert(map.high_flags == EFI_MEMORY_WB && !map.high_held && !map.high_gap);
+    assert(map.rank_efi == 262144 && map.rank_held == 0);
+    assert(!parse("efi: 0xb8000000-0xd0001fff [Conventional|RUN|WB]\n", &map));
+    assert(!map.rank_efi && !map.rank_held && !map.high_other && !map.high_count);
+
     // Never accept overlapping entries that would double-count coverage.
     assert(parse("efi: 0x7fac0000-0x7fb3ffff [Reserved|WB]\n"
                  "efi: 0x7fac0000-0x7fb3ffff [Reserved|WB]\n", &map) < 0);

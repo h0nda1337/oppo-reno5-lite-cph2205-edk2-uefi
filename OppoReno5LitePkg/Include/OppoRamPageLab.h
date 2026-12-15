@@ -67,12 +67,12 @@ CONST CHAR8 *OppoVerifyRamTails (EFI_SYSTEM_TABLE *System, CONST OPPO_ADDITIONAL
                                 OPPO_RAM_SWEEP_RESULT *Result);
 
 #if defined (OPPO_LINUX_HIGH_LAB) || defined (OPPO_QEMU_HIGH_SWEEP)
-/** Test all 31 tails and the named high allocation together. Retain the
-    high extent across ACPI publication and loading the Linux EFI image. */
+/** Test the 31 tails and named SEC allocations together. Retain the
+    pinned extents across ACPI publication and loading the EFI image. */
 CONST CHAR8 *OppoVerifyRamHigh (EFI_SYSTEM_TABLE *System, CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
                                OPPO_RAM_SWEEP_RESULT *Result);
 
-/** Release the verified extent exactly once after LoadImage. Recheck HOB,
+/** Release the verified extents exactly once after LoadImage. Recheck HOB,
     GCD, page permissions and conventional coverage before StartImage. */
 CONST CHAR8 *OppoReleaseRamHigh (EFI_SYSTEM_TABLE *System, UINT64 *ConventionalBytes);
 #endif
@@ -93,5 +93,16 @@ EFI_STATUS EFIAPI OppoCheckLinuxTailMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN
     Through LoadImage the entire extent must remain SEC loader data. */
 EFI_STATUS EFIAPI OppoCheckLinuxHighMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN Bytes,
                                         UINTN Stride, UINT32 Version, BOOLEAN Pinned);
+
+/** Preserve all high-lab gates and require the complete rank extension.
+    Both SEC allocations must remain loader data until released. */
+EFI_STATUS EFIAPI OppoCheckLinuxRankMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN Bytes,
+                                        UINTN Stride, UINT32 Version, BOOLEAN Pinned);
+
+#ifdef OPPO_LINUX_RANK_LAB
+#define OppoCheckPinnedLinuxMap  OppoCheckLinuxRankMap
+#else
+#define OppoCheckPinnedLinuxMap  OppoCheckLinuxHighMap
+#endif
 
 #endif

@@ -52,6 +52,24 @@ class NativeProbeTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     validate_lab(b'', b'', bad)
 
+    def test_rank_manifest_requires_its_own_profile_and_binding(self):
+        manifest = dict(purpose='native-dxe-shell-lab', probe_only=False, kernel_transport='gzip',
+                        bootshim_used=False, reset_request_after_seconds=1800, sd_acpi_boot_lab=True,
+                        os_lk_ram_lab=True, sd_linux_ram_lab=True, sd_linux_tail_lab=True,
+                        sd_linux_high_lab=False, sd_linux_rank_lab=True)
+        raw = linux_tail_fixture(rank=True)
+        with patch('prepare_native_lab.validate_transport', side_effect=lambda s, c, m, v: v(raw)):
+            validate_lab(b'', b'', manifest)
+            for key, value in (('sd_linux_rank_lab', False), ('sd_linux_rank_lab', 1),
+                               ('sd_linux_tail_lab', False), ('sd_linux_high_lab', True)):
+                with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                    validate_lab(b'', b'', manifest | {key: value})
+        for high in (True, False):
+            raw = linux_tail_fixture(high=high)
+            with patch('prepare_native_lab.validate_transport', side_effect=lambda s, c, m, v: v(raw)):
+                with self.assertRaises(ValueError):
+                    validate_lab(b'', b'', manifest)
+
     def test_only_kernel_ramdisk_sizes_id_and_dtbo_offset_change(self):
         stock = stock_fixture()
         fd = (b'native-fd' * 1024).ljust(FD_SIZE, b'\xff')

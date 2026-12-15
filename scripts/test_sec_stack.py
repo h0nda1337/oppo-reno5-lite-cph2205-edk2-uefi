@@ -69,6 +69,42 @@ class SecStackTests(unittest.TestCase):
             with self.subTest(before=before), self.assertRaises(ValueError):
                 measure(fixture().replace(before, after))
 
+    def test_two_scan_visitors_have_separate_call_sites_and_literal_arguments(self):
+        raw = fixture(call='bl 3000 <Setup>') + """
+0000000000006000 <Scan>:
+6000: 00000000 sub sp, sp, #0x40
+6004: 00000000 blr x2
+6008: 00000000 blr x5
+600c: 00000000 add sp, sp, #0x40
+6010: 00000000 ret
+0000000000007000 <CheckRankLinks>:
+7000: 00000000 stp x29, x30, [sp, #-48]!
+7004: 00000000 ldp x29, x30, [sp], #48
+7008: 00000000 ret
+0000000000008000 <VisitNode>:
+8000: 00000000 stp x29, x30, [sp, #-16]!
+8004: 00000000 ldp x29, x30, [sp], #16
+8008: 00000000 ret
+"""
+        raw = raw.replace('3000 <Helper>:', '3000 <Setup>:')
+        raw = raw.replace('3004: 00000000 add sp, sp, #0x40\n3008: 00000000 ret', """3004: 00000000 adr x0, 7000 <CheckRankLinks>
+3008: 00000000 str x0, [sp, #8]
+300c: 00000000 mov x5, #0x0
+3010: 00000000 bl 6000 <Scan>
+3014: 00000000 add sp, sp, #0x40
+3018: 00000000 ret""")
+        base = 64 + 16 + 32 + 64 + 64
+        self.assertEqual(measure(raw)[0], base + 48)
+        empty = raw.replace('str x0,', 'str xzr,')
+        self.assertEqual(measure(empty)[0], base)
+        node = 'adr x5, 8000 <VisitNode>'
+        self.assertEqual(measure(empty.replace('mov x5, #0x0', node))[0], base + 16)
+        for before, after in [('mov x5, #0x0', node), ('#8]', '#16]'), ('CheckRankLinks', 'Unknown'),
+                              ('blr x5', 'blr x6'), ('str x0', 'str w0'), ('adr x0', 'adr x2'),
+                              ('mov x5, #0x0', 'str xzr, [sp]')]:
+            with self.subTest(before=before), self.assertRaises(ValueError):
+                measure(raw.replace(before, after))
+
     def test_scan_charges_only_the_literal_callback_of_this_call_site(self):
         raw = fixture(call='bl 3000 <Scan>').replace('3000 <Helper>:', '3000 <Scan>:')
         raw = raw.replace('200c: 00000000', '200c: 00000000 adr x5, 6000 <VisitNode>\n2010: 00000000')

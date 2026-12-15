@@ -54,6 +54,61 @@ def accounting(lines):
     return {name + '_kib': value for name, value in data.items()}
 
 
+def rank_accounting(lines):
+    """Decode the rank lab. Preserve missing coverage separately from classified EFI types."""
+    if len(lines) != 12 or any(len(row) > 30 for row in lines):
+        raise ValueError('Expected twelve rank rows of at most thirty columns')
+
+    def row(index, pattern):
+        match = re.fullmatch(pattern, lines[index], re.ASCII)
+        if not match:
+            raise ValueError(f'Unexpected rank row: {lines[index]!r}')
+        return match.groups()
+
+    other, count = map(int, row(0, r'LINUX RANK KIB X (\d+) N (\d+)'))
+    fixed, band, prefix, split = row(6, r'F (\d+) B (\d+) P (\d+) S (\d+)')
+    rank, held = map(int, row(7, r'RANK (\d+) HOLD (\d+)'))
+    reserved, initrd, init = row(9, r'BOOT (\d+) RD (\d+) INIT (\d+)')
+    kind, flags = row(10, r'TYPE (\d+) ATTR ([0-9A-F]{16})')
+    kind, flags = int(kind), int(flags, 16)
+    row(2, r'EFI TOTAL \d+ GAP \d+')
+    normal = ['LINUX RAM ACCOUNTING KIB', *lines[1:6], f'SSPM FIXED {fixed} BAND {band}',
+              f'PREFIX {prefix} SPLIT {split}', lines[8], f'BOOT RESERVED {reserved}',
+              f'FREED INITRD {initrd} INIT {init}', lines[11]]
+    data = accounting(normal)
+    absent = 98304 - data['high_gap_kib'] - data['high_held_kib'] - other
+    # Mixed descriptors are flagged as 255. Otherwise their common EFI
+    # type and full printed attributes must match the negative filters.
+    if (absent < 0 or other % 4 or bool(count) != bool(other) or count > other // 4 or
+            (not count and (kind or flags)) or (kind > 15 and not (kind == 255 and count >= 2)) or
+            (count and kind == 0 and not flags >> 63) or
+            (kind in (1, 2, 3, 4, 7) and flags & 8 and not flags & ((1 << 63) | 0x48000)) or
+            rank % 4 or held % 4 or rank + held > 262144 or
+            rank + data['tail_efi_kib'] + data['prefix_efi_kib'] + data['split_efi_kib'] > data['efi_low_kib']):
+        raise ValueError('Inconsistent interval, descriptor type, attributes or coverage in rank report')
+    data.update(high_other_kib=other, high_other_count=count, high_other_type=kind,
+                high_other_attributes=f'0x{flags:016x}', high_absent_kib=absent,
+                rank_efi_kib=rank, rank_held_kib=held, rank_unclassified_kib=262144 - rank - held)
+    return data
+
+
+def check_phone_rank(lines):
+    """Compare an actual rank run with the separate measured high control."""
+    data = rank_accounting(lines)
+    expected = dict(ssmr_reserved_kib=409600, sspm_fixed_kib=1024, sspm_band_kib=0, tail_efi_kib=317440,
+                    cma_reach_union_kib=0, prefix_efi_kib=0, split_efi_kib=0, rank_efi_kib=262144,
+                    rank_held_kib=0, high_absent_kib=0, high_held_kib=0, cma_kib=65536, swiotlb_kib=65536)
+    if (any(data[k] != v for k, v in expected.items()) or
+            data['efi_low_kib'] != 1187776 + 262144 or data['efi_high_kib'] != 2717892 or
+            data['present_kib'] != 4045212 + 262144 or data['high_gap_kib'] not in (98304, 98296)):
+        raise ValueError(f'Unexpected CPH2205 rank map: {data}')
+    data['delta_high_control_kib'] = data['memtotal_kib'] - 3713804
+    data['delta_efi_low_kib'] = data['efi_low_kib'] - 1187776
+    data['delta_efi_high_kib'] = data['efi_high_kib'] - 2717892
+    data['android_gap_kib'] = 5746096 - data['memtotal_kib']
+    return data
+
+
 def check_phone_control(lines, *, high=False, observe_high=False):
     """Check one explicit CPH2205 profile. This cannot establish the origin of a report."""
     if high and observe_high:
@@ -96,10 +151,12 @@ if __name__ == '__main__':
     mode.add_argument('--high', action='store_true', help='require the entire 96 MiB high extension')
     mode.add_argument('--observe-high', action='store_true',
                       help='compare measured high totals and report unclassified coverage without certifying it')
+    mode.add_argument('--rank', action='store_true', help='check the full second-rank window against the high lab')
     args = parser.parse_args()
     try:
-        counters = check_phone_control(sys.stdin.read().splitlines(), high=args.high,
-                                       observe_high=args.observe_high)
+        lines = sys.stdin.read().splitlines()
+        counters = (check_phone_rank(lines) if args.rank else
+                    check_phone_control(lines, high=args.high, observe_high=args.observe_high))
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc
     print(json.dumps(counters, indent=2))
