@@ -176,6 +176,14 @@ EFI_STATUS EFIAPI OppoVisitLkFreePages (
       Result.LogoBufferCount++;
       Result.LogoBuffer = R;
     }
+    STATIC CONST CHAR8 SspmName[] = "SSPM-reserved";
+    J = 0;
+    while (J < sizeof (SspmName) && Entry[20 + J] == (UINT8)SspmName[J]) J++;
+    if (J == sizeof (SspmName)) {
+      Result.SspmOwnerCount++;
+      Result.SspmFirmware = R;
+      Result.SspmOwnerMapped = (UINT32)Little (Entry + 16, 4);
+    }
     if (!Valid (R) || !Covered (R, Result.Ranks, Result.RankCount)) return EFI_COMPROMISED_DATA;
     for (UINTN J = 0; J < I; J++)
       if (Overlaps (R, LkRange (Owners + J * LK_OWNER_STRIDE))) return EFI_COMPROMISED_DATA;

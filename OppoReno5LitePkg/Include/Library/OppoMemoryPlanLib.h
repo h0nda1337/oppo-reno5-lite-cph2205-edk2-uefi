@@ -63,6 +63,9 @@ typedef struct {
   UINT32 OwnerCount;
   UINT32 LogoBufferCount;
   OPPO_MEMORY_RANGE LogoBuffer;
+  UINT32 SspmOwnerCount;
+  UINT32 SspmOwnerMapped;
+  OPPO_MEMORY_RANGE SspmFirmware;
   UINT64 InstalledBytes;
   UINT64 HighBytesAfterFixed;
   OPPO_MEMORY_RANGE LargestHighExtent;
@@ -107,6 +110,19 @@ typedef struct {
   UINT32 CompleteFreeClaims;
   BOOLEAN LogoMatchesAdsp;
 } OPPO_LK_RESERVATION_REVIEW;
+
+typedef struct {
+  UINT64 FreeBandBytes;
+  UINT64 PilotBytes;
+  UINT64 FullBytes;
+} OPPO_LK_SSPM_REVIEW;
+
+/** Read-only recovery inventory. Count proposals inside the SSPM allocation
+    window, never turn them into RAM descriptors or touch their contents. */
+EFI_STATUS EFIAPI OppoReviewLkSspm (
+  IN CONST OPPO_FDT_VIEW *View, IN CONST OPPO_BOOT_HANDOFF *Handoff,
+  IN CONST OPPO_EARLY_MEMORY_PLAN *Early, OUT OPPO_LK_SSPM_REVIEW *Review
+  );
 
 /** Compare the current LK handoff with the historical Linux placements.
     Returns aggregate evidence only. Does not allocate, reserve or map RAM. */

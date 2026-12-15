@@ -48,6 +48,10 @@ def complete_pages(ranges):
     return sorted((a, b) for a, b in aligned if a < b)
 
 
+def describe(ranges):
+    return [{"base": hex(a), "end_exclusive": hex(b)} for a, b in ranges]
+
+
 def lk_layout(props):
     # Little-endian LK ABI. The surrounding FDT reg property is big-endian.
     ranks_blob = props["orig_dram_info"]
@@ -132,6 +136,7 @@ def possible_allocations(available, windows, size, alignment):
 
 
 CMA_NAME = "ssmr-reserved-cma_memory"
+SSPM_NAME = "reserve-memory-sspm_share"
 
 
 class DynamicRequest(NamedTuple):
@@ -219,7 +224,79 @@ def ssmr_consumer_matches(nodes):
                    for other, node in nodes.items())
 
 
-def dynamic_coverage(nodes, ranks, fixed, candidates, named_cma=None):
+def sspm_firmware_matches(nodes, owners):
+    """The running coprocessor's fixed LK allocation is separate from sspm_share."""
+    region = (0x7fac0000, 0x7fbc0000)
+    blocks = nodes["/memory"]["mblock_info"]
+    found = []
+    for i, span in enumerate(owners):
+        offset = 3096 + 152 * i
+        if blocks[offset+20:offset+148].partition(b"\0")[0] == b"SSPM-reserved":
+            found.append((span, struct.unpack_from("<I", blocks, offset+16)[0]))
+    fixed = [props for path, props in nodes.items()
+             if re.fullmatch(r"/reserved-memory/mblock-[1-9]\d*-SSPM-reserved", path)]
+    if len(fixed) != 1 or found != [(region, 0)]:
+        return False
+    props = fixed[0]
+    return (props.get("status") in (None, b"okay\0", b"ok\0") and
+            props.get("compatible") == b"mediatek,SSPM-reserved\0" and
+            props.get("reg") == struct.pack(">QQ", region[0], region[1] - region[0]) and
+            props.get("no-map") == b"" and "reusable" not in props)
+
+
+def split_tail_projection(nodes, ranks, fixed, candidates, named_cma, lk_free, coverage):
+    """Prospective OS placement only. This cannot establish live SSPM ownership."""
+    band = (0x80000000, 0xa0000000)
+    sspm = (0x9faf0000, band[1])
+    requests = board_requests(nodes, ranks)
+    props = nodes["/reserved-memory/" + SSPM_NAME]
+    # The stock resource map leaves holes for SCP and SSPM, whereas LK had
+    # the whole band available before Linux placed those no-map requests.
+    if (named_cma != (0x1a6000000, 0x1bf000000) or
+            nodes["/reserved-memory/" + CMA_NAME].get("alloc-range") != struct.pack(">QQ", 0xc0000000, 0x10000000) or
+            DynamicRequest(SSPM_NAME, 0x510000, 0x10000, (0x40000000, band[1])) not in requests or
+            props.get("compatible") != b"mediatek,reserve-memory-sspm_share\0" or "alloc-range" in props or
+            subtract([band, named_cma], lk_free) or intersect([band, named_cma], fixed) or
+            merge_ranges(intersect(candidates, [band])) != [(band[0], 0x8f000000), (0x8f380000, sspm[0])]):
+        return None
+
+    # Only listed pages inside the band would be offered. Overestimate RAM
+    # outside it by allowing all other DRAM except permanent no-map and SSMR.
+    outside = subtract(merge_ranges(ranks), [*fixed, named_cma, band])
+    tails = [(a, min(a + 0xa00000, sspm[0])) for a in range(0x80600000, sspm[0], 0x1000000)]
+    if subtract(tails, candidates):
+        return None
+
+    def project(whole):
+        # A 4 KiB gap halves each 10 MiB run. The final short piece already
+        # ends at the historical SSPM exclusion and needs no further split.
+        guards = [(a + 0x500000, a + 0x501000) for a, b in whole if b-a == 0xa00000]
+        pieces = subtract(whole, guards)
+
+        def overlap(available=None):
+            counts = {}
+            for req in requests:
+                reachable = (coverage[req.name] if available is None else
+                             possible_allocations(outside + available, [req.window], req.size, req.alignment))
+                counts[req.name] = sum(b-a for a, b in intersect(pieces, reachable))
+            return counts
+
+        return {"bytes": sum(b-a for a, b in pieces), "ranges": describe(pieces), "guards": describe(guards),
+                "before_overlap_bytes": overlap(), "without_guards_overlap_bytes": overlap(whole),
+                "after_overlap_bytes": overlap(pieces)}
+
+    full, pilot = project(tails), project(tails[17:31])
+    for group in (full, pilot):
+        before = group["before_overlap_bytes"]
+        if (any(group["after_overlap_bytes"].values()) or
+                {k: v for k, v in before.items() if v} != {SSPM_NAME: group["bytes"], CMA_NAME: group["bytes"]}):
+            return None
+    return {"scope": "offline only, conditional on live SSPM ownership and withholding all unlisted pages in band",
+            "band": describe([band])[0], "historical_sspm_exclusion": describe([sspm])[0],
+            "full": full, "pilot": pilot}
+
+
+def dynamic_coverage(nodes, ranks, fixed, candidates, named_cma=None, *, lk_free=None):
     """Board-specific upper bound. Only permanent fixed ranges constrain placement."""
     coverage = request_coverage(nodes, ranks, fixed)
     cma = coverage[CMA_NAME]
@@ -228,7 +305,7 @@ def dynamic_coverage(nodes, ranks, fixed, candidates, named_cma=None):
     outside_all = subtract(outside_low, cma)
     report = {"outside_five_no_map_bytes": sum(b-a for a, b in outside_low),
               "outside_all_six_bytes": sum(b-a for a, b in outside_all),
-              "outside_all_six_ranges": [{"base": hex(a), "end_exclusive": hex(b)} for a, b in outside_all]}
+              "outside_all_six_ranges": describe(outside_all)}
     if named_cma is not None:
         props = nodes["/reserved-memory/" + CMA_NAME]
         if (not ssmr_consumer_matches(nodes) or
@@ -238,7 +315,11 @@ def dynamic_coverage(nodes, ranks, fixed, candidates, named_cma=None):
         spans = low_cma_only_ranges(outside_low, cma, min(ranks), [named_cma, declared])
         report["first_rank_conditional_on_ssmr"] = {
             "bytes": sum(b-a for a, b in spans),
-            "ranges": [{"base": hex(a), "end_exclusive": hex(b)} for a, b in spans]}
+            "ranges": describe(spans)}
+        if lk_free is not None:
+            projection = split_tail_projection(nodes, ranks, fixed, candidates, named_cma, lk_free, coverage)
+            if projection is not None:
+                report["split_tails_conditional_on_sspm"] = projection
     return report
 
 
@@ -561,8 +642,6 @@ def inspect(raw, iomem, ssmr_log=None, *, analyze_dynamic=False, replay=False, r
     # subsequently frees them. Keep only full pages supported by all sources.
     candidates = subtract(intersect(free, linux_ram(iomem)), protected + owners)
     pages = complete_pages(candidates)
-    def describe(ranges):
-        return [{"base": hex(a), "end_exclusive": hex(b)} for a, b in ranges]
     report = {"scope": "offline candidates; no allocation or MMU change", "ranks": describe(ranks),
             "installed_bytes": sum(b-a for a,b in ranks), "lk_free_blocks": len(free),
             "lk_owners": len(owners), "dynamic_requests": dynamic,
@@ -578,7 +657,12 @@ def inspect(raw, iomem, ssmr_log=None, *, analyze_dynamic=False, replay=False, r
         report["historical_ssmr"] = ssmr
         named_cma = (int(ssmr["base"], 16), int(ssmr["end_exclusive"], 16))
     if analyze_dynamic:
-        report["dynamic_coverage"] = dynamic_coverage(nodes, ranks, fixed_no_map, pages, named_cma)
+        # An unmatched firmware reservation must suppress the new projection
+        # without invalidating the original LK/SSMR inventory.
+        matches = sspm_firmware_matches(nodes, owners)
+        report["sspm_fixed_owner_matches"] = matches
+        report["dynamic_coverage"] = dynamic_coverage(nodes, ranks, fixed_no_map, pages, named_cma,
+                                                     lk_free=subtract(free, protected) if matches else None)
     if replay or scp_log is not None:
         report["linux_replay"] = replay_linux(nodes, ranks, free, owners, active_fixed, fixed_no_map,
                                               [*header_reserves, dt[0], ramdisk], iomem, named_cma, pages)

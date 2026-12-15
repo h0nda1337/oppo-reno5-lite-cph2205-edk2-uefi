@@ -334,6 +334,18 @@ python3 scripts/test_ram_handoff_qemu.py /ruta/a/edk2/.build/OppoNative/RELEASE_
 
 El FD queda en `.build/native/ram-handoff-lab/OPPONATIVE.fd`. La prueba en Linux necesita QEMU AArch64 y AAVMF. Lee los siete renglones del framebuffer virtual, comprueba la suma de las clases de memoria y espera el reinicio. La opción `--memory-mib` permite cambiar la RAM de la máquina virtual.
 
+## Inventario de SSPM y módem en SEC
+
+El comparador acepta archivos locales de un arranque anterior. Las rutas a las capturas y el registro del controlador quedan fuera del repositorio. La sonda `lk-memory-probe` sólo consulta los datos entregados por LK y se detiene antes del mapa ampliado.
+
+```sh
+python3 scripts/inspect_lk_memory.py "$DTB" "$IOMEM" --dynamic-coverage --ssmr-log "$SSMR_LOG"
+EDK2_HEADERS=/ruta/a/edk2 bash scripts/test_lk_inventory.sh "$DTB"
+EDK2_SOURCE=/ruta/a/edk2 NATIVE_LK_MEMORY_PROBE=1 bash scripts/build_native_firmware.sh
+```
+
+Buscar `sspm_fixed_owner_matches` y `dynamic_coverage.split_tails_conditional_on_sspm`. El comparador omite la proyección cuando no puede cotejar las reservas. En el FD de inventario, las líneas `LK SSPM PROFILE` y `LK SSPM BAND` exponen el resultado antes de la solicitud de reinicio a los diez segundos. El inventario no inicia Linux ni necesita microSD. [Qué comprueban los contadores](HARDWARE_VALIDATION.md#inventario-de-sspm-y-perfil-de-recovery)
+
 ## Medición de las 31 franjas en Linux
 
 El perfil independiente `sd-linux-tail-lab` combina el plan de siete intervalos con las 31 franjas. El firmware sólo inicia Linux tras verificar las 79 360 páginas y su liberación en el mismo arranque. Este perfil requiere el kernel de diagnóstico ARM64 con EFI stub y el initramfs específico, con una CPU y ACPI.

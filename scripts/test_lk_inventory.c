@@ -209,6 +209,123 @@ static void check_linux_tail_plan(const OPPO_FDT_VIEW *view, const OPPO_BOOT_HAN
   assert(total == combined.TotalBytes && c == control.Count && t == tails.Count);
 }
 
+static void sspm_rejected(const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDOFF *handoff,
+                          const OPPO_EARLY_MEMORY_PLAN *early)
+{
+  OPPO_LK_SSPM_REVIEW result, saved;
+  memset(&saved, 0x5a, sizeof saved);
+  memcpy(&result, &saved, sizeof result);
+  assert(OppoReviewLkSspm(view, handoff, early, &result) != EFI_SUCCESS);
+  assert(memcmp(&saved, &result, sizeof result) == 0);
+}
+
+static void sspm_capture(UINT8 *raw, const OPPO_FDT_VIEW *view,
+                         const OPPO_BOOT_HANDOFF *handoff, const OPPO_EARLY_MEMORY_PLAN *early)
+{
+  OPPO_LK_SSPM_REVIEW result;
+  assert(OppoReviewLkSspm(view, handoff, early, &result) == EFI_SUCCESS);
+  assert(result.FreeBandBytes == 0x20000000ULL);
+  assert(result.PilotBytes == 143304ULL * 1024 && result.FullBytes == 322372ULL * 1024);
+  sspm_rejected(NULL, handoff, early);
+  sspm_rejected(view, NULL, early);
+  sspm_rejected(view, handoff, NULL);
+  assert(OppoReviewLkSspm(view, handoff, early, NULL) == EFI_INVALID_PARAMETER);
+
+  // Require the whole band, including the first prefix, a prospective
+  // guard page, the last short piece and the historical SSPM placement.
+  UINT8 *lca = raw + property_offset(view, "lca_reserved_mem");
+  UINT8 saved[16];
+  memcpy(saved, lca, sizeof saved);
+  const UINT64 holes[] = {0x80000000, 0x91b00001, 0x9f600001, 0x9fffffff};
+  write_le(lca + 8, 1, 8);
+  for (UINTN i = 0; i < ARRAY_SIZE(holes); i++) {
+    write_le(lca, holes[i], 8);
+    sspm_rejected(view, handoff, early);
+  }
+  memcpy(lca, saved, sizeof saved);
+
+  // LK owner 11 must be the unmapped, fixed SSPM interval. Shrinking it
+  // by one byte is still a valid LK partition but disagrees with its node.
+  UINT8 *owner = raw + property_offset(view, "mblock_info") + 3096 + 10 * 152;
+  assert(!memcmp(owner + 20, "SSPM-reserved", sizeof("SSPM-reserved")) && owner[16] == 0);
+  owner[16] = 1;
+  sspm_rejected(view, handoff, early);
+  owner[16] = 0;
+  owner[20] ^= 1;
+  sspm_rejected(view, handoff, early);
+  owner[20] ^= 1;
+  write_le(owner + 8, SIZE_1MB - 1, 8);
+  sspm_rejected(view, handoff, early);
+  write_le(owner + 8, SIZE_1MB, 8);
+
+  const char *fixed = "/reserved-memory/mblock-11-SSPM-reserved";
+  const char *dynamic = "/reserved-memory/reserve-memory-sspm_share";
+  const struct { const char *path, *name; UINT32 offset; } changes[] = {
+    {"/chosen", "atag,boot", 8}, {"/chosen", "ccci,modem_info_v2", 0},
+    {"/mddriver", "ccci,modem_info_v2", 47}, {fixed, "compatible", 0}, {fixed, "reg", 7},
+    {dynamic, "compatible", 0}, {dynamic, "size", 7}, {dynamic, "alignment", 7},
+    {dynamic, "alloc-ranges", 15}
+  };
+  for (UINTN i = 0; i < ARRAY_SIZE(changes); i++) {
+    const void *value;
+    UINT32 size;
+    assert(OppoFdtProperty(view, changes[i].path, changes[i].name, &value, &size) == EFI_SUCCESS);
+    assert(changes[i].offset < size);
+    UINT8 *p = raw + ((const UINT8 *)value - view->Data) + changes[i].offset;
+    *p ^= 1;
+    sspm_rejected(view, handoff, early);
+    *p ^= 1;
+  }
+  assert(OppoReviewLkSspm(view, handoff, early, &result) == EFI_SUCCESS);
+  puts("Captured FDT: SSPM review only, 512 MiB LK band, 143304 KiB pilot and 322372 KiB full projection.");
+}
+
+static void modem_rejected(const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDOFF *handoff,
+                           const OPPO_EARLY_MEMORY_PLAN *early)
+{
+  OPPO_ADDITIONAL_MEMORY_PLAN plan, saved;
+  memset(&saved, 0x5a, sizeof saved);
+  memcpy(&plan, &saved, sizeof plan);
+  assert(OppoPlanLkGapMemory(view, handoff, early, &plan) == EFI_ACCESS_DENIED);
+  assert(OppoPlanLkOsMemory(view, handoff, early, &plan) == EFI_ACCESS_DENIED);
+  assert(!memcmp(&plan, &saved, sizeof saved));
+  tail_rejected(view, handoff, early);
+  linux_tail_rejected(view, handoff, early);
+}
+
+static void recovery_synthetic(UINT8 *raw, const OPPO_FDT_VIEW *view,
+                               const OPPO_BOOT_HANDOFF *handoff, const OPPO_EARLY_MEMORY_PLAN *early)
+{
+  const struct { const char *path, *name; UINT32 size, offset; UINT8 change; } cases[] = {
+    {"/chosen", "atag,boot", 16, 8, 2},  // normal boot
+    {"/chosen", "atag,boot", 16, 12, 1},
+    {"/chosen", "atag,mdinfo", 12, 8, 1},
+    {"/chosen", "ccci,modem_info_v2", 48, 0, 1},
+    {"/mddriver", "ccci,modem_info_v2", 48, 47, 1}
+  };
+  for (UINTN i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+    const void *value;
+    UINT32 size;
+    assert(OppoFdtProperty(view, cases[i].path, cases[i].name, &value, &size) == EFI_SUCCESS);
+    assert(size == cases[i].size);
+    UINT8 *data = raw + ((const UINT8 *)value - view->Data);
+    data[cases[i].offset] ^= cases[i].change;
+    modem_rejected(view, handoff, early);
+    data[cases[i].offset] ^= cases[i].change;
+    data[-5]--; // Truncate the value without changing the padded FDT structure.
+    modem_rejected(view, handoff, early);
+    data[-5]++;
+  }
+  size_t i;
+  for (i = 0; i + sizeof("unused@0") <= view->TotalBytes; ++i)
+    if (!memcmp(raw + i, "unused@0", sizeof("unused@0"))) break;
+  assert(i + sizeof("unused@0") <= view->TotalBytes);
+  memcpy(raw + i, "chosen@0", sizeof("chosen@0"));
+  modem_rejected(view, handoff, early);
+  memcpy(raw + i, "unused@0", sizeof("unused@0"));
+  puts("Recovery-only plans rejected non-recovery and conflicting or truncated modem tags.");
+}
+
 static void linux_tail_synthetic(UINT8 *raw, UINTN bytes, OPPO_FDT_VIEW *view)
 {
   OPPO_BOOT_HANDOFF handoff;
@@ -226,7 +343,10 @@ static void linux_tail_synthetic(UINT8 *raw, UINTN bytes, OPPO_FDT_VIEW *view)
   assert(OppoFdtOpen(raw, bytes, view));
   assert(OppoInspectHandoff(raw, bytes, 0x57300000, &handoff) == EFI_SUCCESS);
   assert(OppoPlanEarlyMemory(&handoff, image, pool, TRUE, &early) == EFI_SUCCESS);
+  recovery_synthetic(raw, view, &handoff, &early);
   check_linux_tail_plan(view, &handoff, &early);
+  // The synthetic layout admits the current Linux plan but lacks the SSPM owner.
+  sspm_rejected(view, &handoff, &early);
   linux_tail_rejected(NULL, &handoff, &early);
   linux_tail_rejected(view, NULL, &early);
   linux_tail_rejected(view, &handoff, NULL);
@@ -560,6 +680,7 @@ static void run(const char *path, int capture)
     check_tail_plan(&view, &handoff, &early);
     puts("Captured FDT: isolated plan covers all 31 tails, 317440 KiB, mask 0x7fffffff.");
     check_linux_tail_plan(&view, &handoff, &early);
+    sspm_capture(raw, &view, &handoff, &early);
     puts("Captured FDT: guarded Linux plan = 38 sorted extents, 3735520 KiB, excluding high SSMR.");
     printf("Captured FDT: %u free claims, ADSP overlaps LK logo; low %llu / high %llu candidate bytes.\n",
            review.CompleteFreeClaims, (unsigned long long)review.CandidateLowBytes,

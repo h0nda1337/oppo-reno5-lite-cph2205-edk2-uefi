@@ -469,6 +469,13 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
       DEBUG ((DEBUG_INFO, "LK CANDIDATE LOW=%Lu HIGH=%Lu KiB\n",
               Review.CandidateLowBytes / 1024, Review.CandidateHighBytes / 1024));
     }
+    OPPO_LK_SSPM_REVIEW Sspm;
+    Status = OppoReviewLkSspm (&View, &State.Handoff, &State.Plan, &Sspm);
+    DEBUG ((DEBUG_INFO, "LK SSPM PROFILE=%r\n", Status));
+    if (Status == EFI_SUCCESS) {
+      DEBUG ((DEBUG_INFO, "LK SSPM BAND=%Lu PILOT=%Lu FULL=%Lu KiB\n",
+              Sspm.FreeBandBytes / 1024, Sspm.PilotBytes / 1024, Sspm.FullBytes / 1024));
+    }
     DEBUG ((DEBUG_INFO, "LK END INVENTORY. NO HIGH PAGE MAPPED OR ACCESSED\n"));
     EntryProbe (Entry);
   }

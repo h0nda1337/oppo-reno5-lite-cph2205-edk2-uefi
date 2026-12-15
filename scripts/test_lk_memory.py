@@ -2,9 +2,10 @@
 import struct
 import unittest
 
-from inspect_lk_memory import (BOOT_BUFFERS, CMA_NAME, DynamicRequest, account_candidates, check_lk_release_log,
-                               corroborate_scp, descending_layout, final_lk_owners, historical_ssmr, intersect,
-                               linux_ram, lk_layout, low_cma_only_ranges, possible_allocations, replay_layouts, subtract)
+from inspect_lk_memory import (BOOT_BUFFERS, CMA_NAME, SSPM_NAME, DynamicRequest, account_candidates, check_lk_release_log,
+                               corroborate_scp, descending_layout, dynamic_coverage, final_lk_owners, historical_ssmr, intersect,
+                               linux_ram, lk_layout, low_cma_only_ranges, possible_allocations, replay_layouts,
+                               sspm_firmware_matches, subtract)
 
 
 def fixture():
@@ -18,6 +19,117 @@ def fixture():
     struct.pack_into("<III", blocks, 3080, 0x99999999, 2, 1)
     struct.pack_into("<QQ", blocks, 3096, 0x120008000, 0x1000)
     return {"orig_dram_info": ranks, "mblock_info": blocks}
+
+
+class SplitTailTests(unittest.TestCase):
+    key = "split_tails_conditional_on_sspm"
+
+    def setUp(self):
+        handle = struct.pack(">I", 15)
+        cells = struct.pack(">I", 2)
+        self.nodes = {
+            "/reserved-memory": {"#address-cells": cells, "#size-cells": cells, "ranges": b""},
+            "/ssmr": {"compatible": b"mediatek,trusted_mem\0", "memory-region": handle},
+            "/reserved-memory/" + CMA_NAME: {
+                "compatible": b"shared-dma-pool\0", "phandle": handle, "reusable": b"",
+                "size": struct.pack(">Q", 0x19000000), "alignment": struct.pack(">Q", 0x1000000),
+                "alloc-range": struct.pack(">QQ", 0xc0000000, 0x10000000)}}
+        for name, size, alignment, length in [
+                (SSPM_NAME, 0x510000, 0x10000, 0x60000000),
+                ("reserve-memory-adsp_share", 0x1000000, 0x10000, 0x40000000),
+                ("reserve-memory-scp_share", 0x380000, 0x1000000, 0x50000000),
+                ("consys-reserve-memory", 0x400000, 0x1000000, 0x80000000),
+                ("wifi-reserve-memory", 0x600000, 0x1000000, 0x80000000)]:
+            self.nodes["/reserved-memory/" + name] = {
+                "compatible": b"mediatek," + name.encode() + b"\0", "no-map": b"",
+                "size": struct.pack(">Q", size), "alignment": struct.pack(">Q", alignment),
+                "alloc-ranges": struct.pack(">QQ", 0x40000000, length)}
+        self.ssmr = (0x1a6000000, 0x1bf000000)
+        self.candidates = [(0x80000000, 0x8f000000), (0x8f380000, 0x9faf0000),
+                           (0xa0000000, 0xbe000000), (0xbe600000, 0xbf000000)]
+        self.inputs = dict(nodes=self.nodes, ranks=[(0x40000000, 0xc0000000), (0xc0000000, 0x1c0000000)],
+                           fixed=[], candidates=self.candidates, named_cma=self.ssmr,
+                           lk_free=[(0x80000000, 0xbff00000), self.ssmr])
+
+    def report(self, **changes):
+        return dynamic_coverage(**{**self.inputs, **changes})
+
+    def test_sspm_firmware_is_a_distinct_unmapped_owner(self):
+        data = fixture()
+        block = data["mblock_info"]
+        struct.pack_into("<QQI", block, 3096, 0x7fac0000, 0x100000, 0)
+        block[3116:3116+13] = b"SSPM-reserved"
+        path = "/reserved-memory/mblock-11-SSPM-reserved"
+        fixed = {"reg": struct.pack(">QQ", 0x7fac0000, 0x100000), "no-map": b"",
+                 "compatible": b"mediatek,SSPM-reserved\0"}
+        nodes = {**self.nodes, "/memory": data, path: fixed}
+        owners = lk_layout(data)[2]
+        self.assertTrue(sspm_firmware_matches(nodes, owners))
+        for extra in [{"reusable": b""}, {"no-map": None}, {"status": b"disabled\0"},
+                      {"reg": struct.pack(">QQ", 0x9faf0000, 0x510000)}]:
+            self.assertFalse(sspm_firmware_matches({**nodes, path: {**fixed, **extra}}, owners))
+        self.assertFalse(sspm_firmware_matches({**nodes, path.replace("11", "12"): fixed}, owners))
+        for index in [3096, 3112, 3116]:
+            block[index] ^= 1
+            self.assertFalse(sspm_firmware_matches(nodes, lk_layout(data)[2]))
+            block[index] ^= 1
+
+    def test_both_plans_and_each_missing_guard(self):
+        report = self.report()
+        split = report.pop(self.key)
+        self.assertEqual(report, self.report(lk_free=None))
+        self.assertEqual(report["first_rank_conditional_on_ssmr"]["bytes"], 310 << 20)
+        for name, first, count, size, unguarded in [
+                ("full", 0x80600000, 31, 322372, 317316), ("pilot", 0x91600000, 14, 143304, 143304)]:
+            plan = split[name]
+            self.assertEqual(plan["bytes"], size * 1024)
+            ranges = [(int(r["base"], 16), int(r["end_exclusive"], 16)) for r in plan["ranges"]]
+            self.assertEqual(len(ranges), 2 * count + (name == "full"))
+            self.assertEqual(sum(b-a for a, b in ranges), plan["bytes"])
+            self.assertEqual(subtract(ranges, self.candidates), [])
+            self.assertEqual(len(plan["guards"]), count)
+            self.assertEqual(len(plan["after_overlap_bytes"]), 6)
+            for request, after in plan["after_overlap_bytes"].items():
+                self.assertEqual(after, 0)
+                self.assertEqual(plan["before_overlap_bytes"][request],
+                                 plan["bytes"] if request in (SSPM_NAME, CMA_NAME) else 0)
+                self.assertEqual(plan["without_guards_overlap_bytes"][request],
+                                 unguarded * 1024 if request == SSPM_NAME else 0)
+            for i, guard in enumerate(plan["guards"]):
+                start = first + i * 0x1000000
+                page = int(guard["base"], 16), int(guard["end_exclusive"], 16)
+                self.assertEqual(page, (start + 0x500000, start + 0x501000))
+                self.assertEqual(ranges[2*i:2*i+2], [(start, page[0]), (page[1], start + 0xa00000)])
+                # Filling this page alone permits SSPM in exactly this run.
+                self.assertEqual(possible_allocations(ranges + [page], [(0x40000000, 0xa0000000)],
+                                                      0x510000, 0x10000), [(start, start + 0xa00000)])
+            if name == "full":
+                self.assertEqual(ranges[-1], (0x9f600000, 0x9faf0000))
+
+    def test_missing_evidence_or_changed_profile_withholds_projection(self):
+        for change in (dict(named_cma=None), dict(named_cma=(0x1a5000000, 0x1be000000)),
+                       dict(lk_free=[(0x80000000, 0x9fffffff), self.ssmr]),
+                       dict(lk_free=[(0x80000000, 0xa0000000), (0x1a6000000, 0x1beffffff)]),
+                       dict(fixed=[(0x91b00000, 0x91b00001)]),
+                       dict(candidates=subtract(self.candidates, [(0x91600000, 0x91600001)])),
+                       dict(candidates=self.candidates + [(0x9faf0000, 0x9faf1000)]),
+                       dict(candidates=self.candidates + [(0x8f000000, 0x8f380000)])):
+            with self.subTest(change=change):
+                self.assertNotIn(self.key, self.report(**change))
+        for name, key, value in [
+                (SSPM_NAME, "size", struct.pack(">Q", 0x500000)),
+                (SSPM_NAME, "alignment", struct.pack(">Q", 0x20000)),
+                (SSPM_NAME, "alloc-ranges", struct.pack(">QQ", 0x40000000, 0x61000000)),
+                (SSPM_NAME, "compatible", b"unknown\0"), (SSPM_NAME, "alloc-range", b""),
+                (CMA_NAME, "alloc-range", struct.pack(">QQ", 0xc0000000, 0x11000000)),
+                ("wifi-reserve-memory", "size", struct.pack(">Q", 0x601000))]:
+            path = "/reserved-memory/" + name
+            changed = {**self.nodes, path: {**self.nodes[path], key: value}}
+            with self.subTest(name=name, key=key):
+                self.assertNotIn(self.key, self.report(nodes=changed))
+        self.nodes["/reserved-memory/" + SSPM_NAME]["reusable"] = b""
+        with self.assertRaises(ValueError):
+            self.report()
 
 
 class LkMemoryTests(unittest.TestCase):

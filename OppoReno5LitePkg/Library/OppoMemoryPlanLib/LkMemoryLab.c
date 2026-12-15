@@ -82,6 +82,32 @@ STATIC BOOLEAN ActiveRequest (CONST OPPO_FDT_VIEW *View, CONST CHAR8 *Path)
   return NodeEnabled (View, Path) && Absent (View, Path, "reg");
 }
 
+// LK skips loading the modem in the captured recovery boot. In other
+// modes the modem and its LK arguments can overlap tails and low gaps.
+// These are little-endian LK tags, not big-endian FDT cells.
+STATIC BOOLEAN RecoveryModemProfile (CONST OPPO_FDT_VIEW *View)
+{
+  STATIC CONST UINT8 Boot[] = {3,0,0,0, 2,8,0,0x41, 2,0,0,0, 2,0,0,0};
+  STATIC CONST UINT8 Md[] = {3,0,0,0, 6,8,0,0x41, 0,0,0,0};
+  STATIC CONST CHAR8 *CONST Paths[] = {"/chosen", "/mddriver"};
+  CONST VOID *Data;
+  UINT32 Count;
+  if (OppoFdtPropertyCount (View, "/chosen@0", &Count) != EFI_NOT_FOUND ||
+      !Property (View, "/chosen", "atag,boot", sizeof (Boot), &Data)) return FALSE;
+  for (UINTN I = 0; I < sizeof (Boot); I++)
+    if (((CONST UINT8 *)Data)[I] != Boot[I]) return FALSE;
+  if (!Property (View, "/chosen", "atag,mdinfo", sizeof (Md), &Data)) return FALSE;
+  for (UINTN I = 0; I < sizeof (Md); I++)
+    if (((CONST UINT8 *)Data)[I] != Md[I]) return FALSE;
+  for (UINTN I = 0; I < ARRAY_SIZE (Paths); I++) {
+    if (!Absent (View, Paths[I], "ccci,modem_info") ||
+        !Property (View, Paths[I], "ccci,modem_info_v2", 48, &Data)) return FALSE;
+    for (UINTN Byte = 0; Byte < 48; Byte++)
+      if (((CONST UINT8 *)Data)[Byte] != 0) return FALSE;
+  }
+  return TRUE;
+}
+
 typedef struct {
   CONST CHAR8 *Path;
   UINT64 Size, Alignment, WindowLength;
@@ -253,6 +279,59 @@ EFI_STATUS EFIAPI OppoReviewLkReservations (
   return EFI_SUCCESS;
 }
 
+// Inventory only. No page in the SSPM allocation band is added to a plan.
+STATIC EFI_STATUS EFIAPI CountSspmBand (OPPO_MEMORY_RANGE Range, VOID *Context)
+{
+  OPPO_LK_SSPM_REVIEW *Result = Context;
+  OPPO_MEMORY_RANGE Band = {0x80000000, 0x20000000};
+  OPPO_MEMORY_RANGE Part = Intersection (Range, Band);
+  if (!Part.Length) return EFI_SUCCESS;
+  Result->FreeBandBytes += Part.Length;
+  for (UINTN I = 0; I < 32; I++) {
+    UINT64 Base = 0x80600000ULL + I * SIZE_16MB;
+    UINT64 Bytes;
+    if (I == 31) {
+      // Stop at the historical shared memory hole.
+      Bytes = Intersection (Part, (OPPO_MEMORY_RANGE){Base, 0x9faf0000ULL - Base}).Length;
+    } else {
+      // Neither side of the missing page can fit the 0x510000 request.
+      OPPO_MEMORY_RANGE First = {Base, 0x500000};
+      OPPO_MEMORY_RANGE Second = {Base + 0x500000 + EFI_PAGE_SIZE, 0x500000 - EFI_PAGE_SIZE};
+      Bytes = Intersection (Part, First).Length + Intersection (Part, Second).Length;
+      if (I >= 17) Result->PilotBytes += Bytes;
+    }
+    Result->FullBytes += Bytes;
+  }
+  return EFI_SUCCESS;
+}
+
+EFI_STATUS EFIAPI OppoReviewLkSspm (
+  CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff,
+  CONST OPPO_EARLY_MEMORY_PLAN *Early, OPPO_LK_SSPM_REVIEW *Review
+  )
+{
+  CONST CHAR8 *Fixed = "/reserved-memory/mblock-11-SSPM-reserved";
+  CONST CHAR8 *Shared = "/reserved-memory/reserve-memory-sspm_share";
+  CONST VOID *Data;
+  OPPO_LK_MEMORY_INVENTORY Inventory;
+  OPPO_LK_SSPM_REVIEW Result = {0};
+  if (!View || !Handoff || !Early || !Review) return EFI_INVALID_PARAMETER;
+  if (!RecoveryModemProfile (View) || !DynamicProfile (View, Handoff, TRUE) ||
+      !TextIs (View, Shared, "compatible", "mediatek,reserve-memory-sspm_share") ||
+      !NodeEnabled (View, Fixed) || !TextIs (View, Fixed, "compatible", "mediatek,SSPM-reserved") ||
+      !WindowIs (View, Fixed, "reg", 0x7fac0000, SIZE_1MB) ||
+      !Property (View, Fixed, "no-map", 0, &Data) || !Absent (View, Fixed, "reusable"))
+    return EFI_ACCESS_DENIED;
+  EFI_STATUS Status = OppoVisitLkFreePages (View, Handoff, Early, CountSspmBand, &Result, &Inventory);
+  if (Status != EFI_SUCCESS) return Status;
+  if (!BoardRanksMatch (&Inventory) || Inventory.SspmOwnerCount != 1 || Inventory.SspmOwnerMapped ||
+      Inventory.SspmFirmware.Base != 0x7fac0000 || Inventory.SspmFirmware.Length != SIZE_1MB ||
+      Result.FreeBandBytes != 0x20000000 || Result.PilotBytes != 143304ULL * 1024 ||
+      Result.FullBytes != 322372ULL * 1024) return EFI_ACCESS_DENIED;
+  *Review = Result;
+  return EFI_SUCCESS;
+}
+
 STATIC EFI_STATUS CheckTailMemory (
   CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff,
   CONST OPPO_EARLY_MEMORY_PLAN *Early, BOOLEAN ForLinux
@@ -261,6 +340,7 @@ STATIC EFI_STATUS CheckTailMemory (
   OPPO_EARLY_MEMORY_PLAN Current;
   OPPO_LK_RESERVATION_REVIEW Review;
   if (View == NULL || Handoff == NULL || Early == NULL) return EFI_INVALID_PARAMETER;
+  if (!RecoveryModemProfile (View)) return EFI_ACCESS_DENIED;
   // Recheck the fixed exclusions against this handoff before trusting Early.
   EFI_STATUS Status = OppoPlanEarlyMemory (Handoff, Early->Image, Early->Pool, ForLinux, &Current);
   if (Status != EFI_SUCCESS) return Status;
@@ -349,6 +429,7 @@ STATIC EFI_STATUS PlanMemory (
   OPPO_LK_MEMORY_INVENTORY Inventory;
   LAB_PLAN Candidate = {0};
   if (View == NULL || Handoff == NULL || Early == NULL || Plan == NULL) return EFI_INVALID_PARAMETER;
+  if (Mode != DiagnosticWindows && !RecoveryModemProfile (View)) return EFI_ACCESS_DENIED;
   if (!DynamicProfile (View, Handoff, FALSE)) return EFI_UNSUPPORTED;
   if (Handoff->ReservedCount > ARRAY_SIZE (Handoff->Reserved)) return EFI_COMPROMISED_DATA;
   for (UINTN I = 0; I < Handoff->ReservedCount; I++) {

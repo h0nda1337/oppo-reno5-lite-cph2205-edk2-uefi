@@ -26,7 +26,13 @@ cat > "$out/synthetic.dts" <<'DTS'
     tee_reserved_mem = [01 20 00 20 01 00 00 00 01 00 00 00 00 00 00 00];
     lca_reserved_mem = /bits/ 64 <0 0>;
   };
-  chosen { };
+  chosen {
+    atag,boot = [03 00 00 00 02 08 00 41 02 00 00 00 02 00 00 00];
+    atag,mdinfo = [03 00 00 00 06 08 00 41 00 00 00 00];
+    ccci,modem_info_v2 = <0 0 0 0 0 0 0 0 0 0 0 0>;
+  };
+  mddriver { ccci,modem_info_v2 = <0 0 0 0 0 0 0 0 0 0 0 0>; };
+  unused@0 { };
 /* SPDX-License-Identifier: BSD-2-Clause */
 /* Synthetic DT fragment for the CPH2205 diagnostic policy tests. */
 reserved-memory {
