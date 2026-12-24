@@ -13,7 +13,7 @@ from inspect_native_firmware import (FD_BASE, FD_SIZE, FV_START, REQUIRED, inspe
     LINUX_RANK_SEC_MARKER, LINUX_RANK_BDS_MARKER, LINUX_RANK_PATH, LINUX_RANK_OPTIONS,
     LINUX_PREFIX_SEC_MARKER, LINUX_PREFIX_BDS_MARKER, LINUX_PREFIX_PATH, LINUX_PREFIX_OPTIONS,
     LINUX_SLOT_SEC_MARKER, LINUX_SLOT_BDS_MARKER, LINUX_SLOT_PATH, LINUX_SLOT_OPTIONS,
-    LINUX_AUDIT_BDS_MARKER, LINUX_AUDIT_PATH, LINUX_AUDIT_OPTIONS,
+    LINUX_AUDIT_BDS_MARKER, LINUX_AUDIT_PATH, LINUX_AUDIT_OPTIONS, LINUX_AUDIT_VENDOR,
     LINUX_EDGE_SEC_MARKER, LINUX_EDGE_BDS_MARKER, LINUX_EDGE_PATH, LINUX_EDGE_OPTIONS,
     require_entry_probe, require_native_lab, SD_ACPI_BOOT_LAB_MARKER, DISPLAY_PROBE_MARKER, LK_MEMORY_PROBE_MARKER, ISOLATION_PROBE_MARKER)
 
@@ -108,7 +108,7 @@ def linux_tail_fixture(high=False, rank=False, prefix=False, edge=False, slot=Fa
     if slot:
         params['ram_sec'] += LINUX_SLOT_SEC_MARKER
         params['lab_marker'] = (params['lab_marker'].removesuffix(path + options) +
-                                LINUX_SLOT_BDS_MARKER + (LINUX_AUDIT_BDS_MARKER + LINUX_AUDIT_PATH +
+                                LINUX_SLOT_BDS_MARKER + (LINUX_AUDIT_BDS_MARKER + LINUX_AUDIT_VENDOR + LINUX_AUDIT_PATH +
                                                          LINUX_AUDIT_OPTIONS if audit else
                                                          LINUX_SLOT_PATH + LINUX_SLOT_OPTIONS))
     if edge:
@@ -169,6 +169,16 @@ class NativeFirmwareTests(unittest.TestCase):
             self.assertIn(marker, raw)
             with self.subTest(marker=marker), self.assertRaises(ValueError):
                 require_native_lab(raw.replace(marker, b'x' * len(marker), 1))
+
+    def test_audit_v2_requires_vendor_and_no_legacy_marker(self):
+        raw = linux_tail_fixture(audit=True)
+        old = b'OPPO_BDS_LINUX_AUDIT_V1\0'
+        self.assertIn(b'OPPO_BDS_LINUX_AUDIT_V2\0', raw)
+        for change in (raw.replace(LINUX_AUDIT_BDS_MARKER, old),
+                       raw.replace(LINUX_AUDIT_VENDOR, b'x' * len(LINUX_AUDIT_VENDOR)),
+                       raw.replace(LINUX_AUDIT_VENDOR, old.ljust(len(LINUX_AUDIT_VENDOR), b'\0'))):
+            with self.assertRaisesRegex(ValueError, 'AUDIT v2'):
+                require_native_lab(change)
 
     def test_slot_header_and_pins_are_indivisible(self):
         raw = linux_tail_fixture(slot=True)

@@ -18,16 +18,16 @@ import run_ram_virt as v
 
 HEADER = 'ceca12f3ba448340b38223617b1c66d7b92e0e0d78687d1e108c42287542836e'
 SOURCE = Path(__file__).resolve().parent / 'qemu-hardware/ram-watch.c'
-REF = v.ROOT / 'evidence/linux-ram-audit-2026-12-24.json'
+REF = v.ROOT / 'evidence/linux-ram-audit-v2-2026-12-24.json'
 
 
-def plugin(work, header):
+def plugin(work, header, source=SOURCE):
     raw = header.read_bytes()
     require(v.digest(raw) == HEADER, 'Expected the upstream QEMU 10.0.13 plugin header')
     (work / 'qemu-plugin.h').write_bytes(raw)
     flags = shlex.split(subprocess.check_output(['pkg-config', '--cflags', 'glib-2.0'], text=True))
     subprocess.run(['gcc', '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-fvisibility=hidden',
-                    '-shared', '-fPIC', '-I.', *flags, str(SOURCE), '-o', 'observer.so'],
+                    '-shared', '-fPIC', '-I.', *flags, str(source), '-o', 'observer.so'],
                    cwd=work, check=True, timeout=30)
 
 
@@ -62,15 +62,17 @@ def wait_rejection(guest, local, timeout=30):
             raise RuntimeError('Missing early reset')
 
 
-def observe(work, args, payload, probe, accepted, *, timeout=30):
+def observe(work, args, payload, probe, accepted, *, timeout=30, post=None):
+    require(post is None or (post in ('prior', 'vendor') and accepted and not probe), 'Invalid observer mode')
+    options = f'fixture={post}' if post else f'fixture=audit,probe={probe}'
     (work / 'handoff.dtb').write_bytes(payload)
-    stats = work / 'watch.tsv'
+    stats = work / ('post.tsv' if post else 'watch.tsv')
     require(not stats.exists(), 'Stale observation')
     with tempfile.TemporaryDirectory(dir='/tmp') as tmp:
         local = Path(tmp)
         cmd = [v.QEMU, '-machine', v.MACHINE, *args, '-kernel', 'virtual.fd', *v.LOADER,
                '-serial', f'file:{local}/serial', '-qmp', f'unix:{local}/qmp,server=on,wait=off',
-               '-plugin', f'./observer.so,fixture=audit,probe={probe}']
+               '-plugin', f'./observer.so,{options}']
         if not accepted:
             cmd.append('-S')
         with subprocess.Popen(cmd, cwd=work) as guest:
@@ -96,11 +98,11 @@ def boot(work, args, payload, probe, accepted):
     return check(report, accepted), screen, uart
 
 
-def setup(work, media, header):
+def setup(work, media, header, *, source=SOURCE):
     ref = json.loads(REF.read_text())
     version = subprocess.check_output([v.QEMU, '--version'], text=True).splitlines()[0]
     require(version.startswith('QEMU emulator version 10.0.13 '), 'Expected QEMU 10.0.13')
-    plugin(work, header)
+    plugin(work, header, source)
     args = list(v.ARGS)
     tcg = args.index('-accel') + 1
     require(args[tcg] == 'tcg', 'Expected TCG')

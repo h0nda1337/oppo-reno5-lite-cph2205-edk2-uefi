@@ -216,6 +216,8 @@
   gEfiMdeModulePkgTokenSpaceGuid.PcdEmuVariableNvModeEnable|TRUE
   gEfiMdeModulePkgTokenSpaceGuid.PcdVariableStoreSize|0x10000
   gEfiMdeModulePkgTokenSpaceGuid.PcdFlashNvStorageVariableSize|0x10000
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVendor|L"CPH2205 EDK2 Project"
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareRevision|0x00000001
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString|L"OPPO native experimental 0.1"
   gEfiShellPkgTokenSpaceGuid.PcdShellSupportLevel|3
   gEfiShellPkgTokenSpaceGuid.PcdShellPageBreakDefault|FALSE

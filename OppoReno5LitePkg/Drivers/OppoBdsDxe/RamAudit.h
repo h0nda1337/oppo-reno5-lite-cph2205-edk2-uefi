@@ -35,6 +35,7 @@ CONST CHAR8 *OppoAuditSnapshot (
   OPPO_AUDIT_STATE *State, UINT32 Stage, CONST OPPO_AUDIT_INPUT *Input, UINT64 *At
   );
 
+BOOLEAN OppoAuditIdentity (EFI_SYSTEM_TABLE *St, CONST OPPO_AUDIT_STATE *State);
 CONST CHAR8 *OppoAuditStage (EFI_SYSTEM_TABLE *St, UINT32 Stage, UINT64 *At);
 BOOLEAN OppoAuditReceipt (CHAR16 *Buffer, UINTN Bytes, CONST CHAR16 *Options);
 #endif

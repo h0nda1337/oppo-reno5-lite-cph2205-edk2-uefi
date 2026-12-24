@@ -55,6 +55,16 @@ VOID OppoSdReadLab(EFI_HANDLE Parent)
   mSdCalls++;
 }
 #define _PCD_GET_MODE_BOOL_PcdNativeExtraMemoryLab mExtraMemory
+STATIC CONST CHAR16 mVendorName[] = L"CPH2205 EDK2 Project";
+STATIC CONST CHAR16 *mNameSource = mVendorName;
+STATIC UINTN mNameBytes = sizeof(mVendorName);
+STATIC UINT32 mRevision = 1;
+STATIC BOOLEAN mNoRuntime, mCrcError;
+STATIC UINTN mCrcCalls, mRuntimeCopies, mCopyFrees;
+STATIC CHAR16 mRuntimeName[100];
+#define _PCD_GET_MODE_PTR_PcdFirmwareVendor mNameSource
+#define _PCD_GET_MODE_SIZE_PcdFirmwareVendor mNameBytes
+#define _PCD_GET_MODE_32_PcdFirmwareRevision mRevision
 #include "../OppoReno5LitePkg/Drivers/OppoBdsDxe/OppoBdsDxe.c"
 
 EFI_GUID gEfiBdsArchProtocolGuid, gEfiGraphicsOutputProtocolGuid;
@@ -184,8 +194,23 @@ UINT64 EFIAPI GetPerformanceCounterProperties(UINT64 *First, UINT64 *Last)
 {
   *First=mScenario==4?MAX_UINT64:0;*Last=mScenario==4?0:MAX_UINT64;return 13000000;
 }
+VOID *EFIAPI CopyMem(VOID *Dest, CONST VOID *Src, UINTN Size)
+{ return memcpy(Dest,Src,Size); }
+INTN EFIAPI CompareMem(CONST VOID *A, CONST VOID *B, UINTN Size)
+{ return memcmp(A,B,Size); }
+VOID *EFIAPI AllocateRuntimeCopyPool(UINTN Size, CONST VOID *Src)
+{
+  if (mNoRuntime) return NULL;
+  assert(Size==sizeof mRuntimeName && Src);
+  ++mRuntimeCopies;
+  return memcpy(mRuntimeName,Src,Size);
+}
 STATIC VOID *Allocate(UINTN Bytes) { VOID *p=malloc(Bytes);assert(p);mAllocated++;return p; }
-VOID EFIAPI FreePool(VOID *p) { assert(p);mFreed++;free(p); }
+VOID EFIAPI FreePool(VOID *p)
+{
+  if (p==mRuntimeName) { ++mCopyFrees; return; }
+  assert(p);mFreed++;free(p);
+}
 UINT16 EFIAPI SetDevicePathNodeLength(VOID *Node, UINTN Length)
 {
   assert(Node && Length<=MAX_UINT16);EFI_DEVICE_PATH_PROTOCOL *Path=Node;
@@ -281,7 +306,14 @@ STATIC EFI_STATUS EFIAPI Blt(EFI_GRAPHICS_OUTPUT_PROTOCOL *This, EFI_GRAPHICS_OU
   return EFI_SUCCESS;
 }
 STATIC EFI_STATUS EFIAPI Crc(VOID *Data, UINTN Bytes, UINT32 *Result)
-{ assert(Data==gST && Bytes==sizeof(mSystem));*Result=0x1234;return EFI_SUCCESS; }
+{
+  EFI_SYSTEM_TABLE *table=Data;
+  assert(table && Bytes==sizeof(mSystem) && !table->Hdr.CRC32);
+  assert(table->FirmwareVendor==mRuntimeName && table->FirmwareRevision==1);
+  ++mCrcCalls;
+  if(mCrcError) return EFI_DEVICE_ERROR;
+  *Result=0x1234;return EFI_SUCCESS;
+}
 STATIC EFI_STATUS EFIAPI ReadSection(CONST EFI_FIRMWARE_VOLUME2_PROTOCOL *This, CONST EFI_GUID *File,
  EFI_SECTION_TYPE Type, UINTN Instance, VOID **Buffer, UINTN *Bytes, UINT32 *Authentication)
 {
@@ -333,6 +365,83 @@ STATIC EFI_STATUS EFIAPI Install(EFI_HANDLE *Handle, ...)
   assert(va_arg(Args,VOID *)==&mBds && va_arg(Args,VOID *)==NULL);va_end(Args);
   *Handle=(EFI_HANDLE)(UINTN)6;return EFI_SUCCESS;
 }
+STATIC VOID VendorTests(void)
+{
+  mSystem.Hdr.Signature=EFI_SYSTEM_TABLE_SIGNATURE;
+  mSystem.Hdr.HeaderSize=sizeof mSystem;
+  mSystem.Hdr.CRC32=0xd5;
+  mNoRuntime=TRUE;
+  assert(PublishFirmwareIdentity()==EFI_OUT_OF_RESOURCES);
+  mNoRuntime=FALSE;
+  mSystem.Hdr.HeaderSize--;
+  assert(PublishFirmwareIdentity()==EFI_COMPROMISED_DATA);
+  mSystem.Hdr.HeaderSize++;
+  mSystem.Hdr.Signature^=1;
+  assert(PublishFirmwareIdentity()==EFI_COMPROMISED_DATA);
+  mSystem.Hdr.Signature^=1;
+  mNameSource=NULL;
+  assert(PublishFirmwareIdentity()==EFI_COMPROMISED_DATA);
+  mNameSource=mVendorName;
+  mRevision=0;
+  assert(PublishFirmwareIdentity()==EFI_COMPROMISED_DATA);
+  mRevision=1;
+  CONST UINTN bad_sizes[]={0,2,3,7,sizeof mVendorName-2,202};
+  for(UINTN i=0;i<ARRAY_SIZE(bad_sizes);i++) {
+    mNameBytes=bad_sizes[i];
+    assert(PublishFirmwareIdentity()==EFI_COMPROMISED_DATA);
+  }
+  mNameBytes=sizeof mVendorName;
+  assert(!mRuntimeCopies && !mCopyFrees && !mCrcCalls);
+  mCrcError=TRUE;
+  assert(PublishFirmwareIdentity()==EFI_DEVICE_ERROR);
+  assert(!mSystem.FirmwareVendor && !mSystem.FirmwareRevision && mSystem.Hdr.CRC32==0xd5);
+  assert(mRuntimeCopies==1 && mCopyFrees==1 && mCrcCalls==1);
+  mCrcError=FALSE;
+  assert(PublishFirmwareIdentity()==EFI_SUCCESS);
+  assert(PublishFirmwareIdentity()==EFI_COMPROMISED_DATA);
+  assert(mRuntimeCopies==2 && mCrcCalls==2 && mSystem.FirmwareVendor==mRuntimeName);
+  assert(mSystem.FirmwareRevision==1 && mSystem.Hdr.CRC32==0x1234);
+  assert(!memcmp(mRuntimeName,mVendorName,sizeof mVendorName));
+  for (UINTN i=ARRAY_SIZE(mVendorName);i<100;i++) assert(!mRuntimeName[i]);
+#ifdef OPPO_LINUX_AUDIT_LAB
+  OPPO_AUDIT_STATE state={0};
+  state.RuntimeCount=1;
+  state.Runtime[0].Type=EfiRuntimeServicesData;
+  state.Runtime[0].Base=(UINTN)mRuntimeName;
+  state.Runtime[0].Size=sizeof mRuntimeName;
+  assert(OppoAuditIdentity(gST,&state));
+  mSystem.FirmwareVendor=(VOID *)(UINTN)1;
+  assert(!OppoAuditIdentity(gST,&state));
+  mSystem.FirmwareVendor=mRuntimeName;
+  mSystem.FirmwareRevision++;
+  assert(!OppoAuditIdentity(gST,&state));
+  mSystem.FirmwareRevision--;
+  state.Runtime[0].Type=EfiRuntimeServicesCode;
+  assert(!OppoAuditIdentity(gST,&state));
+  state.Runtime[0].Type=EfiRuntimeServicesData;
+  state.Runtime[0].Size--;
+  assert(!OppoAuditIdentity(gST,&state));
+  state.Runtime[0].Size=MAX_UINT64;
+  assert(!OppoAuditIdentity(gST,&state));
+  state.Runtime[0].Size=sizeof mRuntimeName;
+  state.Runtime[0].Base++;
+  assert(!OppoAuditIdentity(gST,&state));
+  state.Runtime[0].Base--;
+  for (UINTN i=0;i<sizeof mRuntimeName;i++) {
+    ((UINT8*)mRuntimeName)[i]^=1;
+    assert(!OppoAuditIdentity(gST,&state));
+    ((UINT8*)mRuntimeName)[i]^=1;
+  }
+  mSystem.Hdr.CRC32^=1;
+  assert(!OppoAuditIdentity(gST,&state));
+  mSystem.Hdr.CRC32^=1;
+  mCrcError=TRUE;
+  assert(!OppoAuditIdentity(gST,&state));
+  mCrcError=FALSE;
+  assert(OppoAuditIdentity(gST,&state));
+#endif
+  memset(&mSystem,0,sizeof mSystem);
+}
 int main(void)
 {
   mBoot.LocateProtocol=Locate;mBoot.LocateHandleBuffer=LocateHandles;mBoot.HandleProtocol=HandleProtocol;
@@ -343,6 +452,7 @@ int main(void)
   mInfo.HorizontalResolution=1080;mInfo.VerticalResolution=2400;
   mOut.ClearScreen=Clear;mOut.OutputString=Output;mOut.QueryMode=Query;mOut.SetMode=SetMode;
   mVolume.ReadSection=ReadSection;
+  VendorTests();
 #ifdef OPPO_LINUX_HIGH_LAB
   const UINTN first=TailOk;
 #else
@@ -378,9 +488,14 @@ int main(void)
     if(mScenario==12)mTextMode.Mode=2; /* Preferred index, rendering not initialized. */
     mTimerAttempted=mSetTimer=mApplicationAlive=mEventFired=FALSE;mNotify=NULL;
     mCounter=mScenario==3?MAX_UINT64-10:100;mSystem.ConIn=&mIn;mSystem.ConOut=NULL;mSystem.StdErr=NULL;
+    mSystem.Hdr.Signature=EFI_SYSTEM_TABLE_SIGNATURE;
+    mSystem.FirmwareVendor=NULL;mSystem.FirmwareRevision=0;
+    mCrcCalls=mRuntimeCopies=mCopyFrees=0;
     mSystem.Hdr.HeaderSize=sizeof(mSystem);
     assert(OppoBdsEntry((EFI_HANDLE)(UINTN)0x100,&mSystem)==EFI_SUCCESS);
     if(setjmp(mReturn)==0)mBds.Entry(&mBds);
+    assert(mRuntimeCopies==1 && !mCopyFrees && mCrcCalls==2);
+    assert(mSystem.FirmwareVendor==mRuntimeName && mSystem.FirmwareRevision==1);
     assert(mTimerAttempted && mStarts==(ExpectShellStart()?1U:0U) && mUnloads==0 && mFreed==mAllocated);
     assert((mSystem.ConOut==&mOut)==ExpectConsole());
     assert(mAcpiCalls==((mAcpiLab && ExpectConsole())?1U:0U));

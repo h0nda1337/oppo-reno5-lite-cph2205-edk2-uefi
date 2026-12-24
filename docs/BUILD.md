@@ -742,7 +742,26 @@ python3 -B scripts/run_ram_watch.py "$audit" .build/ram-virt/qemu-plugin.h \
 python3 -B -m unittest discover -s scripts -p 'test_ram_watch.py'
 ```
 
-El [ejecutor](../scripts/run_ram_watch.py) acepta las cuatro huellas de [AUDIT virtual](../evidence/linux-ram-audit-2026-12-24.json) y exige TCG con un solo hilo. El [observador](../scripts/qemu-hardware/ram-watch.c) se compila en una carpeta temporal y sólo se carga en QEMU. Los datos de prueba de las etiquetas se generan sobre la entrega sintética. El [verificador](../scripts/ram_watch_checks.py) contrasta cada intervalo con el mapa previsto y las cinco etapas con la consola. El arranque válido debe producir los mismos contadores de Linux y todos los casos deben terminar en un reinicio solicitado por el invitado. Se rechazan los cierres por tiempo agotado. [Mediciones y alcance](HARDWARE_VALIDATION.md#accesos-de-datos-observados-en-qemu)
+El [ejecutor](../scripts/run_ram_watch.py) acepta las cuatro huellas de [AUDIT v2 virtual](../evidence/linux-ram-audit-v2-2026-12-24.json) y exige TCG con un solo hilo. El [observador](../scripts/qemu-hardware/ram-watch.c) se compila en una carpeta temporal y sólo se carga en QEMU. Los datos de prueba de las etiquetas se generan sobre la entrega sintética. El [verificador](../scripts/ram_watch_checks.py) contrasta cada intervalo con el mapa previsto y las cinco etapas con la consola. El arranque válido debe producir los mismos contadores de Linux y todos los casos deben terminar en un reinicio solicitado por el invitado. Se rechazan los cierres por tiempo agotado. [Mediciones y alcance](HARDWARE_VALIDATION.md#accesos-de-datos-observados-en-qemu)
+
+### Nombre del firmware en QEMU
+
+El comprobador de AUDIT admite v2 con el nombre del proyecto en el módulo BDS. Para observar la lectura que hace Linux, usar la misma cabecera de QEMU que en el ensayo de accesos.
+
+```bash
+python3 -B scripts/run_ram_vendor.py "$audit" .build/ram-virt/qemu-plugin.h \
+  > .build/ram-virt/vendor.json
+python3 -B -m unittest discover -s scripts -p 'test_ram_vendor.py'
+```
+
+El argumento opcional `--prior` admite exclusivamente la huella del control anterior para reproducir la comparación. Si no se conservó ese FD virtual, se puede compilar desde otra copia del árbol en [la revisión previa](https://github.com/h0nda1337/oppo-reno5-lite-cph2205-edk2-uefi/commit/bd5072c31e22392f5a4b1f5a1841b8ef72d39b44) con `python3 -B scripts/build_ram_virt.py audit`. Conservar la dependencia EDK2 fijada y ejecutar los dos procesos de compilación por separado. Desde la revisión actual, con `prior` apuntando al archivo virtual anterior, ejecutar la comparación.
+
+```bash
+python3 -B scripts/run_ram_vendor.py "$audit" .build/ram-virt/qemu-plugin.h \
+  --prior "$prior" > .build/ram-virt/vendor-pair.json
+```
+
+Se esperan una sola lectura en cero en el control histórico y 21 unidades UTF-16 en datos de runtime en la versión v2. La lista de páginas visitadas puede cambiar entre ejecuciones. [Mediciones y límites](HARDWARE_VALIDATION.md#nombre-del-firmware-durante-el-arranque-de-linux)
 
 ### Comprobación final de los cinco intervalos
 

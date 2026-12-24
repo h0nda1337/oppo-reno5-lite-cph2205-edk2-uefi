@@ -98,6 +98,7 @@ CONST CHAR8 *OppoAuditStage (EFI_SYSTEM_TABLE *St, UINT32 Stage, UINT64 *At)
         (CONST VOID *)mStorage, mBytes, mStride, Hobs, MapEnd (Owner), Dxe, OppoRamReadPar
       };
       Failure = OppoAuditSnapshot (&mAudit, Stage, &In, At);
+      if (!Failure && !OppoAuditIdentity (St, &mAudit)) Failure = "audit firmware identity";
     }
   }
   if (Failure) {

@@ -1,0 +1,51 @@
+{
+  "scope": "Synthetic AUDIT only. Data callbacks through the fifth EFI snapshot or early reset.",
+  "limits": "Page footprints, not transferred bytes. Excludes instruction fetch, implicit hardware walks, unreported helpers, DMA and the physical OPPO.",
+  "qemu": "QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)",
+  "accelerator": "tcg,thread=single",
+  "inputs": {
+    "LINUX.EFI": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+    "INITRD.GZ": "714413839f378436e26fa929ce17d9c836b64c0cd6fc28f598b46b2993e53cf7",
+    "synthetic_fdt": "6b541d2ec82fb2288fa1bf60fc4f30d6eb8bc566968404105f518f8238f89b86",
+    "qemu_only_fd": "4421afda75cf733d9921b9025dda4f04b2d4f42309e36bcb1ea5675aafc62084"
+  },
+  "plugin_header_sha256": "ceca12f3ba448340b38223617b1c66d7b92e0e0d78687d1e108c42287542836e",
+  "observer_source_sha256": "db94d0f3d2a130dfbcd7d071f5a7924152a6d9b0230d9f53cedcccdfe56ab74b",
+  "accepted": {
+    "bds_stages": 5,
+    "matches_audit": true,
+    "memtotal_kib": 4024252,
+    "total_pages": 1572864,
+    "sweep_pages": 182725,
+    "paired_words": 93555200,
+    "final_pin_words": 52922880,
+    "tails_kib": 317440,
+    "pins_kib": 413460,
+    "reads_kib": 809656,
+    "writes_kib": 824596,
+    "display_writes_kib": 10200,
+    "disk_reads_kib": 37032,
+    "disk_writes_kib": 0,
+    "absent_kib": 2032280,
+    "absent_accesses": 0,
+    "log_accesses": 0,
+    "ramdisk_accesses": 0
+  },
+  "rejected": {
+    "cases": {
+      "atag,boot": 16,
+      "atag,mdinfo": 12,
+      "ccci,modem_info_v2": 96,
+      "mode0": 1,
+      "ccci_fields": 3
+    },
+    "digest_of_ordered_sha256": "a4e0b5026d8a073e848d262ca181d75e584b30cf035cf2637e4e7e5674d8c96b",
+    "first_changed_byte_read": 128,
+    "bds_entries": 0,
+    "fd_read_kib": 28,
+    "fd_write_kib": 16,
+    "fdt_read_kib": 16,
+    "sweep_kib": 0
+  },
+  "guest_resets": 129
+}

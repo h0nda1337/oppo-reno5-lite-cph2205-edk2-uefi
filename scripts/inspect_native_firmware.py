@@ -72,7 +72,9 @@ LINUX_SLOT_OPTION = ' -- ram-slot\0'.encode('utf-16le')
 LINUX_SLOT_OPTIONS = (LINUX_SLOT_INITRD +
                       'acpi=force efi=debug maxcpus=1 rdinit=/init ro noresume console=tty0 quiet panic=15'
                       .encode('utf-16le') + LINUX_SLOT_OPTION)
-LINUX_AUDIT_BDS_MARKER = b'OPPO_BDS_LINUX_AUDIT_V1\0'
+LINUX_AUDIT_ID = b'OPPO_BDS_LINUX_AUDIT_'
+LINUX_AUDIT_VENDOR = 'CPH2205 EDK2 Project\0'.encode('utf-16le')
+LINUX_AUDIT_BDS_MARKER = b'OPPO_BDS_LINUX_AUDIT_V2\0'
 LINUX_AUDIT_PATH = '\\EFI\\OPPO\\AUDIT\\LINUX.EFI\0'.encode('utf-16le')
 LINUX_AUDIT_INITRD = 'initrd=\\EFI\\OPPO\\AUDIT\\INITRD.GZ '.encode('utf-16le')
 LINUX_AUDIT_OPTION = ' -- ram-audit\0'.encode('utf-16le')
@@ -263,7 +265,7 @@ def require_entry_probe(raw, phase='handoff'):
     bds = next(item for item in report['files'] if item.get('role') == 'original-bds')
     payload = raw[bds['offset']:bds['offset'] + bds['size']]
     if (LINUX_TAIL_BDS_MARKER in payload or LINUX_HIGH_BDS_MARKER in payload or LINUX_RANK_BDS_MARKER in payload or
-            LINUX_AUDIT_BDS_MARKER in payload or LINUX_SLOT_BDS_MARKER in payload or LINUX_EDGE_BDS_MARKER in payload or
+            LINUX_AUDIT_ID in payload or LINUX_SLOT_BDS_MARKER in payload or LINUX_EDGE_BDS_MARKER in payload or
             LINUX_PREFIX_BDS_MARKER in payload or
             any(marker in payload for _, marker in SWEEP_MODES.values())):
         raise ValueError('Short SEC probes cannot include a RAM sweep or Linux tail BDS')
@@ -360,6 +362,8 @@ def require_native_lab(raw):
     if linux_ram and (linux_ram != 1 or not combined or not os_ram or handoff):
         raise ValueError('Linux RAM measurement requires the ACPI SD boot and LK OS memory profiles')
     audit = payload.count(LINUX_AUDIT_BDS_MARKER)
+    if payload.count(LINUX_AUDIT_ID) != audit or (audit and payload.count(LINUX_AUDIT_VENDOR) != 1):
+        raise ValueError('Require AUDIT v2 and its firmware vendor string')
     if (linux_slot > 1 or linux_slot + linux_edge + linux_prefix + linux_rank + linux_high > linux_tail or
             payload.count(LINUX_SLOT_BDS_MARKER) != linux_slot or audit > linux_slot or
             any(payload.count(marker) != linux_slot - audit for marker in

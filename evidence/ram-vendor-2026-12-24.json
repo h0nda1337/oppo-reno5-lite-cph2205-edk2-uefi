@@ -1,0 +1,91 @@
+{
+  "scope": "QEMU only. CPU data callbacks from END of EFI snapshot 5 to guest reset.",
+  "limits": "Page footprints vary. Excludes instruction fetch, implicit walks, unreported helpers, DMA and physical devices.",
+  "qemu": "QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)",
+  "plugin_header_sha256": "ceca12f3ba448340b38223617b1c66d7b92e0e0d78687d1e108c42287542836e",
+  "observer_source_sha256": "77f61beffa929ada0a0009500519ea490cb4de23524ecc50e332aee18caa64ec",
+  "boots": [
+    {
+      "profile": "prior",
+      "inputs": {
+        "LINUX.EFI": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+        "INITRD.GZ": "714413839f378436e26fa929ce17d9c836b64c0cd6fc28f598b46b2993e53cf7",
+        "synthetic_fdt": "6b541d2ec82fb2288fa1bf60fc4f30d6eb8bc566968404105f518f8238f89b86",
+        "qemu_only_fd": "59e0ddc9bff78828a60610741b366e9e3b28f337f6db8ebd72f15fe73dd7f250"
+      },
+      "memtotal_kib": 4024252,
+      "vendor": {
+        "address": "0x0",
+        "observed_halfwords": 1,
+        "data_events_at_pa_zero": 1,
+        "expected_name": null,
+        "verified_runtime_window_bytes": 0
+      },
+      "read_pages_kib": {
+        "all_dram": 130324,
+        "released_intervals": {
+          "slot": 0,
+          "rank": 0,
+          "gap": 27932,
+          "edge_low": 0,
+          "edge_high": 11048
+        },
+        "tail": 0
+      },
+      "written_pages_kib": {
+        "all_dram": 156008,
+        "released_intervals": {
+          "slot": 0,
+          "rank": 0,
+          "gap": 38420,
+          "edge_low": 0,
+          "edge_high": 11560
+        },
+        "tail": 0
+      },
+      "virtual_fat_read_pages_kib": 456,
+      "visible_framebuffer_written_kib": 10200
+    },
+    {
+      "profile": "vendor",
+      "inputs": {
+        "LINUX.EFI": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+        "INITRD.GZ": "714413839f378436e26fa929ce17d9c836b64c0cd6fc28f598b46b2993e53cf7",
+        "synthetic_fdt": "6b541d2ec82fb2288fa1bf60fc4f30d6eb8bc566968404105f518f8238f89b86",
+        "qemu_only_fd": "4421afda75cf733d9921b9025dda4f04b2d4f42309e36bcb1ea5675aafc62084"
+      },
+      "memtotal_kib": 4024252,
+      "vendor": {
+        "address": "0x1bf03f198",
+        "observed_halfwords": 21,
+        "data_events_at_pa_zero": 0,
+        "expected_name": "CPH2205 EDK2 Project",
+        "verified_runtime_window_bytes": 200
+      },
+      "read_pages_kib": {
+        "all_dram": 130364,
+        "released_intervals": {
+          "slot": 0,
+          "rank": 0,
+          "gap": 27936,
+          "edge_low": 0,
+          "edge_high": 11072
+        },
+        "tail": 0
+      },
+      "written_pages_kib": {
+        "all_dram": 156048,
+        "released_intervals": {
+          "slot": 0,
+          "rank": 0,
+          "gap": 38420,
+          "edge_low": 0,
+          "edge_high": 11584
+        },
+        "tail": 0
+      },
+      "virtual_fat_read_pages_kib": 456,
+      "visible_framebuffer_written_kib": 10200
+    }
+  ]
+}

@@ -24,6 +24,7 @@
 #include <Library/ArmLib.h>
 #include <Library/PcdLib.h>
 #include <Library/MemoryAllocationLib.h>
+#include <Library/BaseMemoryLib.h>
 #include <Library/DevicePathLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/UefiRuntimeServicesTableLib.h>
@@ -35,10 +36,95 @@ EFI_STATUS OppoAcpiPrepareForOs (VOID);
 STATIC UINT32 DeadlineSeconds (VOID)
 { return FeaturePcdGet (PcdNativeRamSweepLab) ? 300U : FeaturePcdGet (PcdNativeExtraMemoryLab) ? 1800U : 90U; }
 
+#define OPPO_VENDOR_UNITS 100U
+#define OPPO_VENDOR_BYTES (OPPO_VENDOR_UNITS * sizeof (CHAR16))
+#ifdef OPPO_LINUX_AUDIT_LAB
+STATIC CHAR16 *mPublishedVendor;
+#endif
+
+STATIC EFI_STATUS RefreshSystemCrc (VOID)
+{
+  UINT32 Crc;
+  if (gST == NULL || gST->Hdr.Signature != EFI_SYSTEM_TABLE_SIGNATURE ||
+      gST->Hdr.HeaderSize != sizeof (*gST) || gBS == NULL || gBS->CalculateCrc32 == NULL)
+    return EFI_COMPROMISED_DATA;
+  gST->Hdr.CRC32 = 0;
+  EFI_STATUS Status = gBS->CalculateCrc32 (gST, sizeof (*gST), &Crc);
+  if (Status == EFI_SUCCESS) gST->Hdr.CRC32 = Crc;
+  return Status;
+}
+
+STATIC EFI_STATUS PublishFirmwareIdentity (VOID)
+{
+  // This BDS replaces the platform BDS that normally supplies these fields.
+  // Linux maps 100 UTF-16 units when reporting the vendor. Keep that whole
+  // window owned at runtime, including the terminator and zero padding.
+  CHAR16 Name[OPPO_VENDOR_UNITS] = {0};
+  CONST VOID *Source = PcdGetPtr (PcdFirmwareVendor);
+  UINTN Bytes = PcdGetSize (PcdFirmwareVendor);
+  UINT32 Revision = PcdGet32 (PcdFirmwareRevision);
+  if (gST == NULL || gST->Hdr.Signature != EFI_SYSTEM_TABLE_SIGNATURE ||
+      gST->Hdr.HeaderSize != sizeof (*gST) || gST->FirmwareVendor != NULL ||
+      gST->FirmwareRevision != 0 || Revision == 0 || Source == NULL ||
+      Bytes < 2 * sizeof (CHAR16) || Bytes > sizeof (Name) || Bytes % sizeof (CHAR16))
+    return EFI_COMPROMISED_DATA;
+  CopyMem (Name, Source, Bytes);
+  if (!Name[0] || Name[Bytes / sizeof (CHAR16) - 1]) return EFI_COMPROMISED_DATA;
+  CHAR16 *Vendor = AllocateRuntimeCopyPool (sizeof (Name), Name);
+  if (Vendor == NULL) return EFI_OUT_OF_RESOURCES;
+  UINT32 Prior = gST->Hdr.CRC32;
+  gST->FirmwareVendor = Vendor;
+  gST->FirmwareRevision = Revision;
+  EFI_STATUS Status = RefreshSystemCrc ();
+  if (Status != EFI_SUCCESS) {
+    gST->FirmwareVendor = NULL;
+    gST->FirmwareRevision = 0;
+    gST->Hdr.CRC32 = Prior;
+    FreePool (Vendor);
+  }
+#ifdef OPPO_LINUX_AUDIT_LAB
+  else mPublishedVendor = Vendor;
+#endif
+  return Status;
+}
+
+#ifdef OPPO_LINUX_AUDIT_LAB
+BOOLEAN OppoAuditIdentity (EFI_SYSTEM_TABLE *St, CONST OPPO_AUDIT_STATE *State)
+{
+  if (!St || St != gST || !State || State->RuntimeCount > ARRAY_SIZE (State->Runtime) ||
+      St->Hdr.Signature != EFI_SYSTEM_TABLE_SIGNATURE || St->Hdr.HeaderSize != sizeof (*St) ||
+      !mPublishedVendor || St->FirmwareVendor != mPublishedVendor ||
+      St->FirmwareRevision != PcdGet32 (PcdFirmwareRevision)) return FALSE;
+
+  // Trust only our own allocation. Check the complete Linux read window
+  // against the validated runtime descriptors before dereferencing it.
+  UINT64 Address = (UINTN)mPublishedVendor;
+  BOOLEAN Covered = FALSE;
+  for (UINTN I = 0; I < State->RuntimeCount; ++I) {
+    UINT64 Base = State->Runtime[I].Base, Size = State->Runtime[I].Size;
+    if (State->Runtime[I].Type == EfiRuntimeServicesData && Base <= Address &&
+        Size <= MAX_UINT64 - Base && Size >= OPPO_VENDOR_BYTES &&
+        Address - Base <= Size - OPPO_VENDOR_BYTES) Covered = TRUE;
+  }
+  UINTN Bytes = PcdGetSize (PcdFirmwareVendor);
+  if (!Covered || Bytes > OPPO_VENDOR_BYTES ||
+      CompareMem (mPublishedVendor, PcdGetPtr (PcdFirmwareVendor), Bytes)) return FALSE;
+  for (UINTN I = Bytes; I < OPPO_VENDOR_BYTES; ++I)
+    if (((CONST UINT8 *)mPublishedVendor)[I]) return FALSE;
+
+  EFI_SYSTEM_TABLE Copy;
+  CopyMem (&Copy, St, sizeof (Copy));
+  Copy.Hdr.CRC32 = 0;
+  UINT32 Crc;
+  return gBS && gBS->CalculateCrc32 &&
+         gBS->CalculateCrc32 (&Copy, sizeof (Copy), &Crc) == EFI_SUCCESS && St->Hdr.CRC32 == Crc;
+}
+#endif
+
 STATIC BOOLEAN LabIdentityValid (VOID)
 {
 #ifdef OPPO_LINUX_AUDIT_LAB
-  STATIC CONST volatile CHAR8 AuditIdentity[] = "OPPO_BDS_LINUX_AUDIT_V1";
+  STATIC CONST volatile CHAR8 AuditIdentity[] = "OPPO_BDS_LINUX_AUDIT_V2";
   if (AuditIdentity[0] != 'O' || !FeaturePcdGet (PcdNativeLinuxTailLab)) return FALSE;
 #endif
 #if defined (OPPO_LINUX_SLOT_LAB)
@@ -217,7 +303,7 @@ STATIC VOID EFIAPI Entry (EFI_BDS_ARCH_PROTOCOL *This)
   EFI_STATUS ConsoleStatus = EFI_NOT_FOUND, HiiDatabase, HiiFont, HiiString;
   OPPO_TEXT_SETUP Text = {-1, -1, 0, 0, EFI_NOT_STARTED, EFI_NOT_STARTED};
   (VOID)This;
-  if (!LabIdentityValid ()) {
+  if (!LabIdentityValid () || PublishFirmwareIdentity () != EFI_SUCCESS) {
     gRT->ResetSystem (EfiResetCold, EFI_COMPROMISED_DATA, 0, NULL);
     for (;;) gBS->Stall (100000);
   }
@@ -268,8 +354,10 @@ STATIC VOID EFIAPI Entry (EFI_BDS_ARCH_PROTOCOL *This)
   HiiDatabase = ProbeProtocol (&gEfiHiiDatabaseProtocolGuid, "HII database");
   HiiFont = ProbeProtocol (&gEfiHiiFontProtocolGuid, "HII font");
   HiiString = ProbeProtocol (&gEfiHiiStringProtocolGuid, "HII string");
-  gST->Hdr.CRC32 = 0;
-  gBS->CalculateCrc32 (gST, gST->Hdr.HeaderSize, &gST->Hdr.CRC32);
+  if (RefreshSystemCrc () != EFI_SUCCESS) {
+    gRT->ResetSystem (EfiResetCold, EFI_COMPROMISED_DATA, 0, NULL);
+    for (;;) gBS->Stall (100000);
+  }
   if (FeaturePcdGet (PcdNativeRamSweepLab) || FeaturePcdGet (PcdNativeLinuxTailLab)) {
     VOID *Hob = GetFirstGuidHob (&gOppoRamSweepPlanGuid);
     CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan = NULL;

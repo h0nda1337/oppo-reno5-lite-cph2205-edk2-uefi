@@ -21,6 +21,7 @@
   AArch64/SecondaryEntry.S
 [Packages]
   MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
   OppoReno5LitePkg/OppoReno5LitePkg.dec
 [LibraryClasses]
   PrintLib
@@ -59,6 +60,9 @@
   gOppoSdDeviceGuid
   gEfiEndOfDxeEventGroupGuid
   gEfiEventReadyToBootGuid
+[FixedPcd]
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVendor
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareRevision
 [FeaturePcd]
   gOppoNativeTokenSpaceGuid.PcdNativeLinuxTailLab
   gOppoNativeTokenSpaceGuid.PcdNativeLinuxRamLab
