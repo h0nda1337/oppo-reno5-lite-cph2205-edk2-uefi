@@ -98,7 +98,7 @@ def boot(work, args, payload, probe, accepted):
     return check(report, accepted), screen, uart
 
 
-def setup(work, media, header, *, source=SOURCE):
+def setup(work, media, header, *, source=SOURCE, test_archive=None):
     ref = json.loads(REF.read_text())
     version = subprocess.check_output([v.QEMU, '--version'], text=True).splitlines()[0]
     require(version.startswith('QEMU emulator version 10.0.13 '), 'Expected QEMU 10.0.13')
@@ -114,7 +114,11 @@ def setup(work, media, header, *, source=SOURCE):
     fd = (v.OUT / 'audit-qemu-only.fd').read_bytes()
     v.check_virtual_entry(fd)
     hashes = dict(v.make_disk(work, media, 'audit'), synthetic_fdt=v.digest(original), qemu_only_fd=v.digest(fd))
-    require(hashes == ref['sha256'], 'Use the exact synthetic AUDIT build and media')
+    approved = ref['sha256'].copy()
+    if test_archive is not None:
+        require(source != SOURCE, 'The standard transaction control must use the original initrd')
+        approved['INITRD.GZ'] = v.digest(test_archive)
+    require(hashes == approved, 'Use the exact synthetic AUDIT build and media')
     (work / 'virtual.fd').write_bytes(fd)
     return ref, version, args, original, hashes
 

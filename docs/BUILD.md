@@ -774,6 +774,22 @@ python3 -B scripts/run_ram_late.py "$audit" .build/ram-virt/qemu-plugin.h \
 
 El [ejecutor](../scripts/run_ram_late.py) crea una copia temporal para QEMU y compila en `.build/OppoRamVirtLate` dentro del árbol de EDK2. El [cambio de prueba](../scripts/qemu-hardware/RamVirtLate.h) sólo existe en esa copia. Un selector al final del disco FAT virtual elige el control o uno de diez extremos predefinidos. Se comprueban las huellas de ambos archivos de arranque antes y después de la serie. No se crea una imagen Android ni se usa una tarjeta física. [Resultados](HARDWARE_VALIDATION.md#cambios-después-de-loadimage)
 
+### Asignación de 3,5 GiB en QEMU
+
+Usar el FD virtual de AUDIT v2 compilado arriba, la misma cabecera de QEMU 10.0.13 y el mismo `IMAGE` ARM64 de Debian. Se necesitan espacio para un invitado de 6 GiB, GCC y binutils para AArch64, libc estática para el invitado y `qemu-aarch64` además de `qemu-system-aarch64`.
+
+```bash
+python3 -B -m unittest discover -s scripts -p 'test_ram_load.py'
+for i in 1 2 3; do
+  python3 -B scripts/run_ram_load.py "$IMAGE" .build/ram-virt/qemu-plugin.h \
+    > ".build/ram-virt/load-$i.json" || exit 1
+done
+```
+
+El [ejecutor](../scripts/run_ram_load.py) ensaya los bucles del invitado con 6 146 cambios de un bit antes de crear el archivo de inicio temporal. Obtiene de ese ELF las direcciones de las dos instrucciones que se observan en TCG. La ejecución requiere al menos 256 MiB de margen sobre los 3,5 GiB antes de reservar y una correspondencia estable entre dirección virtual y física durante las cuatro pasadas. El proceso de prueba se limita a la máquina simulada. No se prepara un recovery ni un medio físico.
+
+Para comparar repeticiones, comprobar primero que coincidan las cuatro huellas de `inputs` y las huellas del observador y de la cabecera. Las listas libres y los intervalos que elija Linux pueden variar en cada arranque. [Resultados y límites](HARDWARE_VALIDATION.md#asignación-de-35-gib-tras-el-arranque)
+
 ## Ensayo de 30 tramos con aislamiento
 
 Se necesitan el árbol EDK2 indicado para RANK, el mismo `KERNEL` con stub EFI, GCC AArch64, Clang, las herramientas de AAVMF y QEMU, `pyelftools` y `dump.erofs` con soporte de `--cat`. En PC, `BACKUPS` contiene las imágenes originales, `CAPTURE` corresponde al recovery con traza completa y `VENDOR` es el archivo `vendor.img` de F.72. El [informe de referencia](../evidence/connectivity-modules-2026-12-15.json) contiene sólo metadatos agregados.

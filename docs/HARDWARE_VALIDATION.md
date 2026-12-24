@@ -849,6 +849,31 @@ Las páginas con accesos de datos después del quinto mapa varían entre arranqu
 
 **Compilación nativa v2 sin ejecutar en el OPPO.** El SHA-256 del FD fue `3f92476a986b54d7e608ad106da15bffbde80e1d8993f9d8dfc422046167010d`. La cota estática de pila de SEC sigue en 13 600 de 16 384 bytes. El inspector rechazó el FD nativo anterior y las tres imágenes virtuales. Las pruebas del BDS rechazaron cambios en cada uno de los 200 bytes del nombre y su relleno. [Reproducción y control histórico](BUILD.md#nombre-del-firmware-en-qemu)
 
+### Asignación de 3,5 GiB tras el arranque
+
+**24 de diciembre de 2026, solo QEMU.** Linux asignó 3 670 016 KiB anónimos a un [proceso de prueba](../scripts/qemu-hardware/virt-load.c) en tres arranques independientes. El proceso recibió **917 504 páginas físicas distintas** en cada arranque, con memoria baja y alta. Linux eligió las páginas. El programa sólo fijó la dirección virtual. En los tres casos se conservaron las cinco comprobaciones de AUDIT v2 y los 4 024 252 KiB de `MemTotal`. Las huellas del firmware, el árbol sintético, el kernel y el archivo de inicio coincidieron en las tres ejecuciones. Este archivo de inicio es exclusivo de la simulación.
+
+| Cuenta en KiB | [Prueba 1](../evidence/ram-load-1-2026-12-24.json) | [Prueba 2](../evidence/ram-load-2-2026-12-24.json) | [Prueba 3](../evidence/ram-load-3-2026-12-24.json) |
+| --- | ---: | ---: | ---: |
+| Por debajo de 4 GiB | 1 138 372 | 1 138 368 | 1 138 368 |
+| Desde 4 GiB | 2 531 644 | 2 531 648 | 2 531 648 |
+| Dentro de SLOT | 36 864 | 36 864 | 36 864 |
+| Dentro de los 256 MiB validados del segundo banco | 262 144 | 262 144 | 262 144 |
+| Dentro de las 31 franjas | 317 440 | 317 440 | 317 440 |
+| Dentro de los 96 MiB altos | 19 752 | 19 752 | 19 752 |
+| En los dos extremos de EDGE | 0 | 0 | 0 |
+| Listas libres antes de asignar | 4 003 096 | 4 003 000 | 4 002 996 |
+| Listas libres diez segundos después de liberar | 4 003 096 | 4 003 000 | 4 002 996 |
+
+Las dos primeras filas suman la asignación. Las cinco siguientes son subconjuntos. La prueba cubrió el **91,20 %** de `MemTotal`. En cada arranque `mincore` contó cero páginas residentes antes de escribir y las 917 504 después de cada pasada. `SwapTotal` permaneció en cero. Tras `munmap`, `mincore` devolvió `ENOMEM` para la ventana liberada.
+
+**Qué se verificó.** Los [bucles AArch64](../scripts/qemu-hardware/virt-load.S) escribieron una palabra de 64 bits derivada de cada dirección virtual, leyeron la ventana completa y repitieron el ciclo con el valor complementario. El [observador de TCG](../scripts/qemu-hardware/ram-load-watch.c) comprobó en cada arranque 939 524 096 escrituras y otras tantas lecturas. Exigió los valores previstos y una correspondencia física estable, sin páginas duplicadas. El [análisis por dirección](../scripts/ram_load_checks.py) cruzó la cobertura con el quinto mapa EFI. Encontró únicamente memoria convencional, del cargador o de los servicios de arranque. Entre esas páginas están los 64 MiB que antes de entregar el control contenían el disco FAT virtual, ya prescindible en Linux. El arranque utiliza un medio en RAM exclusivo de QEMU.
+
+**Por qué cambia `MemFree`.** En la primera prueba quedó 39 980 KiB por debajo del inicio al cabo de diez segundos. Las listas de bloques libres pasaron de 3 993 344 a 3 953 392 KiB y las de la CPU pasaron de 9 752 a 49 704 KiB. Esos dos cambios se compensan exactamente. La diferencia de 28 KiB con la caída de `MemFree` ya estaba en la primera lectura. Se sumaron los bloques por orden de [`buddyinfo`](https://github.com/torvalds/linux/blob/v6.12/mm/vmstat.c#L1437-L1452) y los recuentos por CPU de [`zoneinfo`](https://github.com/torvalds/linux/blob/v6.12/mm/vmstat.c#L1686-L1705). El [contador global](https://github.com/torvalds/linux/blob/v6.12/mm/show_mem.c#L69-L79) se consultó por separado. Las lecturas sucesivas de `procfs` pueden diferir durante una actualización de las listas. El verificador admite una diferencia combinada de hasta 1 MiB para este control.
+
+**Límites.** Se observan las dos instrucciones de acceso del proceso de prueba. Las zonas que el asignador dejó fuera no reciben crédito. Los resultados no miden DMA, otros consumidores, estabilidad prolongada ni el uso de estas páginas por el OPPO. [Reproducción](BUILD.md#asignación-de-35-gib-en-qemu)
+
+
 ### Zonas de ColorOS en el CPH2205
 
 **24 de diciembre de 2026, teléfono en ColorOS F.72.** Se obtuvieron tres lecturas filtradas de `/proc/zoneinfo` y `/proc/meminfo` durante una misma sesión de Android, sin reiniciar. Los recuentos de páginas presentes y gestionadas coincidieron entre las tres lecturas. La última confirmó el modo normal y las páginas de 4 KiB. La referencia del proyecto sigue siendo **5 746 096 KiB**. Esta vez se midieron **5 746 100 KiB**, una página más. [Contadores y cálculos](../evidence/coloros-zones-cph2205-2026-12-24.json) y [reproducción](BUILD.md#zonas-de-coloros-y-comparación-con-recovery-y-slot).

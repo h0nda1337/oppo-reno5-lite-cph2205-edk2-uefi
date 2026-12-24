@@ -39,6 +39,10 @@ def build_archive(work):
     init = work / 'init'
     subprocess.run(['aarch64-linux-gnu-gcc', '-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror',
                     '-static', 'scripts/qemu-hardware/virt-pages.c', '-o', str(init)], cwd=ROOT, check=True)
+    return pack_init(init)
+
+
+def pack_init(init):
     entries = [Entry(name, (i, 0o040755 if i > 1 else 0o100755, 0, 0, 2 if i > 1 else 1,
                             0, 0, 0, 0, 0, 0, 0, 0), b'' if i > 1 else init.read_bytes())
                for i, name in enumerate(('init', 'proc', 'sys', 'dev'), 1)]

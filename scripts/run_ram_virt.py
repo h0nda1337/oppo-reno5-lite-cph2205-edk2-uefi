@@ -116,12 +116,12 @@ def wait_report(guest, local, profile):
     return wait_payload(guest, local, FRAME, PIXELS, decode)
 
 
-def wait_payload(guest, local, address, size, decode):
+def wait_payload(guest, local, address, size, decode, *, timeout=180):
     """Poll only the virtual framebuffer and require a real guest reset."""
     path, raw, uart = local / 'qmp', local / 'pixels', local / 'serial'
     if not (0x76520000 <= address < address + size <= 0x76520000 + STRIDE * 2400):
         raise ValueError('Outside simulated display')
-    deadline = time.monotonic() + 180
+    deadline = time.monotonic() + timeout
     with socket.socket(socket.AF_UNIX) as sock:
         sock.settimeout(12)
         while not path.is_socket():

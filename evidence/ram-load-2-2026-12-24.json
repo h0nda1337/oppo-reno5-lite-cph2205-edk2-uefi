@@ -1,0 +1,215 @@
+{
+  "scope": "QEMU only. Anonymous user allocation in a custom Linux PID 1, one CPU online.",
+  "limits": "A single synthetic boot. Counts may vary. Not hardware, DMA, or a full memory test.",
+  "qemu": "QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)",
+  "inputs": {
+    "LINUX.EFI": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+    "INITRD.GZ": "50ce27cddd5d75616160d4a983f62a6f85df63d289887a7b6e71f56b9cc74d99",
+    "synthetic_fdt": "6b541d2ec82fb2288fa1bf60fc4f30d6eb8bc566968404105f518f8238f89b86",
+    "qemu_only_fd": "4421afda75cf733d9921b9025dda4f04b2d4f42309e36bcb1ea5675aafc62084"
+  },
+  "plugin_header_sha256": "ceca12f3ba448340b38223617b1c66d7b92e0e0d78687d1e108c42287542836e",
+  "observer_source_sha256": "47b144f294bcb7be6178aa8a592c85f1816c6f7aaf0ef7482f8c985327251a66",
+  "guest_reset": true,
+  "same_five_stage_accounting": true,
+  "guest": {
+    "allocated_kib": 3670016,
+    "resident_pages_each_pass": 917504,
+    "completed_patterns": 2,
+    "initial_free_lists_kib": 4003000,
+    "final_free_lists_kib": 4003000,
+    "before_minus_after_kib": 0,
+    "counters_kib": {
+      "before": {
+        "total": 4024252,
+        "free": 3992652,
+        "available": 3916168,
+        "anonymous": 936,
+        "tables": 24,
+        "swap": 0,
+        "cma": 65536,
+        "free_cma": 64000,
+        "per_cpu": 10372,
+        "buddy": 3992628
+      },
+      "filled": {
+        "total": 4024252,
+        "free": 300072,
+        "available": 223596,
+        "anonymous": 3670968,
+        "tables": 7248,
+        "swap": 0,
+        "cma": 65536,
+        "free_cma": 64000,
+        "per_cpu": 25728,
+        "buddy": 300072
+      },
+      "verified": {
+        "total": 4024252,
+        "free": 300072,
+        "available": 223596,
+        "anonymous": 3670968,
+        "tables": 7248,
+        "swap": 0,
+        "cma": 65536,
+        "free_cma": 64000,
+        "per_cpu": 25728,
+        "buddy": 300072
+      },
+      "released": {
+        "total": 4024252,
+        "free": 3952616,
+        "available": 3876140,
+        "anonymous": 972,
+        "tables": 72,
+        "swap": 0,
+        "cma": 65536,
+        "free_cma": 64000,
+        "per_cpu": 43128,
+        "buddy": 3952672
+      },
+      "after_1s": {
+        "total": 4024252,
+        "free": 3952672,
+        "available": 3876196,
+        "anonymous": 952,
+        "tables": 64,
+        "swap": 0,
+        "cma": 65536,
+        "free_cma": 64000,
+        "per_cpu": 50328,
+        "buddy": 3952672
+      },
+      "after_2s": {
+        "total": 4024252,
+        "free": 3952672,
+        "available": 3876196,
+        "anonymous": 952,
+        "tables": 64,
+        "swap": 0,
+        "cma": 65536,
+        "free_cma": 64000,
+        "per_cpu": 50328,
+        "buddy": 3952672
+      },
+      "after_3s": {
+        "total": 4024252,
+        "free": 3952672,
+        "available": 3876196,
+        "anonymous": 952,
+        "tables": 64,
+        "swap": 0,
+        "cma": 65536,
+        "free_cma": 64000,
+        "per_cpu": 50328,
+        "buddy": 3952672
+      },
+      "after_4s": {
+        "total": 4024252,
+        "free": 3952672,
+        "available": 3876196,
+        "anonymous": 952,
+        "tables": 64,
+        "swap": 0,
+        "cma": 65536,
+        "free_cma": 64000,
+        "per_cpu": 50328,
+        "buddy": 3952672
+      },
+      "after_5s": {
+        "total": 4024252,
+        "free": 3952672,
+        "available": 3876196,
+        "anonymous": 952,
+        "tables": 64,
+        "swap": 0,
+        "cma": 65536,
+        "free_cma": 64000,
+        "per_cpu": 50328,
+        "buddy": 3952672
+      },
+      "after_6s": {
+        "total": 4024252,
+        "free": 3952672,
+        "available": 3876196,
+        "anonymous": 952,
+        "tables": 64,
+        "swap": 0,
+        "cma": 65536,
+        "free_cma": 64000,
+        "per_cpu": 50328,
+        "buddy": 3952672
+      },
+      "after_7s": {
+        "total": 4024252,
+        "free": 3952672,
+        "available": 3876196,
+        "anonymous": 952,
+        "tables": 64,
+        "swap": 0,
+        "cma": 65536,
+        "free_cma": 64000,
+        "per_cpu": 50328,
+        "buddy": 3952672
+      },
+      "after_8s": {
+        "total": 4024252,
+        "free": 3952672,
+        "available": 3876196,
+        "anonymous": 952,
+        "tables": 64,
+        "swap": 0,
+        "cma": 65536,
+        "free_cma": 64000,
+        "per_cpu": 50328,
+        "buddy": 3952672
+      },
+      "after_9s": {
+        "total": 4024252,
+        "free": 3952672,
+        "available": 3876196,
+        "anonymous": 952,
+        "tables": 64,
+        "swap": 0,
+        "cma": 65536,
+        "free_cma": 64000,
+        "per_cpu": 50328,
+        "buddy": 3952672
+      },
+      "after_10s": {
+        "total": 4024252,
+        "free": 3952672,
+        "available": 3876196,
+        "anonymous": 952,
+        "tables": 64,
+        "swap": 0,
+        "cma": 65536,
+        "free_cma": 64000,
+        "per_cpu": 50328,
+        "buddy": 3952672
+      }
+    }
+  },
+  "cpu": {
+    "distinct_dram_pages": 917504,
+    "stores": 939524096,
+    "loads": 939524096,
+    "below_4g_kib": 1138368,
+    "above_4g_kib": 2531648,
+    "pre_start_efi_kib": {
+      "loader_code": 0,
+      "loader_data": 65536,
+      "boot_code": 2716,
+      "boot_data": 1228,
+      "conventional": 3600536
+    },
+    "previously_held_kib": {
+      "slot": 36864,
+      "rank": 262144,
+      "gap": 19752,
+      "edge_low": 0,
+      "edge_high": 0
+    },
+    "tail_kib": 317440
+  }
+}
