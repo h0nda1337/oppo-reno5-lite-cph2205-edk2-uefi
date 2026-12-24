@@ -1,0 +1,40 @@
+{
+  "scope": "Archived factory-kernel messages. Two failed Android starts and a recovery segment. No live EDK2 status or event attribution.",
+  "checked_kernel_markers": 6,
+  "runtime_trees": 2,
+  "regions": 32,
+  "domains": 16,
+  "recovery": {
+    "boot_mode": 2,
+    "irq_reports": 1,
+    "same_words_in_worker": true,
+    "service_before_irq": true,
+    "irq_before_ap_message": true
+  },
+  "android": [
+    {
+      "boot_mode": 0,
+      "irq_reports": 1,
+      "same_words_in_worker": true,
+      "service_before_irq": true,
+      "irq_before_ap_message": true,
+      "service_to_irq_us": 125046,
+      "probe_to_irq_us": 60,
+      "irq_to_ap_message_us": 924091
+    },
+    {
+      "boot_mode": 0,
+      "irq_reports": 1,
+      "same_words_in_worker": true,
+      "service_before_irq": true,
+      "irq_before_ap_message": true,
+      "service_to_irq_us": 129709,
+      "probe_to_irq_us": 60,
+      "irq_to_ap_message_us": 899075
+    }
+  ],
+  "same_three_words_across_logs": true,
+  "owner_identified": false,
+  "dma_quiescence_proved": false,
+  "added_kib": 0
+}

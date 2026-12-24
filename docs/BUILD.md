@@ -489,6 +489,21 @@ done
 python3 -B -m unittest discover -s scripts -p 'test_linux_edges.py'
 ```
 
+## Duración de los búferes y orden de los avisos de EMI
+
+Usar las capturas del apartado [Propietarios de RAM baja y servicio de SSPM](#propietarios-de-ram-baja-y-servicio-de-sspm). Los dos analizadores comparan archivos privados con el kernel original. Las pruebas unitarias de geometría, orden y rechazo de registros incompletos solo requieren el repositorio público.
+
+```sh
+python3 -B scripts/inspect_lk_buffers.py "$BACKUPS" "$CAPTURE" "$COMPACT" "$LK_LOG" | \
+  diff -u evidence/lk-buffers-2026-12-24.json -
+python3 -B scripts/inspect_emi_timeline.py "$BACKUPS" "$CAPTURE" "$COMPACT" "$LK_LOG" "$LOG_A" "$LOG_B" | \
+  diff -u evidence/emi-timeline-2026-12-24.json -
+python3 -B -m unittest discover -s scripts -p 'test_lk_buffers.py'
+python3 -B -m unittest discover -s scripts -p 'test_emi_timeline.py'
+```
+
+Los [dos búferes](HARDWARE_VALIDATION.md#dos-búferes-devueltos-por-lk) y el [orden de los mensajes de EMI](HARDWARE_VALIDATION.md#orden-de-los-avisos-de-emi) se estudian de forma independiente. No se autoriza RAM adicional ni se programa el controlador.
+
 ## Ensayo de los dos límites con EDGE
 
 Este perfil usa el mismo kernel ARM64 con stub EFI de RANK. Mantener desactivado el ensayo de los 30 tramos. Las rutas del firmware y del medio son exclusivas de EDGE. Para reproducir en PC, definir las variables del apartado anterior y ejecutar lo siguiente desde la raíz del proyecto.

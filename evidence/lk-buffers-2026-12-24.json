@@ -1,0 +1,47 @@
+{
+  "scope": "PC only. Two separate stock-kernel recovery snapshots and an independent SLOT measurement. Log sequences may repeat. Neither LK release nor a replay proves current DMA state.",
+  "lk_release_to_transfer_ticks": [
+    50,
+    51
+  ],
+  "original_buffers_kib": 196608,
+  "initrd_bytes": [
+    332556,
+    333533
+  ],
+  "trace": {
+    "envelope_reserve_seq": 7,
+    "payload_reserve_seq": 9,
+    "payload_free_seq": 1383,
+    "covered_kib": 328,
+    "complete_pages_kib": 324,
+    "scratch_interactions": 0
+  },
+  "historical_top_down": {
+    "orders": 720,
+    "distinct": 2,
+    "orders_matching_trace": 360,
+    "intersections": 0
+  },
+  "independent_requests": {
+    "by_buffer_kib": {
+      "scratch_addr_mb": 131072,
+      "ramdisk_addr_mb": 65208
+    },
+    "historical_remainder_kib": 196280,
+    "radio_union_kib": 73728,
+    "outside_radio_union_kib": 122552,
+    "reachable_kib": {
+      "ADSP": 196280,
+      "CONN": 49152,
+      "SCP": 43008,
+      "SSMR": 192184,
+      "SSPM": 196280,
+      "WiFi": 73728
+    },
+    "outside_all_request_envelopes_kib": 0
+  },
+  "slot_to_four_gib_kib": 170052,
+  "minimum_remaining_if_radio_envelope_excluded_kib": 47500,
+  "admitted_kib": 0
+}

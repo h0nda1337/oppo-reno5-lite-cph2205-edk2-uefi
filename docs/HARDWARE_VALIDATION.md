@@ -697,6 +697,25 @@ El 24 de diciembre de 2026 Linux arrancó en el OPPO con el [perfil SLOT](https:
 
 La escritura del recovery F.72 recibió confirmación de Fastboot. El anfitrión verificó la vuelta a ColorOS, retiró ambos archivos y comprobó la huella del cargador previo de la microSD. No hubo lectura posterior de la partición recovery. [Comprobación de la transcripción](BUILD.md#ensayo-del-espacio-de-la-imagen-con-slot)
 
+### Dos búferes devueltos por LK
+
+Los [dos arranques de recovery con el kernel original](../evidence/lk-buffers-2026-12-24.json) identifican el espacio de trabajo de 128 MiB y el del ramdisk de 64 MiB. Solo la primera captura se asocia con el registro de LK. En dos secuencias completas que podrían estar repetidas, LK asignó los dos búferes antes de descomprimir el kernel y los devolvió antes de la comprobación final. El destino de la imagen de Linux y el del ramdisk coinciden con el registro de entrega.
+
+Los archivos iniciales de 332 556 y 333 533 bytes de las dos capturas ocupan los mismos **328 KiB** una vez redondeados a páginas. En la segunda captura, `memblock` reservó esas páginas antes de las seis solicitudes dinámicas. La liberación de las páginas completas del ramdisk llegó después, en el evento 1 383, y aportó 324 KiB. Por tanto, devolver un búfer en LK no acredita que todas sus páginas estén libres al entrar en el kernel.
+
+| Tramo de LK con fin exclusivo | Tamaño (KiB) | Tras excluir las páginas del ramdisk (KiB) |
+| --- | ---: | ---: |
+| `48c00000–50c00000` | 131 072 | 131 072 |
+| `51c00000–55c00000` | 65 536 | 65 208 |
+| Total | 196 608 | 196 280 |
+
+El análisis da dos respuestas a preguntas diferentes.
+
+* **Qué pasa con la política descendente del kernel original.** Los 720 órdenes de las seis solicitudes se ensayaron dejando disponibles los dos tramos salvo los 328 KiB. Los 720 evitaron los dos búferes. Hubo dos distribuciones y 360 órdenes coincidieron con las seis ubicaciones de la traza.
+* **Qué permite la geometría si se desconoce la política.** Al enumerar los inicios válidos con las exclusiones fijas `no-map`, tanto SSPM como ADSP pueden alcanzar por separado los 196 280 KiB. Es el conjunto de ubicaciones posibles de cada petición, no el tamaño de la petición ni una observación de acceso. La unión de los intervalos posibles de Wi-Fi y CONN cubre 73 728 KiB. Quedarían como máximo 122 552 KiB fuera de esa unión, todavía sujetos a los demás propietarios.
+
+Entre SLOT y 4 GiB útiles hay **170 052 KiB**. Incluso si las páginas fuera de la unión de radio fueran utilizables sin coste adicional, faltarían 47 500 KiB para ese hito. Los búferes siguen excluidos. Ninguna de estas reconstrucciones demuestra la ausencia de DMA en otra entrega. [Reproducción en PC](BUILD.md#duración-de-los-búferes-y-orden-de-los-avisos-de-emi)
+
 ### Solicitudes que alcanzan los ocho intervalos bajos
 
 El [análisis de las ocho regiones](../evidence/low-owners-2026-12-24.json) usa la captura privada de recovery y coteja las longitudes con la [lectura de SEC](#aislamiento-medido-en-el-cph2205). Los 508 KiB ya verificados en `0x7fa41000` quedan fuera de este cálculo. Ninguna de las seis ubicaciones observadas en el recovery de diciembre se solapaba con los 564 800 KiB pendientes. Para evaluar otras ubicaciones, el análisis solo considera barreras las reservas fijas `no-map`. Un búfer temporal de LK se puede devolver antes de la asignación.
@@ -721,6 +740,22 @@ El [contraste de tres secuencias históricas](../evidence/sspm-service-2026-12-2
 La [configuración de esta familia de controladores](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/sspm/sspm_define.h#L19-L22) activa el servicio de plataforma. El [controlador para MT6779](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/sspm/sspm_mt6779.c#L60-L95) anuncia el servicio después de la inicialización de plataforma. La [rutina de inicialización](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/sspm/sspm_plt.c#L85-L156) envía la base y el tamaño del primer bloque y exige una respuesta distinta de cero. La [tabla de la imagen de fábrica](#tabla-de-memoria-compartida-de-sspm) asigna 1 048 832 bytes a ese bloque.
 
 Los mensajes concuerdan con una inicialización satisfactoria. No muestran la respuesta cruda ni la dirección comunicada. En el perfil con `CONFIG_MTK_EMI=y` y sin `CONFIG_MTK_EMI_LEGACY`, la [ruta de la región compartida](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/sspm/sspm_reservedmem.c#L165-L171) y la [aplicación posterior de la protección](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/sspm/sspm_emi_mpu.c#L32-L63) son pasos distintos. La señal de servicio listo precede a ambos. Queda por demostrar el estado del acceso a DRAM antes del controlador y en la entrega nativa. El análisis solo lee archivos en la PC. [Reproducción](BUILD.md#propietarios-de-ram-baja-y-servicio-de-sspm)
+
+### Orden de los avisos de EMI
+
+El [análisis histórico de EMI](../evidence/emi-timeline-2026-12-24.json) contrasta el FDT original, dos árboles de recovery, seis marcadores del kernel F.72 y los tres registros históricos de [inicio de SSPM](#inicio-del-servicio-de-sspm). Los árboles de recovery añaden los dos límites de DRAM y los datos de los dos bancos. El analizador comprueba el enlace de la unidad de protección al controlador central, los tres desplazamientos del registro de diagnóstico, los 32 identificadores de región y los 16 dominios. Solo trabaja con archivos, sin acceder a registros del OPPO.
+
+En cada secuencia se ve un aviso de la interrupción de protección de memoria, seguido de un informe de trabajo diferido con las mismas tres palabras. Se cuenta un aviso por secuencia. Las tres secuencias muestran los mismos valores. El registro de recovery permite ordenar los mensajes. Los dos arranques de Android, que fallaron después, permiten además calcular tiempos.
+
+| Entre mensajes del kernel | Android A (µs) | Android B (µs) |
+| --- | ---: | ---: |
+| Servicio de SSPM listo → aviso de EMI | 125 046 | 129 709 |
+| Entrada en el controlador de EMI → aviso | 60 | 60 |
+| Aviso → anuncio de configuración de la región del procesador de aplicaciones | 924 091 | 899 075 |
+
+En el [controlador de OPPO](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/memory/mediatek/emimpu.c#L298-L375) la rutina de interrupción lee las palabras descritas en el FDT y prepara un informe. La [inicialización del controlador](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/memory/mediatek/emimpu.c#L586-L622) prepara la región del procesador de aplicaciones y solicita la interrupción. El [aviso de configuración posterior](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/memory/mediatek/emimpu.c#L637-L676) se emite antes de comprobar que la estructura está disponible y de solicitar la protección. El texto por sí solo no confirma que la operación terminara.
+
+Los tiempos corresponden al registro de mensajes. Se desconoce cuándo se originó la condición, qué dispositivo la causó y si afectó a alguno de los búferes. Esta evidencia procede del kernel original en arranques anteriores, sin ningún incidente atribuido a EDGE o SLOT. Las exclusiones se mantienen.
 
 ### Límite con SSMR reservado
 
