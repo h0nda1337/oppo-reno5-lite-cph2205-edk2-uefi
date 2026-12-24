@@ -108,7 +108,7 @@ def efi_map(log, shape, pre_start):
                                                 runtime_kib=KIB(runtime), tables_kib=KIB(acpi))
 
 
-def linux_counts(log, info, length):
+def linux_counts(log, info, length, *, expected_cma=65536):
     available, present, boot, cma = map(int, once(
         r'Memory: (\d+)K/(\d+)K available \([^\n]+, (\d+)K reserved, (\d+)K cma-reserved\)$', log))
     mem = int(once(r'^MemTotal: +(\d+) kB$', info))
@@ -117,7 +117,7 @@ def linux_counts(log, info, length):
     # The first numerator is nr_free_pages(), not totalram_pages().
     require(0 < available <= present - boot - cma, 'Impossible early free page count')
     require(present - boot + rd + init == mem, 'Unbalanced final RAM count')
-    require(cma == int(once(r'^CmaTotal: +(\d+) kB$', info)) == 65536, 'Unexpected CMA')
+    require(cma == int(once(r'^CmaTotal: +(\d+) kB$', info)) == expected_cma, 'Unexpected CMA')
     require(rd == length // PAGE * 4, 'Unexpected initrd release')
     return dict(present_kib=present, boot_reserved_kib=boot,
                 cma_kib=cma, initrd_freed_kib=rd, init_freed_kib=init, memtotal_kib=mem)

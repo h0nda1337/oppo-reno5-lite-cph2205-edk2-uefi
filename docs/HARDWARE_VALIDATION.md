@@ -900,6 +900,35 @@ En la franja alta de 96 MiB, el código del kernel ocupó 29 888 KiB, los datos 
 
 Los 500 KiB gestionados en los dos extremos quedaron fuera de la asignación del proceso. El efecto neto de EDGE se mide comparando arranques completos, pues al añadir una región pueden trasladarse reservas que antes ocupaban otras páginas. La prueba con datos de proceso comprueba únicamente las direcciones que eligió Linux en cada simulación. Al cabo de diez segundos de la liberación, la diferencia entre las listas libres iniciales y finales fue de 4 KiB en cada arranque. Estos resultados no establecen qué páginas puede usar el teléfono ni demuestran aislamiento de DMA.
 
+### Presupuesto de RAM con Linux directo
+
+**24 de diciembre de 2026, simulación en QEMU.** Para medir cuánto cuesta cada geometría, Linux arrancó directamente con un árbol de dispositivo de `virt`, ocho CPU descritas y una en línea. Se mantuvieron las ventanas sin mapeo, las regiones runtime observadas en el ensayo virtual y un coste de 12 KiB para las tablas y el mapa de EFI. Para poder repetir las cinco configuraciones, se situaron esos 12 KiB en páginas comunes a las cinco. Aquí no se ejecutaron LK, EDK2 ni el cargador EFI. [Informe agregado](../evidence/ram-budget-model-2026-12-24.json) · [Reproducción](BUILD.md#presupuesto-de-ram-con-linux-directo)
+
+| Perfil | `MemTotal` físico en KiB | Linux directo en KiB | Aumento sobre el anterior en ambos |
+|---|---:|---:|---:|
+| TAIL | 3 617 740 | 3 617 672 | — |
+| HIGH | 3 713 804 | 3 713 736 | 96 064 KiB |
+| RANK | 3 971 340 | 3 971 272 | 257 536 KiB |
+| EDGE | 3 987 460 | 3 987 392 | 16 120 KiB |
+| SLOT | 4 024 252 | 4 024 184 | 36 792 KiB |
+
+El total de páginas presentes coincidió en los cinco casos. La diferencia observada en `MemTotal` fue de 68 KiB en cada uno. Se dejan las cifras virtuales en bruto, sin extrapolar esa diferencia a una configuración nueva.
+
+| Hipótesis independiente a partir de SLOT | `MemTotal` virtual en KiB | Ganancia virtual en MiB |
+|---|---:|---:|
+| Dos buffers de LK fuera de la envolvente de 328 KiB | 4 213 936 | 185,30 |
+| Conjunto temporal que incluye ambos buffers | 4 237 020 | 207,85 |
+| Ocho zonas bajas | 4 575 588 | 538,48 |
+| Franja inferior una vez excluidos los huecos fijos | 4 524 352 | 488,45 |
+| Treinta prefijos con sus guardas excluidas | 4 200 080 | 171,77 |
+| Segundo conjunto CMA de 400 MiB altos | 4 428 888 | 395,22 |
+| Todas las zonas candidatas salvo los 30 prefijos, con ambas áreas CMA | 5 705 600 | 1 642,01 |
+| Todas las zonas candidatas, incluso los prefijos y sus guardas, con ambas áreas CMA | 5 889 564 | 1 821,66 |
+
+Las filas se solapan y cambia el coste del kernel. Por ejemplo, al habilitar en la simulación los prefijos con guarda sobre SLOT, las tablas de caché de nombres e inodos crecieron de 6 a 12 MiB. Ese aumento coincide con la diferencia de 6 MiB respecto a la [ganancia de 182 040 KiB con AAVMF](../evidence/linux-prefix-qemu-2026-12-15.json). En el escenario combinado que excluye los 30 prefijos aún faltan 40 496 KiB para la referencia de 5 746 096 KiB de ColorOS. Es una comparación con esta configuración de Linux, sin valor de límite general para otro kernel. El diagnóstico de aislamiento del OPPO sigue bloqueando los prefijos. Las demás zonas conservan sus restricciones de propiedad y uso.
+
+**Control de CMA.** En tres arranques negativos, `cma=400M@0x1a6000000` superó el límite de 4 GiB observado en la máquina virtual, Linux rechazó la petición y `CmaTotal` quedó a cero. En sus tres pares positivos se solicitó una zona baja de 64 MiB y se describió otra reutilizable de 400 MiB con `shared-dma-pool`. En los tres casos se contabilizaron 475 136 KiB de CMA y se localizaron los dos intervalos exactos entre las páginas gestionadas. El par sin prefijos dio el mismo `MemTotal` con las dos políticas. En el par sobre SLOT se observaron 6 MiB de diferencia en las tablas de caché y en el par que incluye todos los prefijos se contabilizó una página adicional retenida en el extremo alto. El total de RAM por sí solo no permite reconocer el rechazo. Véanse el [límite de DMA en ARM64](https://github.com/torvalds/linux/blob/v6.12/arch/arm64/mm/init.c#L323-L325), la [validación de la región](https://github.com/torvalds/linux/blob/v6.12/mm/cma.c#L280-L290) y la [inicialización desde el árbol](https://github.com/torvalds/linux/blob/v6.12/kernel/dma/contiguous.c#L427-L466).
+
 ### Zonas de ColorOS en el CPH2205
 
 **24 de diciembre de 2026, teléfono en ColorOS F.72.** Se obtuvieron tres lecturas filtradas de `/proc/zoneinfo` y `/proc/meminfo` durante una misma sesión de Android, sin reiniciar. Los recuentos de páginas presentes y gestionadas coincidieron entre las tres lecturas. La última confirmó el modo normal y las páginas de 4 KiB. La referencia del proyecto sigue siendo **5 746 096 KiB**. Esta vez se midieron **5 746 100 KiB**, una página más. [Contadores y cálculos](../evidence/coloros-zones-cph2205-2026-12-24.json) y [reproducción](BUILD.md#zonas-de-coloros-y-comparación-con-recovery-y-slot).

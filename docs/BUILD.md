@@ -828,6 +828,21 @@ El [ejecutor](../scripts/run_ram_pfns.py) exige las huellas de ambos FD virtuale
 
 El programa de inicio sólo lee los metadatos de su propia asignación y los indicadores de las páginas en el invitado. La cobertura de las instrucciones de escritura y lectura se obtiene por separado desde TCG. Se eliminan los registros intermedios al cerrar la carpeta temporal de cada ejecución. Se conservan las cantidades agregadas. [Recuentos y límites](HARDWARE_VALIDATION.md#orden-y-uso-de-las-páginas-en-linux)
 
+## Presupuesto de RAM con Linux directo
+
+Se necesitan el mismo `IMAGE` de Debian ARM64, `qemu-system-aarch64`, `fdtput`, las herramientas cruzadas de GNU y la biblioteca C estática. El ejecutor trabaja sin disco, red ni teléfono. La opción `--jobs 2` ejecuta hasta dos invitados a la vez. Se puede omitir para ejecutarlos en serie.
+
+```bash
+mkdir -p .build/ram-virt
+python3 -B scripts/run_ram_budget.py "$IMAGE" --jobs 2 > .build/ram-virt/budget.json
+python3 -B -m unittest discover -s scripts -p 'test_ram_budget_model.py'
+cmp .build/ram-virt/budget.json evidence/ram-budget-model-2026-12-24.json
+```
+
+La comparación binaria exige el mismo entorno de compilación y la misma versión de QEMU. Primero se valida la huella del kernel de SLOT. Después, el [cargador de QEMU](https://qemu-project.gitlab.io/qemu/system/generic-loader.html) coloca una [entrada propia](../scripts/qemu-hardware/virt-budget.S) de 48 bytes, el árbol, el archivo de inicio y el kernel en memoria virtual. Se respeta el [protocolo de entrada de Linux ARM64](https://docs.kernel.org/6.12/arch/arm64/booting.html). Se comprueba el árbol completo después de modificar sus propiedades. El proceso inicial exige la máquina `linux,dummy-virt`, una marca del ensayo, páginas de 4 KiB y la versión indicada del kernel.
+
+El [generador](../scripts/ram_budget_shapes.py) construye 18 geometrías o políticas a partir de los intervalos publicados. El [verificador](../scripts/ram_budget_checks.py) compara las regiones de `memblock` con los estados de las 1 572 864 páginas, exige las reservas CMA solicitadas o el rechazo previsto y compara cada cambio entre TAIL y SLOT con las cinco transcripciones físicas. Cada ejecución debe terminar con un reinicio del invitado observado por QMP. [Resultados y límites](HARDWARE_VALIDATION.md#presupuesto-de-ram-con-linux-directo)
+
 ## Ensayo de 30 tramos con aislamiento
 
 Se necesitan el árbol EDK2 indicado para RANK, el mismo `KERNEL` con stub EFI, GCC AArch64, Clang, las herramientas de AAVMF y QEMU, `pyelftools` y `dump.erofs` con soporte de `--cat`. En PC, `BACKUPS` contiene las imágenes originales, `CAPTURE` corresponde al recovery con traza completa y `VENDOR` es el archivo `vendor.img` de F.72. El [informe de referencia](../evidence/connectivity-modules-2026-12-15.json) contiene sólo metadatos agregados.

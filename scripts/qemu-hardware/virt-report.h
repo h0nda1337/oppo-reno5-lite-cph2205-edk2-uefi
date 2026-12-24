@@ -23,6 +23,7 @@
 #define FB_AT (4352 * 1200)
 #define MAX_LEN (2U << 20)
 #define FLAGS (MS_NOSUID | MS_NOEXEC | MS_RDONLY | MS_NODEV)
+#ifndef OPPO_VIRT_SERIAL_ONLY
 static char output[MAX_LEN];
 
 /* Fail closed before memory checks or framebuffer access on a different platform. */
@@ -99,5 +100,6 @@ done:
     close(fd);
     return result;
 }
+#endif
 
 #endif
