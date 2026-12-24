@@ -6,6 +6,9 @@
 #include <Protocol/LoadedImage.h>
 #include <OppoLinuxRamBoot.h>
 #include <OppoRamPageLab.h>
+#ifdef OPPO_LINUX_AUDIT_LAB
+#include "RamAudit.h"
+#endif
 #include <Protocol/OppoSdStatus.h>
 #include <Guid/EventGroup.h>
 #include <Library/BaseMemoryLib.h>
@@ -133,6 +136,12 @@ STATIC VOID BootFromSd (EFI_HANDLE Parent, EFI_HANDLE Medium)
   }
   // Let the firmware load from the SD filesystem so its security policy and
   // the loaded image's device/path identity remain effective. No memory blob.
+#ifdef OPPO_LINUX_AUDIT_LAB
+  UINT64 At;
+  EFI_LOADED_IMAGE_PROTOCOL *AuditImage = NULL;
+  STATIC CHAR16 AuditCommand[640];
+  if (OppoAuditStage (gST, 4, &At)) { FreePool (Path); return; }
+#endif
   Status = gBS->LoadImage (FALSE, Parent, Path, NULL, 0, &Child);
   FreePool (Path);
   Flow.Stage = OPPO_BOOT_LOAD_RETURNED; Flow.LoadStatus = Status;
@@ -161,6 +170,9 @@ STATIC VOID BootFromSd (EFI_HANDLE Parent, EFI_HANDLE Medium)
       gBS->UnloadImage (Child);
       return;
     }
+#ifdef OPPO_LINUX_AUDIT_LAB
+    AuditImage = Loaded;
+#endif
     Loaded->LoadOptions = FeaturePcdGet (PcdNativeLinuxTailLab) ? TailOptions : Options;
     Loaded->LoadOptionsSize = FeaturePcdGet (PcdNativeLinuxTailLab) ? sizeof (TailOptions) : sizeof (Options);
   }
@@ -180,6 +192,18 @@ STATIC VOID BootFromSd (EFI_HANDLE Parent, EFI_HANDLE Medium)
     }
     DEBUG ((DEBUG_INFO, "LINUX HIGH RELEASED %Lu KiB AFTER LOADIMAGE\n", OPPO_HIGH_GAP_SIZE / 1024));
   }
+#endif
+#ifdef OPPO_LINUX_AUDIT_LAB
+  if (!AuditImage || OppoAuditStage (gST, 5, &At) ||
+      !OppoAuditReceipt (AuditCommand, sizeof (AuditCommand), AuditImage->LoadOptions)) {
+    DEBUG ((DEBUG_ERROR, "RAM AUDIT INCOMPLETE BEFORE STARTIMAGE\n"));
+    gBS->UnloadImage (Child);
+    return;
+  }
+  UINT32 Length = 0;
+  while (AuditCommand[Length]) ++Length;
+  AuditImage->LoadOptions = AuditCommand;
+  AuditImage->LoadOptionsSize = (Length + 1) * sizeof (CHAR16);
 #endif
   Flow.Stage = OPPO_BOOT_START_ACTIVE;
   OppoDebugRecordBootFlow (&Flow);

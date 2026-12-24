@@ -1,6 +1,19 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
 #ifndef LINUX_EFI_MAP_H
 #define LINUX_EFI_MAP_H
+#ifdef HAVE_AUDIT_REPORT
+struct linux_audit {
+    unsigned int resources, allocations, gcd, probes, before, final, count;
+    unsigned long long rsdp, map_kib;
+    struct {
+        unsigned long long base, bytes;
+        unsigned int type;
+    } runtime[32];
+};
+
+int parse_linux_audit(int argc, char **argv, struct linux_audit *receipt);
+#endif
+
 #ifdef HAVE_TYPES_REPORT
 /* All amounts are KiB. Flags describe differences from the board profile,
    not permissions to add memory. Only the Linux debug log supplies addresses. */
@@ -18,6 +31,9 @@ struct linux_map_types {
 #endif
 
 struct linux_efi_kib {
+#ifdef HAVE_AUDIT_REPORT
+    struct linux_audit audit;
+#endif
 #ifdef HAVE_TYPES_REPORT
     struct linux_map_types types;
 #endif

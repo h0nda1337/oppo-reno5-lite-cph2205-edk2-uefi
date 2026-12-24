@@ -61,7 +61,9 @@ int main(int argc, char **argv)
 #ifdef HAVE_RAM_ACCOUNTING
     tails |= argc == 2 && !strcmp(argv[1], "ram-high");
 #ifdef HAVE_RANK_REPORT
-#if defined(HAVE_SLOT_REPORT)
+#if defined(HAVE_AUDIT_REPORT)
+    int rank_report = 1;
+#elif defined(HAVE_SLOT_REPORT)
     int rank_report = argc == 2 && !strcmp(argv[1], "ram-slot");
 #elif defined(HAVE_EDGE_REPORT)
     int rank_report = argc == 2 && !strcmp(argv[1], "ram-edge");
@@ -117,6 +119,10 @@ int main(int argc, char **argv)
         char report[448];
         if (map_report) {
             struct linux_efi_kib map;
+#ifdef HAVE_AUDIT_REPORT
+            if (parse_linux_audit(argc, argv, &map.audit))
+                stop("FAIL AUDIT RECEIPT");
+#endif
             if (sysconf(_SC_PAGESIZE) != 4096 || sysconf(_SC_NPROCESSORS_ONLN) != 1)
                 stop("FAIL LINUX RAM PROFILE");
             if (tails && (access("/sys/bus/platform/drivers", R_OK | X_OK) ||
@@ -145,6 +151,23 @@ int main(int argc, char **argv)
             if (rank_report) {
 #ifdef HAVE_TYPES_REPORT
                 const struct linux_map_types *t = &map.types;
+#ifdef HAVE_AUDIT_REPORT
+                const struct linux_audit *a = &map.audit;
+                if (t->wb != zones.present || !a->map_kib) stop("FAIL AUDIT PAGES");
+                written = snprintf(report, sizeof(report),
+                         "LINUX AUDIT KIB N %llu X %02X\n"
+                         "EFI L %llu H %llu\nMEM %llu PRESENT %llu\n"
+                         "FIX %llu S %llu D %u\nF %llu R %llu K %llu M %llu\n"
+                         "RTC %llu RTD %llu A %llu T %u\nWB %llu C %llu Z %llu\n"
+                         "PRE %u END %u\nRES %u ALLOC %u GCD %u\nAT %u GAP %llu E %llu\n"
+                         "BOOT %llu R %llu I %llu\nRESET IN 60 SECONDS",
+                         t->descriptors, t->flags, map.low, map.high, total, zones.present,
+                         t->fixed, map.ssmr_reserved, map.dramc_type, t->dtb, t->ramdisk,
+                         map.slot, a->map_kib, t->rt_code, t->rt_data, t->acpi, a->count,
+                         t->wb, cma, map.boot.swiotlb, a->before, a->final, a->resources,
+                         a->allocations, a->gcd, a->probes, map.high_gap, map.edge_acpi,
+                         map.boot.reserved, map.boot.initrd_freed, map.boot.init_freed);
+#else
                 written = snprintf(report, sizeof(report),
                          "LINUX TYPES KIB N %llu X %02X\n"
                          "EFI L %llu H %llu\nMEM %llu PRESENT %llu\n"
@@ -158,6 +181,7 @@ int main(int argc, char **argv)
                          t->rt_code, t->rt_data, t->acpi, t->nvs, t->reserved, t->other, t->wb,
                          map.slot, map.edge_acpi, map.boot.swiotlb, cma,
                          map.boot.reserved, map.boot.initrd_freed, map.boot.init_freed);
+#endif
 #else
                 written = snprintf(report, sizeof(report),
 #if defined(HAVE_SLOT_REPORT)

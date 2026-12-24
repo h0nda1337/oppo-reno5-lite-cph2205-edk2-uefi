@@ -37,7 +37,7 @@ def overlay(work, mode, *, traced=False):
     replace(build, '.build/OppoNative', target, 2)
     replace(dsc, 'PcdGicDistributorBase|0x0c000000', 'PcdGicDistributorBase|0x08000000')
     replace(dsc, 'PcdGicRedistributorsBase|0x0c040000', 'PcdGicRedistributorsBase|0x080a0000')
-    replace(dsc, '-DOPPO_LINUX_EDGE_LAB', '-DOPPO_LINUX_EDGE_LAB -DOPPO_VIRT_REPLAY', 2)
+    replace(dsc, '-DOPPO_LINUX_EDGE_LAB', '-DOPPO_LINUX_EDGE_LAB -DOPPO_VIRT_REPLAY', 3)
     replace(pkg / 'OppoNative.fdf', '  INF OppoReno5LitePkg/Drivers/OppoSdDxe/OppoSdDxe.inf\n', '')
 
     # The QEMU loader alone supplies the x1 marker. Reject ordinary LK entry before
@@ -69,7 +69,14 @@ def overlay(work, mode, *, traced=False):
     bds = pkg / 'Drivers/OppoBdsDxe/OppoBdsDxe.c'
     shutil.copyfile(ROOT / 'scripts/qemu-hardware/RamVirt.h', bds.with_name('RamVirt.h'))
     replace(bds, 'STATIC EFI_HANDLE mImage;', '#include "RamVirt.h"\nSTATIC EFI_HANDLE mImage;')
-    replace(bds, '  StartDeadline ();', '  VirtUart ("QEMU VIRT BDS\\n");\n  VirtDump (1);\n  StartDeadline ();')
+    if mode == 'audit':
+        # Sample EFI alongside the receipt. StartDeadline and console setup
+        # can allocate pages between BDS entry and the actual sweep.
+        replace(bds, '  StartDeadline ();', '  VirtUart ("QEMU VIRT BDS\\n");\n  StartDeadline ();')
+        first = '    if (!Error) Error = OppoAuditStage (gST, 1, &Sweep.LastAddress);'
+        replace(bds, first, '    VirtDump (1);\n' + first)
+    else:
+        replace(bds, '  StartDeadline ();', '  VirtUart ("QEMU VIRT BDS\\n");\n  VirtDump (1);\n  StartDeadline ();')
     sweep = '    BOOLEAN ContinueToLinux = LinuxTails && Error == NULL;'
     replace(bds, sweep, r'''    CHAR8 Line[120];
     AsciiSPrint (Line, sizeof Line, "SWEEP %a %Lu %Lu %Lu %Lu\n", Error ? Error : "PASS", PlannedKiB,
@@ -78,6 +85,10 @@ def overlay(work, mode, *, traced=False):
     VirtDump (2);
 ''' + sweep)
     replace(bds, r'''    EFI_STATUS Platform = FeaturePcdGet (PcdNativeSdAcpiBootLab) ? OppoAcpiPrepareForOs () : EFI_SUCCESS;
+#ifdef OPPO_LINUX_AUDIT_LAB
+    UINT64 At;
+    if (Platform == EFI_SUCCESS && OppoAuditStage (gST, 3, &At)) Platform = EFI_ABORTED;
+#endif
     DEBUG ((DEBUG_INFO, "BDS SD PLATFORM GATE=%r\n", Platform));
     if (Platform == EFI_SUCCESS) OppoSdReadLab (mImage);''', '    VirtRun (mImage);')
 
@@ -95,7 +106,7 @@ def overlay(work, mode, *, traced=False):
         options = pkg / 'Include/OppoLinuxRamBoot.h'
         replace(options, 'acpi=force efi=debug maxcpus=1',
                 'acpi=force efi=debug memblock=debug earlycon=pl011,0x09000000 keep_bootcon '
-                'ignore_loglevel maxcpus=1', 7)
+                'ignore_loglevel maxcpus=1', 8)
     return build
 
 
@@ -120,7 +131,7 @@ def check_virtual_entry(raw):
 
 
 def build_firmware(mode, *, traced=False):
-    if mode not in ('edge', 'slot'):
+    if mode not in ('edge', 'slot', 'audit'):
         raise ValueError('Unknown RAM profile')
     directory = OUT / 'traced' if traced else OUT
     directory.mkdir(parents=True, exist_ok=True)
@@ -128,7 +139,8 @@ def build_firmware(mode, *, traced=False):
         raise ValueError('Keep the virtual build under the project .build directory')
     env = {k: v for k, v in os.environ.items() if not k.startswith('NATIVE_') or k.endswith('_JOBS')}
     env.update({f'NATIVE_{flag}_LAB': '1' for flag in FEATURES})
-    env['NATIVE_LINUX_SLOT_LAB'] = str(int(mode == 'slot'))
+    env['NATIVE_LINUX_SLOT_LAB'] = str(int(mode in ('slot', 'audit')))
+    env['NATIVE_LINUX_AUDIT_LAB'] = str(int(mode == 'audit'))
     env['EDK2_SOURCE'] = str(Path(env['EDK2_SOURCE']).resolve(strict=True))
     with tempfile.TemporaryDirectory(dir=directory, prefix=mode + '-') as temp:
         work = Path(temp)
@@ -145,7 +157,7 @@ def build_firmware(mode, *, traced=False):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('profile', choices=('edge', 'slot'))
+    parser.add_argument('profile', choices=('edge', 'slot', 'audit'))
     parser.add_argument('--trace', action='store_true', help='separate QEMU memblock trace via PL011')
     args = parser.parse_args()
     build_firmware(args.profile, traced=args.trace)

@@ -93,6 +93,9 @@ static int descriptor(char *line, EFI_MEMORY_DESCRIPTOR *out)
 static int count_map(char *log, size_t length, struct linux_efi_kib *report)
 {
     unsigned long long size = 0, stride = 0, version = 0;
+#ifdef HAVE_AUDIT_REPORT
+    unsigned long long address = 0, rsdp = 0;
+#endif
     size_t count = 0, expected = 0;
     EFI_MEMORY_DESCRIPTOR *map = NULL;
     int status = -1;
@@ -102,6 +105,14 @@ static int count_map(char *log, size_t length, struct linux_efi_kib *report)
         if (!prefix)
             continue;
         char *msg = trim(prefix + 5);
+#ifdef HAVE_AUDIT_REPORT
+        if (!strncmp(msg, "ACPI 2.0=", 9)) {
+            char *first = msg + 9;
+            first[strcspn(first, " \t")] = 0;
+            if (rsdp || hex_value(first, &rsdp) || !rsdp) goto done;
+            continue;
+        }
+#endif
         if (!strcmp(msg, "Processing EFI memory map:")) {
             if (map || version != 1 || stride < sizeof(*map) || (stride & 7) ||
                 !size || size % stride || size / stride > length / 32)
@@ -121,6 +132,9 @@ static int count_map(char *log, size_t length, struct linux_efi_kib *report)
             *value++ = 0;
             char *key = trim(msg);
             unsigned long long *dest = NULL;
+#ifdef HAVE_AUDIT_REPORT
+            if (!strcmp(key, "MemMap Address")) dest = &address;
+#endif
             if (!strcmp(key, "MemMap Size")) dest = &size;
             if (!strcmp(key, "MemMap Desc. Size")) dest = &stride;
             if (!strcmp(key, "MemMap Desc. Version")) dest = &version;
@@ -270,6 +284,11 @@ static int count_map(char *log, size_t length, struct linux_efi_kib *report)
         project_candidates(map, count, &result);
 #ifdef HAVE_TYPES_REPORT
         if (count_linux_types(map, count, &totals, &result))
+            goto done;
+#endif
+#ifdef HAVE_AUDIT_REPORT
+        result.audit = report->audit;
+        if (stride != 48 || compare_linux_audit(map, count, rsdp, address, size, &result))
             goto done;
 #endif
         *report = result;

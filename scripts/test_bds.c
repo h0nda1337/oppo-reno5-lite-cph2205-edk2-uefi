@@ -39,6 +39,10 @@ enum {
   TailOk=8, TailMissingHob, TailShortHob, TailDuplicateHob, TailVerifyError,
   TailShortPlan, TailPartial, TailHigh, TailOccupied, TailExcluded, TailEnd
 };
+STATIC UINTN mAuditFailure;
+STATIC BOOLEAN SweepSucceeded(VOID) {
+  return mMemoryCase==TailOk && mAuditFailure!=1 && mAuditFailure!=2;
+}
 STATIC UINTN mTailStalls,mHobCalls,mVerifyCalls,mExclusionCalls;
 #ifdef OPPO_LINUX_HIGH_LAB
 STATIC UINTN mReturnStalls;
@@ -79,6 +83,17 @@ STATIC UINTN mModeSets, mClears;
 STATIC BOOLEAN ExpectConsole(VOID) { return mScenario<5 || mScenario==12; }
 STATIC BOOLEAN ExpectShellStart(VOID) { return !mAcpiLab && !mSdRead && (ExpectConsole() || mHandoff); }
 
+#ifdef OPPO_LINUX_AUDIT_LAB
+STATIC UINTN mAuditStage;
+CONST CHAR8 *OppoAuditStage(EFI_SYSTEM_TABLE *St, UINT32 Stage, UINT64 *At)
+{
+  assert(St==gST && At && mLinuxTail && !mSdCalls && mExclusionCalls==1);
+  assert(Stage==++mAuditStage && Stage<=3);
+  assert(mVerifyCalls==(Stage>1) && mPlatformCalls==(Stage==3));
+  assert(Stage==1 || mMemoryCase==TailOk);
+  return Stage==mAuditFailure ? "injected audit failure" : NULL;
+}
+#endif
 EFI_GUID gOppoRamSweepPlanGuid;
 STATIC struct { EFI_HOB_GUID_TYPE Header; OPPO_ADDITIONAL_MEMORY_PLAN Plan; } mTailHob;
 VOID *EFIAPI GetFirstGuidHob(CONST EFI_GUID *Guid)
@@ -297,14 +312,14 @@ STATIC VOID EFIAPI Reset(EFI_RESET_TYPE Type, EFI_STATUS Status, UINTN Bytes, VO
 STATIC EFI_STATUS EFIAPI Stall(UINTN Microseconds)
 {
   assert(Microseconds==100000);
-  if(mLinuxTail && mTailStalls<(mMemoryCase==TailOk?50U:600U)) {
+  if(mLinuxTail && mTailStalls<(SweepSucceeded()?50U:600U)) {
     assert(!mSdCalls && !mPlatformCalls && mExclusionCalls==1);
-    assert(mVerifyCalls==(UINTN)(mMemoryCase!=TailExcluded));
+    assert(mVerifyCalls==(UINTN)(mMemoryCase!=TailExcluded && mAuditFailure!=1));
     mTailStalls++;
     return EFI_SUCCESS;
   }
 #ifdef OPPO_LINUX_HIGH_LAB
-  if(mMemoryCase==TailOk && mScenario!=0 && mScenario!=4) {
+  if(SweepSucceeded() && mScenario!=0 && mScenario!=4) {
     assert(++mReturnStalls<=600);
     return EFI_SUCCESS;
   }
@@ -333,7 +348,16 @@ int main(void)
 #else
   const UINTN first=0;
 #endif
+  STATIC UINTN cases;
+#ifdef OPPO_LINUX_AUDIT_LAB
+  for(mAuditFailure=0;mAuditFailure<=3;mAuditFailure++)
+#endif
   for(mMemoryCase=first;mMemoryCase<TailEnd;mMemoryCase++)for(mScenario=0;mScenario<14;mScenario++) {
+    if(mAuditFailure && mMemoryCase!=TailOk)continue;
+    cases++;
+#ifdef OPPO_LINUX_AUDIT_LAB
+    mAuditStage=0;
+#endif
     mHandoff=(BOOLEAN)(mMemoryCase==7);
     mLinuxRam=mLinuxTail=(BOOLEAN)(mMemoryCase>=TailOk);
     mTailStalls=mHobCalls=mVerifyCalls=mExclusionCalls=0;
@@ -361,15 +385,20 @@ int main(void)
     assert((mSystem.ConOut==&mOut)==ExpectConsole());
     assert(mAcpiCalls==((mAcpiLab && ExpectConsole())?1U:0U));
     assert(mHobCalls==(UINTN)mLinuxTail && mExclusionCalls==(UINTN)mLinuxTail);
-    assert(mVerifyCalls==(UINTN)(mLinuxTail && mMemoryCase!=TailExcluded));
-    assert(mTailStalls==(mLinuxTail?(mMemoryCase==TailOk?50U:600U):0U));
-    assert(mPlatformCalls==((mSdAcpi && mMemoryCase<=TailOk && ExpectConsole())?1U:0U));
-    assert(mSdCalls==(((mMemoryCase==5 || mMemoryCase==TailOk) && ExpectConsole())?1U:0U));
+    assert(mVerifyCalls==(UINTN)(mLinuxTail && mMemoryCase!=TailExcluded && mAuditFailure!=1));
+    assert(mTailStalls==(mLinuxTail?(SweepSucceeded()?50U:600U):0U));
+    assert(mPlatformCalls==((mSdAcpi && (mMemoryCase<TailOk || SweepSucceeded()) && ExpectConsole())?1U:0U));
+    assert(mSdCalls==(((mMemoryCase==5 || SweepSucceeded()) && !mAuditFailure && ExpectConsole())?1U:0U));
     assert(mClears==(ExpectConsole() || mScenario==6?1U:0U));
     assert(mModeSets==(mScenario<=6 || mScenario>=12?1U:0U));
-    assert(mEventFired==(mMemoryCase<=TailOk && (mScenario==0 || mScenario==4)));
+    assert(mEventFired==((mMemoryCase<TailOk || SweepSucceeded()) && (mScenario==0 || mScenario==4)));
 #ifdef OPPO_LINUX_HIGH_LAB
-    assert(mReturnStalls==((mMemoryCase==TailOk && !mEventFired) ? 600U : 0U));
+    assert(mReturnStalls==((SweepSucceeded() && !mEventFired) ? 600U : 0U));
+#endif
+#ifdef OPPO_LINUX_AUDIT_LAB
+    assert(mAuditStage==(mMemoryCase==TailExcluded ? 0U :
+                         mMemoryCase!=TailOk || mAuditFailure==1 ? 1U :
+                         mAuditFailure==2 || !ExpectConsole() ? 2U : 3U));
 #endif
     assert(mClosed==(mScenario==2?1U:0U));
     assert(mCounterDeadlineReady==(mScenario!=4) && mSystem.Hdr.CRC32==0x1234);
@@ -405,6 +434,6 @@ int main(void)
   for(UINTN i=0;i<ARRAY_SIZE(tailDenied);i++) {
     *tailDenied[i]=TRUE;assert(!LabIdentityValid());*tailDenied[i]=FALSE;
   }
-  printf("Original BDS: %u host scenarios including Linux tail verification before SD, embedded EFI app, ACPI, console, deadlines and incompatible modes. No hardware test.\n",(unsigned)(TailEnd-first)*14U);
+  printf("Original BDS: %u host scenarios including Linux tail verification before SD, embedded EFI app, ACPI, console, deadlines and incompatible modes. No hardware test.\n",(unsigned)cases);
   return 0;
 }

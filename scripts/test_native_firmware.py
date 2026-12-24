@@ -13,6 +13,7 @@ from inspect_native_firmware import (FD_BASE, FD_SIZE, FV_START, REQUIRED, inspe
     LINUX_RANK_SEC_MARKER, LINUX_RANK_BDS_MARKER, LINUX_RANK_PATH, LINUX_RANK_OPTIONS,
     LINUX_PREFIX_SEC_MARKER, LINUX_PREFIX_BDS_MARKER, LINUX_PREFIX_PATH, LINUX_PREFIX_OPTIONS,
     LINUX_SLOT_SEC_MARKER, LINUX_SLOT_BDS_MARKER, LINUX_SLOT_PATH, LINUX_SLOT_OPTIONS,
+    LINUX_AUDIT_BDS_MARKER, LINUX_AUDIT_PATH, LINUX_AUDIT_OPTIONS,
     LINUX_EDGE_SEC_MARKER, LINUX_EDGE_BDS_MARKER, LINUX_EDGE_PATH, LINUX_EDGE_OPTIONS,
     require_entry_probe, require_native_lab, SD_ACPI_BOOT_LAB_MARKER, DISPLAY_PROBE_MARKER, LK_MEMORY_PROBE_MARKER, ISOLATION_PROBE_MARKER)
 
@@ -54,12 +55,12 @@ def fixture(probe=False, mmu=False, lab=False, pcd_depex=b'\x06\x08', pcd_presen
     struct.pack_into('<II', header, 56, (FD_SIZE - FV_START) // 4096, 4096)
     position = FV_START + len(header)
     te_at = position + 24 + 4
-    te = bytearray(44) + (ENTRY_PROBE_MARKER if probe else b'') + (MMU_PROBE_MARKER if mmu else b'') + (DISPLAY_PROBE_MARKER if display else b'')
+    te = bytearray(48) + (ENTRY_PROBE_MARKER if probe else b'') + (MMU_PROBE_MARKER if mmu else b'') + (DISPLAY_PROBE_MARKER if display else b'')
     te.extend(ram_sec)
     if memory:
         te.extend(LK_MEMORY_PROBE_MARKER)
     struct.pack_into('<HHBBHIIQ', te, 0, 0x5a56, 0xaa64, 0, 10, 40, 40, 40, FD_BASE + te_at)
-    struct.pack_into('<I', te, 40, 0xd503201f)
+    struct.pack_into('<II', te, 40, 0xd5034fdf, 0xaa0003f4)
     sec_entry = te_at + 40
     struct.pack_into('<I', header, 0, 0x14000000 | ((sec_entry - FV_START) // 4))
     checksum = (-sum(struct.unpack('<36H', header))) & 0xffff
@@ -92,7 +93,7 @@ def fixture(probe=False, mmu=False, lab=False, pcd_depex=b'\x06\x08', pcd_presen
     return raw
 
 
-def linux_tail_fixture(high=False, rank=False, prefix=False, edge=False, slot=False, **overrides):
+def linux_tail_fixture(high=False, rank=False, prefix=False, edge=False, slot=False, audit=False, **overrides):
     path = '\\EFI\\OPPO\\TAILS\\LINUX.EFI\0'.encode('utf-16le')
     options = 'initrd=\\EFI\\OPPO\\TAILS\\INITRD.GZ acpi=force -- ram-tails\0'.encode('utf-16le')
     params = dict(lab=True, sd=True, ram_sec=OS_RAM_SEC_MARKER + LINUX_TAIL_SEC_MARKER,
@@ -102,10 +103,14 @@ def linux_tail_fixture(high=False, rank=False, prefix=False, edge=False, slot=Fa
         params['ram_sec'] += LINUX_RANK_SEC_MARKER
         params['lab_marker'] = (params['lab_marker'].removesuffix(path + options) +
                                 LINUX_RANK_BDS_MARKER + LINUX_RANK_PATH + LINUX_RANK_OPTIONS)
+    if audit:
+        slot = True
     if slot:
         params['ram_sec'] += LINUX_SLOT_SEC_MARKER
         params['lab_marker'] = (params['lab_marker'].removesuffix(path + options) +
-                                LINUX_SLOT_BDS_MARKER + LINUX_SLOT_PATH + LINUX_SLOT_OPTIONS)
+                                LINUX_SLOT_BDS_MARKER + (LINUX_AUDIT_BDS_MARKER + LINUX_AUDIT_PATH +
+                                                         LINUX_AUDIT_OPTIONS if audit else
+                                                         LINUX_SLOT_PATH + LINUX_SLOT_OPTIONS))
     if edge:
         params['ram_sec'] += LINUX_EDGE_SEC_MARKER
         params['lab_marker'] = (params['lab_marker'].removesuffix(path + options) +
@@ -144,6 +149,26 @@ class NativeFirmwareTests(unittest.TestCase):
             require_native_lab(raw.replace(LINUX_RANK_PATH, LINUX_HIGH_PATH))
         with self.assertRaises(ValueError):
             require_native_lab(raw.replace(LINUX_RANK_BDS_MARKER, LINUX_HIGH_BDS_MARKER))
+
+    def test_virtual_or_modified_entry_is_not_native(self):
+        for first, second in ((0xd28a2ac9, 0xeb09003f), (0xd5034fdf, 0xeb09003f), (0xd28a2ac9, 0xaa0003f4)):
+            raw = linux_tail_fixture(audit=True)
+            start = int(inspect(raw)['sec_entry_physical_address'], 16) - FD_BASE
+            struct.pack_into('<II', raw, start, first, second)
+            with self.subTest(first=first, second=second), self.assertRaisesRegex(ValueError, 'native SEC entry'):
+                require_native_lab(raw)
+
+    def test_audit_requires_slot_and_separate_media(self):
+        raw = linux_tail_fixture(audit=True)
+        result = require_native_lab(raw)
+        self.assertTrue(result['sd_linux_audit_lab'] and result['sd_linux_tail_lab'])
+        self.assertFalse(result['sd_linux_slot_lab'])
+        for marker in (LINUX_SLOT_SEC_MARKER, LINUX_SLOT_BDS_MARKER, LINUX_AUDIT_BDS_MARKER,
+                       LINUX_AUDIT_PATH, 'AUDIT\\INITRD.GZ'.encode('utf-16le'),
+                       'ram-audit'.encode('utf-16le'), 'maxcpus=1'.encode('utf-16le')):
+            self.assertIn(marker, raw)
+            with self.subTest(marker=marker), self.assertRaises(ValueError):
+                require_native_lab(raw.replace(marker, b'x' * len(marker), 1))
 
     def test_slot_header_and_pins_are_indivisible(self):
         raw = linux_tail_fixture(slot=True)

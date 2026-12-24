@@ -9,6 +9,11 @@
 #include <Protocol/Cpu.h>
 #include <OppoRamPageLab.h>
 #include "RamExclusions.h"
+#ifdef OPPO_LINUX_AUDIT_LAB
+#include "RamAudit.h"
+#include <Library/DebugLib.h>
+#include <Library/PrintLib.h>
+#endif
 #ifdef OPPO_LINUX_PREFIX_LAB
 #include <OppoRamIsolation.h>
 #endif
@@ -76,6 +81,54 @@ STATIC VOID *ConfigTable (EFI_SYSTEM_TABLE *St, CONST EFI_GUID *Guid)
   }
   return NULL;
 }
+
+#ifdef OPPO_LINUX_AUDIT_LAB
+STATIC OPPO_AUDIT_STATE mAudit;
+
+CONST CHAR8 *OppoAuditStage (EFI_SYSTEM_TABLE *St, UINT32 Stage, UINT64 *At)
+{
+  CONST EFI_HOB_GENERIC_HEADER *Hobs = ConfigTable (St, &mHobGuid);
+  EFI_DXE_SERVICES *Dxe = ConfigTable (St, &mDxeGuid);
+  CONST CHAR8 *Failure = "audit input";
+  *At = 0;
+  if (Hobs && RefreshMap (St->BootServices, NULL)) {
+    CONST EFI_MEMORY_DESCRIPTOR *Owner = FindAddress ((UINTN)Hobs);
+    if (Owner && Owner->Type == EfiBootServicesData) {
+      OPPO_AUDIT_INPUT In = {
+        (CONST VOID *)mStorage, mBytes, mStride, Hobs, MapEnd (Owner), Dxe, OppoRamReadPar
+      };
+      Failure = OppoAuditSnapshot (&mAudit, Stage, &In, At);
+    }
+  }
+  if (Failure) {
+    mAudit.Stage = MAX_UINT32;
+    DEBUG ((DEBUG_ERROR, "RAM AUDIT %u STOP %a AT %Lx\n", Stage, Failure, *At));
+  }
+  return Failure;
+}
+
+// Append the receipt to the fixed, compiled-in options only after all five
+// checkpoints. The Linux observer can then display it after ExitBootServices.
+BOOLEAN OppoAuditReceipt (CHAR16 *Buffer, UINTN Bytes, CONST CHAR16 *Options)
+{
+  if (mAudit.Stage != 5 || mAudit.Pages != 2U * 1572864U || !Options || Bytes < 1280) return FALSE;
+  UINTN Count = UnicodeSPrint (Buffer, Bytes, L"%s %u %u %u %u %u %u %u ", Options,
+                               mAudit.Resources, mAudit.Allocations, mAudit.GcdRanges,
+                               mAudit.Pages, mAudit.BeforeKiB, mAudit.FinalKiB, (UINT32)(mAudit.Acpi >> 12));
+  if (!Count || Count + 11 * mAudit.RuntimeCount >= Bytes / sizeof (CHAR16)) return FALSE;
+  // One compact token. Each runtime record is two five-digit hex fields
+  // (base and length in 64 KiB units) followed by a single EFI type digit.
+  for (UINTN I = 0; I < mAudit.RuntimeCount; ++I) {
+    UINT64 Fields[] = {mAudit.Runtime[I].Base >> 16, mAudit.Runtime[I].Size >> 16};
+    for (UINTN J = 0; J < ARRAY_SIZE (Fields); ++J)
+      for (UINTN K = 5; K; --K)
+        Buffer[Count++] = L"0123456789ABCDEF"[(Fields[J] >> ((K - 1) * 4)) & 15];
+    Buffer[Count++] = (CHAR16)(L'0' + mAudit.Runtime[I].Type);
+  }
+  Buffer[Count] = 0;
+  return TRUE;
+}
+#endif
 
 STATIC BOOLEAN CheckHobs (CONST EFI_HOB_GENERIC_HEADER *Header, UINT64 Limit, UINT64 Page, UINT64 Length,
                           CONST EFI_GUID *AllocationName)

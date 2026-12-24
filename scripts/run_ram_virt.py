@@ -166,7 +166,7 @@ def capture(media, profile):
 
 def boot_guest(media, mode, expected, reader, *, verbose=False):
     """Use the approved kernel for this mode and the exact archive of this experiment."""
-    if mode not in ('slot', 'edge') or ROOT not in OUT.resolve().parents:
+    if mode not in ('slot', 'edge', 'audit') or ROOT not in OUT.resolve().parents:
         raise ValueError('Invalid QEMU build or profile')
     if expected['LINUX.EFI'] != reference(mode)[1]['LINUX.EFI']:
         raise ValueError('Unexpected Linux kernel')

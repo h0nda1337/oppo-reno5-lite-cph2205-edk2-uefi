@@ -72,6 +72,13 @@ LINUX_SLOT_OPTION = ' -- ram-slot\0'.encode('utf-16le')
 LINUX_SLOT_OPTIONS = (LINUX_SLOT_INITRD +
                       'acpi=force efi=debug maxcpus=1 rdinit=/init ro noresume console=tty0 quiet panic=15'
                       .encode('utf-16le') + LINUX_SLOT_OPTION)
+LINUX_AUDIT_BDS_MARKER = b'OPPO_BDS_LINUX_AUDIT_V1\0'
+LINUX_AUDIT_PATH = '\\EFI\\OPPO\\AUDIT\\LINUX.EFI\0'.encode('utf-16le')
+LINUX_AUDIT_INITRD = 'initrd=\\EFI\\OPPO\\AUDIT\\INITRD.GZ '.encode('utf-16le')
+LINUX_AUDIT_OPTION = ' -- ram-audit\0'.encode('utf-16le')
+LINUX_AUDIT_OPTIONS = (LINUX_AUDIT_INITRD +
+                      'acpi=force efi=debug maxcpus=1 rdinit=/init ro noresume console=tty0 quiet panic=15'
+                      .encode('utf-16le') + LINUX_AUDIT_OPTION)
 LINUX_EDGE_SEC_MARKER = b'OPPO_SEC_LINUX_EDGE_PIN_V1\0'
 LINUX_EDGE_BDS_MARKER = b'OPPO_BDS_LINUX_EDGE_PIN_V1\0'
 LINUX_EDGE_PATH = '\\EFI\\OPPO\\EDGE\\LINUX.EFI\0'.encode('utf-16le')
@@ -205,6 +212,12 @@ def inspect(raw):
         raise ValueError('ARM64 workspace header and SEC ownership marker disagree')
     if not te_offset + 40 <= entry_offset < te_offset + te[0]['size'] or entry_offset != sec_target:
         raise ValueError('Root FV branch does not enter the SEC image directly')
+    # The native entry masks exceptions and preserves LK's FDT pointer first.
+    # The virtual replay branches to an x1 marker check instead. Require the
+    # original pair even if all the expected profile strings are present.
+    if (entry_offset + 8 > te_offset + te[0]['size'] or
+            struct.unpack_from('<II', raw, entry_offset) != (0xd5034fdf, 0xaa0003f4)):
+        raise ValueError('Expected native SEC entry, not a virtual or unknown preamble')
     if image_base + entry_rva != FD_BASE + entry_offset:
         raise ValueError('SEC image base/entry rebasing mismatch')
     for module in files:
@@ -250,7 +263,7 @@ def require_entry_probe(raw, phase='handoff'):
     bds = next(item for item in report['files'] if item.get('role') == 'original-bds')
     payload = raw[bds['offset']:bds['offset'] + bds['size']]
     if (LINUX_TAIL_BDS_MARKER in payload or LINUX_HIGH_BDS_MARKER in payload or LINUX_RANK_BDS_MARKER in payload or
-            LINUX_SLOT_BDS_MARKER in payload or LINUX_EDGE_BDS_MARKER in payload or
+            LINUX_AUDIT_BDS_MARKER in payload or LINUX_SLOT_BDS_MARKER in payload or LINUX_EDGE_BDS_MARKER in payload or
             LINUX_PREFIX_BDS_MARKER in payload or
             any(marker in payload for _, marker in SWEEP_MODES.values())):
         raise ValueError('Short SEC probes cannot include a RAM sweep or Linux tail BDS')
@@ -346,10 +359,13 @@ def require_native_lab(raw):
     linux_ram = payload.count(LINUX_RAM_BDS_MARKER)
     if linux_ram and (linux_ram != 1 or not combined or not os_ram or handoff):
         raise ValueError('Linux RAM measurement requires the ACPI SD boot and LK OS memory profiles')
+    audit = payload.count(LINUX_AUDIT_BDS_MARKER)
     if (linux_slot > 1 or linux_slot + linux_edge + linux_prefix + linux_rank + linux_high > linux_tail or
-            any(payload.count(marker) != linux_slot for marker in
-                (LINUX_SLOT_BDS_MARKER, LINUX_SLOT_PATH, LINUX_SLOT_INITRD,
-                 LINUX_SLOT_OPTION, LINUX_SLOT_OPTIONS))):
+            payload.count(LINUX_SLOT_BDS_MARKER) != linux_slot or audit > linux_slot or
+            any(payload.count(marker) != linux_slot - audit for marker in
+                (LINUX_SLOT_PATH, LINUX_SLOT_INITRD, LINUX_SLOT_OPTION, LINUX_SLOT_OPTIONS)) or
+            any(payload.count(marker) != audit for marker in
+                (LINUX_AUDIT_PATH, LINUX_AUDIT_INITRD, LINUX_AUDIT_OPTION, LINUX_AUDIT_OPTIONS))):
         raise ValueError('Slot measurement requires the pinned SEC/BDS pair and dedicated command line')
     if (linux_edge > 1 or linux_edge + linux_prefix + linux_rank + linux_high > linux_tail or
             any(payload.count(marker) != linux_edge for marker in
@@ -383,7 +399,8 @@ def require_native_lab(raw):
     report['sd_linux_tail_lab'] = bool(linux_tail)
     report['sd_linux_high_lab'] = bool(linux_high)
     report['sd_linux_rank_lab'] = bool(linux_rank)
-    report['sd_linux_slot_lab'] = bool(linux_slot)
+    report['sd_linux_slot_lab'] = bool(linux_slot and not audit)
+    report['sd_linux_audit_lab'] = bool(audit)
     report['sd_linux_edge_lab'] = bool(linux_edge)
     report['sd_linux_prefix_lab'] = bool(linux_prefix)
     report['sd_acpi_boot_lab'] = bool(combined)

@@ -660,6 +660,50 @@ python3 -B scripts/run_ram_pages.py --trace "$IMAGE" > .build/ram-virt/pages.jso
 El [inicio mínimo para QEMU](../scripts/qemu-hardware/virt-pages.c) se compila en un directorio temporal. Exige el kernel ARM64 indicado, páginas de 4 KiB y una MADT con ocho CPU y el distribuidor GIC de la máquina virtual. Consulta los metadatos de las páginas, sin leer su contenido. El proceso envía el informe al framebuffer virtual. El lector espera el reinicio generado por el invitado y conserva solo las cifras agregadas. No se crea una imagen de recovery. Los FD y el inicio mínimo de este ensayo son exclusivos de la máquina virtual.
 
 El [analizador por página](../scripts/ram_page_accounting.py) exige los intervalos de EFI, `memblock`, las banderas de los 1 572 864 marcos y el total de Linux en el mismo arranque. El [verificador de asignaciones](../scripts/ram_virt_memblock.py) reconstruye la lista en bytes antes de redondear a páginas. Compara los mismos intervalos con el control sin traza y rechaza una reserva sin correspondencia, una liberación fuera de rango o un cambio de mapa. Los tamaños de las dos imágenes de inicio de QEMU pueden diferir de las que dieron las [fotos del equipo](HARDWARE_VALIDATION.md#espacio-de-la-imagen-medido-en-el-cph2205). Se comparan `MemTotal`, las páginas presentes y la memoria general de EFI. [Resultados y límites](HARDWARE_VALIDATION.md#contabilidad-de-linux-por-página-en-qemu)
+## Auditoría de SLOT entre DXE y Linux
+
+AUDIT conserva los intervalos de SLOT. El [comprobador de DXE](../OppoReno5LitePkg/Drivers/OppoBdsDxe/RamAudit.c) y el [lector de Linux](../scripts/qemu-hardware/linux-audit.c) contrastan el mismo arranque. Hacen falta los requisitos de [SLOT](#ensayo-del-espacio-de-la-imagen-con-slot) y de [la repetición en QEMU](#repetición-de-edge-y-slot-con-edk2-en-qemu), incluido `IMAGE`. La opción TYPES corresponde al inicio mínimo. En el firmware se activa AUDIT sobre SLOT.
+
+```bash
+bash scripts/test_bds.sh
+bash scripts/test_sd_read.sh
+bash scripts/test_ram_audit.sh
+python3 -B -m unittest discover -s scripts -p 'test_*.py'
+audit=$(NATIVE_LINUX_TAIL_LAB=1 NATIVE_LINUX_RAM_ACCOUNTING=1 \
+  NATIVE_LINUX_HIGH_LAB=1 NATIVE_LINUX_RANK_LAB=1 NATIVE_LINUX_EDGE_LAB=1 \
+  NATIVE_LINUX_SLOT_LAB=1 NATIVE_LINUX_TYPES_LAB=1 NATIVE_LINUX_AUDIT_LAB=1 \
+  bash scripts/prepare_linux_ram_media.sh "$IMAGE")
+python3 -B scripts/build_ram_virt.py audit
+python3 -B scripts/linux_ram_audit.py --qemu "$audit" > .build/ram-virt/audit.json
+```
+
+El último paso compara las doce filas con las cinco capturas de la UART virtual y espera el reinicio del invitado. El soporte de prueba contiene solo `EFI/OPPO/AUDIT/LINUX.EFI` e `INITRD.GZ` en la misma carpeta. Solo la máquina virtual usa el disco FAT sintético de 64 MiB. El FD con sufijo `-qemu-only.fd` es exclusivo de la PC.
+
+Para comprobar por separado el FD nativo y su pila de SEC se usan estas órdenes en la PC.
+
+```bash
+NATIVE_SD_BOOT_LAB=1 NATIVE_SD_POWER_LAB=1 NATIVE_SD_FAST_READ_LAB=1 \
+  NATIVE_EXTRA_MEMORY_LAB=1 NATIVE_OS_RAM_LAB=1 NATIVE_SD_ACPI_BOOT_LAB=1 \
+  NATIVE_LINUX_RAM_LAB=1 NATIVE_LINUX_TAIL_LAB=1 NATIVE_LINUX_HIGH_LAB=1 \
+  NATIVE_LINUX_RANK_LAB=1 NATIVE_LINUX_EDGE_LAB=1 NATIVE_LINUX_SLOT_LAB=1 \
+  NATIVE_LINUX_AUDIT_LAB=1 bash scripts/build_native_firmware.sh
+out=.build/native/sd-linux-audit-lab
+sec="$EDK2_SOURCE/.build/OppoNative/RELEASE_GCC/AARCH64/OppoReno5LitePkg/Sec/OppoSec/DEBUG/OppoSec.dll"
+aarch64-linux-gnu-objdump -d "$sec" > "$out/sec.dis"
+python3 -B scripts/check_sec_stack.py "$out/sec.dis"
+PYTHONPATH=scripts python3 -B - "$out/OPPONATIVE.fd" <<'PY'
+from pathlib import Path
+import sys
+from inspect_native_firmware import require_native_lab
+r = require_native_lab(Path(sys.argv[1]).read_bytes())
+if not r['sd_linux_audit_lab'] or r['sd_linux_slot_lab']:
+    raise SystemExit('Incorrect profile')
+print(r['fd_sha256'])
+PY
+```
+
+El inspector exige las instrucciones de entrada nativas de SEC antes de admitir una imagen. El manifiesto de AUDIT es incompatible con el de SLOT. Estos controles distinguen perfiles, sin autenticar imágenes. Las órdenes anteriores terminan en la PC. Para revisar una captura física de un ensayo coordinado, transcribir exactamente las doce filas a un archivo de texto y ejecutar `python3 -B scripts/linux_ram_audit.py --screen < filas.txt`. Una transcripción válida comprueba relaciones numéricas. Para acreditar el origen se necesita la observación de la placa. [Resultados y limitaciones](HARDWARE_VALIDATION.md#auditoría-de-slot-entre-dxe-y-linux)
+
 ## Ensayo de 30 tramos con aislamiento
 
 Se necesitan el árbol EDK2 indicado para RANK, el mismo `KERNEL` con stub EFI, GCC AArch64, Clang, las herramientas de AAVMF y QEMU, `pyelftools` y `dump.erofs` con soporte de `--cat`. En PC, `BACKUPS` contiene las imágenes originales, `CAPTURE` corresponde al recovery con traza completa y `VENDOR` es el archivo `vendor.img` de F.72. El [informe de referencia](../evidence/connectivity-modules-2026-12-15.json) contiene sólo metadatos agregados.

@@ -46,6 +46,11 @@ case "${NATIVE_LINUX_TYPES_LAB:-0}:$profile" in
     1:SLOT) accounting+=(-DHAVE_TYPES_REPORT scripts/qemu-hardware/linux-map-types.c) ;;
     *) echo "Type measurement requires the SLOT profile" >&2; exit 2 ;;
 esac
+case "${NATIVE_LINUX_AUDIT_LAB:-0}:$profile:${NATIVE_LINUX_TYPES_LAB:-0}" in
+    0:*) ;;
+    1:SLOT:1) profile=AUDIT; accounting+=(-DHAVE_AUDIT_REPORT scripts/qemu-hardware/linux-audit.c) ;;
+    *) echo "Audit requires the SLOT and TYPES checks" >&2; exit 2 ;;
+esac
 mkdir -p .build/hardware
 work=$(mktemp -d "$PWD/.build/hardware/linux-ram-media.XXXXXXXX")
 media="$work/EFI/OPPO/$profile"
@@ -75,7 +80,7 @@ aarch64-linux-gnu-gcc -std=gnu11 -O2 -Wall -Wextra -Werror -static -fshort-wchar
     -IOppoReno5LitePkg/Include scripts/qemu-hardware/linux-memory-{init,screen}.c "${accounting[@]}" \
     scripts/qemu-hardware/linux-efi-map.c OppoReno5LitePkg/Library/OppoMemoryPlanLib/OsMemoryMap.c \
     OppoReno5LitePkg/Library/OppoFrameBufferLib/OppoFrameBufferLib.c -o "$work/initrd/init"
-if [[ $profile == RANK || $profile == PREFIX || $profile == EDGE || $profile == SLOT ]]; then
+if [[ $profile == RANK || $profile == PREFIX || $profile == EDGE || $profile == SLOT || $profile == AUDIT ]]; then
     # Keep host inode numbers, permissions and creation times out of the
     # comparison. Use the same bounded newc writer as the native transport.
     python3 -B - "$work/initrd/init" <<'PY' | gzip -n > "$media/INITRD.GZ"

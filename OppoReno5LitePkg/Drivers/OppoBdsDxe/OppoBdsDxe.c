@@ -5,6 +5,9 @@
 **/
 #include <Uefi.h>
 #include <OppoRamPageLab.h>
+#ifdef OPPO_LINUX_AUDIT_LAB
+#include "RamAudit.h"
+#endif
 #include <Pi/PiHob.h>
 #include <Library/HobLib.h>
 #include <Library/PrintLib.h>
@@ -34,6 +37,10 @@ STATIC UINT32 DeadlineSeconds (VOID)
 
 STATIC BOOLEAN LabIdentityValid (VOID)
 {
+#ifdef OPPO_LINUX_AUDIT_LAB
+  STATIC CONST volatile CHAR8 AuditIdentity[] = "OPPO_BDS_LINUX_AUDIT_V1";
+  if (AuditIdentity[0] != 'O' || !FeaturePcdGet (PcdNativeLinuxTailLab)) return FALSE;
+#endif
 #if defined (OPPO_LINUX_SLOT_LAB)
   STATIC CONST volatile CHAR8 SlotIdentity[] = "OPPO_BDS_LINUX_SLOT_PIN_V1";
   if (SlotIdentity[0] != 'O' || !FeaturePcdGet (PcdNativeLinuxTailLab)) return FALSE;
@@ -291,7 +298,12 @@ STATIC VOID EFIAPI Entry (EFI_BDS_ARCH_PROTOCOL *This)
 #ifdef OPPO_LINUX_EDGE_LAB
     CONST UINT64 High = OPPO_HIGH_GAP_SIZE + OPPO_EDGE_HIGH_SIZE;
 #ifdef OPPO_LINUX_SLOT_LAB
+#ifdef OPPO_LINUX_AUDIT_LAB
+    CONST CHAR8 *Label = "RAM AUDIT";
+    if (!Error) Error = OppoAuditStage (gST, 1, &Sweep.LastAddress);
+#else
     CONST CHAR8 *Label = "RAM SLOT";
+#endif
 #else
     CONST CHAR8 *Label = "RAM EDGE";
 #endif
@@ -316,6 +328,9 @@ STATIC VOID EFIAPI Entry (EFI_BDS_ARCH_PROTOCOL *This)
         (!Plan || Plan->TotalBytes != OPPO_RAM_TAIL_COUNT * OPPO_RAM_TAIL_BYTES ||
          Sweep.VerifiedLowBytes != Plan->TotalBytes + Rank || Sweep.VerifiedHighBytes != High || Sweep.OccupiedBytes))
       Error = "incomplete coverage";
+#ifdef OPPO_LINUX_AUDIT_LAB
+    if (!Error) Error = OppoAuditStage (gST, 2, &Sweep.LastAddress);
+#endif
     UINT64 PlannedKiB = Plan ? (Plan->TotalBytes + Rank + High) / 1024 : 0;
     CHAR16 Summary[320];
     UnicodeSPrint (Summary, sizeof (Summary),
@@ -358,6 +373,10 @@ STATIC VOID EFIAPI Entry (EFI_BDS_ARCH_PROTOCOL *This)
   if (FeaturePcdGet (PcdNativeAcpiProfileLab) && !EFI_ERROR (ConsoleStatus)) OppoAcpiProbeLab ();
   if (FeaturePcdGet (PcdNativeSdReadLab) && !EFI_ERROR (ConsoleStatus)) {
     EFI_STATUS Platform = FeaturePcdGet (PcdNativeSdAcpiBootLab) ? OppoAcpiPrepareForOs () : EFI_SUCCESS;
+#ifdef OPPO_LINUX_AUDIT_LAB
+    UINT64 At;
+    if (Platform == EFI_SUCCESS && OppoAuditStage (gST, 3, &At)) Platform = EFI_ABORTED;
+#endif
     DEBUG ((DEBUG_INFO, "BDS SD PLATFORM GATE=%r\n", Platform));
     if (Platform == EFI_SUCCESS) OppoSdReadLab (mImage);
   }

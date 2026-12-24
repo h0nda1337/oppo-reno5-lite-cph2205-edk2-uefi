@@ -51,10 +51,35 @@ enum { SSPM_ROW=32, TAIL_ROWS=33, FIRST_LIVE_FAILURE=33,
 #endif
 };
 STATIC BOOLEAN mFailRelease;
+STATIC UINTN mAuditFailure;
 STATIC UINTN mReleaseCalls;
 #ifdef OPPO_LINUX_HIGH_LAB
 STATIC EFI_SYSTEM_TABLE mSystem;
 EFI_SYSTEM_TABLE *gST=&mSystem;
+#ifdef OPPO_LINUX_AUDIT_LAB
+#define AUDIT_ARGS L"initrd=\\EFI\\OPPO\\AUDIT\\INITRD.GZ acpi=force efi=debug maxcpus=1 " \
+                   L"rdinit=/init ro noresume console=tty0 quiet panic=15 -- ram-audit"
+#define TEST_RECEIPT AUDIT_ARGS L" test-receipt"
+STATIC UINTN mAuditStage;
+CONST CHAR8 *OppoAuditStage(EFI_SYSTEM_TABLE *St, UINT32 Stage, UINT64 *At)
+{
+  assert(St==gST && At && mLinuxTail && !mStarts && !mTailRejections);
+  assert(Stage==++mAuditStage && Stage<=5);
+  if(Stage==4)assert(!mLoads && !mAlive && mMapCalls==2 && !mReleaseCalls && mFlow.Stage==OPPO_BOOT_BEFORE_LOAD);
+  else assert(mAlive && mMapCalls==4 && mReleaseCalls==1 && !mFailRelease && mFlow.Stage==OPPO_BOOT_LOAD_RETURNED);
+  return mAuditFailure==Stage ? "audit rejected" : NULL;
+}
+BOOLEAN OppoAuditReceipt(CHAR16 *Buffer, UINTN Bytes, CONST CHAR16 *Options)
+{
+  assert(Buffer && Bytes>=sizeof(TEST_RECEIPT) && Options==mLoaded.LoadOptions);
+  assert(mLoaded.LoadOptionsSize==sizeof(AUDIT_ARGS) && !memcmp(Options,AUDIT_ARGS,sizeof(AUDIT_ARGS)));
+  assert(mAuditStage==5 && mAuditFailure!=5 && !mStarts);
+  ++mAuditStage;
+  if(mAuditFailure==6)return FALSE;
+  memcpy(Buffer,TEST_RECEIPT,sizeof(TEST_RECEIPT));
+  return TRUE;
+}
+#endif
 CONST CHAR8 *OppoReleaseRamHigh(EFI_SYSTEM_TABLE *St,UINT64 *Conventional)
 {
   assert(St==gST && mLinuxTail && mAlive && mFlow.Stage==OPPO_BOOT_LOAD_RETURNED);
@@ -661,7 +686,9 @@ UINTN EFIAPI DevicePathNodeLength(CONST VOID *Node)
 {CONST EFI_DEVICE_PATH_PROTOCOL *P=Node;return P->Length[0]|((UINT16)P->Length[1]<<8);}
 STATIC VOID CheckBootName(CONST CHAR16 *Name)
 {
-#if defined(OPPO_LINUX_SLOT_LAB)
+#if defined(OPPO_LINUX_AUDIT_LAB)
+  CONST CHAR16 *Expected=mLinuxTail ? L"\\EFI\\OPPO\\AUDIT\\LINUX.EFI" :
+#elif defined(OPPO_LINUX_SLOT_LAB)
   CONST CHAR16 *Expected=mLinuxTail ? L"\\EFI\\OPPO\\SLOT\\LINUX.EFI" :
 #elif defined(OPPO_LINUX_EDGE_LAB)
   CONST CHAR16 *Expected=mLinuxTail ? L"\\EFI\\OPPO\\EDGE\\LINUX.EFI" :
@@ -731,7 +758,10 @@ STATIC EFI_STATUS EFIAPI Start(EFI_HANDLE Child, UINTN *Bytes, CHAR16 **Data)
   assert(Child==(VOID *)4 && mAlive && !Bytes && !Data && mCloses==2 && mAllocations==1);
   assert(mFlow.Stage==OPPO_BOOT_START_ACTIVE && mFlow.LoadStatus==EFI_SUCCESS && mFlow.StartStatus==EFI_NOT_STARTED);
   if(mLinuxTail) {
-#if defined(OPPO_LINUX_SLOT_LAB)
+#if defined(OPPO_LINUX_AUDIT_LAB)
+    assert(mAuditStage==6 && mReleaseCalls==1 && !mFailRelease && !mAuditFailure);
+    STATIC CONST CHAR16 Options[]=TEST_RECEIPT;
+#elif defined(OPPO_LINUX_SLOT_LAB)
     assert(mReleaseCalls==1 && !mFailRelease);
     STATIC CONST CHAR16 Options[]=L"initrd=\\EFI\\OPPO\\SLOT\\INITRD.GZ acpi=force efi=debug maxcpus=1 "
                                   L"rdinit=/init ro noresume console=tty0 quiet panic=15 -- ram-slot";
@@ -766,7 +796,7 @@ STATIC EFI_STATUS EFIAPI Start(EFI_HANDLE Child, UINTN *Bytes, CHAR16 **Data)
 STATIC EFI_STATUS EFIAPI Unload(EFI_HANDLE Child)
 {
   assert(Child==(VOID *)4 && mAlive && !mStarts && !mUnloads);
-  assert(mScenario==9 || (mLinuxRam && mScenario==32) || (mLinuxTail && mTailRejections==1) || mFailRelease);
+  assert(mScenario==9 || (mLinuxRam && mScenario==32) || (mLinuxTail && mTailRejections==1) || mFailRelease || mAuditFailure>=5);
   mAlive=FALSE;mUnloads++;return EFI_SUCCESS;
 }
 STATIC EFI_STATUS EFIAPI Locate(EFI_GUID *Guid, VOID *Registration, VOID **Out)
@@ -833,8 +863,15 @@ int main(void)
   mBoot.GetMemoryMap=MemoryMap;
   mFs.OpenVolume=Volume;mRoot.Open=Open;mRoot.Close=Close;mFile.Close=Close;mFile.Read=Read;
   UINTN cases=0;
+#ifdef OPPO_LINUX_AUDIT_LAB
+  for(mAuditFailure=0;mAuditFailure<=6;mAuditFailure++)
+#endif
   for(UINTN mode=0;mode<MODES;mode++) for(mScenario=mode==3 ? 23 : 0;mScenario<=(mode>=2 ? BAD_QUERY : 32);mScenario++) {
     if((mode==3 && mScenario==32) || (mode==4 && mScenario!=7))continue;
+#ifdef OPPO_LINUX_AUDIT_LAB
+    if(mode<2 || (mAuditFailure && (mAuditFailure<4 || mode!=2 || mScenario!=7)))continue;
+    mAuditStage=3;
+#endif
     mFailRelease=mode==4;
     mReleaseCalls=0;
     mLinuxRam=mode!=0;
@@ -858,12 +895,17 @@ int main(void)
     BOOLEAN WrongMedium=mLinuxRam && mScenario==32;
     BOOLEAN MapRejected=mLinuxTail && mScenario>=23 && !WrongMedium;
     BOOLEAN BeforeLoad=MapRejected && !mFailAfterLoad;
+    if(mAuditFailure==4)BeforeLoad=TRUE;
     assert(mLoads==(ReachedMap && !BeforeLoad ? 1U : 0U));
-    assert(mStarts==((mScenario==7 && !mFailRelease) || mScenario==13 ||
+    assert(mStarts==((mScenario==7 && !mFailRelease && !mAuditFailure) || mScenario==13 ||
                      (mScenario>=23 && !WrongMedium && !MapRejected) ? 1U : 0U));
-    assert(mUnloads==(mScenario==9 || WrongMedium || mFailAfterLoad || mFailRelease ? 1U : 0U));
+    assert(mUnloads==(mScenario==9 || WrongMedium || mFailAfterLoad || mFailRelease || mAuditFailure>=5 ? 1U : 0U));
 #ifdef OPPO_LINUX_HIGH_LAB
-    assert(mReleaseCalls==(mLinuxTail && (mStarts || mFailRelease) ? 1U : 0U));
+    assert(mReleaseCalls==(mLinuxTail && (mStarts || mFailRelease || mAuditFailure>=5) ? 1U : 0U));
+#endif
+#ifdef OPPO_LINUX_AUDIT_LAB
+    assert(mAuditStage==(!ReachedMap || (MapRejected && !mFailAfterLoad) ? 3U :
+                         !mReleaseCalls || mFailRelease ? 4U : mAuditFailure==5 ? 5U : 6U));
 #endif
     assert(mTailRejections==(MapRejected ? 1U : 0U));
     if(MapRejected) {

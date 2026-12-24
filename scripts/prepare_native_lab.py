@@ -20,7 +20,7 @@ ISOLATED_MODES = ('acpi_profile_read_only_lab', 'acpi_install_no_os_lab',
                   'cpu_profile_read_only_lab', 'cpu_start_no_os_lab', 'ram_page_no_os_lab')
 EXCLUSIVE_MODES = (*ISOLATED_MODES, 'sd_acpi_boot_lab', *SWEEP_MODES, 'ram_handoff_lab')
 PINNED_MODES = ('sd_linux_high_lab', 'sd_linux_rank_lab', 'sd_linux_prefix_lab',
-                'sd_linux_edge_lab', 'sd_linux_slot_lab')
+                'sd_linux_edge_lab', 'sd_linux_slot_lab', 'sd_linux_audit_lab')
 LAB_MODES = (*EXCLUSIVE_MODES, 'os_lk_ram_lab', 'sd_linux_ram_lab', 'sd_linux_tail_lab', *PINNED_MODES)
 
 

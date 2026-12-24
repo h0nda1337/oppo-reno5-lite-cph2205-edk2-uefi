@@ -148,6 +148,11 @@ case "${NATIVE_LINUX_SLOT_LAB:-0}:$mode" in
   1:sd-linux-edge-lab) mode=sd-linux-slot-lab; extra+=(-D OPPO_LINUX_SLOT_LAB=TRUE) ;;
   *) echo 'The kernel slot requires the Linux edge profile and a 0 or 1 flag' >&2; exit 1 ;;
 esac
+case "${NATIVE_LINUX_AUDIT_LAB:-0}:$mode" in
+  0:*) ;;
+  1:sd-linux-slot-lab) mode=sd-linux-audit-lab; extra+=(-D OPPO_LINUX_AUDIT_LAB=TRUE) ;;
+  *) echo 'The RAM audit requires the Linux SLOT profile and a 0 or 1 flag' >&2; exit 1 ;;
+esac
 export WORKSPACE="$edk2" PACKAGES_PATH="$root"
 export GCC_AARCH64_PREFIX="${GCC_AARCH64_PREFIX:-aarch64-linux-gnu-}"
 export SOURCE_DATE_EPOCH="$(git -C "$edk2" show -s --format=%ct HEAD)"

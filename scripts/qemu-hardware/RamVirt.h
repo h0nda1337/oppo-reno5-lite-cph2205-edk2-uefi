@@ -207,6 +207,10 @@ STATIC VOID VirtRun (EFI_HANDLE Parent)
 {
   CHAR8 Text[80];
   EFI_STATUS Status = ArmVirtAcpi ();
+#ifdef OPPO_LINUX_AUDIT_LAB
+  UINT64 At;
+  if (Status == EFI_SUCCESS && OppoAuditStage (gST, 3, &At)) Status = EFI_ABORTED;
+#endif
   AsciiSPrint (Text, sizeof Text, "ACPI %r\n", Status);
   VirtUart (Text);
   VirtDump (3);

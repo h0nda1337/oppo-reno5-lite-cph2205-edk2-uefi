@@ -52,6 +52,21 @@ class NativeProbeTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     validate_lab(b'', b'', bad)
 
+    def test_only_audit_manifest_matches_audit_image(self):
+        base = dict(purpose='native-dxe-shell-lab', probe_only=False, kernel_transport='gzip',
+                    bootshim_used=False, reset_request_after_seconds=1800, sd_acpi_boot_lab=True,
+                    os_lk_ram_lab=True, sd_linux_ram_lab=True, sd_linux_tail_lab=True)
+        audit = dict(base, sd_linux_audit_lab=True)
+        slot = dict(base, sd_linux_slot_lab=True)
+        for raw, expected, other in ((linux_tail_fixture(audit=True), audit, slot),
+                                     (linux_tail_fixture(slot=True), slot, audit)):
+            with patch('prepare_native_lab.validate_transport', side_effect=lambda s, c, m, v: v(raw)):
+                validate_lab(b'', b'', expected)
+                for bad in (base, other, audit | slot, dict(audit, sd_linux_audit_lab=1),
+                            dict(audit, sd_linux_tail_lab=False), dict(audit, reset_request_after_seconds=90)):
+                    with self.subTest(bad=bad), self.assertRaises(ValueError):
+                        validate_lab(b'', b'', bad)
+
     def test_slot_manifest_does_not_accept_a_different_recovery(self):
         manifest = dict(purpose='native-dxe-shell-lab', probe_only=False, kernel_transport='gzip',
                         bootshim_used=False, reset_request_after_seconds=1800, sd_acpi_boot_lab=True,
