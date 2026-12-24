@@ -1,0 +1,675 @@
+{
+  "scope": "Two synthetic QEMU boots with one Linux CPU online. No physical device.",
+  "limits": "PFNs from this test process only. Counts can vary. No proof of device or DMA isolation.",
+  "qemu": "QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)",
+  "plugin_header_sha256": "ceca12f3ba448340b38223617b1c66d7b92e0e0d78687d1e108c42287542836e",
+  "observer_source_sha256": "ed08a56ea81f9660fccd47b7430732936fd701086dd03b44b6088a1d720ab8a9",
+  "equivalent_early_reservations": true,
+  "control": {
+    "inputs": {
+      "LINUX.EFI": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+      "INITRD.GZ": "87afde9eee2ce8d9c621ffd103db0635b975beae4aab6ec8f647611206a4dd65",
+      "synthetic_fdt": "6b541d2ec82fb2288fa1bf60fc4f30d6eb8bc566968404105f518f8238f89b86",
+      "qemu_only_fd": "4421afda75cf733d9921b9025dda4f04b2d4f42309e36bcb1ea5675aafc62084"
+    },
+    "guest_reset": true,
+    "same_five_stage_accounting": true,
+    "initrd_bytes": 336063,
+    "linux": {
+      "present_kib": 4360368,
+      "boot_reserved_kib": 339580,
+      "cma_kib": 65536,
+      "initrd_freed_kib": 328,
+      "init_freed_kib": 3136,
+      "memtotal_kib": 4024252
+    },
+    "guest": {
+      "allocated_kib": 3670016,
+      "resident_pages_each_pass": 917504,
+      "completed_patterns": 2,
+      "initial_free_lists_kib": 4000992,
+      "final_free_lists_kib": 4000988,
+      "before_minus_after_kib": 4,
+      "counters_kib": {
+        "before": {
+          "total": 4024252,
+          "free": 3991612,
+          "available": 3915120,
+          "anonymous": 3016,
+          "tables": 24,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 64000,
+          "per_cpu": 9416,
+          "buddy": 3991576
+        },
+        "filled": {
+          "total": 4024252,
+          "free": 299524,
+          "available": 223040,
+          "anonymous": 3673072,
+          "tables": 7248,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 64000,
+          "per_cpu": 24264,
+          "buddy": 299524
+        },
+        "verified": {
+          "total": 4024252,
+          "free": 299524,
+          "available": 223040,
+          "anonymous": 3673072,
+          "tables": 7248,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 64000,
+          "per_cpu": 24264,
+          "buddy": 299524
+        },
+        "released": {
+          "total": 4024252,
+          "free": 3950452,
+          "available": 3873968,
+          "anonymous": 3068,
+          "tables": 72,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 64000,
+          "per_cpu": 50480,
+          "buddy": 3950508
+        },
+        "after_1s": {
+          "total": 4024252,
+          "free": 3950508,
+          "available": 3874024,
+          "anonymous": 3056,
+          "tables": 64,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 64000,
+          "per_cpu": 50480,
+          "buddy": 3950508
+        },
+        "after_2s": {
+          "total": 4024252,
+          "free": 3950508,
+          "available": 3874024,
+          "anonymous": 3056,
+          "tables": 64,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 64000,
+          "per_cpu": 50480,
+          "buddy": 3950508
+        },
+        "after_3s": {
+          "total": 4024252,
+          "free": 3950508,
+          "available": 3874024,
+          "anonymous": 3056,
+          "tables": 64,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 64000,
+          "per_cpu": 50480,
+          "buddy": 3950508
+        },
+        "after_4s": {
+          "total": 4024252,
+          "free": 3950508,
+          "available": 3874024,
+          "anonymous": 3056,
+          "tables": 64,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 64000,
+          "per_cpu": 50480,
+          "buddy": 3950508
+        },
+        "after_5s": {
+          "total": 4024252,
+          "free": 3950508,
+          "available": 3874024,
+          "anonymous": 3056,
+          "tables": 64,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 64000,
+          "per_cpu": 50480,
+          "buddy": 3950508
+        },
+        "after_6s": {
+          "total": 4024252,
+          "free": 3950508,
+          "available": 3874024,
+          "anonymous": 3056,
+          "tables": 64,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 64000,
+          "per_cpu": 50480,
+          "buddy": 3950508
+        },
+        "after_7s": {
+          "total": 4024252,
+          "free": 3950508,
+          "available": 3874024,
+          "anonymous": 3056,
+          "tables": 64,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 64000,
+          "per_cpu": 50480,
+          "buddy": 3950508
+        },
+        "after_8s": {
+          "total": 4024252,
+          "free": 3950508,
+          "available": 3874024,
+          "anonymous": 3056,
+          "tables": 64,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 64000,
+          "per_cpu": 50480,
+          "buddy": 3950508
+        },
+        "after_9s": {
+          "total": 4024252,
+          "free": 3950508,
+          "available": 3874024,
+          "anonymous": 3056,
+          "tables": 64,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 64000,
+          "per_cpu": 50480,
+          "buddy": 3950508
+        },
+        "after_10s": {
+          "total": 4024252,
+          "free": 3950508,
+          "available": 3874024,
+          "anonymous": 3056,
+          "tables": 64,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 64000,
+          "per_cpu": 50480,
+          "buddy": 3950508
+        }
+      }
+    },
+    "cpu": {
+      "distinct_dram_pages": 917504,
+      "stores": 939524096,
+      "loads": 939524096,
+      "below_4g_kib": 1137956,
+      "above_4g_kib": 2532060,
+      "pre_start_efi_kib": {
+        "loader_code": 0,
+        "loader_data": 65536,
+        "boot_code": 2716,
+        "boot_data": 180,
+        "conventional": 3601584
+      },
+      "previously_held_kib": {
+        "slot": 36864,
+        "rank": 262144,
+        "gap": 21212,
+        "edge_low": 0,
+        "edge_high": 0
+      },
+      "tail_kib": 317440
+    },
+    "page_checks": {
+      "virtual_pages_per_snapshot": 917504,
+      "pagemap_snapshots": 4,
+      "kpageflags_snapshots": 5,
+      "flag_pages_per_snapshot": 1572864,
+      "identical_va_to_pfn_passes": 2,
+      "ordered_runs": 89,
+      "mapped_anonymous_in_tcg_frames_kib": [
+        0,
+        3670016,
+        3670016,
+        0
+      ],
+      "before_and_after_window_empty": true,
+      "stable_page_classes": true
+    },
+    "firmware_sweep_kib": {
+      "slot": {
+        "region": 36864,
+        "held": 0,
+        "owners": {},
+        "managed": 36864,
+        "load": 36864,
+        "managed_outside_load": 0
+      },
+      "rank": {
+        "region": 262144,
+        "held": 0,
+        "owners": {},
+        "managed": 262144,
+        "load": 262144,
+        "managed_outside_load": 0
+      },
+      "gap": {
+        "region": 98304,
+        "held": 35520,
+        "owners": {
+          "code": 29888,
+          "rw": 4864,
+          "other": 768
+        },
+        "managed": 62784,
+        "load": 21212,
+        "managed_outside_load": 41572
+      },
+      "edge_low": {
+        "region": 40,
+        "held": 0,
+        "owners": {},
+        "managed": 40,
+        "load": 0,
+        "managed_outside_load": 40
+      },
+      "edge_high": {
+        "region": 16108,
+        "held": 15648,
+        "owners": {
+          "memmap": 8,
+          "orphan": 4,
+          "other": 15636
+        },
+        "managed": 460,
+        "load": 0,
+        "managed_outside_load": 460
+      },
+      "tails": {
+        "region": 317440,
+        "held": 0,
+        "owners": {},
+        "managed": 317440,
+        "load": 317440,
+        "managed_outside_load": 0
+      },
+      "total": {
+        "region": 730900,
+        "held": 51168,
+        "owners": {
+          "memmap": 8,
+          "code": 29888,
+          "rw": 4864,
+          "orphan": 4,
+          "other": 16404
+        },
+        "managed": 679732,
+        "load": 637660,
+        "managed_outside_load": 42072
+      }
+    }
+  },
+  "traced": {
+    "inputs": {
+      "LINUX.EFI": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+      "INITRD.GZ": "87afde9eee2ce8d9c621ffd103db0635b975beae4aab6ec8f647611206a4dd65",
+      "synthetic_fdt": "6b541d2ec82fb2288fa1bf60fc4f30d6eb8bc566968404105f518f8238f89b86",
+      "qemu_only_fd": "094e423994a867c89eb74e5fade7ddafa20f3b4ff8372ac9935d9c7907310d24"
+    },
+    "guest_reset": true,
+    "same_five_stage_accounting": true,
+    "initrd_bytes": 336063,
+    "linux": {
+      "present_kib": 4360368,
+      "boot_reserved_kib": 339580,
+      "cma_kib": 65536,
+      "initrd_freed_kib": 328,
+      "init_freed_kib": 3136,
+      "memtotal_kib": 4024252
+    },
+    "guest": {
+      "allocated_kib": 3670016,
+      "resident_pages_each_pass": 917504,
+      "completed_patterns": 2,
+      "initial_free_lists_kib": 4000896,
+      "final_free_lists_kib": 4000892,
+      "before_minus_after_kib": 4,
+      "counters_kib": {
+        "before": {
+          "total": 4024252,
+          "free": 3990108,
+          "available": 3913624,
+          "anonymous": 3120,
+          "tables": 24,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 64000,
+          "per_cpu": 10820,
+          "buddy": 3990076
+        },
+        "filled": {
+          "total": 4024252,
+          "free": 298024,
+          "available": 221548,
+          "anonymous": 3673156,
+          "tables": 7248,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 64000,
+          "per_cpu": 25668,
+          "buddy": 298024
+        },
+        "verified": {
+          "total": 4024252,
+          "free": 298024,
+          "available": 221548,
+          "anonymous": 3673156,
+          "tables": 7248,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 64000,
+          "per_cpu": 25668,
+          "buddy": 298024
+        },
+        "released": {
+          "total": 4024252,
+          "free": 3950252,
+          "available": 3873776,
+          "anonymous": 3180,
+          "tables": 72,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 64000,
+          "per_cpu": 50596,
+          "buddy": 3950296
+        },
+        "after_1s": {
+          "total": 4024252,
+          "free": 3950296,
+          "available": 3873820,
+          "anonymous": 3140,
+          "tables": 64,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 64000,
+          "per_cpu": 50596,
+          "buddy": 3950296
+        },
+        "after_2s": {
+          "total": 4024252,
+          "free": 3950296,
+          "available": 3873820,
+          "anonymous": 3140,
+          "tables": 64,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 64000,
+          "per_cpu": 50596,
+          "buddy": 3950296
+        },
+        "after_3s": {
+          "total": 4024252,
+          "free": 3950296,
+          "available": 3873820,
+          "anonymous": 3140,
+          "tables": 64,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 64000,
+          "per_cpu": 50596,
+          "buddy": 3950296
+        },
+        "after_4s": {
+          "total": 4024252,
+          "free": 3950296,
+          "available": 3873820,
+          "anonymous": 3140,
+          "tables": 64,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 64000,
+          "per_cpu": 50596,
+          "buddy": 3950296
+        },
+        "after_5s": {
+          "total": 4024252,
+          "free": 3950296,
+          "available": 3873820,
+          "anonymous": 3140,
+          "tables": 64,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 64000,
+          "per_cpu": 50596,
+          "buddy": 3950296
+        },
+        "after_6s": {
+          "total": 4024252,
+          "free": 3950296,
+          "available": 3873820,
+          "anonymous": 3140,
+          "tables": 64,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 64000,
+          "per_cpu": 50596,
+          "buddy": 3950296
+        },
+        "after_7s": {
+          "total": 4024252,
+          "free": 3950296,
+          "available": 3873820,
+          "anonymous": 3140,
+          "tables": 64,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 64000,
+          "per_cpu": 50596,
+          "buddy": 3950296
+        },
+        "after_8s": {
+          "total": 4024252,
+          "free": 3950296,
+          "available": 3873820,
+          "anonymous": 3140,
+          "tables": 64,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 64000,
+          "per_cpu": 50596,
+          "buddy": 3950296
+        },
+        "after_9s": {
+          "total": 4024252,
+          "free": 3950296,
+          "available": 3873820,
+          "anonymous": 3140,
+          "tables": 64,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 64000,
+          "per_cpu": 50596,
+          "buddy": 3950296
+        },
+        "after_10s": {
+          "total": 4024252,
+          "free": 3950296,
+          "available": 3873820,
+          "anonymous": 3140,
+          "tables": 64,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 64000,
+          "per_cpu": 50596,
+          "buddy": 3950296
+        }
+      }
+    },
+    "cpu": {
+      "distinct_dram_pages": 917504,
+      "stores": 939524096,
+      "loads": 939524096,
+      "below_4g_kib": 1138040,
+      "above_4g_kib": 2531976,
+      "pre_start_efi_kib": {
+        "loader_code": 0,
+        "loader_data": 65536,
+        "boot_code": 2716,
+        "boot_data": 180,
+        "conventional": 3601584
+      },
+      "previously_held_kib": {
+        "slot": 36864,
+        "rank": 262144,
+        "gap": 21128,
+        "edge_low": 0,
+        "edge_high": 0
+      },
+      "tail_kib": 317440
+    },
+    "page_checks": {
+      "virtual_pages_per_snapshot": 917504,
+      "pagemap_snapshots": 4,
+      "kpageflags_snapshots": 5,
+      "flag_pages_per_snapshot": 1572864,
+      "identical_va_to_pfn_passes": 2,
+      "ordered_runs": 89,
+      "mapped_anonymous_in_tcg_frames_kib": [
+        0,
+        3670016,
+        3670016,
+        0
+      ],
+      "before_and_after_window_empty": true,
+      "stable_page_classes": true
+    },
+    "firmware_sweep_kib": {
+      "slot": {
+        "region": 36864,
+        "held": 0,
+        "owners": {},
+        "managed": 36864,
+        "load": 36864,
+        "managed_outside_load": 0
+      },
+      "rank": {
+        "region": 262144,
+        "held": 0,
+        "owners": {},
+        "managed": 262144,
+        "load": 262144,
+        "managed_outside_load": 0
+      },
+      "gap": {
+        "region": 98304,
+        "held": 35520,
+        "owners": {
+          "code": 29888,
+          "rw": 4864,
+          "swiotlb_init_remap": 768
+        },
+        "managed": 62784,
+        "load": 21128,
+        "managed_outside_load": 41656
+      },
+      "edge_low": {
+        "region": 40,
+        "held": 0,
+        "owners": {},
+        "managed": 40,
+        "load": 0,
+        "managed_outside_load": 40
+      },
+      "edge_high": {
+        "region": 16108,
+        "held": 15648,
+        "owners": {
+          "memmap": 8,
+          "orphan": 4,
+          "__earlyonly_bootmem_alloc": 8,
+          "alloc_bootmem_cpumask_var + efi_config_parse_tables + pcpu_alloc_first_chunk + pcpu_setup_first_chunk + sparse_init_nid + start_kernel + swiotlb_init_remap": 4,
+          "alloc_large_system_hash": 6144,
+          "early_pgtable_alloc": 8236,
+          "initial + pcpu_alloc_first_chunk": 4,
+          "memblock_alloc_range_nid": 12,
+          "memblock_alloc_range_nid + sparse_init": 4,
+          "pcpu_alloc_first_chunk + sparse_index_alloc": 4,
+          "pcpu_fc_alloc": 1088,
+          "setup_arch": 4,
+          "sparse_index_alloc + sparse_init": 4,
+          "sparse_init": 124
+        },
+        "managed": 460,
+        "load": 0,
+        "managed_outside_load": 460
+      },
+      "tails": {
+        "region": 317440,
+        "held": 0,
+        "owners": {},
+        "managed": 317440,
+        "load": 317440,
+        "managed_outside_load": 0
+      },
+      "total": {
+        "region": 730900,
+        "held": 51168,
+        "owners": {
+          "memmap": 8,
+          "code": 29888,
+          "rw": 4864,
+          "orphan": 4,
+          "__earlyonly_bootmem_alloc": 8,
+          "alloc_bootmem_cpumask_var + efi_config_parse_tables + pcpu_alloc_first_chunk + pcpu_setup_first_chunk + sparse_init_nid + start_kernel + swiotlb_init_remap": 4,
+          "alloc_large_system_hash": 6144,
+          "early_pgtable_alloc": 8236,
+          "initial + pcpu_alloc_first_chunk": 4,
+          "memblock_alloc_range_nid": 12,
+          "memblock_alloc_range_nid + sparse_init": 4,
+          "pcpu_alloc_first_chunk + sparse_index_alloc": 4,
+          "pcpu_fc_alloc": 1088,
+          "setup_arch": 4,
+          "sparse_index_alloc + sparse_init": 4,
+          "sparse_init": 124,
+          "swiotlb_init_remap": 768
+        },
+        "managed": 679732,
+        "load": 637576,
+        "managed_outside_load": 42156
+      }
+    },
+    "trace": {
+      "reserve_events": 2099,
+      "paired_requests": 2090,
+      "no_request_label": 2,
+      "free_events": 12,
+      "zero_size_frees": 8,
+      "repeated_map_claims": 1,
+      "initial_unlabelled_bytes": 733,
+      "debugfs_reserved_bytes": 268400485,
+      "byte_difference": 0,
+      "page_totals_kib": {
+        "sparse_memmap": 79872,
+        "early_page_tables": 8236,
+        "system_hashes": 6144,
+        "per_cpu": 1088,
+        "swiotlb_metadata": 768
+      },
+      "small_and_shared_kib": {
+        "__earlyonly_bootmem_alloc": 8,
+        "alloc_bootmem_cpumask_var + efi_config_parse_tables + pcpu_alloc_first_chunk + pcpu_setup_first_chunk + sparse_init_nid + start_kernel + swiotlb_init_remap": 4,
+        "efi_memattr_init": 4,
+        "initial + pcpu_alloc_first_chunk": 4,
+        "memblock_alloc_range_nid": 12,
+        "memblock_alloc_range_nid + sparse_init": 4,
+        "pcpu_alloc_first_chunk + sparse_index_alloc": 4,
+        "setup_arch": 4,
+        "sparse_index_alloc + sparse_init": 4,
+        "sparse_init": 124
+      }
+    }
+  }
+}

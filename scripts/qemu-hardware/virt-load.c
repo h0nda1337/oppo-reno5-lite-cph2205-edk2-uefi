@@ -16,6 +16,12 @@ static unsigned char resident[MAX_BYTES / STEP];
 extern void fill_words(void *, void *, uint64_t);
 extern uintptr_t check_words(void *, void *, uint64_t);
 
+#ifdef OPPO_VIRT_PFNS
+#include "virt-load-pfns.h"
+#else
+#define report_pfns(out, pass) 0
+#endif
+
 struct counters {
     uint64_t total, free, available, anon, tables, swap, cma, idle;
 };
@@ -141,7 +147,7 @@ static int exercise(FILE *out)
     if (base == MAP_FAILED)
         return 2;
     int error = 3;
-    if ((uintptr_t)base != HINT || residency(out, base, bytes, 0))
+    if ((uintptr_t)base != HINT || residency(out, base, bytes, 0) || report_pfns(out, 0))
         goto cleanup;
     /* No user pages are requested from a particular physical range. */
     if (madvise(base, bytes, MADV_NOHUGEPAGE) && errno != EINVAL)
@@ -154,7 +160,7 @@ static int exercise(FILE *out)
             goto cleanup;
         }
         fprintf(out, "PASS %u %zu\n", pass, bytes / 8);
-        if (residency(out, base, bytes, pass) ||
+        if (residency(out, base, bytes, pass) || report_pfns(out, pass) ||
             usage(out, pass == 1 ? "FILLED" : "VERIFIED", &s)) {
             error = 5;
             goto cleanup;
@@ -168,7 +174,7 @@ cleanup:
         return error;
     if (mincore(base, bytes, resident) != -1 || errno != ENOMEM)
         return 7;
-    if (usage(out, "RELEASED", &s))
+    if (report_pfns(out, 3) || usage(out, "RELEASED", &s))
         return 8;
     for (unsigned i = 1; i <= 10; ++i) {
         char label[16];
@@ -188,9 +194,22 @@ int main(void)
         mount("devtmpfs", "/dev", "devtmpfs", MS_NOSUID | MS_NOEXEC, NULL) ||
         !virtual_board())
         goto stop;
+#ifdef OPPO_VIRT_PFNS
+    if (mount("debugfs", "/sys/kernel/debug", "debugfs", FLAGS, NULL))
+        goto stop;
+    /* Account for the larger report buffer before the first free count. */
+    memset(output, 1, sizeof output);
+#endif
     FILE *out = fmemopen(output, sizeof output, "w");
     if (!out)
         goto stop;
+#ifdef OPPO_VIRT_PFNS
+    if (page_info(out)) {
+        fclose(out);
+        goto stop;
+    }
+    fputs("END 0\n", out);
+#endif
     fprintf(out, "LOAD %"PRIu64"\n", MAX_BYTES / KIB);
     int error = exercise(out);
     fprintf(out, "END %d\n", error);

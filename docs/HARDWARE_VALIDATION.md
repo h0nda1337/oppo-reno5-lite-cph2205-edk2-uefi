@@ -880,6 +880,26 @@ Las dos primeras filas suman la asignación. Las cinco siguientes son subconjunt
 **Límites.** Se observan las dos instrucciones de acceso del proceso de prueba. Las zonas que el asignador dejó fuera no reciben crédito. Los resultados no miden DMA, otros consumidores, estabilidad prolongada ni el uso de estas páginas por el OPPO. [Reproducción](BUILD.md#asignación-de-35-gib-en-qemu)
 
 
+### Orden y uso de las páginas en Linux
+
+**24 de diciembre de 2026, dos arranques de QEMU.** La prueba de 3,5 GiB se repitió con un [inicio de diagnóstico](../scripts/qemu-hardware/virt-load-pfns.h) que lee los números de página física (PFN) de su propia ventana virtual. El segundo arranque añadió la traza de reservas de `memblock`. En cada uno, la secuencia de **917 504 PFN** leída de `/proc/self/pagemap` tras cada patrón coincidió posición por posición con la registrada por TCG. Antes de escribir y tras liberar la ventana se observaron cero páginas presentes o intercambiadas en sus direcciones virtuales. [Informe de los dos arranques](../evidence/ram-pfns-2026-12-24.json) y [reproducción](BUILD.md#orden-de-las-páginas-de-un-proceso-en-qemu).
+
+El [comprobador](../scripts/ram_pfn_checks.py) cotejó también los indicadores de las **1 572 864 páginas** del intervalo completo de DRAM virtual. La lectura inicial y las cuatro lecturas alrededor de la carga coincidieron en la clasificación de las páginas reservadas, ausentes y gestionadas. Para la ventana asignada se exigió una asignación exclusiva en `pagemap` y los indicadores de página anónima y mapeada en `kpageflags`. Se usó la [descripción de Linux 6.12](https://docs.kernel.org/6.12/admin-guide/mm/pagemap.html) y la [exportación de indicadores](https://github.com/torvalds/linux/blob/v6.12/fs/proc/page.c#L111-L195). Las consultas son sucesivas.
+
+| Región del barrido de DXE, KiB | Tamaño | Retenidos | Gestionados | Usados por el proceso, control | Usados por el proceso, con traza |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| SLOT | 36 864 | 0 | 36 864 | 36 864 | 36 864 |
+| Tramo de 256 MiB | 262 144 | 0 | 262 144 | 262 144 | 262 144 |
+| 31 franjas | 317 440 | 0 | 317 440 | 317 440 | 317 440 |
+| Franja alta de 96 MiB | 98 304 | 35 520 | 62 784 | 21 212 | 21 128 |
+| Extremo bajo de EDGE | 40 | 0 | 40 | 0 | 0 |
+| Extremo alto de EDGE | 16 108 | 15 648 | 460 | 0 | 0 |
+| **Total** | **730 900** | **51 168** | **679 732** | **637 660** | **637 576** |
+
+En la franja alta de 96 MiB, el código del kernel ocupó 29 888 KiB, los datos 4 864 KiB y la preparación de SWIOTLB 768 KiB. En el extremo alto de EDGE se contaron 8 236 KiB de tablas de páginas, 6 144 KiB de tablas hash del sistema y 1 088 KiB de asignaciones por CPU. Los otros 180 KiB incluyen 8 KiB de mapa EFI, la página parcial de 4 KiB del archivo de inicio y 168 KiB de asignaciones pequeñas o compartidas. Cada página se cuenta una sola vez.
+
+Los 500 KiB gestionados en los dos extremos quedaron fuera de la asignación del proceso. El efecto neto de EDGE se mide comparando arranques completos, pues al añadir una región pueden trasladarse reservas que antes ocupaban otras páginas. La prueba con datos de proceso comprueba únicamente las direcciones que eligió Linux en cada simulación. Al cabo de diez segundos de la liberación, la diferencia entre las listas libres iniciales y finales fue de 4 KiB en cada arranque. Estos resultados no establecen qué páginas puede usar el teléfono ni demuestran aislamiento de DMA.
+
 ### Zonas de ColorOS en el CPH2205
 
 **24 de diciembre de 2026, teléfono en ColorOS F.72.** Se obtuvieron tres lecturas filtradas de `/proc/zoneinfo` y `/proc/meminfo` durante una misma sesión de Android, sin reiniciar. Los recuentos de páginas presentes y gestionadas coincidieron entre las tres lecturas. La última confirmó el modo normal y las páginas de 4 KiB. La referencia del proyecto sigue siendo **5 746 096 KiB**. Esta vez se midieron **5 746 100 KiB**, una página más. [Contadores y cálculos](../evidence/coloros-zones-cph2205-2026-12-24.json) y [reproducción](BUILD.md#zonas-de-coloros-y-comparación-con-recovery-y-slot).

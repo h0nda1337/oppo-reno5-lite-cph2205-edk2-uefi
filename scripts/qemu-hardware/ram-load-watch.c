@@ -85,6 +85,19 @@ static void finish(qemu_plugin_id_t id, void *data)
     (void)id;
     (void)data;
     FILE *out = fopen("load.tsv", "wx");
+#ifdef OPPO_VIRT_PFNS
+    /* Private virtual-page order for the independent /proc/self/pagemap comparison. */
+    FILE *order = fopen("order.tsv", "wx");
+    if (!order) {
+        error = 7;
+    } else {
+        for (unsigned i = 0, j; i < (BYTES >> 12); i = j) {
+            for (j = i + 1; j < (BYTES >> 12) && mapping[j] == mapping[i] + j - i; ++j) {}
+            fprintf(order, "%x %x\n", (unsigned)(FIRST >> 12) + mapping[i], j - i);
+        }
+        if (fclose(order)) error = 8;
+    }
+#endif
     if (!out) return;
     fprintf(out, "load %u %"PRIu64" %u\n", pass, word, error);
     for (unsigned i = 0, j; i < PAGES; i = j) {

@@ -813,6 +813,21 @@ El [ejecutor](../scripts/run_ram_load.py) ensaya los bucles del invitado con 6 1
 
 Para comparar repeticiones, comprobar primero que coincidan las cuatro huellas de `inputs` y las huellas del observador y de la cabecera. Las listas libres y los intervalos que elija Linux pueden variar en cada arranque. [Resultados y límites](HARDWARE_VALIDATION.md#asignación-de-35-gib-tras-el-arranque)
 
+### Orden de las páginas de un proceso en QEMU
+
+Después de compilar AUDIT v2 virtual, preparar además su variante con la consola PL011 de QEMU. Usar el kernel y la cabecera de la [prueba de asignación](#asignación-de-35-gib-en-qemu).
+
+```bash
+python3 -B scripts/build_ram_virt.py audit --trace
+python3 -B scripts/run_ram_pfns.py "$IMAGE" .build/ram-virt/qemu-plugin.h \
+  > .build/ram-virt/pfns.json
+python3 -B -m unittest discover -s scripts -p 'test_ram_pfns.py'
+```
+
+El [ejecutor](../scripts/run_ram_pfns.py) exige las huellas de ambos FD virtuales. El control y la repetición instrumentada deben usar los mismos archivos de Linux y el mismo árbol de entrega. Se rechaza la comparación si cambia la geometría de las páginas gestionadas, de las reservas tempranas o de los intervalos EFI comprobados. El trazado de llamadas se calcula con el segundo arranque. Las dos asignaciones de proceso son independientes y pueden recibir páginas diferentes.
+
+El programa de inicio sólo lee los metadatos de su propia asignación y los indicadores de las páginas en el invitado. La cobertura de las instrucciones de escritura y lectura se obtiene por separado desde TCG. Se eliminan los registros intermedios al cerrar la carpeta temporal de cada ejecución. Se conservan las cantidades agregadas. [Recuentos y límites](HARDWARE_VALIDATION.md#orden-y-uso-de-las-páginas-en-linux)
+
 ## Ensayo de 30 tramos con aislamiento
 
 Se necesitan el árbol EDK2 indicado para RANK, el mismo `KERNEL` con stub EFI, GCC AArch64, Clang, las herramientas de AAVMF y QEMU, `pyelftools` y `dump.erofs` con soporte de `--cat`. En PC, `BACKUPS` contiene las imágenes originales, `CAPTURE` corresponde al recovery con traza completa y `VENDOR` es el archivo `vendor.img` de F.72. El [informe de referencia](../evidence/connectivity-modules-2026-12-15.json) contiene sólo metadatos agregados.

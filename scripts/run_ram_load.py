@@ -21,21 +21,23 @@ SOURCE = GUEST / 'ram-load-watch.c'
 SIZE = 8192
 
 
-def frame(raw):
-    require(len(raw) == SIZE, 'Short guest frame')
+def frame(raw, size=SIZE):
+    require(len(raw) == size, 'Short guest frame')
     if not raw.startswith(pages.MARKER):
         return None
     length, = struct.unpack_from('<I', raw, 16)
-    require(0 < length < SIZE - 32, 'Invalid guest report size')
+    require(0 < length < size - 32, 'Invalid guest report size')
     return raw[32:32+length].decode('ascii')
 
 
-def compile_guest(work, kernel):
+def compile_guest(work, kernel, *, pfns=False):
     """Use ELF symbols of the local non-PIE build to limit TCG callbacks to two instructions."""
     flags = ['aarch64-linux-gnu-gcc', '-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror',
              '-static', '-fno-pie', '-no-pie']
     # GCC otherwise leaves a random temporary assembler object name in
     # the ELF symbol table and in the compressed archive.
+    if pfns:
+        flags.append('-DOPPO_VIRT_PFNS')
     subprocess.run([*flags, '-c', str(GUEST / 'virt-load.S'), '-o', 'virt-load.o'],
                    cwd=work, check=True, timeout=90)
     for name, src in (('check', DIR / 'test_virt_load.c'), ('init', GUEST / 'virt-load.c')):
@@ -52,8 +54,10 @@ def compile_guest(work, kernel):
         require(0x400000 <= address < 0x500000 and not address % 4, 'Unexpected label position')
         symbols[key] = address
     require(symbols['read'] - symbols['store'] == 32, 'Unexpected loop layout')
-    (work / 'load-markers.h').write_text(''.join(f'#define {key.upper()}_PC {value:#x}\n'
-                                                for key, value in symbols.items()))
+    markers = ''.join(f'#define {key.upper()}_PC {value:#x}\n' for key, value in symbols.items())
+    if pfns:
+        markers += '#define OPPO_VIRT_PFNS\n'
+    (work / 'load-markers.h').write_text(markers)
     archive = pages.pack_init(work / 'init')[0]
     target = work / 'EFI/OPPO/AUDIT'
     target.mkdir(parents=True)
@@ -65,9 +69,16 @@ def compile_guest(work, kernel):
     return archive
 
 
-def boot(work, kernel, header):
-    archive = compile_guest(work, kernel)
+def capture(work, kernel, header, *, pfns=False, trace_sha=None):
+    archive = compile_guest(work, kernel, pfns=pfns)
     ref, version, args, _, hashes = watch.setup(work, work, header, source=SOURCE, test_archive=archive)
+    if trace_sha is not None:
+        traced = (v.OUT / 'traced' / 'audit-qemu-only.fd').read_bytes()
+        v.check_virtual_entry(traced)
+        require(pfns and v.digest(traced) == trace_sha, 'Unexpected virtual trace firmware')
+        hashes['qemu_only_fd'] = trace_sha
+        (work / 'virtual.fd').write_bytes(traced)
+    size = pages.SIZE if pfns else SIZE
     with tempfile.TemporaryDirectory(dir='/tmp') as tmp:
         local = Path(tmp)
         cmd = [v.QEMU, '-machine', v.MACHINE, *args, '-kernel', 'virtual.fd', *v.LOADER,
@@ -75,12 +86,18 @@ def boot(work, kernel, header):
                '-plugin', './observer.so,fixture=load']
         with subprocess.Popen(cmd, cwd=work) as guest:
             try:
-                data = v.wait_payload(guest, local, pages.ADDRESS, SIZE, frame, timeout=600)
+                data = v.wait_payload(guest, local, pages.ADDRESS, size,
+                                      lambda raw: frame(raw, size), timeout=600)
                 require(guest.wait(timeout=15) == 0, 'Nonzero QEMU exit')
             finally:
                 if guest.poll() is None:
                     guest.kill()
         uart = (local / 'serial').read_text().splitlines()
+    return ref, version, hashes, data, uart, len(archive)
+
+
+def boot(work, kernel, header):
+    ref, version, hashes, data, uart, _ = capture(work, kernel, header)
     trace = check_trace(uart, 'slot')
     require(trace == ref['trace'], 'Different EDK2 memory accounting')
     _, stages = decode(uart)

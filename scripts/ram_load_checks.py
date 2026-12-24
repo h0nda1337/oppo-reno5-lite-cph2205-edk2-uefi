@@ -60,7 +60,7 @@ def parse_guest(rows, total):
                 before_minus_after_kib=residual, counters_kib=snapshots)
 
 
-def parse_load(rows, final):
+def used_ranges(rows):
     require(3 <= len(rows) <= 65536 and rows[0] == 'load 4 0 0' and rows[-1] == 'end',
             'Incomplete passes, alias, unexpected remapping or wrong word value')
     used, cursor = [], 0
@@ -73,6 +73,11 @@ def parse_load(rows, final):
         if mask == '15':
             used.append((FIRST + start * PAGE, FIRST + stop * PAGE))
     require(cursor == TOTAL and b.KIB(used) == KIB, 'Wrong DRAM or resident size')
+    return used
+
+
+def parse_load(rows, final):
+    used = used_ranges(rows)
     shape = Geometry('slot')
     require(not lk.subtract(used, shape.system), 'Page outside the synthetic system memory')
     require(not lk.subtract(used, select(final, 'E', ids=EFI)), 'Unexpected EFI memory type')
