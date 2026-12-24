@@ -718,6 +718,35 @@ La máscara distingue `01` falta de WB en el plan, `02` reservas fijas, `04` SSM
 
 **Simulación.** En [12 arranques de Linux con AAVMF](../evidence/linux-types-qemu-2026-12-24.json) se cruzaron 6400 y 7168 MiB con 2 y 8 CPU virtuales anunciadas. Linux usó una CPU. Se retuvieron 36, 12 o 0 MiB como `Unusable` dentro del plan. El diagnóstico los contó como otros tipos, con cero páginas ausentes. Las cuatro series ganaron respectivamente 24 528 y 36 796 KiB de `MemTotal` sobre su control. La página final de DRAMC se simuló con tipo 8, distinto del tipo 0 de la placa. El ensayo de registros sintéticos también cubre 96 divisiones de un descriptor, un hueco de una página y cambios de atributos. Ninguna de estas mediciones aumenta el total físico del OPPO.
 
+### Repetición de EDGE y SLOT con EDK2 en QEMU
+
+**24 de diciembre de 2026, solo PC.** Los [resultados de la máquina virtual](../evidence/linux-ram-virt-2026-12-24.json) coincidieron con las doce filas de [EDGE](../evidence/linux-edge-cph2205-2026-12-24.txt) y las doce de [SLOT](../evidence/linux-slot-cph2205-2026-12-24.txt). El [procedimiento de repetición](BUILD.md#repetición-de-edge-y-slot-con-edk2-en-qemu) produjo las mismas huellas de ambos firmwares virtuales en dos compilaciones independientes. El cambio de perfil añadió 36 864 KiB de memoria general en EFI y 72 KiB de reservas al inicio de Linux. Ambas mediciones dan **36 792 KiB más en `MemTotal`**. La diferencia de 4 KiB respecto a la proyección anterior con AAVMF desapareció al usar el perfil nativo.
+
+| En KiB | EDGE en QEMU | SLOT en QEMU |
+| --- | ---: | ---: |
+| RAM del sistema en HOB y GCD | 4 186 084 | 4 222 948 |
+| Páginas retenidas hasta cargar la imagen | 376 596 | 413 460 |
+| EFI general justo antes de `StartImage` | 4 183 968 | 4 220 832 |
+| EFI general observada desde Linux | 4 183 960 | 4 220 824 |
+| Páginas presentes en Linux | 4 323 504 | 4 360 368 |
+| Reserva al inicio | 339 512 | 339 584 |
+| `MemTotal` | 3 987 460 | 4 024 252 |
+
+**Dónde aparecen los 2 124 KiB altos en la simulación.** En el tercer arranque, TYPES conservó el firmware y el kernel de SLOT. Linux contó 1 152 KiB de código runtime, 960 KiB de datos runtime y 12 KiB de ACPI recuperable. DXE ya mostraba 4 KiB de ACPI antes de `StartImage`. Los otros 8 KiB aparecieron en el extremo alto en el mapa de Linux. En la parte baja, el FDT y el ramdisk de transporte sumaban los 240 KiB adicionales. La identidad del ensayo queda así, en KiB.
+
+```text
+4 222 708 + 236 + 4                    = 4 222 948   sistema
+4 222 948 − 1 152 − 960 − 12           = 4 220 824   EFI general
+4 222 948 + 137 420                    = 4 360 368   presente
+4 360 368 − 339 584 + 332 + 3 136      = 4 024 252   MemTotal
+```
+
+**Controles por dirección.** Se compararon cinco mapas EFI, antes y después del barrido, después de instalar ACPI, antes de cargar Linux y antes de iniciarlo. Tras el barrido se cotejaron los recursos y las asignaciones HOB, el GCD y las traducciones de lectura para las 1 572 864 páginas de los 6 GiB. En la simulación de SLOT la MMU describió 4 223 464 KiB con caché WB, incluidos 516 KiB de registros fijos, y 35 712 KiB de framebuffer sin caché. Las consultas de traducción fallaron donde se esperaba, en 2 032 280 KiB sin mapear. Consultar una traducción no lee el contenido. Solo los tramos previstos pasaron por los dos patrones de memoria, 694 036 KiB para EDGE y 730 900 KiB para SLOT.
+
+La única repetición de una asignación de código era un bloque de 156 KiB con un HOB de asignación y otro de módulo. Se contó una sola vez tras comprobar su tipo, su ubicación en la memoria inicial y el identificador de módulo. El disco FAT simulado ocupó 65 536 KiB de `LoaderData` antes de iniciar Linux. El contador de memoria general incluye las páginas del cargador. La división entre tipos puede cambiar según dónde se cargue la imagen.
+
+**Límites.** Se usaron una máquina `virt` de ocho CPU con `maxcpus=1`, GICv3, temporizadores y ACPI adaptados al emulador, un sustituto del watchdog y un disco virtual de solo lectura. No se activaron MSDC, PMIC, módem ni coprocesadores del teléfono. La coincidencia de las dos pantallas valida esta comparación de RAM. El desglose de TYPES, las traducciones y las cinco muestras de DXE siguen pendientes de medición física. Se conserva la reserva de 409 600 KiB de SSMR, las 16 reservas fijas y los huecos del plan.
+
 ### Dos búferes devueltos por LK
 
 Los [dos arranques de recovery con el kernel original](../evidence/lk-buffers-2026-12-24.json) identifican el espacio de trabajo de 128 MiB y el del ramdisk de 64 MiB. Solo la primera captura se asocia con el registro de LK. En dos secuencias completas que podrían estar repetidas, LK asignó los dos búferes antes de descomprimir el kernel y los devolvió antes de la comprobación final. El destino de la imagen de Linux y el del ramdisk coinciden con el registro de entrega.

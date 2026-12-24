@@ -16,6 +16,8 @@ ADDITIONAL_TEXT_SOURCES = {
     'scripts/qemu-hardware/cma-consumer/Kbuild',
     'scripts/qemu-hardware/cma-consumer/pools.dts',
     'scripts/qemu-hardware/sparse-guest.dts',
+    'scripts/qemu-hardware/lk-synthetic.dts',
+    'scripts/qemu-hardware/sd-profile.dtsi',
 }
 # Owner explicitly requested these photographs. Reviewed visually; camera EXIF
 # and other APP metadata removed, keeping only orientation and its ICC profile.

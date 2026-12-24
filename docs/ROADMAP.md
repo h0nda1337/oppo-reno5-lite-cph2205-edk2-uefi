@@ -16,6 +16,8 @@
 
 **Avance físico de SLOT, 24 de diciembre de 2026.** El [espacio de la imagen ARM64](HARDWARE_VALIDATION.md#espacio-de-la-imagen-medido-en-el-cph2205) aportó 36 864 KiB a EFI y 36 792 KiB a Linux. El OPPO midió **4 024 252 KiB** utilizables. Para alcanzar la referencia faltan **1 721 844 KiB**, con 1 525 272 KiB de diferencia entre Android y EFI y 196 572 KiB entre EFI y Linux. El perfil conserva la exclusión de SSPM, SSMR y los 30 tramos de conectividad.
 
+**Control en PC, 24 de diciembre de 2026.** La [repetición de EDGE y SLOT con EDK2 nativo](HARDWARE_VALIDATION.md#repetición-de-edge-y-slot-con-edk2-en-qemu) reprodujo las 24 filas de Linux y el incremento físico de 36 792 KiB. En la máquina virtual se conciliaron los 6 GiB por intervalo entre HOB, GCD, MMU y cinco mapas EFI. TYPES atribuyó en QEMU los 2 124 KiB altos a runtime y ACPI. Falta contrastar el desglose en la placa.
+
 **Avance físico del 24 de diciembre de 2026.** [Los dos límites del segundo banco](HARDWARE_VALIDATION.md#dos-límites-medidos-en-el-cph2205) aportaron 16 148 KiB a EFI y 16 120 KiB a Linux. El OPPO midió **3 987 460 KiB** en `MemTotal`. Faltan 1 758 636 KiB para la referencia, con 1 562 136 KiB entre Android y EFI y 196 500 KiB entre EFI y Linux.
 
 **Avance físico del 15 de diciembre de 2026.** [Linux ARM64 alcanzó 3 971 340 KiB](HARDWARE_VALIDATION.md#segundo-banco-medido-en-el-cph2205) en el CPH2205, el **69,1 %** de la referencia. El mapa EFI aportó 1 449 920 KiB por debajo de 4 GiB y 2 717 892 KiB desde esa dirección. Los **1 774 756 KiB** pendientes se reparten en 1 578 284 KiB entre la referencia y el mapa EFI y 196 472 KiB entre EFI y Linux.

@@ -405,7 +405,7 @@ static void sspm_capture(UINT8 *raw, const OPPO_FDT_VIEW *view,
     *p ^= 1;
   }
   assert(OppoReviewLkSspm(view, handoff, early, &result) == EFI_SUCCESS);
-  puts("Captured FDT: SSPM review only, 512 MiB LK band, 143304 KiB pilot and 322372 KiB full projection.");
+  puts("Full FDT: SSPM review only, 512 MiB LK band, 143304 KiB pilot and 322372 KiB full projection.");
 }
 
 static void low_rejected(const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDOFF *handoff,
@@ -1277,8 +1277,8 @@ static void run(const char *path, int capture)
     struct linux_efi_kib geometry = {0};
     project_candidates(modeled, ARRAY_SIZE(modeled), &geometry);
     assert(geometry.candidate_absent == 317440 && geometry.candidate_reachable == 0);
-    puts("Captured plan model: 317440 KiB of proposed tails absent; projected CMA reach 0 KiB.");
-    printf("Captured FDT: OS plan %zu extents, %llu low + %llu high = %llu KiB additional RAM.\n",
+    puts("Full plan model: 317440 KiB of proposed tails absent; projected CMA reach 0 KiB.");
+    printf("Full FDT: OS plan %zu extents, %llu low + %llu high = %llu KiB additional RAM.\n",
            (size_t)os.Count, (unsigned long long)(low / 1024), (unsigned long long)(high / 1024),
            (unsigned long long)(os.TotalBytes / 1024));
     OPPO_LK_RESERVATION_REVIEW review;
@@ -1286,18 +1286,18 @@ static void run(const char *path, int capture)
     assert(review.CompleteFreeClaims == 5 && review.LogoMatchesAdsp);
     assert(review.CandidateLowBytes == 2703966208ULL && review.CandidateHighBytes == 2684633088ULL);
     check_tail_plan(&view, &handoff, &early);
-    puts("Captured FDT: isolated plan covers all 31 tails, 317440 KiB, mask 0x7fffffff.");
+    puts("Full FDT: isolated plan covers all 31 tails, 317440 KiB, mask 0x7fffffff.");
     check_linux_tail_plan(&view, &handoff, &early);
     rank_plan(raw, &view, &handoff, &early);
     edge_plan(raw, &view, &handoff, &early);
 #ifdef OPPO_LINUX_SLOT_LAB
     slot_plan(raw, &view, &handoff, &early);
 #endif
-    puts("Captured FDT model only: 66 pilot / 101 full ranges, 3878824 / 4057892 KiB additional RAM.");
+    puts("Full FDT model only: 66 pilot / 101 full ranges, 3878824 / 4057892 KiB additional RAM.");
     sspm_capture(raw, &view, &handoff, &early);
     check_consumers(raw, &view, &handoff, &early);
-    puts("Captured FDT: guarded Linux plan = 38 sorted extents, 3735520 KiB, excluding high SSMR.");
-    printf("Captured FDT: %u free claims, ADSP overlaps LK logo; low %llu / high %llu candidate bytes.\n",
+    puts("Full FDT: guarded Linux plan = 38 sorted extents, 3735520 KiB, excluding high SSMR.");
+    printf("Full FDT: %u free claims, ADSP overlaps LK logo; low %llu / high %llu candidate bytes.\n",
            review.CompleteFreeClaims, (unsigned long long)review.CandidateLowBytes,
            (unsigned long long)review.CandidateHighBytes);
     // No permanent barrier at the end of rank 1: relocated CMA can cover the high gap.
@@ -1310,9 +1310,9 @@ static void run(const char *path, int capture)
     assert(memcmp(&original, &plan, sizeof plan) == 0);
     assert(OppoPlanLkOsMemory(&view, &handoff, &early, &plan) == EFI_ACCESS_DENIED);
     assert(memcmp(&original, &plan, sizeof plan) == 0);
-    puts("Captured FDT: five independent gaps, 10248 KiB; movable CMA included in proof.");
-    puts("Captured FDT: diagnostic plan = 0x2fff6000 low bytes and 0xa0000000 high bytes.");
-    puts("Captured FDT: 6 GiB installed; 14 free records, 23 owners; high bytes after fixed exclusions = 0xbffff000.");
+    puts("Full FDT: five independent gaps, 10248 KiB; movable CMA included in proof.");
+    puts("Full FDT: diagnostic plan = 0x2fff6000 low bytes and 0xa0000000 high bytes.");
+    puts("Full FDT: 6 GiB installed; 14 free records, 23 owners; high bytes after fixed exclusions = 0xbffff000.");
   } else {
     synthetic(raw, (UINTN)bytes, &view, &handoff, &early);
     lab_synthetic(raw, (UINTN)bytes, &view);
@@ -1323,9 +1323,12 @@ static void run(const char *path, int capture)
 
 int main(int argc, char **argv)
 {
-  assert(argc == 2 || argc == 3);
+  assert(argc >= 2 && argc <= 4);
   check_candidate_geometry();
   run(argv[1], 0);
-  if (argc == 3) run(argv[2], 1);
+  for (int i = 2; i < argc; ++i) {
+    puts(i == 2 ? "Synthetic six-GiB profile." : "Optional saved FDT profile.");
+    run(argv[i], 1);
+  }
   return 0;
 }

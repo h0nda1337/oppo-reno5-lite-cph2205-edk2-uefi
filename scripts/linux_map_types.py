@@ -115,8 +115,8 @@ def accounting(lines):
     return {k if k in SCALARS else k + '_kib': value for k, value in d.items()}
 
 
-def check_phone_types(lines):
-    """Accept only measured SLOT-style board rows, never AAVMF controls."""
+def check_slot_geometry(lines):
+    """Check the SLOT layout. Matching the profile alone cannot establish provenance."""
     d = accounting(lines)
     expected = dict(flags=0, dramc_type=0, fixed_wb_kib=budget.KIB(FIXED),
                     ssmr_reserved_kib=409600, slot_kib=36864, extra_low_kib=0, extra_high_kib=0,
@@ -127,6 +127,11 @@ def check_phone_types(lines):
             d['present_minus_efi_kib'] != d['fixed_wb_kib'] + loss):
         raise ValueError('The typed observation does not close against the board profile')
     return d
+
+
+def check_phone_types(lines):
+    """For transcribed device observations. Keep QEMU results under their own scope."""
+    return check_slot_geometry(lines)
 
 
 if __name__ == '__main__':

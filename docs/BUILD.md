@@ -619,6 +619,32 @@ python3 -B -m unittest discover -s scripts -p 'test_*.py'
 
 El generador produce la tabla de intervalos desde los límites de [SLOT](#ensayo-del-espacio-de-la-imagen-con-slot). La comprobación histórica requiere el FDT privado. Los demás pasos funcionan con la geometría pública y el entorno de SLOT. El lector comprueba las doce filas del framebuffer virtual y espera el reinicio de cada huésped. Para comprobar una futura transcripción física se puede ejecutar `python3 -B scripts/linux_map_types.py --phone < filas.txt`. No admite como evidencia de placa los controles de QEMU.
 
+## Repetición de EDGE y SLOT con EDK2 en QEMU
+
+Este ensayo funciona en la PC sin conectarse al OPPO. Usa el código de memoria de SEC y DXE, una descripción de LK sintética y el kernel de las [dos mediciones físicas](HARDWARE_VALIDATION.md#repetición-de-edge-y-slot-con-edk2-en-qemu). **Nunca empaquetar ni instalar los FD de esta prueba en un teléfono.** Solo sirven para la máquina virtual.
+
+Se probó con EDK2 `b03a21a63e3bd001f52c527e5a57feddb53a690b` y sus BaseTools, GCC cruzado 14.2.0 con bibliotecas estáticas de ARM64, Python 3.13.5, QEMU AArch64 10.0.13, dtc 1.7.2, mtools 4.0.48, Bash, Git, tar y gzip. Conservar el repositorio y los directorios de compilación en el volumen de trabajo. Los tres commits que fija `prepare_ram_virt_media.sh` deben estar disponibles en Git local. El script extrae fuentes en directorios independientes sin cambiar la rama. Se necesita el `Image` EFI de Linux 6.12.117 ARM64 sin comprimir, SHA-256 `0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65`.
+
+```bash
+export EDK2_SOURCE="$PWD/third_party/edk2"
+export EDK2_HEADERS="$EDK2_SOURCE"
+export PYTHONDONTWRITEBYTECODE=1
+bash scripts/test_lk_inventory.sh
+python3 -m unittest discover -s scripts -p 'test_*.py'
+python3 scripts/build_ram_virt.py edge
+python3 scripts/build_ram_virt.py slot
+media=$(bash scripts/prepare_ram_virt_media.sh "$IMAGE")
+python3 scripts/run_ram_virt.py --edge "$media/edge" --slot "$media/slot" \
+  --types "$media/types" > .build/ram-virt/replay.json
+```
+
+* `build_ram_virt.py` copia el paquete a un directorio temporal, comprueba que las sustituciones siguen siendo inequívocas y separa las salidas de EDK2. La entrada de prueba exige una marca de QEMU en `x1`. El constructor y el ejecutor comprueban las dos ramas iniciales, la comparación y la espera en caso de discrepancia. Esta marca evita confusiones, sin autenticar imágenes.
+* `ram_virt_fixture.py` genera dos bancos, 14 registros libres, 23 propietarios, 16 reservas fijas y seis solicitudes dinámicas. Mantiene 236 KiB para el FDT redondeado y una página para el transporte. El FDT generado por QEMU sirve por separado para verificar la máquina virtual. No se necesita un FDT privado.
+* `run_ram_virt.py` coteja las huellas del kernel y del inicio mínimo con la evidencia de cada versión. Solo usa un disco FAT sintético de 64 MiB. Carga sus dos archivos con verificación de lectura. El protocolo de bloques virtual rechaza escrituras. Se mantiene la ruta normal de apertura, comprobación del mapa, `LoadImage`, liberación y `StartImage`.
+* Cada arranque termina tras leer doce filas desde el framebuffer virtual y observar `guest-reset` en QMP. La salida JSON contiene los resultados comprobados. Si falta un paso o cambia el perfil, el programa termina con error. Se puede ejecutar solo uno de los tres perfiles. Los recuentos de descriptores y la distribución entre cargador y memoria convencional pueden variar sin cambiar la suma.
+
+El [verificador de intervalos](../scripts/ram_virt_checks.py) analiza las trazas temporales de la UART virtual. Compara también el total entregado a Linux con la última medición de DXE. Las pruebas unitarias incluyen registros repetidos y ausentes, una página fuera de los bancos, cambios de atributos, liberación prematura o incompleta y una alteración compensada de los contadores de Linux. El lector conserva la separación entre los resultados emulados y las [mediciones del teléfono](HARDWARE_VALIDATION.md#espacio-de-la-imagen-medido-en-el-cph2205).
+
 ## Ensayo de 30 tramos con aislamiento
 
 Se necesitan el árbol EDK2 indicado para RANK, el mismo `KERNEL` con stub EFI, GCC AArch64, Clang, las herramientas de AAVMF y QEMU, `pyelftools` y `dump.erofs` con soporte de `--cat`. En PC, `BACKUPS` contiene las imágenes originales, `CAPTURE` corresponde al recovery con traza completa y `VENDOR` es el archivo `vendor.img` de F.72. El [informe de referencia](../evidence/connectivity-modules-2026-12-15.json) contiene sólo metadatos agregados.
