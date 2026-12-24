@@ -506,6 +506,16 @@ python3 -B -m unittest discover -s scripts -p 'test_*.py'
 
 En la pantalla de doce filas, `L` y `H` miden los KiB aptos para el SO en cada límite. `A` cuenta las páginas de recuperación ACPI del límite alto en KiB con atributos `0x9`. `X` sigue correspondiendo al hueco de 96 MiB. `D` es el tipo EFI de la última página del banco. La aplicación de la VM retiene esa página como tipo 8. Para validar un registro físico, `python3 -B scripts/linux_ram_accounting.py --edge` lee la transcripción de la entrada estándar y exige el tipo 0, la cobertura de los dos intervalos y el cierre de la cuenta frente al control RANK.
 
+La [captura física de EDGE](HARDWARE_VALIDATION.md#dos-límites-medidos-en-el-cph2205) se puede comprobar a partir de los datos públicos. La última orden requiere además la captura privada de recovery descrita arriba.
+
+```sh
+screen=evidence/linux-edge-cph2205-2026-12-24.txt
+python3 -B scripts/linux_ram_accounting.py --edge < "$screen"
+python3 -B -m unittest discover -s scripts -p 'test_ram_budget.py'
+python3 -B scripts/inspect_ram_budget.py "$CAPTURE" --edge-screen "$screen" | \
+  diff -u evidence/ram-budget-edge-2026-12-24.json -
+```
+
 ## Ensayo de 30 tramos con aislamiento
 
 Se necesitan el árbol EDK2 indicado para RANK, el mismo `KERNEL` con stub EFI, GCC AArch64, Clang, las herramientas de AAVMF y QEMU, `pyelftools` y `dump.erofs` con soporte de `--cat`. En PC, `BACKUPS` contiene las imágenes originales, `CAPTURE` corresponde al recovery con traza completa y `VENDOR` es el archivo `vendor.img` de F.72. El [informe de referencia](../evidence/connectivity-modules-2026-12-15.json) contiene sólo metadatos agregados.

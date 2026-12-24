@@ -1,0 +1,84 @@
+{
+  "scope": "Cross-boot accounting, not a live map. No new range authorized.",
+  "installed_kib": 6291456,
+  "android_target_kib": 5746096,
+  "recovery_partition_kib": {
+    "fixed_no_map": 136904,
+    "fixed_mapped": 516,
+    "ssmr": 409600,
+    "other_requests": 35392,
+    "alternate": 2048,
+    "remaining": 5706996
+  },
+  "cumulative_exclusions": {
+    "ssmr": {
+      "ceiling_kib": 5744952,
+      "shortfall_kib": 1144
+    },
+    "fixed_mapped": {
+      "ceiling_kib": 5744436,
+      "shortfall_kib": 1660
+    },
+    "other_requests": {
+      "ceiling_kib": 5709044,
+      "shortfall_kib": 37052
+    },
+    "alternate": {
+      "ceiling_kib": 5706996,
+      "shortfall_kib": 39100
+    }
+  },
+  "outside_exclusions_kib": {
+    "native_extra": 4095968,
+    "native_image_pool": 73728,
+    "historical_candidates": 1264640,
+    "temporary_slots": 256512,
+    "kernel_boundaries": 16148
+  },
+  "historical_candidates_kib": {
+    "below_2g": 564800,
+    "sspm_band": 515520,
+    "radio_prefixes": 182400,
+    "radio_guards": 1920
+  },
+  "rank_comparison": {
+    "efi_low_above_template_kib": 240,
+    "efi_high_below_template_kib": 2124,
+    "efi_general_kib": 4167812,
+    "memtotal_kib": 3971340,
+    "android_gap_kib": 1774756,
+    "gap_terms_kib": {
+      "policy_minimum": 39100,
+      "historical_candidates": 1264640,
+      "kernel_boundaries": 16148,
+      "temporary_slots_less_net_low_excess": 256272,
+      "net_high_difference": 2124,
+      "efi_to_linux": 196472
+    }
+  },
+  "edge_comparison": {
+    "efi_low_above_template_kib": 240,
+    "efi_high_below_template_kib": 2124,
+    "efi_general_kib": 4183960,
+    "memtotal_kib": 3987460,
+    "android_gap_kib": 1758636,
+    "gap_terms_kib": {
+      "policy_minimum": 39100,
+      "historical_candidates": 1264640,
+      "kernel_boundaries": 0,
+      "temporary_slots_less_net_low_excess": 256272,
+      "net_high_difference": 2124,
+      "efi_to_linux": 196500
+    }
+  },
+  "reduction_by_term_kib": {
+    "policy_minimum": 0,
+    "historical_candidates": 0,
+    "kernel_boundaries": 16148,
+    "temporary_slots_less_net_low_excess": 0,
+    "net_high_difference": 0,
+    "efi_to_linux": -28
+  },
+  "added_efi_kib": 16148,
+  "added_linux_kib": 16120
+}

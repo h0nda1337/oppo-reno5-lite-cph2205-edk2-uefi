@@ -592,7 +592,7 @@ La [transcripción del teléfono](../evidence/lk-isolation-cph2205-2026-12-24.tx
 
 Los campos de alimentación comprobados son compatibles con MD1 y CONN apagados y la pantalla encendida. Las [máscaras MT6779 de OPPO](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/clk/mediatek/clk-mt6779-pg.c#L247-L265) distinguen solicitudes y confirmaciones. Tener el bit 10 en ACK2 con ese bit ausente en EN2 es una razón para comprobar ambos. La [decodificación](../evidence/lk-isolation-cph2205-2026-12-24.json) reproduce la decisión del firmware. Esta muestra no demuestra actividad de DMA ni permite afirmar que el aislamiento se completó. **Los 182 400 KiB quedan excluidos**.
 
-LK declaró libres ocho intervalos bajos de 512, 320, 192, 6 144, 16 384, 23 552, 509 568 y 8 128 KiB, en total 564 800 KiB. También coincidieron los 40 y 16 108 KiB de los [límites del segundo banco](../evidence/ram-rank-edges-2026-12-15.json). Estos valores describen el inventario de arranque. Los propietarios dinámicos y las reservas de la placa siguen condicionando su uso. El último `MemTotal` medido con EDK2 sigue siendo **3 971 340 KiB**.
+LK declaró libres ocho intervalos bajos de 512, 320, 192, 6 144, 16 384, 23 552, 509 568 y 8 128 KiB, en total 564 800 KiB. También coincidieron los 40 y 16 108 KiB de los [límites del segundo banco](../evidence/ram-rank-edges-2026-12-15.json). Estos valores describen el inventario de arranque. Los propietarios dinámicos y las reservas de la placa siguen condicionando su uso. Antes del ensayo EDGE, el último `MemTotal` medido con EDK2 era **3 971 340 KiB**.
 
 **Restauración.** La batería marcó 100 % en la prueba y en la restauración. Fastboot confirmó la escritura de la copia original de recovery verificada por SHA-256. ADB confirmó el arranque completo de ColorOS F.72. La partición no se releyó. El ensayo no usó archivos en la microSD.
 
@@ -617,6 +617,32 @@ El ensayo de reservas bajo AAVMF con 6 400 y 7 168 MiB verificó dos patrones so
 
 Los [doce arranques con el diagnóstico EDGE](../evidence/linux-edge-media-qemu-2026-12-24.json) repitieron los totales anteriores con el mismo kernel y un initramfs que mide los límites y el tipo de la última página. Las cifras de la tabla son de máquinas virtuales. El perfil exige en la placa que DRAMC siga reservado y sin traducción, y que cada nuevo intervalo conserve su propietario hasta la última verificación anterior a la entrega. [Pruebas en PC](BUILD.md#ensayo-de-los-dos-límites-con-edge)
 
+### Dos límites medidos en el CPH2205
+
+El 24 de diciembre de 2026 el teléfono arrancó Linux ARM64 con el [perfil EDGE](https://github.com/h0nda1337/oppo-reno5-lite-cph2205-edk2-uefi/commit/2cfb99e00592974a28a76c709392a32310746896) y el mismo kernel que en [RANK](#segundo-banco-medido-en-el-cph2205). La [transcripción de Linux](../evidence/linux-edge-cph2205-2026-12-24.txt) procede de una foto de doce líneas. El [registro de la prueba](../evidence/linux-edge-cph2205-2026-12-24.json) distingue los contadores de Linux de las comprobaciones del equipo anfitrión. No hubo una foto independiente del barrido de firmware.
+
+| Contador en KiB | RANK | EDGE | Cambio |
+| --- | ---: | ---: | ---: |
+| EFI por debajo de 4 GiB | 1 449 920 | 1 449 960 | +40 |
+| EFI desde 4 GiB | 2 717 892 | 2 734 000 | +16 108 |
+| EFI general | 4 167 812 | 4 183 960 | +16 148 |
+| RAM presente en Linux | 4 307 356 | 4 323 504 | +16 148 |
+| Reserva inicial de Linux | 339 484 | 339 512 | +28 |
+| **Linux `MemTotal`** | **3 971 340** | **3 987 460** | **+16 120** |
+
+`L 40` cubre las diez páginas anteriores a 4 GiB. En el extremo superior, `H 16100` y `A 8` completan los 16 108 KiB. RANK había registrado esos 8 KiB de recuperación ACPI en el intervalo de 96 MiB. En EDGE ese intervalo aporta los 98 304 KiB completos y `X 0 N 0` explica el cambio de ubicación. La página final de DRAMC permaneció reservada (`D 0`). Los 409 600 KiB de SSMR siguieron reservados y `B 0 P 0 S 0` mantienen fuera la banda de SSPM y los tramos de conectividad.
+
+La cuenta `4 323 504 − 339 512 + 332 + 3 136 = 3 987 460 KiB` cierra sin residuo. El aumento útil de **15,74 MiB** coincide con la diferencia entre los controles y los dos extremos en los cuatro grupos de QEMU. El total de Linux en el teléfono equivale al **69,4 %** de la referencia de Android. El [desglose actualizado](../evidence/ram-budget-edge-2026-12-24.json) separa lo que falta en KiB.
+
+```text
+39 100 + 1 264 640 + (256 512 − 240) + 2 124 = 1 562 136  (Android − EFI)
+1 562 136 + 196 500 = 1 758 636                            (Android − Linux)
+```
+
+Los saldos de 240 y 2 124 KiB son diferencias netas entre el perfil y la pantalla. El cálculo compara varios arranques y no habilita otras páginas. El [desglose de RANK](#límite-con-ssmr-reservado) conserva los valores anteriores.
+
+Fastboot confirmó la escritura del recovery original. El anfitrión verificó el arranque completo de ColorOS F.72, retiró los dos archivos temporales de la microSD y comprobó que el cargador previo conservaba su huella. No hubo lectura posterior de la partición recovery.
+
 ### Límite con SSMR reservado
 
 La [cuenta por intervalos](../evidence/ram-budget-rank-2026-12-15.json) compara la [traza de recovery](#reservas-del-kernel-de-recovery-en-el-cph2205) con el [arranque del segundo banco](#segundo-banco-medido-en-el-cph2205). Son arranques distintos. El cálculo separa los intervalos por dirección física y presupone que se conservan las reservas indicadas. Cada fila añade exclusiones a la anterior. La última columna mide lo que faltaría para llegar a los 5 746 096 KiB de Android incluso si se pudiera aprovechar cada página restante sin coste para el firmware ni el kernel.
@@ -630,7 +656,7 @@ La [cuenta por intervalos](../evidence/ram-budget-rank-2026-12-15.json) compara 
 
 El kernel de fábrica en recovery incluyó los 409 600 KiB de CMA en su `MemTotal`. El perfil EFI mantiene esa misma franja reservada para SSMR y Linux mide una CMA distinta de 65 536 KiB. **Ampliar el resto del mapa por sí solo no permite igualar la referencia.** Antes de considerar reutilizable la CMA de SSMR hace falta demostrar cómo el sistema coordina con su propietario la cesión y devolución de páginas. Los [ensayos con un consumidor virtual](#reserva-efi-y-ubicación-de-la-cma-en-el-mismo-arranque-virtual) muestran por qué una reserva EFI o la coincidencia del tamaño no bastan para demostrar esa relación.
 
-**Qué queda fuera del último perfil.** Las 40 extensiones del ensayo suman 4 095 968 KiB. La imagen y la memoria inicial ocupan otros 73 728 KiB. Al excluir estas direcciones, el resto del máximo de 5 706 996 KiB se reparte sin solapamiento.
+**Qué quedaba fuera del perfil RANK antes de EDGE.** Las 40 extensiones del ensayo suman 4 095 968 KiB. La imagen y la memoria inicial ocupan otros 73 728 KiB. Al excluir estas direcciones, el resto del máximo de 5 706 996 KiB se reparte sin solapamiento.
 
 | Grupo de direcciones | KiB |
 | --- | ---: |

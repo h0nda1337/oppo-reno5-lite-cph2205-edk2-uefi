@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
-"""Partition a CPH2205 recovery snapshot, then compare the separate EFI rank boot."""
+"""Partition a CPH2205 recovery snapshot, then compare the separate RANK and EDGE boots."""
 import argparse
 import json
 from pathlib import Path
@@ -9,7 +9,7 @@ import struct
 import inspect_lk_memory as lk
 import inspect_second_rank as rank
 import inspect_sparse_trace as trace
-from linux_ram_accounting import check_phone_rank
+from linux_ram_accounting import check_phone_edge, check_phone_rank
 
 TARGET = 5746096
 MIB = 1 << 20
@@ -111,9 +111,20 @@ def profile(nodes, report, inventory, free, owners):
     return counts, counts2, layers
 
 
-def reconcile(areas, screen):
-    low = KIB(lk.intersect(EXTRA + INITIAL, [LOW]))
-    high = KIB(lk.intersect(EXTRA + INITIAL, [HIGH]))
+def reconcile(areas, screen, *, edges=False):
+    included = EXTRA + INITIAL
+    boundaries = areas['kernel_boundaries']
+    if edges:
+        if (boundaries != KIB(BOUNDARIES) or screen.get('edge_low_kib') != KIB(BOUNDARIES[:1]) or
+                screen.get('edge_high_kib', 0) + screen.get('edge_acpi_kib', 0) != KIB(BOUNDARIES[1:]) or
+                screen.get('dramc_type') != 0):
+            raise ValueError('Both rank edges and a reserved final page are required')
+        # Match the full physical geometry. The stub may put ACPI reclaim
+        # pages in either high interval. Count their cost only in high_gap.
+        included += BOUNDARIES
+        boundaries = 0
+    low = KIB(lk.intersect(included, [LOW]))
+    high = KIB(lk.intersect(included, [HIGH]))
     # The screen gives totals, not addresses of the low boot data.
     low_excess = screen['efi_low_kib'] - low
     high_gap = high - screen['efi_high_kib']
@@ -122,7 +133,7 @@ def reconcile(areas, screen):
         raise ValueError('Rank transcription disagrees with the pinned geometry')
     terms = dict(policy_minimum=TARGET - sum(areas.values()),
                  historical_candidates=areas['historical_candidates'],
-                 kernel_boundaries=areas['kernel_boundaries'],
+                 kernel_boundaries=boundaries,
                  temporary_slots_less_net_low_excess=areas['temporary_slots'] - low_excess,
                  net_high_difference=high_gap, efi_to_linux=screen['efi_minus_memtotal_kib'])
     if sum(terms.values()) != screen['android_gap_kib'] or TARGET - screen['memtotal_kib'] != sum(terms.values()):
@@ -132,7 +143,22 @@ def reconcile(areas, screen):
                 android_gap_kib=sum(terms.values()), gap_terms_kib=terms)
 
 
-def audit(capture):
+def compare_edges(layers, control, observed):
+    rank_result = reconcile(layers, control)
+    edge_result = reconcile(layers, observed, edges=True)
+    reclaimed = {key: value - edge_result['gap_terms_kib'][key]
+                 for key, value in rank_result['gap_terms_kib'].items()}
+    delta_efi = observed['efi_total_kib'] - control['efi_total_kib']
+    delta_linux = observed['memtotal_kib'] - control['memtotal_kib']
+    if (delta_efi != KIB(BOUNDARIES) or reclaimed['kernel_boundaries'] != delta_efi or
+            sum(reclaimed.values()) != delta_linux or delta_linux != observed['delta_rank_control_kib'] or
+            observed['present_kib'] - control['present_kib'] != delta_efi):
+        raise ValueError('Inconsistent comparison with the recorded rank baseline')
+    return dict(edge_comparison=edge_result, reduction_by_term_kib=reclaimed,
+                added_efi_kib=delta_efi, added_linux_kib=delta_linux)
+
+
+def audit(capture, edge_screen=None):
     source = rank.verified_inputs(capture)
     raw = source['runtime.dtb']
     nodes = lk.parse_fdt(raw)
@@ -144,15 +170,21 @@ def audit(capture):
     counts, pending, layers = profile(nodes, recovery, inventory, free, owners)
     record = Path(__file__).resolve().parents[1] / 'evidence/linux-rank-cph2205-2026-12-15.txt'
     screen = check_phone_rank(record.read_text(encoding='ascii').splitlines())
-    return dict(scope='Cross-boot accounting, not a live map. No new range authorized.',
-                installed_kib=KIB([DRAM]), android_target_kib=TARGET,
-                recovery_partition_kib=counts, cumulative_exclusions=ceilings(counts),
-                outside_exclusions_kib=layers, historical_candidates_kib=pending,
-                rank_comparison=reconcile(layers, screen), added_kib=0)
+    result = dict(scope='Cross-boot accounting, not a live map. No new range authorized.',
+                  installed_kib=KIB([DRAM]), android_target_kib=TARGET,
+                  recovery_partition_kib=counts, cumulative_exclusions=ceilings(counts),
+                  outside_exclusions_kib=layers, historical_candidates_kib=pending,
+                  rank_comparison=reconcile(layers, screen), added_kib=0)
+    if edge_screen is not None:
+        observed = check_phone_edge(edge_screen.read_text(encoding='ascii').splitlines())
+        result.update(compare_edges(layers, screen, observed))
+        del result['added_kib']
+    return result
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('capture', type=Path)
+    parser.add_argument('--edge-screen', type=Path, help='compare a physical EDGE transcription with RANK')
     args = parser.parse_args()
-    print(json.dumps(audit(args.capture), indent=2))
+    print(json.dumps(audit(args.capture, args.edge_screen), indent=2))

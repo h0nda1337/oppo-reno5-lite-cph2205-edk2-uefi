@@ -6,13 +6,15 @@ La fase 2 optimizará MSDC1 una vez validada la primera. Los nuevos intentos de
 WinPE y Windows 11 ARM64 quedan suspendidos hasta completar ambas fases.
 [Roadmap y criterios de aceptación](docs/ROADMAP.md)
 
-**3,787 GiB utilizables mediante EDK2 en el OPPO, 15 de diciembre de 2026.** [Linux en el CPH2205 midió 3 971 340 KiB](docs/HARDWARE_VALIDATION.md#segundo-banco-medido-en-el-cph2205), el **69,1 %** de la referencia de Android. La ampliación de 256 MiB del segundo banco aportó **251,5 MiB útiles**. La franja alta conservó su tamaño y se identificaron los 8 KiB de ACPI. Se restauró el recovery original y se comprobó el regreso a ColorOS.
+**3,803 GiB utilizables en el OPPO, 24 de diciembre de 2026.** [Linux ARM64 arrancado por EDK2 midió 3 987 460 KiB](docs/HARDWARE_VALIDATION.md#dos-límites-medidos-en-el-cph2205), el **69,4 %** de la referencia de ColorOS. Los dos extremos del segundo banco aportaron 15,74 MiB útiles. La página final de DRAMC, la reserva de SSMR y los 30 tramos de conectividad quedaron protegidos. El OPPO volvió a ColorOS F.72 con el recovery original.
+
+**Segundo banco, 15 de diciembre de 2026.** [Linux en el CPH2205 midió 3 971 340 KiB](docs/HARDWARE_VALIDATION.md#segundo-banco-medido-en-el-cph2205), el **69,1 %** de la referencia de Android. La ampliación de 256 MiB del segundo banco aportó **251,5 MiB útiles**. La franja alta conservó su tamaño y se identificaron los 8 KiB de ACPI. Se restauró el recovery original y se comprobó el regreso a ColorOS.
 
 **Aislamiento en el OPPO, 24 de diciembre de 2026.** Las [cinco muestras en recovery](docs/HARDWARE_VALIDATION.md#aislamiento-medido-en-el-cph2205) identificaron tres comprobaciones de bus pendientes para CONN. SEC mantuvo fuera los 30 tramos de RAM baja. LK declaró libres dos intervalos independientes del segundo banco que en [QEMU](docs/HARDWARE_VALIDATION.md#dos-límites-del-segundo-banco-en-qemu) aportaron 16 120 KiB útiles a Linux.
 
 **Límite del perfil actual.** Al mantener SSMR y las demás reservas de recovery, [el máximo teórico queda 39 100 KiB por debajo de Android](docs/HARDWARE_VALIDATION.md#límite-con-ssmr-reservado) antes de descontar el coste del sistema. El kernel de fábrica incorpora los 400 MiB de SSMR como CMA reutilizable. Su uso en otro sistema exige coordinación con el propietario.
 
-**Reserva de video.** La [configuración del CPH2205](docs/HARDWARE_VALIDATION.md#uso-previsto-de-los-400-mib-de-ssmr) asigna 336 MiB al escenario de video dentro de los 400 MiB. En [14 arranques de QEMU](docs/HARDWARE_VALIDATION.md#ciclos-de-asignación-de-cma-en-qemu), un controlador virtual verificó la devolución y reasignación completa del área. La medición física sigue en 3,787 GiB.
+**Reserva de video.** La [configuración del CPH2205](docs/HARDWARE_VALIDATION.md#uso-previsto-de-los-400-mib-de-ssmr) asigna 336 MiB al escenario de video dentro de los 400 MiB. En [14 arranques de QEMU](docs/HARDWARE_VALIDATION.md#ciclos-de-asignación-de-cma-en-qemu), un controlador virtual verificó la devolución y reasignación completa del área. El perfil físico conserva la reserva completa.
 
 **Comparación con la simulación.** Los [doce arranques de Linux en QEMU](docs/HARDWARE_VALIDATION.md#segundo-banco-y-dos-reservas-temporales-en-pc) habían anticipado 255,5 MiB útiles. El OPPO obtuvo 4 MiB menos. La [prueba del control alto](docs/HARDWARE_VALIDATION.md#linux-con-los-96-mib-altos-en-el-cph2205) había alcanzado 3 713 804 KiB.
 

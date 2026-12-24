@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-"""Disjoint address-space accounting and the separate rank transcription."""
+"""Disjoint address-space accounting and separate RANK and EDGE transcriptions."""
 import json
 from pathlib import Path
 import unittest
@@ -40,6 +40,55 @@ class BudgetTests(unittest.TestCase):
         recovery = json.loads((EVIDENCE / 'linux-recovery-ram-cph2205-2026-12-15.json').read_text(encoding='ascii'))
         self.assertEqual(buckets['fixed_no_map'] + buckets['other_requests'], recovery['boot']['removed_kib'])
         self.assertEqual(buckets['ssmr'], recovery['CmaTotal'])
+
+    def test_edge_terms_reconcile_without_charging_the_boundary_again(self):
+        record, screen = inputs()
+        layers = record['outside_exclusions_kib'].copy()
+        # Synthetic example with 148 KiB of extra kernel costs.
+        updated = dict(screen, efi_low_kib=1449960, efi_high_kib=2734000, efi_total_kib=4183960,
+                       edge_low_kib=40, edge_high_kib=16100, edge_acpi_kib=8, dramc_type=0,
+                       present_kib=4323504, memtotal_kib=3987340, efi_minus_memtotal_kib=196620,
+                       android_gap_kib=1758756, delta_rank_control_kib=16000)
+        result = budget.compare_edges(layers, screen, updated)
+        self.assertEqual(result['added_linux_kib'], 16000)
+        self.assertEqual(result['added_efi_kib'], 16148)
+        self.assertEqual(result['edge_comparison']['gap_terms_kib']['kernel_boundaries'], 0)
+        self.assertEqual(result['reduction_by_term_kib']['efi_to_linux'], -148)
+        self.assertEqual(layers, record['outside_exclusions_kib'])
+        for key in ('efi_total_kib', 'edge_low_kib', 'edge_high_kib', 'edge_acpi_kib', 'dramc_type',
+                    'present_kib', 'delta_rank_control_kib', 'android_gap_kib'):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                budget.compare_edges(layers, screen, updated | {key: updated[key] + 4})
+
+    def test_physical_edges_match_screen_budget_and_vm_deltas(self):
+        record, control = inputs()
+
+        def read(name):
+            return json.loads((EVIDENCE / name).read_text(encoding='ascii'))
+
+        device = read('linux-edge-cph2205-2026-12-24.json')
+        text = (EVIDENCE / device['transcription']).read_text(encoding='ascii')
+        measured = budget.check_phone_edge(text.splitlines())
+        self.assertEqual(measured, device['counters'])
+        self.assertEqual(measured['edge_acpi_kib'], control['high_other_kib'])
+        self.assertEqual(measured['high_other_kib'], 0)
+        self.assertEqual(measured['android_gap_kib'], 1758636)
+        result = budget.compare_edges(record['outside_exclusions_kib'], control, measured)
+        self.assertEqual(result['added_efi_kib'], 16148)
+        self.assertEqual(result['added_linux_kib'], 16120)
+        self.assertEqual(result['reduction_by_term_kib']['efi_to_linux'], -28)
+        del record['added_kib']
+        self.assertEqual(record | result, read('ram-budget-edge-2026-12-24.json'))
+
+        qemu = read('linux-edge-media-qemu-2026-12-24.json')
+        self.assertEqual(device['media_sha256'], {name: qemu['inputs'][name]['sha256']
+                                                  for name in ('LINUX.EFI', 'INITRD.GZ')})
+        for cpus in ('2', '8'):
+            for mib in ('6400', '7168'):
+                vm = qemu['by_vcpu'][cpus][mib]['edges-both']
+                self.assertEqual(vm['delta_memtotal_kib'], result['added_linux_kib'])
+                self.assertEqual(vm['delta_efi_total_kib'], result['added_efi_kib'])
+                self.assertEqual((vm['dramc_type'], measured['dramc_type']), (8, 0))
 
     def test_gap_closes(self):
         record, screen = inputs()
