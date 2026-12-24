@@ -16,6 +16,7 @@
   DEFINE OPPO_ENTRY_PROBE = FALSE
   DEFINE OPPO_MMU_PROBE = FALSE
   DEFINE OPPO_LK_MEMORY_PROBE = FALSE
+  DEFINE OPPO_ISOLATION_PROBE = FALSE
   DEFINE OPPO_RAM_PAGE_LAB = FALSE
   DEFINE OPPO_RAM_GAP_LAB = FALSE
   DEFINE OPPO_RAM_TAIL_LAB = FALSE
@@ -41,7 +42,12 @@
 !include MdePkg/MdeLibs.dsc.inc
 
 [BuildOptions]
-!if $(OPPO_LINUX_PREFIX_LAB) == TRUE
+!if $(OPPO_ISOLATION_PROBE) == TRUE
+  !if $(OPPO_LK_MEMORY_PROBE) != TRUE || $(OPPO_SD_READ_LAB) == TRUE || $(OPPO_RAM_PAGE_LAB) == TRUE
+    !error Read-only isolation observation requires only the LK inventory
+  !endif
+  GCC:*_*_*_CC_FLAGS = -fno-jump-tables -DOPPO_LK_CONSUMER_INVENTORY -DOPPO_ISOLATION_PROBE
+!elseif $(OPPO_LINUX_PREFIX_LAB) == TRUE
   !if $(OPPO_LINUX_RANK_LAB) != TRUE || $(OPPO_LINUX_HIGH_LAB) != TRUE
     !error The prefix profile requires the high and rank labs
   !endif

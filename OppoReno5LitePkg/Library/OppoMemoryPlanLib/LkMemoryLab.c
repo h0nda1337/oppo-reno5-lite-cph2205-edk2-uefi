@@ -815,6 +815,39 @@ STATIC BOOLEAN PrefixBindings (CONST OPPO_FDT_VIEW *View)
          Links.WifiUsers == 1 && Links.ConnUsers == 1;
 }
 
+// Inventory only. The first eight rows of mLinuxCandidates are disjoint
+// windows below 2 GiB. The final no-map dramc-rk1 page is never included.
+STATIC EFI_STATUS EFIAPI CountLowWindows (OPPO_MEMORY_RANGE R, VOID *Context)
+{
+  OPPO_LK_LOW_REVIEW *Review = Context;
+  for (UINTN I = 0; I < OPPO_LOW_WINDOW_COUNT; I++) {
+    UINT64 Start = mLinuxCandidates[I].Start;
+    OPPO_MEMORY_RANGE Window = {Start, mLinuxCandidates[I].End - Start};
+    Review->Low[I] += Intersection (R, Window).Length;
+  }
+  Review->Edge[0] += Intersection (R, (OPPO_MEMORY_RANGE){0xffff6000, 0xa000}).Length;
+  Review->Edge[1] += Intersection (R, (OPPO_MEMORY_RANGE){0x1bf044000ULL, 0xfbb000}).Length;
+  return EFI_SUCCESS;
+}
+
+EFI_STATUS EFIAPI OppoReviewLkLow (
+  CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff,
+  CONST OPPO_EARLY_MEMORY_PLAN *Early, OPPO_LK_LOW_REVIEW *Review
+  )
+{
+  OPPO_LK_MEMORY_INVENTORY Inventory;
+  OPPO_LK_CONSUMER_REVIEW Consumers;
+  OPPO_LK_LOW_REVIEW Result = {0};
+  if (!View || !Handoff || !Early || !Review) return EFI_INVALID_PARAMETER;
+  EFI_STATUS Status = OppoReviewLkConsumers (View, Handoff, Early, &Consumers);
+  if (Status != EFI_SUCCESS) return Status;
+  if (!PrefixBindings (View)) return EFI_ACCESS_DENIED;
+  Status = OppoVisitLkFreePages (View, Handoff, Early, CountLowWindows, &Result, &Inventory);
+  if (Status != EFI_SUCCESS) return Status;
+  *Review = Result;
+  return EFI_SUCCESS;
+}
+
 EFI_STATUS EFIAPI OppoPlanLkLinuxPrefixMemory (
   CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff,
   CONST OPPO_EARLY_MEMORY_PLAN *Early, OPPO_ADDITIONAL_MEMORY_PLAN *Plan,

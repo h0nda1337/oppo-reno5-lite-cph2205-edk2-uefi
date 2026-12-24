@@ -138,6 +138,9 @@ gcc "${flags[@]}" -I"$edk2/MdePkg/Include/X64" -g -O1 -fsanitize=address,undefin
 gcc "${flags[@]}" -I"$edk2/MdePkg/Include/X64" -DNO_MSABI_VA_FUNCS -g -O1 -fsanitize=address,undefined \
   -fno-omit-frame-pointer scripts/test_split_band_map.c -o "$out/split-band"
 "$out/split-band"
+gcc "${flags[@]}" -I"$edk2/MdePkg/Include/X64" -DNO_MSABI_VA_FUNCS -g -O1 -fsanitize=address,undefined \
+  -fno-omit-frame-pointer scripts/test_edge_map.c -o "$out/edges"
+"$out/edges"
 gcc "${flags[@]}" -I"$edk2/MdePkg/Include/X64" -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer \
   scripts/test_linux_efi_map.c "$libs/OppoMemoryPlanLib/OsMemoryMap.c" -o "$out/linux-efi-map"
 "$out/linux-efi-map"

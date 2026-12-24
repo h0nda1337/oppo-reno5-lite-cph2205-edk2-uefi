@@ -408,12 +408,23 @@ static void sspm_capture(UINT8 *raw, const OPPO_FDT_VIEW *view,
   puts("Captured FDT: SSPM review only, 512 MiB LK band, 143304 KiB pilot and 322372 KiB full projection.");
 }
 
+static void low_rejected(const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDOFF *handoff,
+                         const OPPO_EARLY_MEMORY_PLAN *early)
+{
+  OPPO_LK_LOW_REVIEW low, saved;
+  memset(&saved, 0x5a, sizeof saved);
+  memcpy(&low, &saved, sizeof low);
+  assert(OppoReviewLkLow(view, handoff, early, &low) != EFI_SUCCESS);
+  assert(!memcmp(&low, &saved, sizeof low));
+}
+
 static void consumers_rejected(const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDOFF *handoff,
                                const OPPO_EARLY_MEMORY_PLAN *early)
 {
   OPPO_LK_CONSUMER_REVIEW result, saved;
   memset(&saved, 0xa5, sizeof saved);
   memcpy(&result, &saved, sizeof result);
+  low_rejected(view, handoff, early);
   assert(OppoReviewLkConsumers(view, handoff, early, &result) != EFI_SUCCESS);
   assert(memcmp(&result, &saved, sizeof result) == 0);
   OPPO_ADDITIONAL_MEMORY_PLAN combined, tails, before;
@@ -590,6 +601,7 @@ static void prefix_plan(UINT8 *raw, const OPPO_FDT_VIEW *view, const OPPO_BOOT_H
     UINT8 *p = raw + ((const UINT8 *)value - view->Data) + cases[i].offset;
     *p ^= 1;
     prefix_rejected(view, handoff, early);
+    low_rejected(view, handoff, early);
     *p ^= 1;
   }
   UINT8 *lca = raw + property_offset(view, "lca_reserved_mem");
@@ -695,6 +707,7 @@ static void rank_synthetic(const UINT8 *input, UINTN bytes)
     assert(OppoFdtProperty(&view, consumers[i], "memory-region", &value, &length) == EFI_SUCCESS && length == 4);
     memcpy(peer + 4, value, 4);
     prefix_rejected(&view, &handoff, &early);
+    low_rejected(&view, &handoff, &early);
     memcpy(peer + 4, saved, 4);
   }
   peer[7] = 0x34; // SSMR handle in the second cell of an unrelated consumer.
@@ -1044,6 +1057,14 @@ static void run(const char *path, int capture)
     OPPO_LK_MEMORY_INVENTORY result;
     assert(OppoInspectLkMemory(&view, &handoff, &early, &result) == EFI_SUCCESS);
     assert(result.RankCount == 2 && result.FreeCount == 14 && result.OwnerCount == 23);
+    OPPO_LK_LOW_REVIEW seen;
+    const UINT64 expected[] = {512, 320, 192, 6144, 16384, 23552, 509568, 8128};
+    assert(OppoReviewLkLow(&view, &handoff, &early, &seen) == EFI_SUCCESS);
+    assert(OppoReviewLkLow(&view, &handoff, &early, NULL) == EFI_INVALID_PARAMETER);
+    assert(ARRAY_SIZE(expected) == ARRAY_SIZE(seen.Low));
+    for (UINTN k = 0; k < ARRAY_SIZE(expected); k++) assert(seen.Low[k] == expected[k] * 1024);
+    assert(seen.Edge[0] == 40 * 1024 && seen.Edge[1] == 16108 * 1024);
+    puts("Low inventory: 8 windows, 564800 KiB; rank edges 40 and 16108 KiB.");
     assert(result.InstalledBytes == 6ULL << 30 && result.HighBytesAfterFixed == 0xbffff000);
     assert(result.LargestHighExtent.Base == 0x100000000 && result.LargestHighExtent.Length == 0xbffff000);
     OPPO_ADDITIONAL_MEMORY_PLAN plan;

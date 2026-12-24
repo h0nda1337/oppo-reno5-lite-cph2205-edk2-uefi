@@ -38,6 +38,7 @@
   StackCheckLib
   HobLib
   IoLib
+  PrintLib
   PrePiLib
   PrePiHobListPointerLib
   OppoFdtLib

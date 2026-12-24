@@ -11,7 +11,7 @@ OEM-ramdisk diagnostics remain suspended after the encryption-key incident.
 An explicitly selected minimal Linux readout may run after candidate validation;
 it contains no OEM recovery service or persistent-filesystem mounts.
 A separate, explicit short native SEC entry probe may run with an empty ramdisk.
-It requests reset after ten seconds and does not enter DXE or the Shell.
+It requests reset after 10 s (60 s for isolation) without entering DXE or the Shell.
 A separate integrated laboratory mode may enter DXE and the Shell; its BDS
 90-second timer is not a verified recovery path.
 See docs/RECOVERY_DIAGNOSTICS.md.
@@ -25,7 +25,7 @@ import subprocess
 import time
 
 from device_session import ReadOnlyAdb
-from inspect_native_firmware import PROBE_MARKERS
+from inspect_native_firmware import PROBE_MARKERS, probe_seconds
 from prepare_recovery_diagnostic import PARTITION_SIZE, STOCK_SHA256, patch_entries
 from prepare_minimal_diagnostic import check_protocol, minimal_entries, trace_prefix, trace_sources
 from recovery_image import AndroidV2, inflate_ramdisk, parse_newc
@@ -45,7 +45,7 @@ def require_native_probe(manifest, explicit_native, direct_entry):
     if (manifest.get('purpose') != 'native-sec-entry-probe' or not explicit_native or
             not direct_entry or manifest.get('probe_only') is not True or
             manifest.get('probe_stage') not in PROBE_MARKERS or
-            manifest.get('reset_request_after_seconds') != 10):
+            manifest.get('reset_request_after_seconds') != probe_seconds(manifest.get('probe_stage'))):
         raise ValueError('Only the explicit short native SEC probe may use this phase')
 
 

@@ -151,6 +151,19 @@ typedef struct {
   UINT32 RankWindowCount;
 } OPPO_LK_CONSUMER_REVIEW;
 
+#define OPPO_LOW_WINDOW_COUNT  8U
+typedef struct {
+  UINT64 Low[OPPO_LOW_WINDOW_COUNT];
+  UINT64 Edge[2];
+} OPPO_LK_LOW_REVIEW;
+
+/** Match the board, consumers and power bindings before read-only sampling.
+    Per-window byte counts never grant access to the corresponding pages. */
+EFI_STATUS EFIAPI OppoReviewLkLow (
+  IN CONST OPPO_FDT_VIEW *View, IN CONST OPPO_BOOT_HANDOFF *Handoff,
+  IN CONST OPPO_EARLY_MEMORY_PLAN *Early, OUT OPPO_LK_LOW_REVIEW *Review
+  );
+
 /** Inventory only. Match recovery device properties and LK free pages.
     Success does not imply device inactivity or authorize memory use. */
 EFI_STATUS EFIAPI OppoReviewLkConsumers (

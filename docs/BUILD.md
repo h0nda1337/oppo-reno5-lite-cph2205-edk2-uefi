@@ -437,6 +437,40 @@ bash scripts/test_linux_cma_cycle.sh "$KERNEL" "$HEADERS" --memory-mib 6400 --sm
 
 Cada comando compila dos módulos exclusivos del invitado, prepara siete árboles de prueba y guarda los registros de consola y `results.json` en un directorio nuevo de `.build/hardware/cma-cycle.*/guest.*`. Para comparar ambas máquinas con las mismas imágenes, usar el directorio `cma-cycle.*` del primer comando como `FIXTURE` al ejecutar `python3 -B scripts/test_linux_cma_cycle.py "$KERNEL" "$FIXTURE" --memory-mib 6400 --smp 8`. La función `summarize` exige las mismas huellas de AAVMF, kernel, initramfs y las dos aplicaciones EFI en los informes comparados. Los binarios se usan exclusivamente en QEMU.
 
+## Lectura de aislamiento y límites del segundo banco
+
+El perfil de inventario toma cinco muestras de sólo lectura de los ocho registros de aislamiento, separadas por medio segundo. No genera memoria adicional para DXE. Se detiene en SEC y solicita un reinicio a los 60 segundos. En PC se puede validar la transcripción y reproducir las mutaciones de registros y FDT.
+
+```sh
+export EDK2_SOURCE="$PWD/third_party/edk2" EDK2_HEADERS="$PWD/third_party/edk2"
+bash scripts/test_ram_isolation.sh
+bash scripts/test_lk_inventory.sh "$CAPTURE/runtime.dtb"
+NATIVE_LK_MEMORY_PROBE=1 NATIVE_ISOLATION_PROBE=1 bash scripts/build_native_firmware.sh
+out=.build/native/lk-isolation-probe
+sec="$EDK2_SOURCE/.build/OppoNative/RELEASE_GCC/AARCH64/OppoReno5LitePkg/Sec/OppoSec/DEBUG/OppoSec.dll"
+aarch64-linux-gnu-objdump -d "$sec" > "$out/sec.dis"
+python3 -B scripts/check_sec_stack.py "$out/sec.dis"
+python3 -B scripts/inspect_ram_isolation.py < evidence/lk-isolation-cph2205-2026-12-24.txt
+python3 -B -m unittest discover -s scripts -p 'test_isolation_screen.py'
+```
+
+En las máscaras `FAULT`, `CHANGE` y `LAST`, los bits 0 a 7 corresponden en orden a PWR, PWR2, MD, CONN, EN, ACK, EN2 y ACK2. `FAULT` reúne los fallos de todas las muestras. `CHANGE` señala si una palabra se apartó de la primera lectura. `LAST` describe la lectura final. Los bits se asignan en el orden de lectura de los registros. La pantalla agrupa las dos solicitudes en una misma línea y las dos confirmaciones en otra.
+
+La comparación virtual de ambos límites utiliza los archivos de RANK del apartado siguiente. `CAPTURE` corresponde a la captura privada de recovery y `IMAGE` al kernel ARM64 verificado.
+
+```sh
+python3 -B scripts/inspect_rank_edges.py "$CAPTURE"
+rank=$(NATIVE_LINUX_TAIL_LAB=1 NATIVE_LINUX_RAM_ACCOUNTING=1 \
+  NATIVE_LINUX_HIGH_LAB=1 NATIVE_LINUX_RANK_LAB=1 bash scripts/prepare_linux_ram_media.sh "$IMAGE")
+for mem in 6400 7168; do
+  for cpu in 2 8; do
+    python3 -B scripts/test_linux_ram_screen.py "$rank" --tails --compare-edges \
+      --memory-mib "$mem" --smp "$cpu" --reserve-ssmr-mib 400 --fence-candidates
+  done
+done
+python3 -B -m unittest discover -s scripts -p 'test_linux_edges.py'
+```
+
 ## Ensayo de 30 tramos con aislamiento
 
 Se necesitan el árbol EDK2 indicado para RANK, el mismo `KERNEL` con stub EFI, GCC AArch64, Clang, las herramientas de AAVMF y QEMU, `pyelftools` y `dump.erofs` con soporte de `--cat`. En PC, `BACKUPS` contiene las imágenes originales, `CAPTURE` corresponde al recovery con traza completa y `VENDOR` es el archivo `vendor.img` de F.72. El [informe de referencia](../evidence/connectivity-modules-2026-12-15.json) contiene sólo metadatos agregados.

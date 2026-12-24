@@ -25,9 +25,12 @@
 #include <Library/OppoFdtLib.h>
 #include <Library/OppoFrameBufferLib.h>
 #include <Library/OppoMemoryPlanLib.h>
-#ifdef OPPO_LINUX_PREFIX_LAB
+#if defined (OPPO_LINUX_PREFIX_LAB) || defined (OPPO_ISOLATION_PROBE)
 #include <OppoRamIsolation.h>
-#include <OppoRamPageLab.h>
+#endif
+#ifdef OPPO_ISOLATION_PROBE
+#include <Library/OppoGlyphs.h>
+#include <Library/PrintLib.h>
 #endif
 #include <Library/OppoHandoffLib.h>
 #include "DisplayProbe.h"
@@ -77,7 +80,7 @@ STATIC VOID ObserveAndReset (CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
 {
   if (Entry->CounterFrequency > 1000000000ULL) Stop ();
   UINT64 Start = ArmReadCntPct ();
-#ifdef OPPO_LINUX_PREFIX_LAB
+#if defined (OPPO_LINUX_PREFIX_LAB) || defined (OPPO_ISOLATION_PROBE)
   UINT64 Ticks = Entry->CounterFrequency * 60;
 #else
   UINT64 Ticks = Entry->CounterFrequency * 10;
@@ -105,11 +108,76 @@ STATIC VOID RequirePrefixIsolation (CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
 }
 #endif
 
+#ifdef OPPO_ISOLATION_PROBE
+// 36 columns, 12 lines. Keep the full report above the inherited LK warning.
+STATIC VOID IsolationReport (CONST CHAR8 *Text)
+{
+  EFI_GRAPHICS_OUTPUT_BLT_PIXEL Color = {0, 0, 0, 0};
+  UINTN Column = 0, Line = 0;
+  OppoFbBlt (&mMarker, &Color, sizeof (Color), EfiBltVideoFill, 0, 0, 0, 840, OPPO_NATIVE_FB_WIDTH, 600, 0);
+  Color.Red = Color.Green = Color.Blue = 255;
+  while (*Text && Line < 12) {
+    CHAR8 C = *Text++;
+    if (C == '\r') continue;
+    if (C == '\n') { Column = 0; Line++; continue; }
+    if (Column >= 36) continue;
+    CONST GLYPH *Glyph = FindGlyph (C);
+    if (Glyph) {
+      for (UINTN Y = 0; Y < 7; Y++)
+        for (UINTN X = 0; X < 5; X++)
+          if (Glyph->Rows[Y] & (1U << (4 - X)))
+            OppoFbBlt (&mMarker, &Color, sizeof (Color), EfiBltVideoFill, 0, 0,
+                       Column * 30 + X * 5, 840 + Line * 50 + Y * 5, 5, 5, 0);
+    }
+    Column++;
+  }
+  MemoryFence ();
+}
+
+STATIC VOID ObserveIsolation (CONST OPPO_SEC_ENTRY_CONTEXT *Entry, CONST OPPO_FDT_VIEW *View,
+                              CONST BOOT_STATE *State)
+{
+  OPPO_LK_LOW_REVIEW Low;
+  OPPO_RAM_ISOLATION First, S;
+  STATIC CHAR8 Report[512];
+  UINT32 Faults, Changes = 0;
+  EFI_STATUS Status = OppoReviewLkLow (View, &State->Handoff, &State->Plan, &Low);
+  if (Status != EFI_SUCCESS || Entry->CounterFrequency > 1000000000ULL) {
+    IsolationReport ("LK BINDINGS REJECTED\nNO MMIO READS\nRESET IN 60 SECONDS");
+    return;
+  }
+  OppoReadRamIsolation (&First);
+  Faults = OppoRamIsolationFaults (&First);
+  UINT64 Start = ArmReadCntPct ();
+  for (UINTN I = 1; I <= 4; I++) {
+    while (ArmReadCntPct () - Start < (Entry->CounterFrequency * I) / 2) CpuPause ();
+    OppoReadRamIsolation (&S);
+    Changes |= OppoRamIsolationChanges (&First, &S);
+    Faults |= OppoRamIsolationFaults (&S);
+  }
+  AsciiSPrint (Report, sizeof (Report),
+    "LK READ ONLY 5 SAMPLES\nPWR %08x %08x\nMD  %08x CONN %08x\n"
+    "EN  %08x %08x\nACK %08x %08x\nFAULT %02x CHANGE %02x LAST %02x\n"
+    "LOW KIB %Lu %Lu %Lu %Lu\nLOW KIB %Lu %Lu %Lu %Lu\nEDGES KIB %Lu %Lu\n"
+    "NO EXTRA RAM ACCESSED\nRESET IN 60 SECONDS",
+    S.Power, S.Power2, S.Modem, S.Conn, S.Enabled, S.Enabled2, S.Ack, S.Ack2,
+    Faults, Changes, OppoRamIsolationFaults (&S),
+    Low.Low[0]/1024, Low.Low[1]/1024, Low.Low[2]/1024, Low.Low[3]/1024,
+    Low.Low[4]/1024, Low.Low[5]/1024, Low.Low[6]/1024, Low.Low[7]/1024,
+    Low.Edge[0]/1024, Low.Edge[1]/1024);
+  IsolationReport (Report);
+}
+#endif
+
 STATIC VOID EntryProbe (CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
 {
   // Each build retains only its selected marker. Packaging rejects other modes.
   if (FeaturePcdGet (PcdNativeLkMemoryProbe)) {
+#ifdef OPPO_ISOLATION_PROBE
+    STATIC CONST volatile CHAR8 Identity[] = "OPPO_SEC_LK_ISOLATION_RO_60S_V1";
+#else
     STATIC CONST volatile CHAR8 Identity[] = "OPPO_SEC_LK_MEMORY_INVENTORY_V1";
+#endif
     if (Identity[0] != 'O') Stop ();
   } else if (FeaturePcdGet (PcdNativeDisplayProbe)) {
     STATIC CONST volatile CHAR8 Identity[] = "OPPO_SEC_DISPLAY_READ_ONLY_PROBE_V1";
@@ -577,6 +645,9 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
       DEBUG ((DEBUG_INFO, "LK HIGH GAP=%Lu SSMR=%Lu KiB. BOTH EXCLUDED\n",
               Consumers.HighGapBytes / 1024, Consumers.SsmrBytes / 1024));
     }
+#endif
+#ifdef OPPO_ISOLATION_PROBE
+    ObserveIsolation (Entry, &View, &State);
 #endif
     DEBUG ((DEBUG_INFO, "LK END INVENTORY. NO HIGH PAGE MAPPED OR ACCESSED\n"));
     EntryProbe (Entry);

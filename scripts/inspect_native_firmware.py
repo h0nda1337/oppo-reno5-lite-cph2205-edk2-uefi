@@ -19,7 +19,8 @@ ENTRY_PROBE_MARKER = b'OPPO_SEC_PROBE_ONLY_V1\0'
 MMU_PROBE_MARKER = b'OPPO_SEC_MMU_PROBE_ONLY_V1\0'
 DISPLAY_PROBE_MARKER = b'OPPO_SEC_DISPLAY_READ_ONLY_PROBE_V1\0'
 LK_MEMORY_PROBE_MARKER = b'OPPO_SEC_LK_MEMORY_INVENTORY_V1\0'
-PROBE_MARKERS = {'memory': LK_MEMORY_PROBE_MARKER, 'handoff': ENTRY_PROBE_MARKER, 'mmu': MMU_PROBE_MARKER, 'display': DISPLAY_PROBE_MARKER}
+ISOLATION_PROBE_MARKER = b'OPPO_SEC_LK_ISOLATION_RO_60S_V1\0'
+PROBE_MARKERS = {'isolation': ISOLATION_PROBE_MARKER, 'memory': LK_MEMORY_PROBE_MARKER, 'handoff': ENTRY_PROBE_MARKER, 'mmu': MMU_PROBE_MARKER, 'display': DISPLAY_PROBE_MARKER}
 NATIVE_LAB_MARKER = b'OPPO_NATIVE_DXE_SHELL_LAB_90S_V1\0'
 NATIVE_MEMORY_LAB_MARKER = b'OPPO_NATIVE_DXE_SHELL_LAB_1800S_V1\0'
 ACPI_PROFILE_LAB_MARKER = b'OPPO_ACPI_GIC_PROFILE_READ_ONLY_LAB_V1\0'
@@ -203,6 +204,10 @@ def inspect(raw):
             'uefi_execution_observed': False, 'phone_operations_performed': False}
 
 
+def probe_seconds(phase):
+    return 60 if phase == 'isolation' else 10
+
+
 def require_entry_probe(raw, phase='handoff'):
     if phase not in PROBE_MARKERS:
         raise ValueError('Unknown native probe phase')
@@ -217,7 +222,7 @@ def require_entry_probe(raw, phase='handoff'):
             payload.count(PROBE_MARKERS[phase]) != 1 or
             any(marker in payload for name, marker in PROBE_MARKERS.items() if name != phase)):
         raise ValueError('Expected only the selected short SEC probe, not another mode')
-    if phase in ('memory', 'display') and any(item['guid'] == '056d7218-2168-44b9-9784-a28349858cc2' for item in report['files']):
+    if phase in ('memory', 'display', 'isolation') and any(item['guid'] == '056d7218-2168-44b9-9784-a28349858cc2' for item in report['files']):
         raise ValueError('Read-only SEC observation must exclude the SD driver')
     bds = next(item for item in report['files'] if item.get('role') == 'original-bds')
     payload = raw[bds['offset']:bds['offset'] + bds['size']]

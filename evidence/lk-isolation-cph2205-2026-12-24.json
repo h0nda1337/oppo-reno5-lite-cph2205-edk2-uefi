@@ -1,0 +1,71 @@
+{
+  "scope": "CPH2205 F.72. Native SEC inventory and telemetry in recovery. No DXE or Linux boot in this probe.",
+  "fd_sha256": "a068798c533ccea527a241be2e4919176997e46cea5a53a1fab06934d8d6b430",
+  "transcription": "lk-isolation-cph2205-2026-12-24.txt",
+  "transcription_note": "The inherited LK warning partially obscures LOW and EDGES labels. Row labels and spacing follow the firmware format. All numeric fields were legible.",
+  "measured": {
+    "samples": 5,
+    "duration_ms": 2000,
+    "fault_mask": "0x70",
+    "change_mask": "0x00",
+    "last_fault_mask": "0x70",
+    "last": {
+      "power": "0x0080434c",
+      "power2": "0x0080004c",
+      "md": "0x00000008",
+      "conn": "0x00000012",
+      "enable": "0x00000098",
+      "ack": "0x061c1098",
+      "enable2": "0x00000040",
+      "ack2": "0xd1dc0440"
+    },
+    "failed": [
+      "enable",
+      "ack",
+      "enable2"
+    ],
+    "changed": [],
+    "missing_last": {
+      "enable": {
+        "modem": "0x00000000",
+        "connectivity": "0x00046000"
+      },
+      "ack": {
+        "modem": "0x00000000",
+        "connectivity": "0x00006000"
+      },
+      "enable2": {
+        "modem": "0x00000000",
+        "connectivity": "0x00000400"
+      },
+      "ack2": {
+        "modem": "0x00000000",
+        "connectivity": "0x00000000"
+      }
+    },
+    "stable_and_isolated": false,
+    "low_kib": [
+      512,
+      320,
+      192,
+      6144,
+      16384,
+      23552,
+      509568,
+      8128
+    ],
+    "low_total_kib": 564800,
+    "edges_kib": [
+      40,
+      16108
+    ],
+    "mapped_or_tested_kib": 0
+  },
+  "restore": {
+    "stock_recovery_write_acknowledged": true,
+    "partition_readback": false,
+    "android_boot_completed": true,
+    "battery_percent": 100,
+    "sd_files_written": 0
+  }
+}

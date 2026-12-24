@@ -22,7 +22,7 @@ TARGET = re.compile(r'([0-9a-f]+) <[^>]+>$')
 VISITORS = {
     # Callback argument register, indirect branch register, accepted symbols.
     'Scan': ('x5', 'x2', {'VisitNode'}),
-    'OppoVisitLkFreePages': ('x3', 'x3', {'CountLinuxMatches', 'Collect', 'CountSspmBand', 'CountConsumerPages'}),
+    'OppoVisitLkFreePages': ('x3', 'x3', {'CountLinuxMatches', 'Collect', 'CountSspmBand', 'CountConsumerPages', 'CountLowWindows'}),
 }
 
 

@@ -8,7 +8,7 @@ WinPE y Windows 11 ARM64 quedan suspendidos hasta completar ambas fases.
 
 **3,787 GiB utilizables mediante EDK2 en el OPPO, 15 de diciembre de 2026.** [Linux en el CPH2205 midió 3 971 340 KiB](docs/HARDWARE_VALIDATION.md#segundo-banco-medido-en-el-cph2205), el **69,1 %** de la referencia de Android. La ampliación de 256 MiB del segundo banco aportó **251,5 MiB útiles**. La franja alta conservó su tamaño y se identificaron los 8 KiB de ACPI. Se restauró el recovery original y se comprobó el regreso a ColorOS.
 
-**Ampliación virtual sobre ese control.** En [doce arranques de Linux ARM64 con QEMU](docs/HARDWARE_VALIDATION.md#ampliación-con-el-módem-y-la-conectividad-aislados) los 30 tramos aportaron 182 040 KiB útiles. El candidato para el CPH2205 comprueba el aislamiento de MD1 y CONN antes de acceder a estas páginas. La cifra del teléfono sigue siendo la última medición física.
+**Aislamiento en el OPPO, 24 de diciembre de 2026.** Las [cinco muestras en recovery](docs/HARDWARE_VALIDATION.md#aislamiento-medido-en-el-cph2205) identificaron tres comprobaciones de bus pendientes para CONN. SEC mantuvo fuera los 30 tramos de RAM baja. LK declaró libres dos intervalos independientes del segundo banco que en [QEMU](docs/HARDWARE_VALIDATION.md#dos-límites-del-segundo-banco-en-qemu) aportaron 16 120 KiB útiles a Linux.
 
 **Límite del perfil actual.** Al mantener SSMR y las demás reservas de recovery, [el máximo teórico queda 39 100 KiB por debajo de Android](docs/HARDWARE_VALIDATION.md#límite-con-ssmr-reservado) antes de descontar el coste del sistema. El kernel de fábrica incorpora los 400 MiB de SSMR como CMA reutilizable. Su uso en otro sistema exige coordinación con el propietario.
 

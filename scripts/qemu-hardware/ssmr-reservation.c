@@ -8,11 +8,18 @@
 #ifndef TEST_HIGH_GAP
 #define TEST_HIGH_GAP 0
 #endif
+#ifndef TEST_RANK_EDGES
+#define TEST_RANK_EDGES 0
+#endif
 #ifndef TEST_RANK_PREFIXES
 #define TEST_RANK_PREFIXES 0
 #endif
 #ifndef TEST_RANK
 #define TEST_RANK 0
+#endif
+#if TEST_RANK_EDGES
+STATIC_ASSERT (TEST_RANK_EDGES == 1 && TEST_RANK == 1 && TEST_RANK_PREFIXES == 0,
+               "Edge controls require the isolated rank setup");
 #endif
 #if TEST_RANK_PREFIXES
 STATIC_ASSERT (TEST_RANK == 1, "The guarded profile requires the rank setup");
@@ -74,6 +81,31 @@ STATIC BOOLEAN CheckHighGap (CONST EFI_MEMORY_DESCRIPTOR *D, UINT64 Limit, UINT6
 }
 #endif
 
+#if TEST_RANK_EDGES
+// AAVMF rounds EfiReservedMemoryType to 64 KiB. EfiUnusableMemory keeps
+// the excluded pages exact, including the isolated last page of rank 1.
+typedef struct {
+  UINT64 Start;
+  UINT64 End;
+  UINTN ReleaseMode;
+  UINT64 Covered;
+} EDGE_WINDOW;
+
+STATIC BOOLEAN CheckEdge (CONST EFI_MEMORY_DESCRIPTOR *D, UINT64 Limit, UINTN Mode, EDGE_WINDOW *Edge)
+{
+  UINT64 Start = MAX (D->PhysicalStart, Edge->Start);
+  UINT64 End = MIN (Limit, Edge->End);
+  if (Start >= End) return TRUE;
+  if (D->Attribute & (EFI_MEMORY_RUNTIME | EFI_MEMORY_SP | EFI_MEMORY_NV)) return FALSE;
+  if (Mode >= Edge->ReleaseMode) {
+    if (D->Type != EfiConventionalMemory || !(D->Attribute & EFI_MEMORY_WB) ||
+        (D->Attribute & (EFI_MEMORY_WP | EFI_MEMORY_RP | EFI_MEMORY_RO))) return FALSE;
+  } else if (D->Type != EfiUnusableMemory) return FALSE;
+  Edge->Covered += End - Start;
+  return TRUE;
+}
+#endif
+
 STATIC BOOLEAN CheckPrefixes (CONST EFI_MEMORY_DESCRIPTOR *D, UINT64 Limit, UINTN Extended, PREFIX_TOTALS *Totals)
 {
   UINT64 Cursor = MAX (D->PhysicalStart, 0xa0000000ULL);
@@ -117,6 +149,23 @@ STATIC EFI_STATUS SplitBand (EFI_HANDLE Image, EFI_BOOT_SERVICES *Boot, BOOLEAN 
 #if TEST_RANK_PREFIXES
   UINTN Extended = Mode * 15;
   Mode = 2;
+#endif
+#if TEST_RANK_EDGES
+  UINTN EdgeMode = Mode;
+  EDGE_WINDOW Edges[] = {
+    { 0xffff6000ULL, 0x100000000ULL, 2, 0 },
+    { 0x1bf044000ULL, 0x1bffff000ULL, 1, 0 },
+    { 0x1bffff000ULL, 0x1c0000000ULL, 3, 0 }
+  };
+  for (UINTN I = 0; I < ARRAY_SIZE (Edges); ++I) {
+    if (EdgeMode >= Edges[I].ReleaseMode) continue;
+    EFI_PHYSICAL_ADDRESS Base = Edges[I].Start;
+    Status = Boot->AllocatePages (AllocateAddress, EfiUnusableMemory,
+             EFI_SIZE_TO_PAGES (Edges[I].End - Base), &Base);
+    if (EFI_ERROR (Status)) return Status;
+    if (Base != Edges[I].Start) return EFI_COMPROMISED_DATA;
+  }
+  Mode = 2; // Keep the complete rank and high extension in all three boots.
 #endif
   UINT64 RankKeep = Mode * (OPPO_RANK_WINDOW_SIZE / 2);
   UINT64 RankCovered = 0;
@@ -219,6 +268,11 @@ STATIC EFI_STATUS SplitBand (EFI_HANDLE Image, EFI_BOOT_SERVICES *Boot, BOOLEAN 
 #if TEST_HIGH_GAP
     if (!CheckHighGap (D, Limit, Keep, &GapCovered)) return EFI_COMPROMISED_DATA;
 #if TEST_RANK
+#if TEST_RANK_EDGES
+    for (UINTN I = 0; I < ARRAY_SIZE (Edges); ++I) {
+      if (!CheckEdge (D, Limit, EdgeMode, &Edges[I])) return EFI_COMPROMISED_DATA;
+    }
+#endif
     if (!CheckWindow (D, Limit, RankKeep, &RankCovered, OPPO_RANK_WINDOW_BASE, OPPO_RANK_WINDOW_END))
       return EFI_COMPROMISED_DATA;
 #endif
@@ -245,6 +299,11 @@ STATIC EFI_STATUS SplitBand (EFI_HANDLE Image, EFI_BOOT_SERVICES *Boot, BOOLEAN 
   if (GapCovered != OPPO_HIGH_GAP_SIZE) return EFI_COMPROMISED_DATA;
 #if TEST_RANK
   if (RankCovered != OPPO_RANK_WINDOW_SIZE) return EFI_COMPROMISED_DATA;
+#if TEST_RANK_EDGES
+  for (UINTN I = 0; I < ARRAY_SIZE (Edges); ++I) {
+    if (Edges[I].Covered != Edges[I].End - Edges[I].Start) return EFI_COMPROMISED_DATA;
+  }
+#endif
 #endif
 #endif
   if (Prefixes && (Totals.Covered != 502 * SIZE_1MB || Totals.HighReserved != OPPO_SSMR_SIZE ||

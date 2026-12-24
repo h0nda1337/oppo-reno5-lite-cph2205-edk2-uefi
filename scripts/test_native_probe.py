@@ -130,6 +130,11 @@ class NativeProbeTests(unittest.TestCase):
         require_native_probe(manifest,True,True)
         require_native_probe(dict(manifest,probe_stage='mmu'),True,True)
         require_native_probe(dict(manifest,probe_stage='display'),True,True)
+        isolated = dict(manifest, probe_stage='isolation', reset_request_after_seconds=60)
+        require_native_probe(isolated, True, True)
+        for invalid in [dict(isolated, reset_request_after_seconds=10), dict(isolated, probe_stage='memory')]:
+            with self.assertRaises(ValueError):
+                require_native_probe(invalid, True, True)
         for explicit,direct in [(False,True),(True,False),(False,False)]:
             with self.assertRaises(ValueError):require_native_probe(manifest,explicit,direct)
         for altered in [dict(manifest,probe_only=False),dict(manifest,reset_request_after_seconds=90),

@@ -14,7 +14,7 @@ from pathlib import Path
 import struct
 import zlib
 
-from inspect_native_firmware import FD_SIZE, PROBE_MARKERS, require_entry_probe
+from inspect_native_firmware import FD_SIZE, PROBE_MARKERS, probe_seconds, require_entry_probe
 from prepare_recovery_diagnostic import PARTITION_SIZE, STOCK_SHA256
 from recovery_avb import add_footer, properties
 from recovery_image import AndroidV2, align, pack_newc
@@ -88,7 +88,7 @@ def repack(stock, fd):
 def validate_candidate(stock, candidate, manifest):
     if (manifest.get('purpose') != 'native-sec-entry-probe' or
             manifest.get('probe_only') is not True or
-            manifest.get('reset_request_after_seconds') != 10 or
+            manifest.get('reset_request_after_seconds') != probe_seconds(manifest.get('probe_stage')) or
             manifest.get('probe_stage') not in PROBE_MARKERS or
             manifest.get('kernel_transport') != 'gzip' or
             manifest.get('bootshim_used') is not False):
@@ -138,7 +138,7 @@ def prepare(stock_path, fd_path, output, avbtool, probe_stage='handoff'):
         'probe_stage': probe_stage,
         'kernel_transport': 'gzip',
         'compressed_kernel_sha256': digest(AndroidV2(image.read_bytes()).components['kernel']),
-        'reset_request_after_seconds': 10, 'reset_return_path_verified': False,
+        'reset_request_after_seconds': probe_seconds(probe_stage), 'reset_return_path_verified': False,
         'bootshim_used': False, 'linux_kernel_retained': False,
         'oem_ramdisk_retained': False, 'ramdisk_paths': [],
         'avb_algorithm': 'NONE', 'oem_signature_valid': False,

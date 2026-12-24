@@ -40,6 +40,11 @@ case "${NATIVE_LK_MEMORY_PROBE:-0}:$mode" in
   1:integration) mode=lk-memory-probe; extra=(-D OPPO_LK_MEMORY_PROBE=TRUE) ;;
   *) echo 'LK memory inventory requires an isolated SEC build' >&2; exit 1 ;;
 esac
+case "${NATIVE_ISOLATION_PROBE:-0}:$mode" in
+  0:*) ;;
+  1:lk-memory-probe) mode=lk-isolation-probe; extra+=(-D OPPO_ISOLATION_PROBE=TRUE) ;;
+  *) echo 'Read-only isolation observation requires only the LK memory probe' >&2; exit 1 ;;
+esac
 case "${NATIVE_RAM_PAGE_LAB:-0}:${NATIVE_RAM_SWEEP_LAB:-0}:$mode" in
   0:0:*) ;;
   0:3:integration) mode=ram-tail-lab; extra=(-D OPPO_RAM_PAGE_LAB=TRUE -D OPPO_RAM_SWEEP_LAB=TRUE -D OPPO_RAM_TAIL_LAB=TRUE) ;;

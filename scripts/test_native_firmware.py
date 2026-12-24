@@ -12,7 +12,7 @@ from inspect_native_firmware import (FD_BASE, FD_SIZE, FV_START, REQUIRED, inspe
     LINUX_HIGH_SEC_MARKER, LINUX_HIGH_BDS_MARKER, LINUX_HIGH_PATH, LINUX_HIGH_OPTIONS,
     LINUX_RANK_SEC_MARKER, LINUX_RANK_BDS_MARKER, LINUX_RANK_PATH, LINUX_RANK_OPTIONS,
     LINUX_PREFIX_SEC_MARKER, LINUX_PREFIX_BDS_MARKER, LINUX_PREFIX_PATH, LINUX_PREFIX_OPTIONS,
-    require_entry_probe, require_native_lab, SD_ACPI_BOOT_LAB_MARKER, DISPLAY_PROBE_MARKER, LK_MEMORY_PROBE_MARKER)
+    require_entry_probe, require_native_lab, SD_ACPI_BOOT_LAB_MARKER, DISPLAY_PROBE_MARKER, LK_MEMORY_PROBE_MARKER, ISOLATION_PROBE_MARKER)
 
 
 def pe_fixture():
@@ -307,6 +307,17 @@ class NativeFirmwareTests(unittest.TestCase):
                 require_native_lab(fixture(lab=True, ram_sec=sec, lab_marker=bds, sd=sd))
         with self.assertRaises(ValueError):
             require_entry_probe(fixture(memory=True, ram_sec=RAM_PAGE_SEC_MARKER), 'memory')
+
+    def test_isolation_probe_only_reads_the_inventory(self):
+        isolated = dict(ram_sec=ISOLATION_PROBE_MARKER)
+        require_entry_probe(fixture(**isolated), 'isolation')
+        for other in ({'probe': True}, {'memory': True}, {'mmu': True}, {'display': True}, {'sd': True}):
+            with self.assertRaises(ValueError):
+                require_entry_probe(fixture(**isolated, **other), 'isolation')
+        with self.assertRaises(ValueError):
+            require_entry_probe(fixture(**isolated), 'memory')
+        with self.assertRaises(ValueError):
+            require_native_lab(fixture(**isolated, lab=True))
 
     def test_lk_memory_probe_is_separate(self):
         require_entry_probe(fixture(memory=True), 'memory')

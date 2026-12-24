@@ -577,6 +577,38 @@ BDS retiene los 30 tramos adicionales, los 256 MiB de RANK y los 96 MiB altos me
 
 Respecto a cada control, EFI ganó 91 200 o 182 400 KiB bajos y Linux ganó 91 020 o **182 040 KiB**. La parte alta se mantuvo constante y el residuo contable fue cero. El indicador `G` mide la cobertura por descriptores dentro de los 14 208 KiB excluidos. AAVMF conserva descriptores reservados en todos ellos, por lo que muestra `G 14208`. En el CPH2205 se exige `G 0`. Un descriptor de memoria general que invada esas zonas invalida la lectura. [Instrucciones de reproducción](BUILD.md#ensayo-de-30-tramos-con-aislamiento)
 
+### Aislamiento medido en el CPH2205
+
+El 15 de diciembre el perfil de 30 tramos se detuvo con `PREFIX ISOLATION FAIL` y `RAM PREFIX STOP BEFORE DXE`. El texto pequeño de esa pantalla no permitió atribuir el fallo a bits concretos. El 24 de diciembre de 2026 (UTC), otra imagen de SEC tomó **cinco muestras en dos segundos** en modo recovery. Se contrastaron el inventario de LK, el mapa de los dos bancos y las relaciones de los consumidores con los proveedores del FDT antes de leer INFRACFG y SPM. La prueba terminó en SEC, sin escribir los registros, acceder a los intervalos candidatos ni iniciar Linux.
+
+La [transcripción del teléfono](../evidence/lk-isolation-cph2205-2026-12-24.txt) muestra `FAULT 70 CHANGE 00 LAST 70`. Las cifras son hexadecimales. Cada palabra mantuvo su valor en las cinco muestras. Los bits 4, 5 y 6 de la máscara de fallo identifican las filas siguientes. El aviso heredado de LK tapa parte de las etiquetas de las últimas dos filas de cifras. Se restituyeron las etiquetas con el formato de SEC y se cotejaron los números con los glifos.
+
+| Registro | Lectura | Bits requeridos de MD1 ausentes | Bits requeridos de CONN ausentes |
+| --- | ---: | ---: | ---: |
+| EN | `00000098` | 0 | `00046000` |
+| ACK | `061C1098` | 0 | `00006000` |
+| EN2 | `00000040` | 0 | `00000400` |
+| ACK2 | `D1DC0440` | 0 | 0 |
+
+Los campos de alimentación comprobados son compatibles con MD1 y CONN apagados y la pantalla encendida. Las [máscaras MT6779 de OPPO](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/clk/mediatek/clk-mt6779-pg.c#L247-L265) distinguen solicitudes y confirmaciones. Tener el bit 10 en ACK2 con ese bit ausente en EN2 es una razón para comprobar ambos. La [decodificación](../evidence/lk-isolation-cph2205-2026-12-24.json) reproduce la decisión del firmware. Esta muestra no demuestra actividad de DMA ni permite afirmar que el aislamiento se completó. **Los 182 400 KiB quedan excluidos**.
+
+LK declaró libres ocho intervalos bajos de 512, 320, 192, 6 144, 16 384, 23 552, 509 568 y 8 128 KiB, en total 564 800 KiB. También coincidieron los 40 y 16 108 KiB de los [límites del segundo banco](../evidence/ram-rank-edges-2026-12-15.json). Estos valores describen el inventario de arranque. Los propietarios dinámicos y las reservas de la placa siguen condicionando su uso. El último `MemTotal` medido con EDK2 sigue siendo **3 971 340 KiB**.
+
+**Restauración.** La batería marcó 100 % en la prueba y en la restauración. Fastboot confirmó la escritura de la copia original de recovery verificada por SHA-256. ADB confirmó el arranque completo de ColorOS F.72. La partición no se releyó. El ensayo no usó archivos en la microSD.
+
+### Dos límites del segundo banco en QEMU
+
+Los [doce arranques de control](../evidence/linux-edges-qemu-2026-12-24.json) usaron AAVMF y el mismo kernel e initramfs de RANK con `maxcpus=1`. Se mantuvieron los 256 MiB del segundo banco, los 96 MiB altos y la reserva de SSMR. La aplicación de prueba retuvo la última página de 4 KiB de DRAMC en las tres configuraciones. Primero retuvo ambos límites. Después entregó sólo `[0x1bf044000, 0x1bffff000)` y finalmente añadió `[0xffff6000, 0x100000000)`. El tipo `EfiUnusableMemory` modela las exclusiones exactas en la VM. La columna de CPU indica las descritas por QEMU.
+
+| RAM en MiB | CPU | Control en KiB | Límite alto en KiB | Ambos en KiB |
+| ---: | ---: | ---: | ---: | ---: |
+| 6 400 | 2 | 5 170 428 | 5 186 508 | 5 186 548 |
+| 6 400 | 8 | 5 169 612 | 5 185 692 | 5 185 732 |
+| 7 168 | 2 | 5 943 036 | 5 959 116 | 5 959 156 |
+| 7 168 | 8 | 5 942 220 | 5 958 300 | 5 958 340 |
+
+EFI añadió 16 108 KiB altos y luego 40 KiB bajos. Linux ganó 16 080 y 40 KiB en `MemTotal`, respectivamente. El residuo fue cero en cada arranque. Estos **16 120 KiB útiles** se midieron en máquinas virtuales. La [prueba de SEC](#aislamiento-medido-en-el-cph2205) sólo contó los intervalos que LK declaraba libres. [Reproducción](BUILD.md#lectura-de-aislamiento-y-límites-del-segundo-banco)
+
 ### Límite con SSMR reservado
 
 La [cuenta por intervalos](../evidence/ram-budget-rank-2026-12-15.json) compara la [traza de recovery](#reservas-del-kernel-de-recovery-en-el-cph2205) con el [arranque del segundo banco](#segundo-banco-medido-en-el-cph2205). Son arranques distintos. El cálculo separa los intervalos por dirección física y presupone que se conservan las reservas indicadas. Cada fila añade exclusiones a la anterior. La última columna mide lo que faltaría para llegar a los 5 746 096 KiB de Android incluso si se pudiera aprovechar cada página restante sin coste para el firmware ni el kernel.

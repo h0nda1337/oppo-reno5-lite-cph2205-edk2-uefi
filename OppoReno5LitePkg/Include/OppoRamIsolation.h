@@ -37,19 +37,38 @@ STATIC inline VOID OppoReadRamIsolation (OPPO_RAM_ISOLATION *S)
   S->Ack2     = MmioRead32 (OPPO_RAM_INFRA_BASE + 0x258);
 }
 
-STATIC inline BOOLEAN OppoRamIsolated (CONST OPPO_RAM_ISOLATION *S)
+// Bit positions match the eight source words in the order read above.
+// Retain the original all-or-nothing policy for every access decision.
+STATIC inline UINT32 OppoRamIsolationFaults (CONST OPPO_RAM_ISOLATION *S)
 {
   // Require the display to remain on and both MD1 and CONN to be off.
   // Check the requests as well as all corresponding bus acknowledgements.
   CONST UINT32 PowerMask = BIT0 | BIT1 | BIT3;
   CONST UINT32 Bus = BIT7 | BIT3 | BIT4 | BIT13 | BIT18 | BIT14;
   CONST UINT32 Bus2 = BIT6 | BIT10;
-  return (S->Power & PowerMask) == BIT3 && (S->Power2 & PowerMask) == BIT3 &&
-         !(S->Modem & BIT2) && !(S->Conn & (BIT2 | BIT3)) &&
-         S->Enabled != MAX_UINT32 && S->Ack != MAX_UINT32 &&
-         S->Enabled2 != MAX_UINT32 && S->Ack2 != MAX_UINT32 &&
-         (S->Enabled & S->Ack & Bus) == Bus &&
-         (S->Enabled2 & S->Ack2 & Bus2) == Bus2;
+  UINT32 Faults = 0;
+  if ((S->Power & PowerMask) != BIT3) Faults |= BIT0;
+  if ((S->Power2 & PowerMask) != BIT3) Faults |= BIT1;
+  if (S->Modem & BIT2) Faults |= BIT2;
+  if (S->Conn & (BIT2 | BIT3)) Faults |= BIT3;
+  if (S->Enabled == MAX_UINT32 || (S->Enabled & Bus) != Bus) Faults |= BIT4;
+  if (S->Ack == MAX_UINT32 || (S->Ack & Bus) != Bus) Faults |= BIT5;
+  if (S->Enabled2 == MAX_UINT32 || (S->Enabled2 & Bus2) != Bus2) Faults |= BIT6;
+  if (S->Ack2 == MAX_UINT32 || (S->Ack2 & Bus2) != Bus2) Faults |= BIT7;
+  return Faults;
+}
+
+STATIC inline BOOLEAN OppoRamIsolated (CONST OPPO_RAM_ISOLATION *S)
+{
+  return OppoRamIsolationFaults (S) == 0;
+}
+
+STATIC inline UINT32 OppoRamIsolationChanges (CONST OPPO_RAM_ISOLATION *A, CONST OPPO_RAM_ISOLATION *B)
+{
+  return (A->Power != B->Power ? BIT0 : 0) | (A->Power2 != B->Power2 ? BIT1 : 0) |
+         (A->Modem != B->Modem ? BIT2 : 0) | (A->Conn != B->Conn ? BIT3 : 0) |
+         (A->Enabled != B->Enabled ? BIT4 : 0) | (A->Ack != B->Ack ? BIT5 : 0) |
+         (A->Enabled2 != B->Enabled2 ? BIT6 : 0) | (A->Ack2 != B->Ack2 ? BIT7 : 0);
 }
 
 STATIC inline BOOLEAN OppoConfirmRamIsolation (OPPO_RAM_ISOLATION *Last)
@@ -61,10 +80,7 @@ STATIC inline BOOLEAN OppoConfirmRamIsolation (OPPO_RAM_ISOLATION *Last)
   if (!OppoRamIsolated (&First)) return FALSE;
   for (UINTN I = 1; I < 3; I++) {
     OppoReadRamIsolation (Last);
-    if (Last->Power != First.Power || Last->Power2 != First.Power2 ||
-        Last->Modem != First.Modem || Last->Conn != First.Conn ||
-        Last->Enabled != First.Enabled || Last->Ack != First.Ack ||
-        Last->Enabled2 != First.Enabled2 || Last->Ack2 != First.Ack2) return FALSE;
+    if (OppoRamIsolationChanges (&First, Last)) return FALSE;
   }
   return TRUE;
 }

@@ -34,12 +34,19 @@ int main(void)
   assert(!OppoConfirmRamIsolation(NULL) && position == 0);
   assert(OppoConfirmRamIsolation(&result) && position == 24);
   assert(sizeof(result) == sizeof(cold) && !memcmp(&result, cold, sizeof(cold)));
+  const OPPO_RAM_ISOLATION baseline = result;
+  assert(!OppoRamIsolationFaults(&baseline) && !OppoRamIsolationChanges(&result,&baseline));
   for (unsigned pass = 0; pass < 3; ++pass) {
     for (unsigned i = 0; i < 8; ++i) {
       for (unsigned bit = 0; bit < 32; ++bit) {
         prepare();
         inputs[pass*8 + i] ^= 1U << bit;
         assert(!OppoConfirmRamIsolation(&result));
+        OPPO_RAM_ISOLATION altered;
+        memcpy(&altered, inputs + pass * 8, sizeof altered);
+        assert(OppoRamIsolationChanges(&baseline, &altered) == (1U << i));
+        assert(OppoRamIsolationFaults(&altered) == ((unsafe[i] & (1U << bit)) ? (1U << i) : 0));
+        assert(!memcmp(&result, &inputs[position - 8], sizeof result));
         assert(position == 8*(pass ? pass+1 : (unsafe[i] & (1U << bit)) ? 1 : 2));
         ++changes;
         if (unsafe[i] & (1U << bit)) {
@@ -53,6 +60,20 @@ int main(void)
       assert(!OppoConfirmRamIsolation(&result) && position == 8);
     }
   }
+  prepare();
+  // Missing CONN requests are still failures even with all ACK bits set.
+  inputs[4] = 0x98;
+  inputs[6] = 0x40;
+  assert(!OppoConfirmRamIsolation(&result) && position == 8);
+  assert(OppoRamIsolationFaults(&result) == (BIT4 | BIT6));
+  prepare();
+  // Replay the stable bus values from the five-sample CPH2205 SEC report.
+  const UINT32 observed[] = {
+    0x0080434c, 0x0080004c, 8, 0x12, 0x98, 0x061c1098, 0x40, 0xd1dc0440
+  };
+  for (unsigned rep = 0; rep < 3; ++rep) memcpy(&inputs[rep * 8], observed, sizeof observed);
+  assert(!OppoConfirmRamIsolation(&result) && position == 8);
+  assert(OppoRamIsolationFaults(&result) == 0x70);
   prepare();
   memset(inputs, 0, sizeof(inputs));
   assert(!OppoConfirmRamIsolation(&result) && position == 8);
