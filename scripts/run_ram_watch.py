@@ -31,12 +31,12 @@ def plugin(work, header):
                    cwd=work, check=True, timeout=30)
 
 
-def wait_rejection(guest, local):
+def wait_rejection(guest, local, timeout=30):
     """Resume a paused QEMU with a monitor already connected. Require an actual reset."""
     path = local / 'qmp'
-    deadline = time.monotonic() + 30
+    deadline = time.monotonic() + timeout
     with socket.socket(socket.AF_UNIX) as sock:
-        sock.settimeout(30)
+        sock.settimeout(timeout)
         while not path.is_socket():
             if guest.poll() is not None or time.monotonic() >= deadline:
                 raise RuntimeError('QMP missing')
@@ -62,7 +62,7 @@ def wait_rejection(guest, local):
             raise RuntimeError('Missing early reset')
 
 
-def boot(work, args, payload, probe, accepted):
+def observe(work, args, payload, probe, accepted, *, timeout=30):
     (work / 'handoff.dtb').write_bytes(payload)
     stats = work / 'watch.tsv'
     require(not stats.exists(), 'Stale observation')
@@ -78,20 +78,25 @@ def boot(work, args, payload, probe, accepted):
                 if accepted:
                     screen = v.wait_report(guest, local, 'audit')
                 else:
-                    wait_rejection(guest, local)
+                    wait_rejection(guest, local, timeout)
                     screen = None
                 require(guest.wait(timeout=10) == 0, 'Nonzero emulator exit')
             finally:
                 if guest.poll() is None:
                     guest.kill()
         uart = (local / 'serial').read_text().splitlines()
-        require(accepted or not uart, 'Unexpected BDS output on invalid handoff')
         report = stats.read_text().splitlines()
         stats.unlink()
-        return check(report, accepted), screen, uart
+        return report, screen, uart
 
 
-def run(work, media, header):
+def boot(work, args, payload, probe, accepted):
+    report, screen, uart = observe(work, args, payload, probe, accepted)
+    require(accepted or not uart, 'Unexpected BDS output on invalid handoff')
+    return check(report, accepted), screen, uart
+
+
+def setup(work, media, header):
     ref = json.loads(REF.read_text())
     version = subprocess.check_output([v.QEMU, '--version'], text=True).splitlines()[0]
     require(version.startswith('QEMU emulator version 10.0.13 '), 'Expected QEMU 10.0.13')
@@ -109,7 +114,11 @@ def run(work, media, header):
     hashes = dict(v.make_disk(work, media, 'audit'), synthetic_fdt=v.digest(original), qemu_only_fd=v.digest(fd))
     require(hashes == ref['sha256'], 'Use the exact synthetic AUDIT build and media')
     (work / 'virtual.fd').write_bytes(fd)
+    return ref, version, args, original, hashes
 
+
+def run(work, media, header):
+    ref, version, args, original, hashes = setup(work, media, header)
     valid, screen, uart = boot(work, args, original, 0, True)
     linux, trace = audit.cross_check(screen, uart)
     require(screen == ref['screen'] and linux == ref['linux'] and trace == ref['trace'],
@@ -128,7 +137,7 @@ def run(work, media, header):
     return dict(scope='Synthetic AUDIT only. Data callbacks through the fifth EFI snapshot or early reset.',
                 limits='Page footprints, not transferred bytes. Excludes instruction fetch, implicit hardware '
                        'walks, unreported helpers, DMA and the physical OPPO.',
-                qemu=version, accelerator=args[tcg], inputs=hashes,
+                qemu=version, accelerator=args[args.index('-accel') + 1], inputs=hashes,
                 plugin_header_sha256=HEADER, observer_source_sha256=v.digest(SOURCE.read_bytes()),
                 accepted=dict(bds_stages=5, matches_audit=True, memtotal_kib=linux['memtotal_kib'], **valid),
                 rejected=dict(cases=dict(counts), digest_of_ordered_sha256=inputs.hexdigest(),

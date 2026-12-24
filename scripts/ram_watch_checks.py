@@ -62,31 +62,59 @@ class Span(NamedTuple):
     read: int
     write: int
     step: int
+    later: int
+    error: int
 
 
-def parse(lines, accepted):
+def parse(lines, accepted, *, mismatch_after=None):
     """Require a contiguous, complete 6 GiB partition including untouched pages."""
     require(5 <= len(lines) <= 8192 and lines[-1] == 'end', 'Missing observer footer or bad size')
     require(lines[0] == ('stages 1 5 5 1' if accepted else 'stages 0 0 0 1'),
             'Unexpected boot progress or missing SEC probe')
-    status = r'status 0 0 0 0 ' + (r'[1-9][0-9]{0,11}' if accepted else '0')
+    extra = int(mismatch_after is not None)
+    status = f'status {extra} 0 0 0 ' + (r'[1-9][0-9]{0,11}' if accepted else '0')
     require(re.fullmatch(status, lines[1]), 'Invalid callbacks, sequencing, translation or MMIO')
     shape = Geometry('slot')
     pairs = (b.KIB(b.TAILS) + b.KIB(shape.pins)) * 128 if accepted else 0
     pins = b.KIB(shape.pins) * 128 if accepted else 0
+    if mismatch_after is not None:
+        require(0 <= mismatch_after < pins, 'Bad pin progress')
+        pins = mismatch_after
     require(lines[2] == 'words' + f' {pairs}' * 4 + f' {pins}', 'Bad transaction count')
     cursor, spans = 0, []
     for line in lines[3:-1]:
-        require(re.fullmatch(r'[a-f0-9]{1,6} [a-f0-9]{1,6} [0-9]{1,2} [0-9]{1,2} (0|2048|2560) 0 0', line),
+        require(re.fullmatch(r'[a-f0-9]{1,6} [a-f0-9]{1,6} [0-9]{1,2} [0-9]{1,2} [0-9]{1,4} [0-9]{1,2} [0-9]', line),
                 'Malformed range, incomplete check, mutation or extra write')
-        a, z, r, w, step, _, _ = line.split()
+        a, z, r, w, step, later, error = line.split()
+        if mismatch_after is None:
+            require(step in ('0', '2048', '2560') and later == error == '0', 'Bad sequence or extra store')
         start, end = int(a, 16), int(z, 16)
         require(start == cursor < end <= TOTAL, 'Missing, overlapping or out-of-range page')
         require(int(r) < 64 and int(w) < 64, 'Unknown phase')
-        spans.append(Span(FIRST + PAGE * start, FIRST + PAGE * end, int(r), int(w), int(step)))
+        spans.append(Span(FIRST + PAGE * start, FIRST + PAGE * end, int(r), int(w), int(step), int(later), int(error)))
         cursor = end
     require(cursor == TOTAL, 'Truncated coverage')
     return spans
+
+
+def footprint(spans):
+    shape = Geometry('slot')
+    reads = [(s.start, s.end) for s in spans if s.read]
+    writes = [(s.start, s.end) for s in spans if s.write]
+    for s in spans:
+        if lk.intersect([(s.start, s.end)], [DISK]):
+            require(not s.write and not s.read & ~24, 'Unexpected virtual media access')
+        if lk.intersect([(s.start, s.end)], [FDT]):
+            require(not s.write and s.read <= 1, 'Unexpected FDT access')
+    require(not lk.subtract(reads, shape.system) and not lk.subtract(writes, shape.system + [FRAME]),
+            'Access to excluded memory')
+    require(not lk.intersect(reads + writes, [RAMDISK] + LOGS), 'Access to ramdisk or logs')
+    frame = same(lk.intersect(writes, FRAMEBUFFER), [FRAME], 'display')
+    media = b.KIB(lk.intersect(reads, [DISK]))
+    require(media and lk.intersect(reads, [FDT]), 'Missing virtual disk or FDT reads')
+    return dict(reads_kib=b.KIB(reads), writes_kib=b.KIB(writes), display_writes_kib=frame,
+                disk_reads_kib=media, disk_writes_kib=0, absent_kib=b.KIB(shape.absent),
+                absent_accesses=0, log_accesses=0, ramdisk_accesses=0)
 
 
 def check(lines, accepted):
@@ -109,20 +137,52 @@ def check(lines, accepted):
             # Bit 1 covers the sweep. Bit 4 spans LoadImage and the final pin check.
             require(s.write == 2 and s.read == (2 if s.step == 2048 else 18), 'Wrong pattern phases')
             (tails if s.step == 2048 else pins).append((s.start, s.end))
-        if lk.intersect([(s.start, s.end)], [DISK]):
-            require(not s.write and not s.read & ~24, 'Unexpected virtual media access')
-        if lk.intersect([(s.start, s.end)], [FDT]):
-            require(not s.write and s.read <= 1, 'Unexpected FDT access')
     held = same(pins, shape.pins, 'pinned memory')
     freed = same(tails, b.TAILS, 'tail memory')
-    require(not lk.subtract(reads, shape.system) and not lk.subtract(writes, shape.system + [FRAME]),
-            'Access to excluded memory')
-    require(not lk.intersect(reads + writes, [RAMDISK] + LOGS), 'Access to ramdisk or logs')
-    frame = same(lk.intersect(writes, FRAMEBUFFER), [FRAME], 'display')
-    media = b.KIB(lk.intersect(reads, [DISK]))
-    require(media and lk.intersect(reads, [FDT]), 'Missing virtual disk or FDT reads')
     return dict(total_pages=TOTAL, sweep_pages=(held + freed) // 4, paired_words=(held + freed) * 128,
                 final_pin_words=held * 128, tails_kib=freed, pins_kib=held,
-                reads_kib=b.KIB(reads), writes_kib=b.KIB(writes), display_writes_kib=frame,
-                disk_reads_kib=media, disk_writes_kib=0, absent_kib=b.KIB(shape.absent),
-                absent_accesses=0, log_accesses=0, ramdisk_accesses=0)
+                **footprint(spans))
+
+
+def fault_target(case):
+    """Pin order of the final reread. Addresses are derived from the independent budget."""
+    require(1 <= case <= 10, 'Invalid fault selector')
+    pins = Geometry('slot').pins
+    order = pins[1:] + pins[:1]
+    i, last = divmod(case - 1, 2)
+    start, stop = order[i]
+    at = stop - 8 if last else start
+    before = sum((z - a) // 8 for a, z in order[:i]) + (at - start) // 8
+    return at, before, order, i
+
+
+def check_late(lines, case):
+    """One extra store, a mismatched reread, and exactly the expected verified prefix."""
+    at, words, order, i = fault_target(case)
+    spans = parse(lines, True, mismatch_after=words)
+    start, end = order[i]
+    page = at & -PAGE
+    before = list(order[:i])
+    after = list(order[i+1:]) + b.TAILS
+    if start < page:
+        before.append((start, page))
+    if page + PAGE < end:
+        after.append((page + PAGE, end))
+    # The observer credits only correct reads. At offset zero a mismatch
+    # prevents starting the last pass. At the end it interrupts a pass.
+    offset = (at - page) // 8
+    wanted = {
+        (18, 2, 2560, 0, 0): before,
+        (2, 2, 2048, 0, 0): after,
+        (18, 18, 2048 + offset, 16, 2 if offset else 0): [(page, page + PAGE)],
+    }
+    grouped = {key: [] for key in wanted}
+    for s in spans:
+        if s.step or s.later or s.error:
+            key = s[2:]
+            require(key in wanted, 'Unexpected pin activity after late store')
+            grouped[key].append((s.start, s.end))
+    for key in wanted:
+        same(grouped[key], wanted[key], 'pin prefix, affected page or suffix')
+    footprint(spans)
+    return at, words

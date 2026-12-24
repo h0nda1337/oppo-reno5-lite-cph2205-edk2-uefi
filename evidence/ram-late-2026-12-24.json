@@ -1,0 +1,68 @@
+{
+  "scope": "Synthetic QEMU AUDIT only. A single virtual CPU store after LoadImage. No DMA or device.",
+  "qemu": "QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)",
+  "inputs": {
+    "LINUX.EFI": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+    "INITRD.GZ": "714413839f378436e26fa929ce17d9c836b64c0cd6fc28f598b46b2993e53cf7",
+    "synthetic_fdt": "6b541d2ec82fb2288fa1bf60fc4f30d6eb8bc566968404105f518f8238f89b86",
+    "qemu_only_fd": "3d1403c13a37a8feb34a48e8c5e834f40f4fd84cdc7b724b99f426d5336bf5e7"
+  },
+  "observer_source_sha256": "db94d0f3d2a130dfbcd7d071f5a7924152a6d9b0230d9f53cedcccdfe56ab74b",
+  "normal_memtotal_kib": 4024252,
+  "normal_pin_words": 52922880,
+  "rejected": [
+    {
+      "address": "0xc0000000",
+      "correct_pin_words_before_fault": 0,
+      "still_held_kib": 413460
+    },
+    {
+      "address": "0xcffffff8",
+      "correct_pin_words_before_fault": 33554431,
+      "still_held_kib": 413460
+    },
+    {
+      "address": "0x1a0000000",
+      "correct_pin_words_before_fault": 33554432,
+      "still_held_kib": 413460
+    },
+    {
+      "address": "0x1a5fffff8",
+      "correct_pin_words_before_fault": 46137343,
+      "still_held_kib": 413460
+    },
+    {
+      "address": "0xffff6000",
+      "correct_pin_words_before_fault": 46137344,
+      "still_held_kib": 413460
+    },
+    {
+      "address": "0xfffffff8",
+      "correct_pin_words_before_fault": 46142463,
+      "still_held_kib": 413460
+    },
+    {
+      "address": "0x1bf044000",
+      "correct_pin_words_before_fault": 46142464,
+      "still_held_kib": 413460
+    },
+    {
+      "address": "0x1bfffeff8",
+      "correct_pin_words_before_fault": 48204287,
+      "still_held_kib": 413460
+    },
+    {
+      "address": "0x40880000",
+      "correct_pin_words_before_fault": 48204288,
+      "still_held_kib": 413460
+    },
+    {
+      "address": "0x42c7fff8",
+      "correct_pin_words_before_fault": 52922879,
+      "still_held_kib": 413460
+    }
+  ],
+  "successful_unloads": 10,
+  "linux_starts_after_change": 0,
+  "guest_resets": 11
+}

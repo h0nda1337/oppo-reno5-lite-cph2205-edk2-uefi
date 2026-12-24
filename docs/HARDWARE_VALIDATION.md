@@ -824,6 +824,12 @@ En las pruebas de rechazo se alteró por separado un bit en cada byte de `atag,b
 
 **Cómo interpretar los datos.** El tamaño de las páginas visitadas cuenta una sola vez cada página por dirección de transferencia. La observación no incluye la búsqueda de instrucciones, recorridos implícitos de las tablas, operaciones que QEMU no notifica ni DMA. La ausencia de accesos en la simulación no demuestra aislamiento de los periféricos del teléfono. [Reproducción en PC](BUILD.md#accesos-de-audit-en-qemu)
 
+### Cambios después de LoadImage
+
+**24 de diciembre de 2026, sólo QEMU.** Se añadió a una copia virtual de AUDIT una escritura de la CPU entre la carga de Linux y la última verificación de los cinco intervalos retenidos. El [control sin cambio](../evidence/ram-late-2026-12-24.json) releyó 52 922 880 palabras de 64 bits y arrancó Linux con 4 024 252 KiB útiles. En otros diez arranques se invirtió un solo bit de la primera o la última palabra de cada intervalo. El [observador](../scripts/ram_watch_checks.py) contrastó el recuento de palabras correctas con la posición de la palabra alterada.
+
+Los diez casos terminaron con `pin changed`, descarga correcta de la imagen hija y reinicio solicitado por el invitado. En cada mapa posterior a la descarga seguían retenidos los **413 460 KiB**. En el último extremo se verificaron 52 922 879 palabras correctas antes de detectar el cambio. La prueba reproduce un cambio puntual en RAM virtual. No representa una transferencia DMA ni cubre cambios posteriores a la última lectura. [Reproducción](BUILD.md#comprobación-final-de-los-cinco-intervalos)
+
 ### Zonas de ColorOS en el CPH2205
 
 **24 de diciembre de 2026, teléfono en ColorOS F.72.** Se obtuvieron tres lecturas filtradas de `/proc/zoneinfo` y `/proc/meminfo` durante una misma sesión de Android, sin reiniciar. Los recuentos de páginas presentes y gestionadas coincidieron entre las tres lecturas. La última confirmó el modo normal y las páginas de 4 KiB. La referencia del proyecto sigue siendo **5 746 096 KiB**. Esta vez se midieron **5 746 100 KiB**, una página más. [Contadores y cálculos](../evidence/coloros-zones-cph2205-2026-12-24.json) y [reproducción](BUILD.md#zonas-de-coloros-y-comparación-con-recovery-y-slot).

@@ -744,6 +744,17 @@ python3 -B -m unittest discover -s scripts -p 'test_ram_watch.py'
 
 El [ejecutor](../scripts/run_ram_watch.py) acepta las cuatro huellas de [AUDIT virtual](../evidence/linux-ram-audit-2026-12-24.json) y exige TCG con un solo hilo. El [observador](../scripts/qemu-hardware/ram-watch.c) se compila en una carpeta temporal y sólo se carga en QEMU. Los datos de prueba de las etiquetas se generan sobre la entrega sintética. El [verificador](../scripts/ram_watch_checks.py) contrasta cada intervalo con el mapa previsto y las cinco etapas con la consola. El arranque válido debe producir los mismos contadores de Linux y todos los casos deben terminar en un reinicio solicitado por el invitado. Se rechazan los cierres por tiempo agotado. [Mediciones y alcance](HARDWARE_VALIDATION.md#accesos-de-datos-observados-en-qemu)
 
+### Comprobación final de los cinco intervalos
+
+En la misma carpeta de trabajo, con `EDK2_SOURCE` y la cabecera de QEMU anteriores, se puede comprobar qué ocurre si cambia una palabra después de `LoadImage`.
+
+```bash
+python3 -B scripts/run_ram_late.py "$audit" .build/ram-virt/qemu-plugin.h \
+  > .build/ram-virt/late.json
+```
+
+El [ejecutor](../scripts/run_ram_late.py) crea una copia temporal para QEMU y compila en `.build/OppoRamVirtLate` dentro del árbol de EDK2. El [cambio de prueba](../scripts/qemu-hardware/RamVirtLate.h) sólo existe en esa copia. Un selector al final del disco FAT virtual elige el control o uno de diez extremos predefinidos. Se comprueban las huellas de ambos archivos de arranque antes y después de la serie. No se crea una imagen Android ni se usa una tarjeta física. [Resultados](HARDWARE_VALIDATION.md#cambios-después-de-loadimage)
+
 ## Ensayo de 30 tramos con aislamiento
 
 Se necesitan el árbol EDK2 indicado para RANK, el mismo `KERNEL` con stub EFI, GCC AArch64, Clang, las herramientas de AAVMF y QEMU, `pyelftools` y `dump.erofs` con soporte de `--cat`. En PC, `BACKUPS` contiene las imágenes originales, `CAPTURE` corresponde al recovery con traza completa y `VENDOR` es el archivo `vendor.img` de F.72. El [informe de referencia](../evidence/connectivity-modules-2026-12-15.json) contiene sólo metadatos agregados.

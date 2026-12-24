@@ -117,6 +117,41 @@ class Watch(unittest.TestCase):
             with self.assertRaises(ValueError):
                 run.plugin(Path(d), Path(__file__))
 
+    def test_fault_locations(self):
+        # Independent endpoints and expected verified prefix in 64-bit words.
+        targets = [(0xc0000000, 0), (0xcffffff8, 33554431),
+                   (0x1a0000000, 33554432), (0x1a5fffff8, 46137343),
+                   (0xffff6000, 46137344), (0xfffffff8, 46142463),
+                   (0x1bf044000, 46142464), (0x1bfffeff8, 48204287),
+                   (0x40880000, 48204288), (0x42c7fff8, 52922879)]
+        for case, (addr, count) in enumerate(targets, 1):
+            with self.subTest(case=case):
+                self.assertEqual(watch.fault_target(case)[:2], (addr, count))
+                with self.assertRaises(ValueError):
+                    watch.check_late(summary(), case)
+        for bad in (0, 11):
+            with self.assertRaises(ValueError):
+                watch.fault_target(bad)
+
+    def test_late_mismatch(self):
+        # First and last words of the entire pin verification sequence.
+        for case, span, words in [
+                (1, '80000 80001 18 18 2048 16 0\n80001 90000 2 2 2048 0 0', 0),
+                (10, '880 2c7f 18 2 2560 0 0\n2c7f 2c80 18 18 2559 16 2', 52922879)]:
+            text = '\n'.join(summary()).replace('status 0', 'status 1').replace('52922880', str(words))
+            if case == 1:
+                text = text.replace('18 2 2560', '2 2 2048').replace('80000 90000 2 2 2048 0 0', span)
+            else:
+                text = text.replace('880 2c80 18 2 2560 0 0', span)
+            self.assertEqual(watch.check_late(text.splitlines(), case)[1], words)
+            with self.assertRaises(ValueError):
+                watch.check(text.splitlines(), True)
+            for old, new in [(' 16 0\n', ' 0 0\n') if case == 1 else ('2559 16 2', '2558 16 2'),
+                             ('18 18', '18 2'), ('status 1', 'status 2'),
+                             ('60600 61000 2 2', '60600 61000 2 18')]:
+                with self.assertRaises(ValueError):
+                    watch.check_late(text.replace(old, new).splitlines(), case)
+
 
 if __name__ == '__main__':
     unittest.main()
