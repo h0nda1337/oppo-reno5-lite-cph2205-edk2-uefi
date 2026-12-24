@@ -313,7 +313,12 @@ STATIC VOID EFIAPI ContinueBoot (VOID *Context, VOID *Unused)
   Hold->AllocDescriptor.MemoryType = EfiLoaderData;
 #if defined (OPPO_LINUX_EDGE_LAB) || defined (OPPO_LINUX_PREFIX_LAB)
 #ifdef OPPO_LINUX_EDGE_LAB
-  STATIC CONST OPPO_MEMORY_RANGE Edges[] = {OPPO_EDGE_LOW_RANGE, OPPO_EDGE_HIGH_RANGE};
+  STATIC CONST OPPO_MEMORY_RANGE Edges[] = {
+    OPPO_EDGE_LOW_RANGE, OPPO_EDGE_HIGH_RANGE,
+#ifdef OPPO_LINUX_SLOT_LAB
+    OPPO_SLOT_RANGE,
+#endif
+  };
   for (UINTN I = 0; I < ARRAY_SIZE (Edges); I++) {
     OPPO_MEMORY_RANGE Range = Edges[I];
 #else
@@ -530,7 +535,12 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
       if (FeaturePcdGet (PcdNativeLinuxTailLab)) {
         STATIC CONST volatile CHAR8 TailIdentity[] = "OPPO_SEC_LINUX_TAILS_V2";
         if (TailIdentity[0] != 'O') Stop ();
-#if defined (OPPO_LINUX_EDGE_LAB)
+#if defined (OPPO_LINUX_SLOT_LAB)
+        STATIC CONST volatile CHAR8 SlotIdentity[] = "OPPO_SEC_LINUX_SLOT_PIN_V1";
+        if (SlotIdentity[0] != 'O') Stop ();
+        Status = OppoPlanLkLinuxSlotMemory (&View, &State.Handoff, &State.Plan,
+                   (CONST UINT8 *)(UINTN)OPPO_NATIVE_FD_BASE, 64, &State.Extra, &mLinuxTails);
+#elif defined (OPPO_LINUX_EDGE_LAB)
         STATIC CONST volatile CHAR8 EdgeIdentity[] = "OPPO_SEC_LINUX_EDGE_PIN_V1";
         if (EdgeIdentity[0] != 'O') Stop ();
         Status = OppoPlanLkLinuxEdgeMemory (&View, &State.Handoff, &State.Plan, &State.Extra, &mLinuxTails);

@@ -19,6 +19,9 @@ struct linux_efi_kib {
 #ifdef HAVE_EDGE_REPORT
     unsigned long long edge_low, edge_high, edge_acpi;
     unsigned int dramc_type;
+#ifdef HAVE_SLOT_REPORT
+    unsigned long long slot;
+#endif
 #endif
     unsigned long long high_other, high_flags;
     unsigned int high_type, high_count;

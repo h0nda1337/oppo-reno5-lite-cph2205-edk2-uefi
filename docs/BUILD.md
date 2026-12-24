@@ -534,6 +534,43 @@ python3 -B scripts/inspect_ram_budget.py "$CAPTURE" --edge-screen "$screen" | \
   diff -u evidence/ram-budget-edge-2026-12-24.json -
 ```
 
+## Ensayo del espacio de la imagen con SLOT
+
+Mantener los parámetros de EDGE para añadir un tramo de 36 MiB al espacio efectivo de la imagen. Definir `IMAGE` con el mismo kernel EFI de RANK. La primera orden requiere además los respaldos de fábrica (`BACKUPS`), la captura de la traza de recovery (`CAPTURE`), la captura mínima de recovery (`COMPACT`) y el registro privado de LK (`LK_LOG`). Las tres últimas variables contienen respectivamente dos directorios y una ruta de archivo. El resto del ensayo emplea las mismas dependencias que EDGE.
+
+```sh
+python3 -B scripts/inspect_kernel_slot.py "$BACKUPS" "$CAPTURE" "$COMPACT" "$LK_LOG" | \
+  diff -u evidence/kernel-slot-2026-12-24.json -
+bash scripts/test_lk_inventory.sh "$CAPTURE/runtime.dtb"
+bash scripts/test_ram_exclusions.sh
+bash scripts/test_bds.sh
+bash scripts/test_sd_read.sh
+for relocate in 0 1; do
+  QEMU_RANK_SWEEP=1 QEMU_EDGE_SWEEP=1 QEMU_SLOT_SWEEP=1 QEMU_RAM_GAP_RELOCATE="$relocate" \
+    bash scripts/test_qemu_hardware.sh
+done
+NATIVE_SD_BOOT_LAB=1 NATIVE_SD_POWER_LAB=1 NATIVE_SD_FAST_READ_LAB=1 \
+  NATIVE_EXTRA_MEMORY_LAB=1 NATIVE_OS_RAM_LAB=1 NATIVE_SD_ACPI_BOOT_LAB=1 \
+  NATIVE_LINUX_RAM_LAB=1 NATIVE_LINUX_TAIL_LAB=1 NATIVE_LINUX_HIGH_LAB=1 \
+  NATIVE_LINUX_RANK_LAB=1 NATIVE_LINUX_EDGE_LAB=1 NATIVE_LINUX_SLOT_LAB=1 bash scripts/build_native_firmware.sh
+out=.build/native/sd-linux-slot-lab
+sec="$EDK2_SOURCE/.build/OppoNative/RELEASE_GCC/AARCH64/OppoReno5LitePkg/Sec/OppoSec/DEBUG/OppoSec.dll"
+aarch64-linux-gnu-objdump -d "$sec" > "$out/sec.dis"
+python3 -B scripts/check_sec_stack.py "$out/sec.dis"
+slot=$(NATIVE_LINUX_TAIL_LAB=1 NATIVE_LINUX_RAM_ACCOUNTING=1 \
+  NATIVE_LINUX_HIGH_LAB=1 NATIVE_LINUX_RANK_LAB=1 NATIVE_LINUX_EDGE_LAB=1 NATIVE_LINUX_SLOT_LAB=1 \
+  bash scripts/prepare_linux_ram_media.sh "$IMAGE")
+for mem in 6400 7168; do
+  for cpu in 2 8; do
+    python3 -B scripts/test_linux_ram_screen.py "$slot" --tails --compare-slot \
+      --memory-mib "$mem" --smp "$cpu" --reserve-ssmr-mib 400 --fence-candidates
+  done
+done
+python3 -B -m unittest discover -s scripts -p 'test_*.py'
+```
+
+El perfil produce un FD de 8 MiB, con 44 MiB efectivos en su encabezado, y el par `EFI/OPPO/SLOT/LINUX.EFI` e `INITRD.GZ`. La pantalla conserva los contadores de EDGE y añade `K` en la primera fila. Para validar la transcripción física, `python3 -B scripts/linux_ram_accounting.py --slot` lee doce filas de la entrada estándar y exige que `K` cubra los 36 864 KiB y que la última página de DRAMC siga reservada. La [evidencia de PC](HARDWARE_VALIDATION.md#espacio-de-la-imagen-en-pc) separa el barrido de memoria y los arranques de Linux.
+
 ## Ensayo de 30 tramos con aislamiento
 
 Se necesitan el árbol EDK2 indicado para RANK, el mismo `KERNEL` con stub EFI, GCC AArch64, Clang, las herramientas de AAVMF y QEMU, `pyelftools` y `dump.erofs` con soporte de `--cat`. En PC, `BACKUPS` contiene las imágenes originales, `CAPTURE` corresponde al recovery con traza completa y `VENDOR` es el archivo `vendor.img` de F.72. El [informe de referencia](../evidence/connectivity-modules-2026-12-15.json) contiene sólo metadatos agregados.

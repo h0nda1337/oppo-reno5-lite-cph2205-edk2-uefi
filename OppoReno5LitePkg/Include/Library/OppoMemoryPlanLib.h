@@ -31,6 +31,17 @@
 #define OPPO_EDGE_LOW_RANGE   {OPPO_EDGE_LOW_BASE, OPPO_EDGE_LOW_SIZE}
 #define OPPO_EDGE_HIGH_RANGE  {OPPO_EDGE_HIGH_BASE, OPPO_EDGE_HIGH_SIZE}
 
+// Dedicated workspace inside the stock kernel's effective image footprint.
+// The executable FD still occupies exactly the first 8 MiB.
+#define OPPO_SLOT_BASE   0x40880000ULL
+#define OPPO_SLOT_SIZE   0x02400000ULL
+#define OPPO_SLOT_END    (OPPO_SLOT_BASE + OPPO_SLOT_SIZE)
+#define OPPO_SLOT_RANGE  {OPPO_SLOT_BASE, OPPO_SLOT_SIZE}
+#define OPPO_SLOT_GUARD1_BASE  OPPO_SLOT_END
+#define OPPO_SLOT_GUARD1_END   0x43000000ULL
+#define OPPO_SLOT_GUARD2_BASE  0x47000000ULL
+#define OPPO_SLOT_GUARD2_END   0x47c80000ULL
+
 // The fixed SSPM firmware is a no-map owner. The separate low band is
 // deliberately absent from the CPH2205 Linux tails diagnostic.
 #define OPPO_SSPM_FIXED_BASE  0x7fac0000ULL
@@ -205,6 +216,17 @@ EFI_STATUS EFIAPI OppoPlanLkLinuxEdgeMemory (
   IN CONST OPPO_EARLY_MEMORY_PLAN *Early, OUT OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
   OUT OPPO_ADDITIONAL_MEMORY_PLAN *Tails
   );
+
+#ifdef OPPO_LINUX_SLOT_LAB
+/** Pin the zero-fill workspace of a smaller replacement Image. The caller
+    supplies the 64-byte header at the native entry address. Do not touch
+    any extra page before validation. Failure leaves both plans unchanged. */
+EFI_STATUS EFIAPI OppoPlanLkLinuxSlotMemory (
+  IN CONST OPPO_FDT_VIEW *View, IN CONST OPPO_BOOT_HANDOFF *Handoff,
+  IN CONST OPPO_EARLY_MEMORY_PLAN *Early, IN CONST UINT8 *Header, IN UINTN HeaderBytes,
+  OUT OPPO_ADDITIONAL_MEMORY_PLAN *Plan, OUT OPPO_ADDITIONAL_MEMORY_PLAN *Tails
+  );
+#endif
 
 /** Require the rank profile and corroborated power-domain and device
     bindings. Callers must still observe isolation before building HOBs. */

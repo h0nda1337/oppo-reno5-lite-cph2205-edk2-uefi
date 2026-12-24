@@ -124,7 +124,13 @@ EFI_STATUS EFIAPI OppoCheckLinuxPrefixMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UIN
 EFI_STATUS EFIAPI OppoCheckLinuxEdgeMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN Bytes,
                                         UINTN Stride, UINT32 Version, BOOLEAN Pinned);
 
-#if defined (OPPO_LINUX_EDGE_LAB)
+/** Require an additional named Image workspace and two descriptor-free gaps. */
+EFI_STATUS EFIAPI OppoCheckLinuxSlotMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN Bytes,
+                                        UINTN Stride, UINT32 Version, BOOLEAN Pinned);
+
+#if defined (OPPO_LINUX_SLOT_LAB)
+#define OppoCheckPinnedLinuxMap  OppoCheckLinuxSlotMap
+#elif defined (OPPO_LINUX_EDGE_LAB)
 #define OppoCheckPinnedLinuxMap  OppoCheckLinuxEdgeMap
 #elif defined (OPPO_LINUX_PREFIX_LAB)
 #define OppoCheckPinnedLinuxMap  OppoCheckLinuxPrefixMap

@@ -17,6 +17,12 @@
 #ifndef TEST_RANK
 #define TEST_RANK 0
 #endif
+#ifndef TEST_KERNEL_SLOT
+#define TEST_KERNEL_SLOT 0
+#endif
+#if TEST_KERNEL_SLOT
+STATIC_ASSERT (TEST_KERNEL_SLOT == 1 && TEST_RANK_EDGES == 1, "Slot test requires both rank edges");
+#endif
 #if TEST_RANK_EDGES
 STATIC_ASSERT (TEST_RANK_EDGES == 1 && TEST_RANK == 1 && TEST_RANK_PREFIXES == 0,
                "Edge controls require the isolated rank setup");
@@ -152,12 +158,27 @@ STATIC EFI_STATUS SplitBand (EFI_HANDLE Image, EFI_BOOT_SERVICES *Boot, BOOLEAN 
 #endif
 #if TEST_RANK_EDGES
   UINTN EdgeMode = Mode;
+#if TEST_KERNEL_SLOT
+  // Keep this fixture freestanding. A five-window stack initializer can
+  // otherwise emit a call to the C runtime's memcpy on AArch64.
+  STATIC
+#endif
   EDGE_WINDOW Edges[] = {
+#if TEST_KERNEL_SLOT
+    // Release 24 MiB, then the remaining 12 MiB. The two rank edges
+    // remain available throughout. Always exclude the DRAMC page.
+    { 0x40880000ULL, 0x42080000ULL, 1, 0 },
+    { 0x42080000ULL, 0x42c80000ULL, 2, 0 },
+    { 0xffff6000ULL, 0x100000000ULL, 0, 0 },
+    { 0x1bf044000ULL, 0x1bffff000ULL, 0, 0 },
+#else
     { 0xffff6000ULL, 0x100000000ULL, 2, 0 },
     { 0x1bf044000ULL, 0x1bffff000ULL, 1, 0 },
+#endif
     { 0x1bffff000ULL, 0x1c0000000ULL, 3, 0 }
   };
   for (UINTN I = 0; I < ARRAY_SIZE (Edges); ++I) {
+    Edges[I].Covered = 0;
     if (EdgeMode >= Edges[I].ReleaseMode) continue;
     EFI_PHYSICAL_ADDRESS Base = Edges[I].Start;
     Status = Boot->AllocatePages (AllocateAddress, EfiUnusableMemory,

@@ -127,6 +127,7 @@ DTS
 dtc -Wno-unique_unit_address -Wno-unit_address_vs_reg -Wno-status_is_string -I dts -O dtb "$out/synthetic.dts" -o "$out/synthetic.dtb"
 edk2="${EDK2_HEADERS:?Set EDK2_HEADERS to reviewed EDK2 sources}"
 flags=(-std=c11 -Wall -Wextra -Werror -fshort-wchar -DOPPO_HOST_SSPM_PROJECTION -DOPPO_LK_CONSUMER_INVENTORY
+       -DOPPO_LINUX_SLOT_LAB
   -I"$edk2/MdePkg/Include" -IOppoReno5LitePkg/Include)
 libs=OppoReno5LitePkg/Library
 sources=("$libs/OppoMemoryPlanLib/LkMemoryLab.c" "$libs/OppoMemoryPlanLib/LkInventory.c" "$libs/OppoMemoryPlanLib/OppoMemoryPlanLib.c"
@@ -150,6 +151,9 @@ gcc "${flags[@]}" -I"$edk2/MdePkg/Include/X64" -g -O1 -fsanitize=address,undefin
 gcc "${flags[@]}" -I"$edk2/MdePkg/Include/X64" -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer \
   -DHAVE_EDGE_REPORT scripts/test_linux_efi_map.c "$libs/OppoMemoryPlanLib/OsMemoryMap.c" -o "$out/linux-edge-map"
 "$out/linux-edge-map"
+gcc "${flags[@]}" -I"$edk2/MdePkg/Include/X64" -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer \
+  -DHAVE_SLOT_REPORT -DHAVE_EDGE_REPORT scripts/test_linux_efi_map.c "$libs/OppoMemoryPlanLib/OsMemoryMap.c" -o "$out/linux-slot-map"
+"$out/linux-slot-map"
 aarch64-linux-gnu-gcc "${flags[@]}" -I"$edk2/MdePkg/Include/AArch64" -O2 -mstrict-align \
   -static "${sources[@]}" -o "$out/arm64"
 qemu-aarch64 "$out/arm64" "$out/synthetic.dtb" "$@"

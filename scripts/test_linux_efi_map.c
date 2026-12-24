@@ -22,7 +22,36 @@ static int parse(const char *entries, struct linux_efi_kib *report)
 int main(void)
 {
     struct linux_efi_kib map;
-#if defined(HAVE_EDGE_REPORT)
+#if defined(HAVE_SLOT_REPORT)
+    const char *end = "efi: 0x1bffff000-0x1bfffffff [Reserved|UC]\n";
+    char lines[640];
+    struct linux_efi_kib before;
+    memset(&map, 0x4c, sizeof map);
+    before = map;
+    const char *bad[] = {"", "efi: 0x40881000-0x42c7ffff [Conventional|WB]\n",
+        "efi: 0x40880000-0x42c7efff [Conventional|WB]\n",
+        "efi: 0x40880000-0x42c7ffff [Unusable|WB]\n",
+        "efi: 0x40880000-0x42c7ffff [ACPI Reclaim|WB|UC]\n",
+        "efi: 0x40880000-0x42c7ffff [Conventional|RUN|WB]\n",
+        "efi: 0x40880000-0x42c7ffff [Reserved|WB]\n",
+        "efi: 0x40880000-0x42c7ffff [Boot Data|WB|SP]\n",
+        "efi: 0x40880000-0x42c80fff [Conventional|WB]\n",
+        "efi: 0x40880000-0x42c7ffff [Conventional|WB]\nefi: 0x47000000-0x47000fff [Reserved|WB]\n",
+        "efi: 0x40880000-0x42c7ffff [Conventional|WB]\nefi: 0x47c7f000-0x47c7ffff [Unusable|WB]\n",
+        "efi: 0x40880000-0x4207ffff [Boot Data|WB]\nefi: 0x42081000-0x42c7ffff [Conventional|WB]\n"};
+    for (size_t i = 0; i < ARRAY_SIZE(bad); ++i) {
+        snprintf(lines, sizeof lines, "%s%s", bad[i], end);
+        assert(parse(lines, &map) < 0 && !memcmp(&map, &before, sizeof map));
+    }
+    snprintf(lines, sizeof lines, "efi: 0x4087f000-0x4207ffff [Boot Data|WB]\n"
+                                 "efi: 0x42080000-0x42c7ffff [Conventional|WB]\n%s", end);
+    assert(!parse(lines, &map) && !map.dramc_type && map.slot == 36864);
+    assert(!parse("efi: 0x40880000-0x4207ffff [Conventional|WB]\n"
+                  "efi: 0x42080000-0x42c7ffff [Unusable|WB]\n"
+                  "efi: 0x1bffff000-0x1bfffffff [Unusable|WB]\n", &map));
+    assert(map.dramc_type == 8 && map.slot == 24576);
+    puts("Linux EFI slot coverage, holes, attribute filters, physical and virtual DRAMC classes passed.");
+#elif defined(HAVE_EDGE_REPORT)
     const char *layout =
         "efi: 0xffff5000-0xffffefff [Conventional|WB]\n"
         "efi: 0xfffff000-0x100000fff [Boot Data|WB]\n"

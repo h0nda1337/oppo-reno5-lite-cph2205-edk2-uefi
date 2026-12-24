@@ -218,3 +218,79 @@ EFI_STATUS EFIAPI OppoInspectLkMemory (
 {
   return OppoVisitLkFreePages (View, Handoff, Early, NULL, NULL, Inventory);
 }
+
+#ifdef OPPO_LINUX_SLOT_LAB
+#include <OppoNativeProfile.h>
+
+// Recovery LK reserves this exact destination before decompression. Only
+// claim the effective size in *this* Image header, never the entire buffer.
+// The FD and pre-existing DXE pool remain separate from the fifth pin.
+STATIC BOOLEAN KernelDestination (CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff,
+                                  CONST OPPO_EARLY_MEMORY_PLAN *Early, CONST UINT8 *Header)
+{
+  STATIC CONST UINT64 Words[] = {
+    0xd503201f14000400ULL, 0x80000, 0x2c00000, 0, 0, 0, 0, 0x644d5241
+  };
+  STATIC CONST CHAR8 Name[] = "kernel_addr_mb";
+  STATIC CONST CHAR8 *CONST Special[] = {"tee_reserved_mem", "lca_reserved_mem"};
+  CONST OPPO_MEMORY_RANGE Destination = {0x40080000, 0x7c00000};
+  STATIC_ASSERT (OPPO_NATIVE_FD_BASE == 0x40080000 && OPPO_NATIVE_FD_BYTES == 0x800000 &&
+                 OPPO_NATIVE_FD_BASE + OPPO_NATIVE_FD_BYTES == OPPO_SLOT_BASE &&
+                 OPPO_SLOT_END == OPPO_NATIVE_FD_BASE + 0x2c00000 &&
+                 OPPO_SLOT_END < 0x42ca8000 && OPPO_SLOT_GUARD1_END == OPPO_NATIVE_POOL_BASE &&
+                 OPPO_NATIVE_POOL_BASE + OPPO_NATIVE_POOL_BYTES == OPPO_SLOT_GUARD2_BASE &&
+                 OPPO_SLOT_GUARD2_END == 0x47c80000, "Image envelope");
+  if (Early->Image.Base != OPPO_NATIVE_FD_BASE || Early->Image.Length != OPPO_NATIVE_FD_BYTES ||
+      Early->Pool.Base != OPPO_NATIVE_POOL_BASE || Early->Pool.Length != OPPO_NATIVE_POOL_BYTES ||
+      Handoff->ReservedCount > ARRAY_SIZE (Handoff->Reserved)) return FALSE;
+  for (UINTN I = 0; I < ARRAY_SIZE (Words); I++)
+    if (Little (Header + I * 8, 8) != Words[I]) return FALSE;
+  // Reject any late fixed reservation, initrd or FDT in the destination.
+  for (UINTN I = 0; I < Handoff->ReservedCount; I++)
+    if (!Valid (Handoff->Reserved[I]) || Overlaps (Handoff->Reserved[I], Destination)) return FALSE;
+  for (UINTN I = 0; I < ARRAY_SIZE (Special); I++) {
+    CONST UINT8 *Data;
+    if (ExactProperty (View, Special[I], 16, &Data) != EFI_SUCCESS) return FALSE;
+    OPPO_MEMORY_RANGE R = LkRange (Data);
+    if (R.Length && (!Valid (R) || Overlaps (R, Destination))) return FALSE;
+  }
+  // Reuse the v2 parser's bounds, disjointness and rank checks. A name
+  // alone or an otherwise free interval cannot authorize this profile.
+  OPPO_LK_MEMORY_INVENTORY Inventory;
+  CONST UINT8 *Blocks;
+  if (OppoInspectLkMemory (View, Handoff, Early, &Inventory) != EFI_SUCCESS ||
+      Inventory.OwnerCount != 23 || Inventory.FreeCount != 14 ||
+      ExactProperty (View, "mblock_info", LK_TABLE_BYTES, &Blocks) != EFI_SUCCESS) return FALSE;
+  UINTN Found = 0;
+  for (UINTN I = 0; I < Inventory.OwnerCount; I++) {
+    CONST UINT8 *Entry = Blocks + LK_OWNER_OFFSET + I * LK_OWNER_STRIDE;
+    UINTN J = 0;
+    while (J < sizeof (Name) && Entry[20 + J] == (UINT8)Name[J]) J++;
+    if (J != sizeof (Name)) continue;
+    OPPO_MEMORY_RANGE R = LkRange (Entry);
+    if (R.Base != Destination.Base || R.Length != Destination.Length || Little (Entry + 16, 4)) return FALSE;
+    Found++;
+  }
+  return Found == 1;
+}
+
+EFI_STATUS EFIAPI OppoPlanLkLinuxSlotMemory (
+  CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff,
+  CONST OPPO_EARLY_MEMORY_PLAN *Early, CONST UINT8 *Header, UINTN HeaderBytes,
+  OPPO_ADDITIONAL_MEMORY_PLAN *Plan, OPPO_ADDITIONAL_MEMORY_PLAN *Tails
+  )
+{
+  if (!View || !Handoff || !Early || !Header || HeaderBytes != 64 || !Plan || !Tails)
+    return EFI_INVALID_PARAMETER;
+  if (!KernelDestination (View, Handoff, Early, Header)) return EFI_ACCESS_DENIED;
+  // The edge planner validates same-boot, page-rounded protected ranges,
+  // recovery mode, the six requests and every original control interval.
+  EFI_STATUS Status = OppoPlanLkLinuxEdgeMemory (View, Handoff, Early, Plan, Tails);
+  if (Status != EFI_SUCCESS) return Status;
+  for (UINTN I = Plan->Count; I > 0; I--) Plan->Free[I] = Plan->Free[I-1];
+  Plan->Free[0] = (OPPO_MEMORY_RANGE)OPPO_SLOT_RANGE;
+  Plan->Count++;
+  Plan->TotalBytes += OPPO_SLOT_SIZE;
+  return EFI_SUCCESS;
+}
+#endif

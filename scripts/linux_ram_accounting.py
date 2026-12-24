@@ -115,26 +115,59 @@ def edge_accounting(lines):
     return dict(data, edge_low_kib=low, edge_high_kib=high, edge_acpi_kib=acpi, dramc_type=dramc)
 
 
+def slot_accounting(lines):
+    """Track only general-purpose memory in the dedicated image workspace."""
+    if len(lines) != 12 or len(lines[0]) > 30:
+        raise ValueError('Expected a twelve-row slot screen')
+    match = re.fullmatch(r'LINUX SLOT KIB X (\d+) N (\d+) K (\d+)', lines[0], re.ASCII)
+    if not match:
+        raise ValueError('Missing kernel slot counter')
+    data = edge_accounting([f'LINUX EDGE KIB X {match[1]} N {match[2]}', *lines[1:]])
+    slot = int(match[3])
+    counted = sum(data[key + '_kib'] for key in ('tail_efi', 'rank_efi', 'edge_low', 'prefix_efi', 'split_efi'))
+    if slot % 4 or slot > 36864 or counted + slot > data['efi_low_kib']:
+        raise ValueError('Inconsistent kernel slot contribution')
+    return dict(data, slot_kib=slot)
+
+
 def check_phone_edge(lines):
     """Require both edges and a physically reserved DRAMC page in the final EFI map."""
-    data = edge_accounting(lines)
+    return _check_board_edges(edge_accounting(lines), 0)
+
+
+def check_phone_slot(lines):
+    """Require the exact kernel workspace on top of the measured EDGE profile."""
+    data = slot_accounting(lines)
+    if data['slot_kib'] != 36864:
+        raise ValueError('Incomplete CPH2205 kernel slot')
+    return _check_board_edges(data, data['slot_kib'])
+
+
+def _check_board_edges(data, slot):
     expected = dict(ssmr_reserved_kib=409600, sspm_fixed_kib=1024, sspm_band_kib=0, tail_efi_kib=317440,
                     cma_reach_union_kib=0, prefix_efi_kib=0, split_efi_kib=0, rank_efi_kib=262144,
                     rank_held_kib=0, high_absent_kib=0, high_held_kib=0, cma_kib=65536, swiotlb_kib=65536,
-                    edge_low_kib=40, dramc_type=0, residual_kib=0, efi_low_kib=1449920 + 40,
-                    efi_high_kib=2717892 + 16108, present_kib=4307356 + 16148)
+                    edge_low_kib=40, dramc_type=0, residual_kib=0, efi_low_kib=1449920 + 40 + slot,
+                    efi_high_kib=2717892 + 16108, present_kib=4307356 + 16148 + slot)
     if (any(data[k] != v for k, v in expected.items()) or
             data['edge_high_kib'] + data['edge_acpi_kib'] != 16108 or
             data['high_other_kib'] + data['edge_acpi_kib'] != 8 or
             (data['high_other_kib'] and (data['high_other_type'] != 9 or data['high_other_count'] != 1 or
                                           data['high_other_attributes'] != '0x0000000000000009'))):
         raise ValueError(f'Unexpected CPH2205 edge map: {data}')
-    data['delta_rank_control_kib'] = data['memtotal_kib'] - 3971340
-    data['delta_efi_low_kib'] = data['efi_low_kib'] - 1449920
-    data['delta_efi_high_kib'] = data['efi_high_kib'] - 2717892
     data['android_gap_kib'] = 5746096 - data['memtotal_kib']
-    if not 0 < data['delta_rank_control_kib'] <= 16148:
-        raise ValueError('Unexpected gain over rank control')
+    if slot:
+        data['delta_edge_control_kib'] = data['memtotal_kib'] - 3987460
+        data['delta_efi_low_kib'] = data['efi_low_kib'] - 1449960
+        data['delta_efi_high_kib'] = data['efi_high_kib'] - 2734000
+        if not 0 < data['delta_edge_control_kib'] <= slot:
+            raise ValueError('Unexpected gain over edge control')
+    else:
+        data['delta_rank_control_kib'] = data['memtotal_kib'] - 3971340
+        data['delta_efi_low_kib'] = data['efi_low_kib'] - 1449920
+        data['delta_efi_high_kib'] = data['efi_high_kib'] - 2717892
+        if not 0 < data['delta_rank_control_kib'] <= 16148:
+            raise ValueError('Unexpected gain over rank control')
     return data
 
 
@@ -235,13 +268,15 @@ if __name__ == '__main__':
     mode.add_argument('--high', action='store_true', help='require the entire 96 MiB high extension')
     mode.add_argument('--observe-high', action='store_true',
                       help='compare measured high totals and report unclassified coverage without certifying it')
+    mode.add_argument('--slot', action='store_true', help='check the kernel workspace against the edge lab')
     mode.add_argument('--edge', action='store_true', help='check the two LK edges against the rank lab')
     mode.add_argument('--prefix', action='store_true', help='check 30 guarded intervals against the rank lab')
     mode.add_argument('--rank', action='store_true', help='check the full second-rank window against the high lab')
     args = parser.parse_args()
     try:
         lines = sys.stdin.read().splitlines()
-        counters = (check_phone_edge(lines) if args.edge else check_phone_prefix(lines) if args.prefix else
+        counters = (check_phone_slot(lines) if args.slot else check_phone_edge(lines) if args.edge else
+                    check_phone_prefix(lines) if args.prefix else
                     check_phone_rank(lines) if args.rank else
                     check_phone_control(lines, high=args.high, observe_high=args.observe_high))
     except ValueError as exc:

@@ -1,0 +1,26 @@
+{
+  "scope": "Two archived recovery captures. LK sequences may repeat. No replacement boot, live isolation test or memory grant.",
+  "lk_load_sequences": 2,
+  "lk_kernel_buffer_kib": 126976,
+  "factory_file_bytes": 38860800,
+  "factory_effective_kib": 45224,
+  "nested_init_kib": 1600,
+  "final_paging_free_kib": 8,
+  "events": {
+    "image_reserved_seq": 8,
+    "dynamic_seqs": [
+      26,
+      27,
+      30,
+      31,
+      33,
+      36
+    ],
+    "paging_free_seq": 263
+  },
+  "replacement_fd_kib": 8192,
+  "replacement_effective_kib": 45056,
+  "proposed_kib": 36864,
+  "omitted_tail_kib": 168,
+  "added_kib": 0
+}

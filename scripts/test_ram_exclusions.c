@@ -15,6 +15,10 @@ static const struct {
   {0x1a6000000ULL, 0x1bf000000ULL, EfiGcdMemoryTypeReserved},
 #ifdef OPPO_LINUX_EDGE_LAB
   {0x1bffff000ULL, 0x1c0000000ULL, EfiGcdMemoryTypeReserved},
+#ifdef OPPO_LINUX_SLOT_LAB
+  {0x42c80000, 0x43000000, EfiGcdMemoryTypeNonExistent},
+  {0x47000000, 0x47c80000, EfiGcdMemoryTypeNonExistent},
+#endif
 #endif
 #ifdef OPPO_LINUX_PREFIX_LAB
 #define GUARD(I) {0xa0000000ULL+(I)*SIZE_16MB,0xa0010000ULL+(I)*SIZE_16MB,EfiGcdMemoryTypeNonExistent}
@@ -150,6 +154,9 @@ static void accepted(void)
   UINTN pages = (1 + 512 + 400) * 256;
 #ifdef OPPO_LINUX_EDGE_LAB
   ++pages;
+#ifdef OPPO_LINUX_SLOT_LAB
+  pages += 16 * 256;
+#endif
 #endif
 #ifdef OPPO_LINUX_PREFIX_LAB
   pages += 30 * 16 + 2 * 6 * 256;
@@ -266,7 +273,9 @@ int main(void)
   test_hobs();
   test_gcd();
   test_translation();
-#if defined(OPPO_LINUX_EDGE_LAB)
+#if defined(OPPO_LINUX_SLOT_LAB)
+  puts("RAM exclusions passed including both image guards, 237825 simulated pages.");
+#elif defined(OPPO_LINUX_EDGE_LAB)
   puts("RAM exclusions passed including the final DRAMC page, 233729 simulated pages.");
 #elif defined(OPPO_LINUX_PREFIX_LAB)
   puts("RAM exclusions passed: 35 exclusions, 237280 simulated pages.");

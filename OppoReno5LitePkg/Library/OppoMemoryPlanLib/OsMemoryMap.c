@@ -168,6 +168,26 @@ EFI_STATUS EFIAPI OppoCheckLinuxEdgeMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN
   return EFI_SUCCESS;
 }
 
+EFI_STATUS EFIAPI OppoCheckLinuxSlotMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN Bytes,
+                                        UINTN Stride, UINT32 Version, BOOLEAN Pinned)
+{
+  EFI_STATUS Status = OppoCheckLinuxEdgeMap (Map, Bytes, Stride, Version, Pinned);
+  if (Status != EFI_SUCCESS) return Status;
+  UINT64 Covered = 0;
+  for (UINTN I = 0; I < Bytes; I += Stride) {
+    CONST EFI_MEMORY_DESCRIPTOR *D = (CONST VOID *)((CONST UINT8 *)Map + I);
+    UINT64 Start = D->PhysicalStart, End = Start + EFI_PAGES_TO_SIZE (D->NumberOfPages);
+    if ((Start < OPPO_SLOT_GUARD1_END && End > OPPO_SLOT_GUARD1_BASE) ||
+        (Start < OPPO_SLOT_GUARD2_END && End > OPPO_SLOT_GUARD2_BASE)) return EFI_ACCESS_DENIED;
+    if (Start >= OPPO_SLOT_END || End <= OPPO_SLOT_BASE) continue;
+    if (D->Type != (UINT32)(Pinned ? EfiLoaderData : EfiConventionalMemory) ||
+        !(D->Attribute & EFI_MEMORY_WB) || (D->Attribute & (EFI_MEMORY_RUNTIME | EFI_MEMORY_SP |
+         EFI_MEMORY_NV | EFI_MEMORY_WP | EFI_MEMORY_RP | EFI_MEMORY_RO))) return EFI_ACCESS_DENIED;
+    Covered += MIN (End, OPPO_SLOT_END) - MAX (Start, OPPO_SLOT_BASE);
+  }
+  return Covered == OPPO_SLOT_SIZE ? EFI_SUCCESS : EFI_ACCESS_DENIED;
+}
+
 EFI_STATUS EFIAPI OppoCheckLinuxPrefixMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN Bytes,
                                            UINTN Stride, UINT32 Version, BOOLEAN Pinned)
 {

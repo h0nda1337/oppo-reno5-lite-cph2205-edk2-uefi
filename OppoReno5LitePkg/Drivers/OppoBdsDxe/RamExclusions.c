@@ -15,6 +15,10 @@ typedef struct {
 #define ADD_FENCE(I) {OPPO_RAM_BLOCK_BASE (I), SIZE_64KB, EfiGcdMemoryTypeNonExistent},
 #endif
 STATIC CONST EXCLUSION mExcluded[] = {
+#ifdef OPPO_LINUX_SLOT_LAB
+  {OPPO_SLOT_GUARD1_BASE, OPPO_SLOT_GUARD1_END - OPPO_SLOT_GUARD1_BASE, EfiGcdMemoryTypeNonExistent},
+  {OPPO_SLOT_GUARD2_BASE, OPPO_SLOT_GUARD2_END - OPPO_SLOT_GUARD2_BASE, EfiGcdMemoryTypeNonExistent},
+#endif
 #ifdef OPPO_LINUX_EDGE_LAB
   {OPPO_DRAMC_RK1_BASE, EFI_PAGE_SIZE, EfiGcdMemoryTypeReserved},
 #endif

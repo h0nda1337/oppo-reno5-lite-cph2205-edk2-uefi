@@ -12,6 +12,7 @@ from inspect_native_firmware import (FD_BASE, FD_SIZE, FV_START, REQUIRED, inspe
     LINUX_HIGH_SEC_MARKER, LINUX_HIGH_BDS_MARKER, LINUX_HIGH_PATH, LINUX_HIGH_OPTIONS,
     LINUX_RANK_SEC_MARKER, LINUX_RANK_BDS_MARKER, LINUX_RANK_PATH, LINUX_RANK_OPTIONS,
     LINUX_PREFIX_SEC_MARKER, LINUX_PREFIX_BDS_MARKER, LINUX_PREFIX_PATH, LINUX_PREFIX_OPTIONS,
+    LINUX_SLOT_SEC_MARKER, LINUX_SLOT_BDS_MARKER, LINUX_SLOT_PATH, LINUX_SLOT_OPTIONS,
     LINUX_EDGE_SEC_MARKER, LINUX_EDGE_BDS_MARKER, LINUX_EDGE_PATH, LINUX_EDGE_OPTIONS,
     require_entry_probe, require_native_lab, SD_ACPI_BOOT_LAB_MARKER, DISPLAY_PROBE_MARKER, LK_MEMORY_PROBE_MARKER, ISOLATION_PROBE_MARKER)
 
@@ -91,7 +92,7 @@ def fixture(probe=False, mmu=False, lab=False, pcd_depex=b'\x06\x08', pcd_presen
     return raw
 
 
-def linux_tail_fixture(high=False, rank=False, prefix=False, edge=False, **overrides):
+def linux_tail_fixture(high=False, rank=False, prefix=False, edge=False, slot=False, **overrides):
     path = '\\EFI\\OPPO\\TAILS\\LINUX.EFI\0'.encode('utf-16le')
     options = 'initrd=\\EFI\\OPPO\\TAILS\\INITRD.GZ acpi=force -- ram-tails\0'.encode('utf-16le')
     params = dict(lab=True, sd=True, ram_sec=OS_RAM_SEC_MARKER + LINUX_TAIL_SEC_MARKER,
@@ -101,6 +102,10 @@ def linux_tail_fixture(high=False, rank=False, prefix=False, edge=False, **overr
         params['ram_sec'] += LINUX_RANK_SEC_MARKER
         params['lab_marker'] = (params['lab_marker'].removesuffix(path + options) +
                                 LINUX_RANK_BDS_MARKER + LINUX_RANK_PATH + LINUX_RANK_OPTIONS)
+    if slot:
+        params['ram_sec'] += LINUX_SLOT_SEC_MARKER
+        params['lab_marker'] = (params['lab_marker'].removesuffix(path + options) +
+                                LINUX_SLOT_BDS_MARKER + LINUX_SLOT_PATH + LINUX_SLOT_OPTIONS)
     if edge:
         params['ram_sec'] += LINUX_EDGE_SEC_MARKER
         params['lab_marker'] = (params['lab_marker'].removesuffix(path + options) +
@@ -113,7 +118,10 @@ def linux_tail_fixture(high=False, rank=False, prefix=False, edge=False, **overr
         params['ram_sec'] += LINUX_HIGH_SEC_MARKER
         params['lab_marker'] = (params['lab_marker'].removesuffix(path + options) +
                                 LINUX_HIGH_BDS_MARKER + LINUX_HIGH_PATH + LINUX_HIGH_OPTIONS)
-    return fixture(**(params | overrides))
+    raw = fixture(**(params | overrides))
+    if slot:
+        struct.pack_into('<Q', raw, 16, 0x2c00000)
+    return raw
 
 
 class NativeFirmwareTests(unittest.TestCase):
@@ -136,6 +144,32 @@ class NativeFirmwareTests(unittest.TestCase):
             require_native_lab(raw.replace(LINUX_RANK_PATH, LINUX_HIGH_PATH))
         with self.assertRaises(ValueError):
             require_native_lab(raw.replace(LINUX_RANK_BDS_MARKER, LINUX_HIGH_BDS_MARKER))
+
+    def test_slot_header_and_pins_are_indivisible(self):
+        raw = linux_tail_fixture(slot=True)
+        report = require_native_lab(raw)
+        self.assertTrue(report['sd_linux_slot_lab'] and report['sd_linux_tail_lab'])
+        self.assertEqual((report['fd_size'], report['effective_image_bytes']), (8 << 20, 44 << 20))
+        for mode in ('high', 'rank', 'prefix', 'edge'):
+            self.assertFalse(report[f'sd_linux_{mode}_lab'])
+            with self.subTest(mode=mode), self.assertRaises(ValueError):
+                require_native_lab(linux_tail_fixture(slot=True, **{mode: True}))
+        for marker in (LINUX_TAIL_SEC_MARKER, LINUX_TAIL_BDS_MARKER, LINUX_SLOT_SEC_MARKER,
+                       LINUX_SLOT_BDS_MARKER, LINUX_SLOT_PATH, 'SLOT\\INITRD.GZ'.encode('utf-16le'),
+                       'ram-slot'.encode('utf-16le'), 'maxcpus=1'.encode('utf-16le'), 'noresume'.encode('utf-16le')):
+            self.assertEqual(raw.count(marker), 1)
+            with self.subTest(marker=marker), self.assertRaises(ValueError):
+                require_native_lab(raw.replace(marker, bytes(len(marker))))
+        for index in (4, 8, 16, 24, 32, 40, 48, 56, 60):
+            bad = raw.copy()
+            bad[index] ^= 1
+            with self.subTest(index=index), self.assertRaises(ValueError):
+                inspect(bad)
+        edge = linux_tail_fixture(edge=True)
+        edge[:64], raw[:64] = raw[:64], edge[:64]
+        for bad in (edge, raw):
+            with self.assertRaises(ValueError):
+                inspect(bad)
 
     def test_edge_profile_keeps_both_pins_and_its_own_command_line(self):
         raw = linux_tail_fixture(edge=True)

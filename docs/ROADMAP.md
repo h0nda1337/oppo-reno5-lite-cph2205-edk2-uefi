@@ -14,6 +14,8 @@
 
 **Objetivo de RAM para el SO.** Alcanzar en el sistema arrancado mediante EDK2 los **5 746 096 KiB (5,480 GiB)** de RAM utilizable que Android de fábrica reportó en `MemTotal`. Para cerrar la fase, registrar en el CPH2205 el mapa EFI aceptado al salir de los servicios de arranque y el total físico utilizable que reconozca el sistema arrancado mediante EDK2. Comparar ambas medidas con la referencia y atribuir las diferencias a propietarios, reservas y memoria del propio SO. [Desglose de los 6 GiB](HARDWARE_VALIDATION.md#ram-para-el-sistema-operativo)
 
+**Ensayo de SLOT en PC.** El [espacio de la imagen ARM64](HARDWARE_VALIDATION.md#espacio-de-la-imagen-en-pc) aportó 36 796 KiB útiles en las cuatro configuraciones de QEMU. El ensayo conserva los límites de EDGE y excluye los 30 tramos de conectividad. Falta medir la ganancia en la placa.
+
 **Avance físico del 24 de diciembre de 2026.** [Los dos límites del segundo banco](HARDWARE_VALIDATION.md#dos-límites-medidos-en-el-cph2205) aportaron 16 148 KiB a EFI y 16 120 KiB a Linux. El OPPO midió **3 987 460 KiB** en `MemTotal`. Faltan 1 758 636 KiB para la referencia, con 1 562 136 KiB entre Android y EFI y 196 500 KiB entre EFI y Linux.
 
 **Avance físico del 15 de diciembre de 2026.** [Linux ARM64 alcanzó 3 971 340 KiB](HARDWARE_VALIDATION.md#segundo-banco-medido-en-el-cph2205) en el CPH2205, el **69,1 %** de la referencia. El mapa EFI aportó 1 449 920 KiB por debajo de 4 GiB y 2 717 892 KiB desde esa dirección. Los **1 774 756 KiB** pendientes se reparten en 1 578 284 KiB entre la referencia y el mapa EFI y 196 472 KiB entre EFI y Linux.

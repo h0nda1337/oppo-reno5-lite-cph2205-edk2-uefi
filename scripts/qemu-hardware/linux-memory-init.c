@@ -61,7 +61,9 @@ int main(int argc, char **argv)
 #ifdef HAVE_RAM_ACCOUNTING
     tails |= argc == 2 && !strcmp(argv[1], "ram-high");
 #ifdef HAVE_RANK_REPORT
-#if defined(HAVE_EDGE_REPORT)
+#if defined(HAVE_SLOT_REPORT)
+    int rank_report = argc == 2 && !strcmp(argv[1], "ram-slot");
+#elif defined(HAVE_EDGE_REPORT)
     int rank_report = argc == 2 && !strcmp(argv[1], "ram-edge");
 #elif defined(HAVE_PREFIX_REPORT)
     int rank_report = argc == 2 && !strcmp(argv[1], "ram-prefix");
@@ -142,7 +144,9 @@ int main(int argc, char **argv)
 #ifdef HAVE_RANK_REPORT
             if (rank_report) {
                 written = snprintf(report, sizeof(report),
-#if defined(HAVE_EDGE_REPORT)
+#if defined(HAVE_SLOT_REPORT)
+                         "LINUX SLOT KIB X %llu N %u K %llu\n"
+#elif defined(HAVE_EDGE_REPORT)
                          "LINUX EDGE KIB X %llu N %u\n"
 #elif defined(HAVE_PREFIX_REPORT)
                          "LINUX PREFIX KIB X %llu N %u\n"
@@ -170,7 +174,11 @@ int main(int argc, char **argv)
 #endif
                          "\n"
                          "BOOT %llu RD %llu INIT %llu\nTYPE %u ATTR %016llX\nRESET IN 60 SECONDS",
-                         map.high_other, map.high_count, map.low, map.high, map.low + map.high, map.high_gap,
+                         map.high_other, map.high_count,
+#ifdef HAVE_SLOT_REPORT
+                         map.slot,
+#endif
+                         map.low, map.high, map.low + map.high, map.high_gap,
                          total, cma, map.tail_efi, map.candidate_reachable,
 #ifdef HAVE_EDGE_REPORT
                          map.dramc_type,

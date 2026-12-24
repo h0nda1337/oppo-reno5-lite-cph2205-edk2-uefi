@@ -13,12 +13,13 @@ import subprocess
 import tempfile
 
 from test_ram_handoff_qemu import read_guest_report
-from linux_ram_accounting import accounting, edge_accounting, prefix_accounting, rank_accounting
+from linux_ram_accounting import accounting, edge_accounting, prefix_accounting, rank_accounting, slot_accounting
 
 ROOT = Path(__file__).resolve().parents[1]
 SPLIT_KIB = {'withheld': 0, 'pilot': 143304, 'full': 322372}
 PREFIX_KIB = {'control': 0, 'expanded': 182400, 'combined': 182400 + 322372}
 RANK_KIB = {'rank-withheld': 0, 'rank-half': 131072, 'rank-full': 262144}
+SLOT_KIB = {'slot-withheld': 0, 'slot-code': 24576, 'slot-full': 36864}
 EDGES_KIB = {'edges-withheld': 0, 'edges-high': 16108, 'edges-both': 16148}
 GUARDED_KIB = {'guard-control': 0, 'guard-half': 91200, 'guard-full': 182400}
 HIGH_KIB = {'high-withheld': 0, 'high-half': 49152, 'high-full': 98304}
@@ -26,7 +27,7 @@ HIGH_KIB = {'high-withheld': 0, 'high-half': 49152, 'high-full': 98304}
 
 def build_reservation_fixture(work, size_mib, executable, fence_candidates=False, reserve_first_tail=False,
                               split_band=False, prefixes=False, high_gap=False, rank=False, cma_loader=False, guarded=False,
-                              edges=False):
+                              edges=False, slot=False):
     headers = Path(os.environ.get('EDK2_HEADERS', ROOT / 'third_party/edk2')) / 'MdePkg/Include'
     obj = work / 'reserve.obj'
     subprocess.run(['clang', '--target=aarch64-w64-windows-gnu', '-std=gnu11', '-ffreestanding',
@@ -36,7 +37,8 @@ def build_reservation_fixture(work, size_mib, executable, fence_candidates=False
                     f'-DTEST_RESERVE_FIRST_TAIL={int(reserve_first_tail)}',
                     f'-DTEST_SPLIT_BAND={int(split_band)}', f'-DTEST_PREFIX_MIB={int(prefixes)}',
                     f'-DTEST_HIGH_GAP={int(high_gap or rank)}', f'-DTEST_RANK={int(rank)}',
-                    f'-DTEST_RANK_EDGES={int(edges)}', f'-DTEST_CMA_LOADER={int(cma_loader)}', f'-DTEST_RANK_PREFIXES={int(guarded)}',
+                    f'-DTEST_RANK_EDGES={int(edges or slot)}', f'-DTEST_KERNEL_SLOT={int(slot)}',
+                    f'-DTEST_CMA_LOADER={int(cma_loader)}', f'-DTEST_RANK_PREFIXES={int(guarded)}',
                     '-I', str(headers), '-I', str(headers / 'AArch64'),
                     '-I', str(ROOT / 'OppoReno5LitePkg/Include'), '-c',
                     str(ROOT / 'scripts/qemu-hardware/ssmr-reservation.c'), '-o', str(obj)], check=True)
@@ -82,14 +84,16 @@ def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, r
         raise ValueError('Use a 2 or 8 CPU guest')
     guarded = split_band in GUARDED_KIB
     edges = split_band in EDGES_KIB
-    rank = guarded or edges or split_band in RANK_KIB
+    slot = split_band in SLOT_KIB
+    rank = guarded or edges or slot or split_band in RANK_KIB
     high_gap = split_band in HIGH_KIB
     if edge_media and not edges:
         raise ValueError('Dedicated EDGE media require the boundary comparison')
     if high_media and not high_gap:
         raise ValueError('Dedicated HIGH media require the high interval comparison')
     prefixes = rank or high_gap or split_band in PREFIX_KIB
-    layouts = (EDGES_KIB if edges else GUARDED_KIB if guarded else RANK_KIB if rank else HIGH_KIB if high_gap else
+    layouts = (SLOT_KIB if slot else EDGES_KIB if edges else GUARDED_KIB if guarded else
+               RANK_KIB if rank else HIGH_KIB if high_gap else
                PREFIX_KIB if prefixes else SPLIT_KIB)
     if split_band is not None and memory < 6144:
         raise ValueError('Split band needs at least 6144 MiB for the high SSMR reservation and firmware')
@@ -110,14 +114,15 @@ def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, r
     with tempfile.TemporaryDirectory(prefix='linux-ram-') as tmp:
         work = Path(tmp)
         esp = work / 'esp'
-        folder = Path('EFI/OPPO') / ('EDGE' if edge_media else 'PREFIX' if guarded else
+        folder = Path('EFI/OPPO') / ('SLOT' if slot else 'EDGE' if edge_media else 'PREFIX' if guarded else
                                     'RANK' if rank else 'HIGH' if high_media else
                                     'TAILS' if tails else 'RAMLAB')
         dest = esp / folder
         dest.mkdir(parents=True)
         for filename in ('LINUX.EFI', 'INITRD.GZ'):
             shutil.copyfile(media / folder / filename, dest / filename)
-        profile = ('OPPO_LINUX_EDGE' if edge_media else 'OPPO_LINUX_PREFIX' if guarded else 'OPPO_LINUX_RANK' if rank else
+        profile = ('OPPO_LINUX_SLOT' if slot else 'OPPO_LINUX_EDGE' if edge_media else
+                   'OPPO_LINUX_PREFIX' if guarded else 'OPPO_LINUX_RANK' if rank else
                    'OPPO_LINUX_HIGH' if high_media else
                    'OPPO_LINUX_TAIL' if tails else 'OPPO_LINUX_RAM')
         command = 'fs0:' + setting(profile + '_PATH') + ' ' + setting(profile + '_OPTIONS')
@@ -125,7 +130,7 @@ def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, r
         if reserve_mib or reserve_first_tail:
             fixture = esp / 'RESERVE.EFI'
             build_reservation_fixture(work, reserve_mib or 0, fixture, fence_candidates, reserve_first_tail,
-                                      split_band is not None, prefixes, high_gap, rank, guarded=guarded, edges=edges)
+                                      split_band is not None, prefixes, high_gap, rank, guarded=guarded, edges=edges, slot=slot)
             option = ''
             if split_band is not None:
                 option = ' ' + str(tuple(layouts).index(split_band))
@@ -152,11 +157,14 @@ def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, r
                 print(serial.read_text(errors='replace')[-1200:])
             raise
         if prefixes:
-            counters = (edge_accounting(lines) if edge_media else prefix_accounting(lines) if guarded else
+            counters = (slot_accounting(lines) if slot else edge_accounting(lines) if edge_media else
+                        prefix_accounting(lines) if guarded else
                         rank_accounting(lines) if rank else accounting(lines))
             check_candidate_counts(memory, counters, fence_candidates, reserve_first_tail)
             if guarded:
                 check_guarded_layout(memory, split_band, counters)
+            elif slot:
+                check_slot_layout(memory, split_band, counters)
             elif edges:
                 check_edge_layout(memory, split_band, counters, edge_media)
             elif rank:
@@ -256,7 +264,14 @@ def check_rank_layout(memory, mode, counters):
     check_prefix_layout(memory, 'control', counters, low_withheld=withheld)
 
 
-def check_edge_layout(memory, mode, counters, edge_media=False):
+def check_slot_layout(memory, mode, counters):
+    gain = SLOT_KIB[mode]
+    if counters.get('slot_kib') != gain:
+        raise ValueError(f'Inconsistent kernel slot coverage in {mode}')
+    check_edge_layout(memory, 'edges-both', counters, True, withheld_slot=36864 - gain)
+
+
+def check_edge_layout(memory, mode, counters, edge_media=False, *, withheld_slot=0):
     # The permanent final 4 KiB are withheld in every virtual boot.
     gain = EDGES_KIB[mode]
     expected = dict(rank_efi_kib=262144, rank_held_kib=0, rank_unclassified_kib=0,
@@ -267,7 +282,7 @@ def check_edge_layout(memory, mode, counters, edge_media=False):
     if (any(counters.get(k) != v for k, v in expected.items()) or
             counters['efi_low_kib'] + counters['efi_high_kib'] != counters['efi_total_kib']):
         raise ValueError(f'Unexpected rank coverage in {mode}: {counters}')
-    check_prefix_layout(memory, 'control', counters, low_withheld=40 - max(0, gain - 16108),
+    check_prefix_layout(memory, 'control', counters, low_withheld=withheld_slot + 40 - max(0, gain - 16108),
                         high_withheld=16112 - min(16108, gain))
 
 
@@ -296,7 +311,7 @@ def compare_layouts(layouts, *args, high_media=False, edge_media=False, smp=2):
             raise ValueError(f'Changed measurement inputs in {mode}')
         stable = ('cma_kib', 'ssmr_reserved_kib', 'tail_efi_kib', 'cma_reach_union_kib',
                   'sspm_fixed_kib', 'sspm_band_kib')
-        if layouts in (PREFIX_KIB, HIGH_KIB, RANK_KIB, GUARDED_KIB, EDGES_KIB):
+        if layouts in (PREFIX_KIB, HIGH_KIB, RANK_KIB, GUARDED_KIB, EDGES_KIB, SLOT_KIB):
             stable += ('initrd_freed_kib', 'init_freed_kib', 'swiotlb_kib')
         for key in stable:
             if result[key] != control[key]:
@@ -312,7 +327,7 @@ def compare_layouts(layouts, *args, high_media=False, edge_media=False, smp=2):
             exact = low_delta == max(0, layouts[mode] - 16108) and high_delta == min(16108, layouts[mode])
         elif layouts is HIGH_KIB:
             exact = low_delta == 0 and high_delta == layouts[mode]
-        elif layouts is RANK_KIB or layouts is GUARDED_KIB:
+        elif layouts in (RANK_KIB, GUARDED_KIB, SLOT_KIB):
             exact = low_delta == layouts[mode] and high_delta == 0
         else:
             exact = low_delta == layouts[mode] and high_delta in (-4, 0, 4)
@@ -321,6 +336,8 @@ def compare_layouts(layouts, *args, high_media=False, edge_media=False, smp=2):
             raise ValueError(f'Unexpected {mode} memory delta: {runs}')
     if layouts is EDGES_KIB and runs[last]['memtotal_kib'] - runs[middle]['memtotal_kib'] > 40:
         raise ValueError('Low edge cannot account for more than ten pages')
+    if layouts is SLOT_KIB and runs[last]['memtotal_kib'] - runs[middle]['memtotal_kib'] > 12288:
+        raise ValueError('The second kernel area cannot contribute more than twelve MiB')
     if runs[last]['memtotal_kib'] <= runs[middle]['memtotal_kib']:
         raise ValueError(f'Last layout did not improve on the intermediate one: {runs}')
     return dict(inputs=inputs, runs=runs)
@@ -343,6 +360,8 @@ if __name__ == '__main__':
                          help='use accounting media to compare 31 tails, extended tails and the combined map')
     choices.add_argument('--compare-guarded', action='store_true',
                          help='keep rank and high RAM and compare 0, 15 and 30 guarded prefixes')
+    choices.add_argument('--compare-slot', action='store_true',
+                         help='keep both edges and compare 0, 24 and 36 MiB of kernel workspace')
     choices.add_argument('--compare-edges', action='store_true',
                          help='keep rank and high RAM and compare the two recovery kernel boundaries')
     choices.add_argument('--compare-rank', action='store_true',
@@ -366,6 +385,8 @@ if __name__ == '__main__':
         parser.error('--high-media requires --compare-high-gap')
     if args.compare_guarded:
         results = compare_layouts(GUARDED_KIB, *options, smp=args.smp)
+    elif args.compare_slot:
+        results = compare_layouts(SLOT_KIB, *options, smp=args.smp)
     elif args.compare_edges:
         results = compare_layouts(EDGES_KIB, *options, smp=args.smp, edge_media=args.edge_media)
     elif args.compare_rank:

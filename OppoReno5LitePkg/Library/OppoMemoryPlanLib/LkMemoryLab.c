@@ -859,8 +859,8 @@ EFI_STATUS EFIAPI OppoPlanLkLinuxEdgeMemory (
                  OPPO_EDGE_LOW_BASE + OPPO_EDGE_LOW_SIZE == OPPO_RAM_LAB_HIGH, "Low edge");
   STATIC_ASSERT (OPPO_EDGE_HIGH_BASE == OPPO_SSMR_BASE + OPPO_SSMR_SIZE + 0x44000 &&
                  OPPO_EDGE_HIGH_BASE + OPPO_EDGE_HIGH_SIZE == OPPO_DRAMC_RK1_BASE, "High edge");
-  STATIC_ASSERT (OPPO_RAM_TAIL_COUNT + ARRAY_SIZE (mLinuxControl) + 4 <= OPPO_MAX_ADDITIONAL_RANGES,
-                 "Edge plan exceeds capacity");
+  STATIC_ASSERT (OPPO_RAM_TAIL_COUNT + ARRAY_SIZE (mLinuxControl) + 5 <= OPPO_MAX_ADDITIONAL_RANGES,
+                 "Edge plan and optional kernel workspace exceed capacity");
   if (!View || !Handoff || !Early || !Plan || !Tails || Plan == Tails) return EFI_INVALID_PARAMETER;
   CONST VOID *Data;
   if (Handoff->ReservedCount > ARRAY_SIZE (Handoff->Reserved)) return EFI_COMPROMISED_DATA;

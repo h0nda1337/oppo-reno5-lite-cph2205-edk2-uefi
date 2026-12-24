@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
-"""Partition a CPH2205 recovery snapshot, then compare the separate RANK and EDGE boots."""
+"""Partition a CPH2205 recovery snapshot, then compare the separate RANK, EDGE and SLOT boots."""
 import argparse
 import json
 from pathlib import Path
@@ -9,7 +9,7 @@ import struct
 import inspect_lk_memory as lk
 import inspect_second_rank as rank
 import inspect_sparse_trace as trace
-from linux_ram_accounting import check_phone_edge, check_phone_rank
+from linux_ram_accounting import check_phone_edge, check_phone_rank, check_phone_slot
 
 TARGET = 5746096
 MIB = 1 << 20
@@ -24,6 +24,7 @@ CONTROL = [(0x7fa41000, 0x7fac0000), (0xbf600000, 0xbff00000),
 TAILS = [(base + 6 * MIB, base + 16 * MIB) for base in range(0xa0000000, 0xbf000000, 16 * MIB)]
 EXTRA = CONTROL + TAILS + [(0x1a0000000, 0x1a6000000), rank.LOW]
 INITIAL = [(0x40080000, 0x40880000), (0x43000000, 0x47000000)]
+SLOT = (0x40880000, 0x42c80000)
 BOUNDARIES = [(0xffff6000, 1 << 32), (0x1bf044000, 0x1bffff000)]
 KIB = trace.kib
 
@@ -111,7 +112,7 @@ def profile(nodes, report, inventory, free, owners):
     return counts, counts2, layers
 
 
-def reconcile(areas, screen, *, edges=False):
+def reconcile(areas, screen, *, edges=False, workspace=False):
     included = EXTRA + INITIAL
     boundaries = areas['kernel_boundaries']
     if edges:
@@ -123,18 +124,24 @@ def reconcile(areas, screen, *, edges=False):
         # pages in either high interval. Count their cost only in high_gap.
         included += BOUNDARIES
         boundaries = 0
+    credit = 0
+    if workspace:
+        credit = KIB([SLOT])
+        if not edges or screen.get('slot_kib') != credit or lk.intersect(included, [SLOT]):
+            raise ValueError('Missing, partial or overlapping kernel workspace')
+        included.append(SLOT)
     low = KIB(lk.intersect(included, [LOW]))
     high = KIB(lk.intersect(included, [HIGH]))
     # The screen gives totals, not addresses of the low boot data.
     low_excess = screen['efi_low_kib'] - low
     high_gap = high - screen['efi_high_kib']
-    if (not 0 <= low_excess <= areas['temporary_slots'] or high_gap < 0 or
+    if (not 0 <= low_excess <= areas['temporary_slots'] - credit or high_gap < 0 or
             screen['residual_kib'] or screen['efi_total_kib'] != low + high + low_excess - high_gap):
         raise ValueError('Rank transcription disagrees with the pinned geometry')
     terms = dict(policy_minimum=TARGET - sum(areas.values()),
                  historical_candidates=areas['historical_candidates'],
                  kernel_boundaries=boundaries,
-                 temporary_slots_less_net_low_excess=areas['temporary_slots'] - low_excess,
+                 temporary_slots_less_net_low_excess=areas['temporary_slots'] - credit - low_excess,
                  net_high_difference=high_gap, efi_to_linux=screen['efi_minus_memtotal_kib'])
     if sum(terms.values()) != screen['android_gap_kib'] or TARGET - screen['memtotal_kib'] != sum(terms.values()):
         raise ValueError('Cannot reconcile Android gap')
@@ -158,7 +165,24 @@ def compare_edges(layers, control, observed):
                 added_efi_kib=delta_efi, added_linux_kib=delta_linux)
 
 
-def audit(capture, edge_screen=None):
+def compare_workspace(layers, control, observed):
+    previous = reconcile(layers, control, edges=True)
+    current = reconcile(layers, observed, edges=True, workspace=True)
+    changes = {k: value - current['gap_terms_kib'][k] for k, value in previous['gap_terms_kib'].items()}
+    delta = observed['memtotal_kib'] - control['memtotal_kib']
+    if (observed['efi_low_kib'] - control['efi_low_kib'] != KIB([SLOT]) or
+            observed['efi_high_kib'] != control['efi_high_kib'] or
+            observed['present_kib'] - control['present_kib'] != KIB([SLOT]) or
+            changes['temporary_slots_less_net_low_excess'] != KIB([SLOT]) or
+            sum(changes.values()) != delta or observed['delta_edge_control_kib'] != delta):
+        raise ValueError('Workspace comparison does not match the recorded EDGE boot')
+    return dict(slot_comparison=current, reduction_from_edge_by_term_kib=changes,
+                added_efi_from_edge_kib=KIB([SLOT]), added_linux_from_edge_kib=delta)
+
+
+def audit(capture, edge_screen=None, slot_screen=None):
+    if slot_screen is not None and edge_screen is None:
+        raise ValueError('A SLOT comparison needs the EDGE control')
     source = rank.verified_inputs(capture)
     raw = source['runtime.dtb']
     nodes = lk.parse_fdt(raw)
@@ -178,6 +202,13 @@ def audit(capture, edge_screen=None):
     if edge_screen is not None:
         observed = check_phone_edge(edge_screen.read_text(encoding='ascii').splitlines())
         result.update(compare_edges(layers, screen, observed))
+        if slot_screen is not None:
+            buffers = lk.final_lk_owners(nodes, owners)
+            if (lk.subtract([SLOT], [buffers['kernel_addr_mb']]) or
+                    lk.intersect([SLOT], spans(recovery['placement_observations'].values()))):
+                raise ValueError('Workspace outside the historical temporary slots')
+            workspace = check_phone_slot(slot_screen.read_text(encoding='ascii').splitlines())
+            result.update(compare_workspace(layers, observed, workspace))
         del result['added_kib']
     return result
 
@@ -186,5 +217,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('capture', type=Path)
     parser.add_argument('--edge-screen', type=Path, help='compare a physical EDGE transcription with RANK')
+    parser.add_argument('--slot-screen', type=Path, help='compare a physical SLOT transcription with EDGE')
     args = parser.parse_args()
-    print(json.dumps(audit(args.capture, args.edge_screen), indent=2))
+    print(json.dumps(audit(args.capture, args.edge_screen, args.slot_screen), indent=2))

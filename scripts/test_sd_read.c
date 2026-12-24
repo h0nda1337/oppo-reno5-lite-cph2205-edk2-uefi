@@ -36,7 +36,9 @@ STATIC UINTN mFlowRecords, mMapCalls, mTailRejections;
 // ranges are intentionally built independently of the planner's helper.
 typedef struct {EFI_MEMORY_DESCRIPTOR Desc; UINT64 Padding;} MAP_ENTRY;
 enum { SSPM_ROW=32, TAIL_ROWS=33, FIRST_LIVE_FAILURE=33,
-#if defined(OPPO_LINUX_EDGE_LAB)
+#if defined(OPPO_LINUX_SLOT_LAB)
+       BOOT_ROWS=39, BAD_QUERY=69, MODES=5, RELEASED_KIB=730900
+#elif defined(OPPO_LINUX_EDGE_LAB)
        BOOT_ROWS=38, BAD_QUERY=61, MODES=5, RELEASED_KIB=694036
 #elif defined(OPPO_LINUX_PREFIX_LAB)
        BOOT_ROWS=65, BAD_QUERY=59, MODES=5, RELEASED_KIB=860288
@@ -104,6 +106,71 @@ STATIC VOID EdgeRows(MAP_ENTRY *Rows)
                                        .PhysicalStart=0x1bf044000ULL,.NumberOfPages=4027}};
   Rows[TAIL_ROWS+4]=(MAP_ENTRY){.Desc={.Type=EfiReservedMemoryType,
                                        .PhysicalStart=0x1bffff000ULL,.NumberOfPages=1}};
+}
+
+STATIC EFI_STATUS SlotMap(CONST MAP_ENTRY *Map,UINTN Count,BOOLEAN Pinned)
+{
+  return OppoCheckLinuxSlotMap(&Map[0].Desc,Count*sizeof(*Map),sizeof(*Map),EFI_MEMORY_DESCRIPTOR_VERSION,Pinned);
+}
+
+STATIC VOID SlotRow(MAP_ENTRY *Rows)
+{
+  Rows[TAIL_ROWS+5]=(MAP_ENTRY){.Desc={.Type=EfiLoaderData,.Attribute=EFI_MEMORY_WB,
+                                      .PhysicalStart=0x40880000,.NumberOfPages=9216}};
+}
+
+STATIC VOID CheckSlotMaps(VOID)
+{
+  enum { slot=TAIL_ROWS+5, count=slot+1 };
+  MAP_ENTRY map[count+1];
+  TailMap(map);
+  map[TAIL_ROWS]=(MAP_ENTRY){.Desc={.Type=EfiLoaderData,.Attribute=EFI_MEMORY_WB,
+                                    .PhysicalStart=0x1a0000000ULL,.NumberOfPages=24576}};
+  map[TAIL_ROWS+1]=(MAP_ENTRY){.Desc={.Type=EfiLoaderData,.Attribute=EFI_MEMORY_WB,
+                                      .PhysicalStart=0xc0000000,.NumberOfPages=65536}};
+  EdgeRows(map);
+  SlotRow(map);
+  CONST UINT64 flags[]={EFI_MEMORY_RUNTIME,EFI_MEMORY_SP,EFI_MEMORY_NV,EFI_MEMORY_RP,EFI_MEMORY_WP,EFI_MEMORY_RO};
+  for(UINTN phase=0;phase<2;++phase){
+    BOOLEAN pinned=phase==0;
+    for(UINTN i=TAIL_ROWS;i<count;++i)
+      if(i!=slot-1)map[i].Desc.Type=pinned?EfiLoaderData:EfiConventionalMemory;
+    assert(SlotMap(map,count,pinned)==EFI_SUCCESS);
+    assert(SlotMap(map,count,!pinned)==EFI_ACCESS_DENIED);
+    assert(SlotMap(map,count-1,pinned)==EFI_ACCESS_DENIED);
+    EFI_MEMORY_DESCRIPTOR original=map[slot].Desc;
+    for(UINTN f=0;f<ARRAY_SIZE(flags);++f){
+      map[slot].Desc.Attribute=original.Attribute|flags[f];
+      assert(SlotMap(map,count,pinned)==EFI_ACCESS_DENIED);
+    }
+    map[slot].Desc.Attribute=EFI_MEMORY_UC;
+    assert(SlotMap(map,count,pinned)==EFI_ACCESS_DENIED);
+    map[slot].Desc=original;
+    for(UINT32 t=0;t<=EfiPersistentMemory;++t){
+      if(t==original.Type)continue;
+      map[slot].Desc.Type=t;
+      assert(SlotMap(map,count,pinned)==EFI_ACCESS_DENIED);
+    }
+    map[slot].Desc=original;
+    map[count]=map[slot];
+    assert(SlotMap(map,count+1,pinned)==EFI_COMPROMISED_DATA);
+    map[slot].Desc.NumberOfPages=6144;
+    map[count].Desc.PhysicalStart=0x42080000;
+    map[count].Desc.NumberOfPages=3072;
+    assert(SlotMap(map,count+1,pinned)==EFI_SUCCESS);
+    map[slot].Desc.NumberOfPages--;
+    assert(SlotMap(map,count+1,pinned)==EFI_ACCESS_DENIED);
+    map[slot].Desc=original;
+    map[count].Desc.NumberOfPages=1;
+    CONST UINT64 guards[]={0x42c80000,0x42fff000,0x47000000,0x47c7f000};
+    for(UINTN i=0;i<ARRAY_SIZE(guards);++i){
+      map[count].Desc.PhysicalStart=guards[i];
+      for(UINT32 t=0;t<=EfiPersistentMemory;++t){
+        map[count].Desc.Type=t;
+        assert(SlotMap(map,count+1,pinned)==EFI_ACCESS_DENIED);
+      }
+    }
+  }
 }
 
 STATIC VOID CheckEdgeMaps(VOID)
@@ -487,6 +554,9 @@ STATIC EFI_STATUS EFIAPI MemoryMap(UINTN *Bytes,EFI_MEMORY_DESCRIPTOR *Map,UINTN
 #endif
 #if defined(OPPO_LINUX_EDGE_LAB)
     EdgeRows(Rows);
+#ifdef OPPO_LINUX_SLOT_LAB
+    SlotRow(Rows);
+#endif
 #elif defined(OPPO_LINUX_PREFIX_LAB)
     PrefixRows(Rows);
 #endif
@@ -503,6 +573,20 @@ STATIC EFI_STATUS EFIAPI MemoryMap(UINTN *Bytes,EFI_MEMORY_DESCRIPTOR *Map,UINTN
       case 58: Rows[TAIL_ROWS+4].Desc.Type=EfiConventionalMemory; break;
       case 59: Rows[TAIL_ROWS+4].Desc.Attribute|=EFI_MEMORY_RUNTIME; break;
       case 60: Rows[TAIL_ROWS+4].Desc.PhysicalStart+=EFI_PAGE_SIZE; break;
+#ifdef OPPO_LINUX_SLOT_LAB
+      case 61: Rows[TAIL_ROWS+5].Desc.NumberOfPages--; break;
+      case 62: Rows[TAIL_ROWS+5].Desc.PhysicalStart-=EFI_PAGE_SIZE; break;
+      case 63: Rows[TAIL_ROWS+5].Desc.Attribute|=EFI_MEMORY_RUNTIME; break;
+      case 64: Rows[TAIL_ROWS+5].Desc.Type=EfiConventionalMemory; break;
+      case 65: Rows[TAIL_ROWS+5].Desc.Type=EfiACPIReclaimMemory; break;
+      case 66: Rows[TAIL_ROWS+5].Desc.NumberOfPages++; break;
+      case 67:
+      case 68:
+        Rows[BOOT_ROWS]=(MAP_ENTRY){.Desc={.Type=EfiReservedMemoryType,.NumberOfPages=1,
+          .PhysicalStart=Fault==67 ? 0x42fff000 : 0x47000000}};
+        *Bytes+=sizeof(MAP_ENTRY);
+        break;
+#endif
 #elif defined(OPPO_LINUX_PREFIX_LAB)
       case 53: Rows[TAIL_ROWS+2].Desc.NumberOfPages--; break;
       case 54: Rows[TAIL_ROWS+31].Desc.Type=EfiReservedMemoryType; break;
@@ -577,7 +661,9 @@ UINTN EFIAPI DevicePathNodeLength(CONST VOID *Node)
 {CONST EFI_DEVICE_PATH_PROTOCOL *P=Node;return P->Length[0]|((UINT16)P->Length[1]<<8);}
 STATIC VOID CheckBootName(CONST CHAR16 *Name)
 {
-#if defined(OPPO_LINUX_EDGE_LAB)
+#if defined(OPPO_LINUX_SLOT_LAB)
+  CONST CHAR16 *Expected=mLinuxTail ? L"\\EFI\\OPPO\\SLOT\\LINUX.EFI" :
+#elif defined(OPPO_LINUX_EDGE_LAB)
   CONST CHAR16 *Expected=mLinuxTail ? L"\\EFI\\OPPO\\EDGE\\LINUX.EFI" :
 #elif defined(OPPO_LINUX_PREFIX_LAB)
   CONST CHAR16 *Expected=mLinuxTail ? L"\\EFI\\OPPO\\PREFIX\\LINUX.EFI" :
@@ -645,7 +731,11 @@ STATIC EFI_STATUS EFIAPI Start(EFI_HANDLE Child, UINTN *Bytes, CHAR16 **Data)
   assert(Child==(VOID *)4 && mAlive && !Bytes && !Data && mCloses==2 && mAllocations==1);
   assert(mFlow.Stage==OPPO_BOOT_START_ACTIVE && mFlow.LoadStatus==EFI_SUCCESS && mFlow.StartStatus==EFI_NOT_STARTED);
   if(mLinuxTail) {
-#if defined(OPPO_LINUX_EDGE_LAB)
+#if defined(OPPO_LINUX_SLOT_LAB)
+    assert(mReleaseCalls==1 && !mFailRelease);
+    STATIC CONST CHAR16 Options[]=L"initrd=\\EFI\\OPPO\\SLOT\\INITRD.GZ acpi=force efi=debug maxcpus=1 "
+                                  L"rdinit=/init ro noresume console=tty0 quiet panic=15 -- ram-slot";
+#elif defined(OPPO_LINUX_EDGE_LAB)
     assert(mReleaseCalls==1 && !mFailRelease);
     STATIC CONST CHAR16 Options[]=L"initrd=\\EFI\\OPPO\\EDGE\\INITRD.GZ acpi=force efi=debug maxcpus=1 "
                                   L"rdinit=/init ro noresume console=tty0 quiet panic=15 -- ram-edge";
@@ -730,6 +820,7 @@ int main(void)
   CheckHighMaps();
   CheckRankMaps();
   CheckEdgeMaps();
+  CheckSlotMaps();
   CheckPrefixMaps();
   CheckSspmMaps();
   gOppoSdDeviceGuid.Data1=1;

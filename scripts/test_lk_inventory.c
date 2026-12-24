@@ -619,6 +619,93 @@ static void prefix_plan(UINT8 *raw, const OPPO_FDT_VIEW *view, const OPPO_BOOT_H
   puts("Prefix plan: 70 ranges, 4278368 KiB, 25 bindings and 60 conflicting locations rejected.");
 }
 
+#ifdef OPPO_LINUX_SLOT_LAB
+static void slot_rejected(const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDOFF *handoff,
+                          const OPPO_EARLY_MEMORY_PLAN *early, const UINT8 *header)
+{
+  OPPO_ADDITIONAL_MEMORY_PLAN plan, tails, before;
+  memset(&before, 0x36, sizeof before);
+  plan = tails = before;
+  assert(OppoPlanLkLinuxSlotMemory(view, handoff, early, header, 64, &plan, &tails) != EFI_SUCCESS);
+  assert(!memcmp(&plan, &before, sizeof plan) && !memcmp(&tails, &before, sizeof tails));
+}
+
+static void slot_plan(UINT8 *raw, const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDOFF *handoff,
+                      const OPPO_EARLY_MEMORY_PLAN *early)
+{
+  OPPO_ADDITIONAL_MEMORY_PLAN plan, edges, tails, reference;
+  UINT8 header[64] = {0};
+  write_le(header, 0xd503201f14000400ULL, 8);
+  write_le(header+8, 0x80000, 8);
+  write_le(header+16, 0x2c00000, 8);
+  write_le(header+56, 0x644d5241, 8);
+  assert(OppoPlanLkLinuxEdgeMemory(view, handoff, early, &edges, &reference) == EFI_SUCCESS);
+  assert(OppoPlanLkLinuxSlotMemory(view, handoff, early, header, 64, &plan, &tails) == EFI_SUCCESS);
+  assert(plan.Count == 43 && plan.TotalBytes == 4148980ULL * 1024);
+  assert(plan.Free[0].Base == 0x40880000 && plan.Free[0].Length == 36 * SIZE_1MB);
+  assert(plan.Free[0].Base + plan.Free[0].Length == 0x42c80000);
+  assert(plan.Free[1].Base > pool.Base + pool.Length);
+  assert(plan.Count == edges.Count + 1 && !memcmp(plan.Free+1, edges.Free, edges.Count * sizeof(plan.Free[0])));
+  assert(!memcmp(&tails, &reference, sizeof tails));
+  assert(OppoPlanLkLinuxSlotMemory(view, handoff, early, header, 63, &plan, &tails) == EFI_INVALID_PARAMETER);
+  assert(OppoPlanLkLinuxSlotMemory(view, handoff, early, header, 64, &plan, &plan) == EFI_INVALID_PARAMETER);
+  slot_rejected(view, handoff, early, NULL);
+  slot_rejected(NULL, handoff, early, header);
+  slot_rejected(view, NULL, early, header);
+  slot_rejected(view, handoff, NULL, header);
+  for (size_t i = 0; i < sizeof header; ++i) {
+    header[i] ^= 1;
+    slot_rejected(view, handoff, early, header);
+    header[i] ^= 1;
+  }
+  UINT8 *blocks = raw + property_offset(view, "mblock_info");
+  UINT8 *owner = blocks + 3096 + 21 * 152;
+  assert(!strcmp((const char *)owner+20, "kernel_addr_mb"));
+  for (size_t i = 0; i < 20 + sizeof("kernel_addr_mb"); ++i) {
+    owner[i] ^= 1;
+    slot_rejected(view, handoff, early, header);
+    owner[i] ^= 1;
+  }
+  UINT8 *other = blocks + 3096 + 20;
+  UINT8 saved[sizeof("kernel_addr_mb")];
+  memcpy(saved, other, sizeof saved);
+  memcpy(other, owner+20, sizeof saved);
+  slot_rejected(view, handoff, early, header);
+  memcpy(other, saved, sizeof saved);
+  const UINT64 holes[] = {0x40080000, 0x4087ffff, 0x40880000, 0x42100000, 0x42c7ffff, 0x47c7ffff};
+  for (size_t k = 0; k < 2; ++k) {
+    UINT8 *special = raw + property_offset(view, k ? "tee_reserved_mem" : "lca_reserved_mem");
+    UINT8 keep[16];
+    memcpy(keep, special, sizeof keep);
+    for (size_t i = 0; i < ARRAY_SIZE(holes); ++i) {
+      write_le(special, holes[i], 8);
+      write_le(special+8, 1, 8);
+      slot_rejected(view, handoff, early, header);
+    }
+    memcpy(special, keep, sizeof keep);
+  }
+  OPPO_BOOT_HANDOFF bad = *handoff;
+  OPPO_EARLY_MEMORY_PLAN changed = *early;
+  changed.Image.Length -= EFI_PAGE_SIZE;
+  slot_rejected(view, handoff, &changed, header);
+  changed = *early;
+  changed.Pool.Base += EFI_PAGE_SIZE;
+  slot_rejected(view, handoff, &changed, header);
+  bad.DynamicReservationCount--;
+  slot_rejected(view, &bad, early, header);
+  for (UINT32 flag = 0; flag <= OPPO_RESERVATION_BOOT_DATA; flag = flag ? flag << 1 : 1) {
+    bad = *handoff;
+    assert(bad.ReservedCount < OPPO_MAX_BOOT_RESERVATIONS);
+    bad.ReservedFlags[bad.ReservedCount] = flag;
+    bad.Reserved[bad.ReservedCount++] = (OPPO_MEMORY_RANGE){0x42c7ffff, 1};
+    assert(OppoPlanEarlyMemory(&bad, image, pool, TRUE, &changed) == EFI_SUCCESS);
+    slot_rejected(view, &bad, &changed, header);
+  }
+  assert(OppoPlanLkLinuxSlotMemory(view, handoff, early, header, 64, &plan, &tails) == EFI_SUCCESS);
+  puts("Slot lab plan: 43 ranges, 4148980 KiB, effective header, owner and late conflicts checked.");
+}
+#endif
+
 static void edge_rejected(const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDOFF *handoff,
                           const OPPO_EARLY_MEMORY_PLAN *early)
 {
@@ -1203,6 +1290,9 @@ static void run(const char *path, int capture)
     check_linux_tail_plan(&view, &handoff, &early);
     rank_plan(raw, &view, &handoff, &early);
     edge_plan(raw, &view, &handoff, &early);
+#ifdef OPPO_LINUX_SLOT_LAB
+    slot_plan(raw, &view, &handoff, &early);
+#endif
     puts("Captured FDT model only: 66 pilot / 101 full ranges, 3878824 / 4057892 KiB additional RAM.");
     sspm_capture(raw, &view, &handoff, &early);
     check_consumers(raw, &view, &handoff, &early);

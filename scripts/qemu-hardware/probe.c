@@ -133,7 +133,15 @@ static VOID CheckHighSweep (EFI_SYSTEM_TABLE *Table, CONST OPPO_ADDITIONAL_MEMOR
   UINT64 ExpectedHigh = OPPO_HIGH_GAP_SIZE;
 #ifdef OPPO_QEMU_EDGE_SWEEP
   // Independent constants make an off-by-one in the native header visible.
-  STATIC CONST OPPO_MEMORY_RANGE Edges[] = {{0xffff6000, 40 * 1024}, {0x1bf044000ULL, 16108 * 1024}};
+  STATIC CONST OPPO_MEMORY_RANGE Edges[] = {
+    {0xffff6000, 40 * 1024}, {0x1bf044000ULL, 16108 * 1024},
+#ifdef OPPO_QEMU_SLOT_SWEEP
+    {0x40880000, 36 * SIZE_1MB},
+#endif
+  };
+#ifdef OPPO_QEMU_SLOT_SWEEP
+  ExtraLow += 36 * SIZE_1MB;
+#endif
   EFI_HOB_MEMORY_ALLOCATION *Edge = Next;
   EFI_PHYSICAL_ADDRESS Guard = 0x1bffff000ULL;
   if (EFI_ERROR (Boot->AllocatePages (AllocateAddress, EfiUnusableMemory, 1, &Guard)) ||
@@ -331,7 +339,11 @@ static VOID CheckHighSweep (EFI_SYSTEM_TABLE *Table, CONST OPPO_ADDITIONAL_MEMOR
   EFI_PHYSICAL_ADDRESS Check = Guard;
   if (!EFI_ERROR (Boot->AllocatePages (AllocateAddress, EfiLoaderData, 1, &Check)) ||
       EFI_ERROR (Boot->FreePages (Guard, 1))) Fail ("FAIL virtual final page lost\n");
+#ifdef OPPO_QEMU_SLOT_SWEEP
+  Report ("PASS slot pins: 616488 low + 114412 high KiB, five pins and reallocation\n");
+#else
   Report ("PASS edge pins: 579624 low + 114412 high KiB, four pins and reallocation\n");
+#endif
   Report ("PASS edge faults: owner, size, ACPI, held word, stale proof and final page rejected\n");
 #elif defined (OPPO_QEMU_PREFIX_SWEEP)
   for (UINTN I = 0; I < 30; I++) {

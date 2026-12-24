@@ -28,6 +28,11 @@ case "${QEMU_EDGE_SWEEP:-0}:${QEMU_RANK_SWEEP:-0}:${QEMU_PREFIX_SWEEP:-0}" in
   1:1:0) cc+=(-DOPPO_QEMU_EDGE_SWEEP) ;;
   *) echo 'The edge sweep requires rank, no prefixes and a 0 or 1 flag' >&2; exit 1 ;;
 esac
+case "${QEMU_SLOT_SWEEP:-0}:${QEMU_EDGE_SWEEP:-0}" in
+  0:*) ;;
+  1:1) cc+=(-DOPPO_QEMU_SLOT_SWEEP) ;;
+  *) echo 'The kernel workspace sweep requires both edges and a 0 or 1 flag' >&2; exit 1 ;;
+esac
 smp="$root/OppoReno5LitePkg/Drivers/OppoBdsDxe"
 "${cc[@]}" -DOPPO_QEMU_SSPM_SWEEP -I"$smp" -c "$src/probe.c" -o probe.obj
 "${cc[@]}" -c "$smp/AArch64/SecondaryEntry.S" -o secondary.obj
@@ -86,7 +91,11 @@ python3 "$src/run.py" qemu-system-aarch64 -machine "$machine" "${args[@]}" \
   -device usb-storage,bus=xhci.0,port=1.3,drive=media,bootindex=1
 grep -Eq '^PASS RAM tails: .* KiB: 317436$' result.txt
 if [[ "${QEMU_EDGE_SWEEP:-0}" == 1 ]]; then
-  grep -Fq 'PASS edge pins: 579624 low + 114412 high KiB, four pins and reallocation' result.txt
+  if [[ "${QEMU_SLOT_SWEEP:-0}" == 1 ]]; then
+    grep -Fq 'PASS slot pins: 616488 low + 114412 high KiB, five pins and reallocation' result.txt
+  else
+    grep -Fq 'PASS edge pins: 579624 low + 114412 high KiB, four pins and reallocation' result.txt
+  fi
   grep -Fq 'PASS edge faults: owner, size, ACPI, held word, stale proof and final page rejected' result.txt
   grep -Fq 'PASS rank faults: owner, size, ACPI, held word and stale proof rejected' result.txt
 elif [[ "${QEMU_PREFIX_SWEEP:-0}" == 1 ]]; then

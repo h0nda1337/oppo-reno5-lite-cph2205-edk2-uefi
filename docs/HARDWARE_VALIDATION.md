@@ -643,6 +643,34 @@ Los saldos de 240 y 2 124 KiB son diferencias netas entre el perfil y la pantall
 
 Fastboot confirmó la escritura del recovery original. El anfitrión verificó el arranque completo de ColorOS F.72, retiró los dos archivos temporales de la microSD y comprobó que el cargador previo conservaba su huella. No hubo lectura posterior de la partición recovery.
 
+### Espacio de la imagen en PC
+
+El perfil **SLOT** prueba 36 MiB dentro del espacio que LK entrega a la imagen ARM64 que está ejecutando. Se añade a EDGE y mantiene los 30 tramos de radio fuera del plan. Solo cambia el tamaño en memoria que declara la imagen de este perfil. El archivo FD mide los mismos 8 MiB y el área de trabajo de DXE conserva sus 64 MiB.
+
+**Propietario e intervalo.** El [protocolo de entrada ARM64](https://docs.kernel.org/arch/arm64/booting.html) distingue `text_offset` e `image_size` del tamaño del archivo. El [código de OPPO](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/arch/arm64/mm/init.c#L434-L445) reserva la imagen antes de procesar las solicitudes de memoria reservada. Los [recursos del kernel](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/arch/arm64/kernel/setup.c#L221-L224) y su [guion de enlazado](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/arch/arm64/kernel/vmlinux.lds.S#L141-L196) explican los 1 600 KiB de inicialización entre código y datos.
+
+La [inspección de dos capturas de recovery](../evidence/kernel-slot-2026-12-24.json) contrasta el encabezado original F.72, los recursos, la traza de `memblock` y el inventario de LK. Las dos secuencias completas del registro de LK podrían ser copias. El archivo del kernel descomprimido tiene 38 860 800 bytes. Su espacio efectivo de 45 224 KiB va de `0x40080000` a `0x42caa000` sin incluir el extremo superior. La reserva aparece en el evento 8, antes de las seis solicitudes dinámicas. La única otra operación dentro de ese tramo libera los últimos 8 KiB en el evento 263. El ensayo deja fuera los últimos 168 KiB de la imagen original, incluidos esos 8 KiB.
+
+| Tramo de `kernel_addr_mb` con fin exclusivo | MiB | Destino en SLOT |
+| --- | ---: | --- |
+| `40080000–40880000` | 8 | FD nativo |
+| `40880000–42c80000` | 36 | Tramo adicional de la imagen de 44 MiB |
+| `42c80000–43000000` | 3,5 | Excluido |
+| `43000000–47000000` | 64 | Área de trabajo de DXE ya existente |
+| `47000000–47c80000` | 12,5 | Excluido |
+
+Antes de incorporar las páginas, SEC contrasta los 64 bytes del encabezado en memoria, los 14 bloques libres y los 23 propietarios. Exige un único `kernel_addr_mb` en la dirección y con el tamaño y el atributo de LK observados. Rechaza cualquier reserva tardía que cruce los 124 MiB, valida las reservas especiales y conserva las comprobaciones de EDGE. El barrido comprueba con dos patrones 616 488 KiB bajos y 114 412 KiB altos, incluidos los controles. Se mantienen las reservas de SSPM, SSMR y conectividad. La identidad del destino del kernel no demuestra que hayan cesado las transferencias DMA en otras regiones.
+
+**Resultado en PC.** Las pruebas del inventario rechazaron cambios en cada byte del encabezado y cruces de reservas. Los barridos de EDK2 en dos máquinas virtuales conservaron los límites excluidos. En [doce arranques de Linux en QEMU](../evidence/linux-slot-qemu-2026-12-24.json) se mantuvieron los dos extremos de EDGE, con 6 400 y 7 168 MiB, 2 y 8 CPU virtuales y `maxcpus=1`. Cada grupo dio los mismos incrementos frente al control.
+
+| Tramo incorporado | Δ EFI (KiB) | Δ MemTotal (KiB) | Coste adicional (KiB) |
+| --- | ---: | ---: | ---: |
+| Ninguno | 0 | 0 | 0 |
+| Primeros 24 MiB | 24 576 | 24 528 | 48 |
+| 36 MiB completos | 36 864 | 36 796 | 68 |
+
+La ganancia simulada de **35,93 MiB** mide el efecto de variar el mapa con el mismo kernel y el mismo inicio mínimo. La VM carece del LK y de los periféricos del OPPO. [Reproducción del ensayo](BUILD.md#ensayo-del-espacio-de-la-imagen-con-slot).
+
 ### Solicitudes que alcanzan los ocho intervalos bajos
 
 El [análisis de las ocho regiones](../evidence/low-owners-2026-12-24.json) usa la captura privada de recovery y coteja las longitudes con la [lectura de SEC](#aislamiento-medido-en-el-cph2205). Los 508 KiB ya verificados en `0x7fa41000` quedan fuera de este cálculo. Ninguna de las seis ubicaciones observadas en el recovery de diciembre se solapaba con los 564 800 KiB pendientes. Para evaluar otras ubicaciones, el análisis solo considera barreras las reservas fijas `no-map`. Un búfer temporal de LK se puede devolver antes de la asignación.

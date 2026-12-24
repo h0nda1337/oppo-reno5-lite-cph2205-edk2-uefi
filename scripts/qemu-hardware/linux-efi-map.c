@@ -137,6 +137,9 @@ static int count_map(char *log, size_t length, struct linux_efi_kib *report)
 #ifdef HAVE_EDGE_REPORT
         UINT64 edge_low = 0, edge_high = 0, edge_acpi = 0, dramc = 0;
         unsigned int dramc_type = 0;
+#ifdef HAVE_SLOT_REPORT
+        UINT64 slot = 0, withheld = 0, guards = 0;
+#endif
 #endif
         UINT64 rank = 0, rank_held = 0, other = 0, flags = 0;
         unsigned int type = 0, descriptors = 0;
@@ -157,6 +160,10 @@ static int count_map(char *log, size_t length, struct linux_efi_kib *report)
             }
 #endif
 #ifdef HAVE_EDGE_REPORT
+#ifdef HAVE_SLOT_REPORT
+            guards += overlap(start, end, OPPO_SLOT_GUARD1_BASE, OPPO_SLOT_GUARD1_END);
+            guards += overlap(start, end, OPPO_SLOT_GUARD2_BASE, OPPO_SLOT_GUARD2_END);
+#endif
             // The physical board must retain the final page as Reserved.
             // AAVMF uses Unusable for exact 4 KiB granularity. Expose the
             // original type so the two reports cannot be interchanged.
@@ -187,6 +194,18 @@ static int count_map(char *log, size_t length, struct linux_efi_kib *report)
 #ifdef HAVE_EDGE_REPORT
             UINT64 lo = overlap(start, end, OPPO_EDGE_LOW_BASE, OPPO_EDGE_LOW_BASE + OPPO_EDGE_LOW_SIZE);
             UINT64 hi = overlap(start, end, OPPO_EDGE_HIGH_BASE, OPPO_DRAMC_RK1_BASE);
+#ifdef HAVE_SLOT_REPORT
+            UINT64 sample = overlap(start, end, OPPO_SLOT_BASE, OPPO_SLOT_END);
+            if (sample) {
+                if (entry.LowBytes)
+                    slot += sample;
+                else if (map[i].Type == EfiUnusableMemory &&
+                         !(map[i].Attribute & (EFI_MEMORY_RUNTIME | EFI_MEMORY_SP | EFI_MEMORY_NV)))
+                    withheld += sample; // Only the negative AAVMF controls.
+                else
+                    goto done;
+            }
+#endif
             if (entry.LowBytes) edge_low += lo;
             if (entry.HighBytes) edge_high += hi;
             // Account for the EFI stub's ACPI reclaim pages if they migrate
@@ -235,6 +254,11 @@ static int count_map(char *log, size_t length, struct linux_efi_kib *report)
 #endif
 #ifdef HAVE_EDGE_REPORT
         if (dramc != EFI_PAGE_SIZE) goto done;
+#ifdef HAVE_SLOT_REPORT
+        if (slot + withheld != OPPO_SLOT_SIZE || (dramc_type == EfiReservedMemoryType && (withheld || guards)))
+            goto done;
+        result.slot = slot >> 10;
+#endif
         result.dramc_type = dramc_type;
         result.edge_low = edge_low >> 10;
         result.edge_high = edge_high >> 10;

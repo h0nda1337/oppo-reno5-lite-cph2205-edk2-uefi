@@ -45,6 +45,8 @@ static void verify(UINT64 start, UINT64 end, UINTN release)
 
 int main(void)
 {
+  verify(0x40880000ULL, 0x42080000ULL, 1);
+  verify(0x42080000ULL, 0x42c80000ULL, 2);
   verify(0xffff6000ULL, 0x100000000ULL, 2);
   verify(0x1bf044000ULL, 0x1bffff000ULL, 1);
   verify(0x1bffff000ULL, 0x1c0000000ULL, 3);
