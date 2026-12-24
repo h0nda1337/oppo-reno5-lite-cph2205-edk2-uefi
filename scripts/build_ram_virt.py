@@ -24,7 +24,7 @@ def replace(path, old, new, count=1):
     path.write_text(src.replace(old, new))
 
 
-def overlay(work, mode):
+def overlay(work, mode, *, traced=False):
     """All substitutions are in a fresh copy. Keep the normal FD and build tree isolated."""
     pkg = work / PACKAGE
     shutil.copytree(ROOT / PACKAGE, pkg)
@@ -91,6 +91,11 @@ def overlay(work, mode):
     with sd.open('a') as target_file:
         target_file.write('\nVOID VirtBootFromFat (EFI_HANDLE Parent, EFI_HANDLE Medium)\n{\n'
                           '  BootFromSd (Parent, Medium);\n}\n')
+    if traced:
+        options = pkg / 'Include/OppoLinuxRamBoot.h'
+        replace(options, 'acpi=force efi=debug maxcpus=1',
+                'acpi=force efi=debug memblock=debug earlycon=pl011,0x09000000 keep_bootcon '
+                'ignore_loglevel maxcpus=1', 7)
     return build
 
 
@@ -114,30 +119,33 @@ def check_virtual_entry(raw):
         raise ValueError('Missing virtual-only SEC entry guard')
 
 
-def build_firmware(mode):
+def build_firmware(mode, *, traced=False):
     if mode not in ('edge', 'slot'):
         raise ValueError('Unknown RAM profile')
-    OUT.mkdir(parents=True, exist_ok=True)
-    if ROOT not in OUT.resolve().parents:
+    directory = OUT / 'traced' if traced else OUT
+    directory.mkdir(parents=True, exist_ok=True)
+    if ROOT not in directory.resolve().parents:
         raise ValueError('Keep the virtual build under the project .build directory')
     env = {k: v for k, v in os.environ.items() if not k.startswith('NATIVE_') or k.endswith('_JOBS')}
     env.update({f'NATIVE_{flag}_LAB': '1' for flag in FEATURES})
     env['NATIVE_LINUX_SLOT_LAB'] = str(int(mode == 'slot'))
     env['EDK2_SOURCE'] = str(Path(env['EDK2_SOURCE']).resolve(strict=True))
-    with tempfile.TemporaryDirectory(dir=OUT, prefix=mode + '-') as temp:
+    with tempfile.TemporaryDirectory(dir=directory, prefix=mode + '-') as temp:
         work = Path(temp)
-        build = overlay(work, mode)
+        build = overlay(work, mode, traced=traced)
         subprocess.run(['bash', str(build)], cwd=work, env=env, check=True)
         folder = work / f'.build/native/sd-linux-{mode}-lab'
         image = folder / 'OPPONATIVE.fd'
         check_virtual_entry(image.read_bytes())
-        dest = OUT / f'{mode}-qemu-only.fd'
+        dest = directory / f'{mode}-qemu-only.fd'
         image.replace(dest)
-        (folder / 'build.log').replace(OUT / f'{mode}-build.log')
+        (folder / 'build.log').replace(directory / f'{mode}-build.log')
         print(f'QEMU only. Never deploy. {dest.name} sha256={hashlib.sha256(dest.read_bytes()).hexdigest()}')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('profile', choices=('edge', 'slot'))
-    build_firmware(parser.parse_args().profile)
+    parser.add_argument('--trace', action='store_true', help='separate QEMU memblock trace via PL011')
+    args = parser.parse_args()
+    build_firmware(args.profile, traced=args.trace)

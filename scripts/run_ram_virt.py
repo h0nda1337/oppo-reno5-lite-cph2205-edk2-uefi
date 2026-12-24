@@ -100,9 +100,27 @@ def decode_pixels(pixels, glyphs):
 
 
 def wait_report(guest, local, profile):
-    path, raw, uart = local / 'qmp', local / 'pixels', local / 'serial'
     font = (ROOT / 'OppoReno5LitePkg/Include/Library/OppoGlyphs.h').read_text()
     glyphs = {tuple(map(int, rows.split(','))): char for char, rows in re.findall(r"\{'(.)',\{([\d,]+)\}\}", font)}
+
+    def decode(data):
+        lines = decode_pixels(data, glyphs)
+        if lines[0].startswith('FAIL '):
+            raise ValueError(lines[0])
+        if lines[-1] == 'RESET IN 60 SECONDS' and '?' not in ''.join(lines):
+            if not lines[0].startswith(f'LINUX {profile.upper()} KIB '):
+                raise ValueError('Wrong Linux diagnostic')
+            return lines
+        return None
+
+    return wait_payload(guest, local, FRAME, PIXELS, decode)
+
+
+def wait_payload(guest, local, address, size, decode):
+    """Poll only the virtual framebuffer and require a real guest reset."""
+    path, raw, uart = local / 'qmp', local / 'pixels', local / 'serial'
+    if not (0x76520000 <= address < address + size <= 0x76520000 + STRIDE * 2400):
+        raise ValueError('Outside simulated display')
     deadline = time.monotonic() + 180
     with socket.socket(socket.AF_UNIX) as sock:
         sock.settimeout(12)
@@ -121,15 +139,11 @@ def wait_report(guest, local, profile):
                 if 'BOOT RETURNED ' in log or 'FAIL ' in log:
                     raise RuntimeError('Virtual EFI replay stopped')
                 if 'BEGIN 5 Success' in log:
-                    result = qmp_command(s, 'pmemsave', val=FRAME, size=PIXELS, filename=str(raw))
+                    result = qmp_command(s, 'pmemsave', val=address, size=size, filename=str(raw))
                     if 'return' not in result:
                         raise RuntimeError('Virtual framebuffer capture failed')
-                    lines = decode_pixels(raw.read_bytes(), glyphs)
-                    if lines[0].startswith('FAIL '):
-                        raise ValueError(lines[0])
-                    if lines[-1] == 'RESET IN 60 SECONDS' and '?' not in ''.join(lines):
-                        if not lines[0].startswith(f'LINUX {profile.upper()} KIB '):
-                            raise ValueError('Wrong Linux diagnostic')
+                    decoded = decode(raw.read_bytes())
+                    if decoded is not None:
                         break
                 time.sleep(1)
             else:
@@ -141,15 +155,25 @@ def wait_report(guest, local, profile):
                 if event.get('event') == 'SHUTDOWN':
                     if event['data'].get('reason') != 'guest-reset':
                         raise RuntimeError('Unexpected shutdown')
-                    return lines
+                    return decoded
             raise RuntimeError('Missing guest reset')
 
 
 def capture(media, profile):
     mode = 'slot' if profile == 'types' else profile
+    return boot_guest(media, mode, reference(profile)[1], lambda g, buf: wait_report(g, buf, profile))
+
+
+def boot_guest(media, mode, expected, reader, *, verbose=False):
+    """Use the approved kernel for this mode and the exact archive of this experiment."""
     if mode not in ('slot', 'edge') or ROOT not in OUT.resolve().parents:
         raise ValueError('Invalid QEMU build or profile')
-    image = OUT / f'{mode}-qemu-only.fd'
+    if expected['LINUX.EFI'] != reference(mode)[1]['LINUX.EFI']:
+        raise ValueError('Unexpected Linux kernel')
+    directory = OUT / 'traced' if verbose else OUT
+    if ROOT not in directory.resolve().parents:
+        raise ValueError('Virtual FD outside build tree')
+    image = directory / f'{mode}-qemu-only.fd'
     with tempfile.TemporaryDirectory(dir=OUT) as tmp, tempfile.TemporaryDirectory(dir='/tmp') as buffers:
         work, local = Path(tmp), Path(buffers)
         subprocess.run([QEMU, '-machine', MACHINE + ',dumpdtb=virt.dtb', *ARGS],
@@ -157,7 +181,7 @@ def capture(media, profile):
         check_machine(lk.parse_fdt((work / 'virt.dtb').read_bytes()))
         fdt = make_handoff(work)
         hashes = make_disk(work, media, mode)
-        if hashes != reference(profile)[1]:
+        if hashes != expected:
             raise ValueError('Use the matching published kernel and initrd builds for this replay')
         hashes['synthetic_fdt'] = digest(fdt)
         firmware = image.read_bytes()
@@ -168,7 +192,7 @@ def capture(media, profile):
                '-serial', f'file:{local}/serial', '-qmp', f'unix:{local}/qmp,server=on,wait=off']
         with subprocess.Popen(cmd, cwd=work) as guest:
             try:
-                lines = wait_report(guest, local, profile)
+                lines = reader(guest, local)
                 if guest.wait(timeout=10) != 0:
                     raise RuntimeError('Nonzero QEMU exit')
             finally:

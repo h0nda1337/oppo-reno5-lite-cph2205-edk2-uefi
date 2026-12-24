@@ -747,6 +747,33 @@ La única repetición de una asignación de código era un bloque de 156 KiB con
 
 **Límites.** Se usaron una máquina `virt` de ocho CPU con `maxcpus=1`, GICv3, temporizadores y ACPI adaptados al emulador, un sustituto del watchdog y un disco virtual de solo lectura. No se activaron MSDC, PMIC, módem ni coprocesadores del teléfono. La coincidencia de las dos pantallas valida esta comparación de RAM. El desglose de TYPES, las traducciones y las cinco muestras de DXE siguen pendientes de medición física. Se conserva la reserva de 409 600 KiB de SSMR, las 16 reservas fijas y los huecos del plan.
 
+
+### Contabilidad de Linux por página en QEMU
+
+**24 de diciembre de 2026, solo simulación.** Se comparó el mapa que recibió el kernel con los registros de `memblock` y las banderas de las páginas en el mismo arranque. Los controles de [EDGE y SLOT](#repetición-de-edge-y-slot-con-edk2-en-qemu) conservan las medidas de las fotos. El nuevo inicio mínimo es exclusivo de QEMU. El detalle de esta tabla aún requiere verificación en la placa. [Resultados agregados](../evidence/linux-ram-pages-2026-12-24.json) y [procedimiento](BUILD.md#contabilidad-de-linux-por-página-en-qemu).
+
+| Diferencia de EFI general a `MemTotal`, en KiB | EDGE | SLOT |
+| --- | ---: | ---: |
+| Búfer SWIOTLB | 65 536 | 65 536 |
+| Código y datos de la imagen del kernel según `/proc/iomem` | 34 752 | 34 752 |
+| Metadatos de las páginas, `memmap_alloc` | 79 872 | 79 872 |
+| Tablas de páginas tempranas | 8 164 | 8 236 |
+| Tablas hash del sistema | 6 144 | 6 144 |
+| Primer bloque para las ocho CPU | 1 088 | 1 088 |
+| Metadatos de SWIOTLB en páginas enteras | 768 | 768 |
+| Reservas pequeñas y páginas compartidas | 172 | 172 |
+| Última página parcial del `initrd` | 4 | 4 |
+| **Total retenido dentro de EFI general** | **196 500** | **196 572** |
+
+**Por qué se ganaron 35,93 MiB.** Las 9 216 páginas de los 36 MiB añadidos quedaron bajo la gestión de Linux. Fuera del tramo se incorporaron 8 KiB y se retuvieron 80 KiB que en el control eran administrables. Al repetir ambos arranques con `memblock=debug`, la traza registró 18 asignaciones adicionales de 4 KiB de [`early_pgtable_alloc`](https://github.com/torvalds/linux/blob/v6.12/arch/arm64/mm/mmu.c#L102-L116). Coinciden con 18 ventanas más de 2 MiB. La cantidad de secciones de 128 MiB con páginas presentes siguió en 39, con 2 MiB por sección en la [reserva de estructuras de página](https://github.com/torvalds/linux/blob/v6.12/mm/sparse.c#L469-L502). La suma de las otras categorías se mantuvo constante.
+
+**Qué ocupan los 8 KiB altos.** El registro `efi=debug` identifica el búfer del mapa de EFI dentro de las dos páginas nuevas de tipo `EfiACPIReclaimMemory`. En SLOT, 102 descriptores de 48 bytes sumaron 4 896 bytes. Se cotejaron las páginas que cubre ese búfer y la página distinta del RSDP instalada antes de cargar Linux. [Linux conserva las páginas recuperables de ACPI en este arranque](https://github.com/torvalds/linux/blob/v6.12/drivers/firmware/efi/efi-init.c#L187-L194). Ya estaban fuera de EFI general y no se vuelven a descontar en la tabla.
+
+**Cómo se concilian los totales de SLOT.** De los 4 360 368 KiB presentes, Linux marcó 139 532 KiB como `NOMAP`, que incluyen 137 420 KiB fijos y 2 112 KiB de runtime. En las zonas restantes, 4 220 836 KiB, las páginas reservadas sumaron 196 584 KiB, incluidos los 12 KiB de ACPI. El resto coincide con `MemTotal`, 4 024 252 KiB. Los 65 536 KiB de CMA seguían en la lista de reservas de `memblock`, pero formaban parte del total gestionado. También se encontraron 10 064 KiB con la marca de reserva fuera de la memoria presente. Se excluyeron antes de calcular los totales. La marca por sí sola no identifica RAM utilizable.
+
+**Controles.** El verificador cotejó las asignaciones y liberaciones con [`memblock`](https://docs.kernel.org/6.12/core-api/boot-time-mm.html) antes de redondear. Se contó una sola vez la doble reserva del mapa EFI. El informe distingue los eventos con llamada identificada, dos peticiones sin etiqueta inmediata y un intervalo ya existente en el primer volcado. Cuando varias reservas comparten página se cuentan juntas. La marca interna [`KPF_RESERVED`](https://github.com/torvalds/linux/blob/v6.12/include/linux/kernel-page-flags.h#L10) se verificó en las cabeceras de la versión ensayada. No se presupone estable en otros kernels.
+
+**Control de alineación.** Un arranque de control conservó exactamente el archivo CPIO y completó con ceros la última página comprimida. La [liberación del inicio mínimo](https://github.com/torvalds/linux/blob/v6.12/init/initramfs.c#L592-L602) retiró el intervalo redondeado de `memblock`. [El recuento de páginas liberadas](https://github.com/torvalds/linux/blob/v6.12/mm/page_alloc.c#L5448-L5455) solo incluyó páginas completas. `MemTotal` subió 4 KiB. Es una variación entre dos archivos de la simulación. Se conserva el valor físico original.
 ### Dos búferes devueltos por LK
 
 Los [dos arranques de recovery con el kernel original](../evidence/lk-buffers-2026-12-24.json) identifican el espacio de trabajo de 128 MiB y el del ramdisk de 64 MiB. Solo la primera captura se asocia con el registro de LK. En dos secuencias completas que podrían estar repetidas, LK asignó los dos búferes antes de descomprimir el kernel y los devolvió antes de la comprobación final. El destino de la imagen de Linux y el del ramdisk coinciden con el registro de entrega.

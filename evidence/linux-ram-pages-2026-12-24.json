@@ -1,0 +1,241 @@
+{
+  "scope": "Synthetic QEMU guests only. Metadata, no physical RAM content. Observer archive differs from the phone measurements.",
+  "qemu": "QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)",
+  "page_bytes": 4096,
+  "runs": [
+    {
+      "profile": "EDGE",
+      "shutdown": "guest-reset",
+      "initrd_bytes": 294947,
+      "sha256": {
+        "LINUX.EFI": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+        "INITRD.GZ": "a0821aa3d08a2829d6957b64c214ea94436f01aa08b41ced2d2702926fc98850",
+        "synthetic_fdt": "6b541d2ec82fb2288fa1bf60fc4f30d6eb8bc566968404105f518f8238f89b86",
+        "qemu_only_fd": "4ec58048d31f9eb76d9ffe8345e8230153c752752c31645e8b19110aaf5a5e4d"
+      },
+      "efi": {
+        "descriptors": 101,
+        "map_bytes": 4848,
+        "map_pages_kib": 8,
+        "general_kib": 4183960,
+        "low_kib": 1449960,
+        "high_kib": 2734000,
+        "runtime_kib": 2112,
+        "tables_kib": 4
+      },
+      "linux": {
+        "present_kib": 4323504,
+        "boot_reserved_kib": 339468,
+        "cma_kib": 65536,
+        "initrd_freed_kib": 288,
+        "init_freed_kib": 3136,
+        "memtotal_kib": 3987460
+      },
+      "pages": {
+        "normal_kib": 4183972,
+        "nomap_kib": 139532,
+        "reserved_pages_kib": 262044,
+        "cma_managed_kib": 65536,
+        "reserved_normal_kib": 196512,
+        "managed_kib": 3987460,
+        "reserved_outside_present_kib": 10064,
+        "nopage_kib": 1957888,
+        "regions_128mib": 39,
+        "normal_windows_2mib": 2048
+      },
+      "efi_minus_memtotal": {
+        "swiotlb_kib": 65536,
+        "kernel_code_kib": 29888,
+        "kernel_data_kib": 4864,
+        "partial_page_kib": 4,
+        "other_reserved_kib": 96208,
+        "total_kib": 196500
+      }
+    },
+    {
+      "profile": "SLOT",
+      "shutdown": "guest-reset",
+      "initrd_bytes": 294947,
+      "sha256": {
+        "LINUX.EFI": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+        "INITRD.GZ": "a0821aa3d08a2829d6957b64c214ea94436f01aa08b41ced2d2702926fc98850",
+        "synthetic_fdt": "6b541d2ec82fb2288fa1bf60fc4f30d6eb8bc566968404105f518f8238f89b86",
+        "qemu_only_fd": "5704e96832396d112136724e6f348a35e59ef95513f8b94287b658623338e3d5"
+      },
+      "efi": {
+        "descriptors": 102,
+        "map_bytes": 4896,
+        "map_pages_kib": 8,
+        "general_kib": 4220824,
+        "low_kib": 1486824,
+        "high_kib": 2734000,
+        "runtime_kib": 2112,
+        "tables_kib": 4
+      },
+      "linux": {
+        "present_kib": 4360368,
+        "boot_reserved_kib": 339540,
+        "cma_kib": 65536,
+        "initrd_freed_kib": 288,
+        "init_freed_kib": 3136,
+        "memtotal_kib": 4024252
+      },
+      "pages": {
+        "normal_kib": 4220836,
+        "nomap_kib": 139532,
+        "reserved_pages_kib": 262116,
+        "cma_managed_kib": 65536,
+        "reserved_normal_kib": 196584,
+        "managed_kib": 4024252,
+        "reserved_outside_present_kib": 10064,
+        "nopage_kib": 1921024,
+        "regions_128mib": 39,
+        "normal_windows_2mib": 2066
+      },
+      "efi_minus_memtotal": {
+        "swiotlb_kib": 65536,
+        "kernel_code_kib": 29888,
+        "kernel_data_kib": 4864,
+        "partial_page_kib": 4,
+        "other_reserved_kib": 96280,
+        "total_kib": 196572
+      }
+    },
+    {
+      "profile": "PADDED",
+      "shutdown": "guest-reset",
+      "initrd_bytes": 299008,
+      "sha256": {
+        "LINUX.EFI": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+        "INITRD.GZ": "5b8e037a76f4809e7b475c135d4f5e70e9ab559ba6c2a6f5cdd11175c3bf8c34",
+        "synthetic_fdt": "6b541d2ec82fb2288fa1bf60fc4f30d6eb8bc566968404105f518f8238f89b86",
+        "qemu_only_fd": "5704e96832396d112136724e6f348a35e59ef95513f8b94287b658623338e3d5"
+      },
+      "efi": {
+        "descriptors": 102,
+        "map_bytes": 4896,
+        "map_pages_kib": 8,
+        "general_kib": 4220824,
+        "low_kib": 1486824,
+        "high_kib": 2734000,
+        "runtime_kib": 2112,
+        "tables_kib": 4
+      },
+      "linux": {
+        "present_kib": 4360368,
+        "boot_reserved_kib": 339540,
+        "cma_kib": 65536,
+        "initrd_freed_kib": 292,
+        "init_freed_kib": 3136,
+        "memtotal_kib": 4024256
+      },
+      "pages": {
+        "normal_kib": 4220836,
+        "nomap_kib": 139532,
+        "reserved_pages_kib": 262116,
+        "cma_managed_kib": 65536,
+        "reserved_normal_kib": 196580,
+        "managed_kib": 4024256,
+        "reserved_outside_present_kib": 10064,
+        "nopage_kib": 1921024,
+        "regions_128mib": 39,
+        "normal_windows_2mib": 2066
+      },
+      "efi_minus_memtotal": {
+        "swiotlb_kib": 65536,
+        "kernel_code_kib": 29888,
+        "kernel_data_kib": 4864,
+        "partial_page_kib": 0,
+        "other_reserved_kib": 96280,
+        "total_kib": 196568
+      }
+    }
+  ],
+  "controls": {
+    "new_managed_in_slot_kib": 36864,
+    "other_new_managed_kib": 8,
+    "formerly_managed_now_reserved_kib": 80,
+    "net_cost_kib": 72,
+    "net_gain_kib": 36792,
+    "new_windows_2mib": 18,
+    "aligned_archive_gain_kib": 4
+  },
+  "trace": {
+    "edge": {
+      "shutdown": "guest-reset",
+      "sha256": {
+        "LINUX.EFI": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+        "INITRD.GZ": "a0821aa3d08a2829d6957b64c214ea94436f01aa08b41ced2d2702926fc98850",
+        "synthetic_fdt": "6b541d2ec82fb2288fa1bf60fc4f30d6eb8bc566968404105f518f8238f89b86",
+        "qemu_only_fd": "e5572740f7d83df9ae3910984876f45f0d165d5d7e1c52ab57ade4b16809d8cd"
+      },
+      "reserve_events": 2081,
+      "paired_requests": 2072,
+      "no_request_label": 2,
+      "free_events": 12,
+      "zero_size_frees": 8,
+      "repeated_map_claims": 1,
+      "initial_unlabelled_bytes": 613,
+      "debugfs_reserved_bytes": 268326393,
+      "byte_difference": 0,
+      "page_totals_kib": {
+        "sparse_memmap": 79872,
+        "early_page_tables": 8164,
+        "system_hashes": 6144,
+        "per_cpu": 1088,
+        "swiotlb_metadata": 768
+      },
+      "small_and_shared_kib": {
+        "__earlyonly_bootmem_alloc": 8,
+        "alloc_bootmem_cpumask_var + efi_config_parse_tables + pcpu_alloc_first_chunk + pcpu_setup_first_chunk + sparse_init_nid + start_kernel": 4,
+        "efi_memattr_init": 4,
+        "initial + pcpu_alloc_first_chunk + swiotlb_init_remap": 4,
+        "memblock_alloc_range_nid": 12,
+        "memblock_alloc_range_nid + sparse_init": 4,
+        "setup_arch": 4,
+        "sparse_index_alloc": 4,
+        "sparse_index_alloc + sparse_init": 4,
+        "sparse_init": 124
+      }
+    },
+    "slot": {
+      "shutdown": "guest-reset",
+      "sha256": {
+        "LINUX.EFI": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+        "INITRD.GZ": "a0821aa3d08a2829d6957b64c214ea94436f01aa08b41ced2d2702926fc98850",
+        "synthetic_fdt": "6b541d2ec82fb2288fa1bf60fc4f30d6eb8bc566968404105f518f8238f89b86",
+        "qemu_only_fd": "c852aabfb953e7ebf26012a34b4b8ff625e6cd16f550162212c2542881d82caa"
+      },
+      "reserve_events": 2099,
+      "paired_requests": 2090,
+      "no_request_label": 2,
+      "free_events": 12,
+      "zero_size_frees": 8,
+      "repeated_map_claims": 1,
+      "initial_unlabelled_bytes": 613,
+      "debugfs_reserved_bytes": 268400121,
+      "byte_difference": 0,
+      "page_totals_kib": {
+        "sparse_memmap": 79872,
+        "early_page_tables": 8236,
+        "system_hashes": 6144,
+        "per_cpu": 1088,
+        "swiotlb_metadata": 768
+      },
+      "small_and_shared_kib": {
+        "__earlyonly_bootmem_alloc": 8,
+        "alloc_bootmem_cpumask_var + efi_config_parse_tables + pcpu_alloc_first_chunk + pcpu_setup_first_chunk + sparse_init_nid + start_kernel": 4,
+        "efi_memattr_init": 4,
+        "initial + pcpu_alloc_first_chunk + swiotlb_init_remap": 4,
+        "memblock_alloc_range_nid": 12,
+        "memblock_alloc_range_nid + sparse_init": 4,
+        "setup_arch": 4,
+        "sparse_index_alloc": 4,
+        "sparse_index_alloc + sparse_init": 4,
+        "sparse_init": 124
+      }
+    },
+    "extra_table_pages": 18,
+    "extra_table_kib": 72
+  }
+}

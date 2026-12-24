@@ -645,6 +645,21 @@ python3 scripts/run_ram_virt.py --edge "$media/edge" --slot "$media/slot" \
 
 El [verificador de intervalos](../scripts/ram_virt_checks.py) analiza las trazas temporales de la UART virtual. Compara también el total entregado a Linux con la última medición de DXE. Las pruebas unitarias incluyen registros repetidos y ausentes, una página fuera de los bancos, cambios de atributos, liberación prematura o incompleta y una alteración compensada de los contadores de Linux. El lector conserva la separación entre los resultados emulados y las [mediciones del teléfono](HARDWARE_VALIDATION.md#espacio-de-la-imagen-medido-en-el-cph2205).
 
+
+## Contabilidad de Linux por página en QEMU
+
+Requiere los dos FD de [la repetición de EDGE y SLOT](#repetición-de-edge-y-slot-con-edk2-en-qemu), la misma variable `IMAGE` y su entorno. Los tres arranques normales miden EDGE, SLOT y SLOT con el archivo de inicio completado con ceros hasta la siguiente página. Con `--trace`, otros dos arranques cotejan las mediciones con los avisos de `memblock` en la consola PL011 de QEMU. La traza se obtiene desde el principio del arranque. Aumentar el búfer del kernel modificaría el recuento.
+
+```bash
+python3 scripts/build_ram_virt.py --trace edge
+python3 scripts/build_ram_virt.py --trace slot
+python3 -B -m unittest discover -s scripts -p 'test_ram_pages.py'
+python3 -B scripts/run_ram_pages.py --trace "$IMAGE" > .build/ram-virt/pages.json
+```
+
+El [inicio mínimo para QEMU](../scripts/qemu-hardware/virt-pages.c) se compila en un directorio temporal. Exige el kernel ARM64 indicado, páginas de 4 KiB y una MADT con ocho CPU y el distribuidor GIC de la máquina virtual. Consulta los metadatos de las páginas, sin leer su contenido. El proceso envía el informe al framebuffer virtual. El lector espera el reinicio generado por el invitado y conserva solo las cifras agregadas. No se crea una imagen de recovery. Los FD y el inicio mínimo de este ensayo son exclusivos de la máquina virtual.
+
+El [analizador por página](../scripts/ram_page_accounting.py) exige los intervalos de EFI, `memblock`, las banderas de los 1 572 864 marcos y el total de Linux en el mismo arranque. El [verificador de asignaciones](../scripts/ram_virt_memblock.py) reconstruye la lista en bytes antes de redondear a páginas. Compara los mismos intervalos con el control sin traza y rechaza una reserva sin correspondencia, una liberación fuera de rango o un cambio de mapa. Los tamaños de las dos imágenes de inicio de QEMU pueden diferir de las que dieron las [fotos del equipo](HARDWARE_VALIDATION.md#espacio-de-la-imagen-medido-en-el-cph2205). Se comparan `MemTotal`, las páginas presentes y la memoria general de EFI. [Resultados y límites](HARDWARE_VALIDATION.md#contabilidad-de-linux-por-página-en-qemu)
 ## Ensayo de 30 tramos con aislamiento
 
 Se necesitan el árbol EDK2 indicado para RANK, el mismo `KERNEL` con stub EFI, GCC AArch64, Clang, las herramientas de AAVMF y QEMU, `pyelftools` y `dump.erofs` con soporte de `--cat`. En PC, `BACKUPS` contiene las imágenes originales, `CAPTURE` corresponde al recovery con traza completa y `VENDOR` es el archivo `vendor.img` de F.72. El [informe de referencia](../evidence/connectivity-modules-2026-12-15.json) contiene sólo metadatos agregados.
