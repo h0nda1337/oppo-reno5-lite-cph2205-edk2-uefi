@@ -942,6 +942,25 @@ En la franja alta de 96 MiB, el código del kernel ocupó 29 888 KiB, los datos 
 
 Los 500 KiB gestionados en los dos extremos quedaron fuera de la asignación del proceso. El efecto neto de EDGE se mide comparando arranques completos, pues al añadir una región pueden trasladarse reservas que antes ocupaban otras páginas. La prueba con datos de proceso comprueba únicamente las direcciones que eligió Linux en cada simulación. Al cabo de diez segundos de la liberación, la diferencia entre las listas libres iniciales y finales fue de 4 KiB en cada arranque. Estos resultados no establecen qué páginas puede usar el teléfono ni demuestran aislamiento de DMA.
 
+### Reutilización de memoria tras la salida de EFI
+
+En [cuatro arranques virtuales](../evidence/ram-reuse-2026-12-24.json) de AUDIT v2, Linux gestiona 1 421 288 KiB por debajo de 4 GiB y 2 602 964 KiB por encima. La suma da los 4 024 252 KiB de `MemTotal`. Para comprobar de dónde vienen, cada ejecución cruza el mapa de la MMU de DXE, la última entrega de EFI, la traza de datos de la CPU y los números de página que usa un proceso de 3,5 GiB. Se repite en EL1 y EL2 con y sin la traza detallada de `memblock`. Coinciden los 98 descriptores entregados al kernel y los que Linux imprime durante cada arranque.
+
+| Tipo al salir de EFI | Total en KiB | Gestionados por Linux en KiB |
+| --- | ---: | ---: |
+| Código del cargador | 75 840 | 3 136 |
+| Datos del cargador | 67 972 | 65 864 |
+| Código de servicios de arranque | 8 988 | 8 988 |
+| Datos de servicios de arranque | 7 100 | 4 064 |
+| Convencional | 4 060 924 | 3 942 200 |
+| Suma | 4 220 824 | 4 024 252 |
+
+La primera imagen PE de 37 952 KiB acaba íntegramente dentro de los 79 872 KiB que `memmap_alloc` destina al inventario de páginas. De la copia reubicada de 37 888 KiB quedan 29 888 KiB de código y 4 864 KiB de datos. El kernel devuelve los 3 136 KiB de inicialización. La antigua capacidad del árbol de 2 MiB aparece en las tablas de páginas tempranas (2 044 KiB) y en una página compartida por reservas. Contar de nuevo el tamaño de los archivos como un gasto adicional duplicaría esas páginas.
+
+Linux recupera las 25 páginas de las tablas de traducción de DXE. En los cuatro ensayos el proceso reutiliza las 22 inferiores, los 64 MiB del disco FAT virtual y los 36 MiB de SLOT. En cada ejecución toca páginas correspondientes a 46 descriptores. La asignación concreta depende del estado del kernel. Los datos de un subintervalo ya están incluidos en la fila del tipo de EFI que lo contiene.
+
+Desde `primary_entry` el observador de datos de TCG no registró accesos a los 2 032 280 KiB excluidos, incluidos SSMR y los registros de diagnóstico. La pantalla se controla por separado. La prueba omite las lecturas de instrucciones, los recorridos de tablas del procesador y el DMA. Describe reutilización en QEMU con un procesador Linux activo. La ganancia física atribuida a esta prueba es cero. [Reproducción](BUILD.md#reutilización-de-memoria-tras-la-salida-de-efi)
+
 ### Presupuesto de RAM con Linux directo
 
 **24 de diciembre de 2026, simulación en QEMU.** Para medir cuánto cuesta cada geometría, Linux arrancó directamente con un árbol de dispositivo de `virt`, ocho CPU descritas y una en línea. Se mantuvieron las ventanas sin mapeo, las regiones runtime observadas en el ensayo virtual y un coste de 12 KiB para las tablas y el mapa de EFI. Para poder repetir las cinco configuraciones, se situaron esos 12 KiB en páginas comunes a las cinco. Aquí no se ejecutaron LK, EDK2 ni el cargador EFI. [Informe agregado](../evidence/ram-budget-model-2026-12-24.json) · [Reproducción](BUILD.md#presupuesto-de-ram-con-linux-directo)

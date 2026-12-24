@@ -31,6 +31,13 @@ static struct qemu_plugin_register *handles[NREG];
 static uint64_t system_table, get_map, exit_boot, return_pc, service, args[5];
 static uint64_t map, map_bytes;
 static unsigned calls, entered, exited, kernel;
+// In the reuse fixture also observe every translated block from the start,
+// gating the actual RAM sampling on entry to the kernel. The separate word
+// observer checks the addresses and values of the workload itself.
+static int reuse;
+#define PFNS ((LIMIT - FIRST) >> 12)
+static uint8_t access_mask[PFNS];
+static uint64_t events[2], devices[2];
 
 static void registers(qemu_plugin_id_t id, unsigned cpu)
 {
@@ -121,7 +128,15 @@ static void observe(unsigned cpu, qemu_plugin_meminfo_t info, uint64_t va, void 
         errors++;
         return;
     }
-    if (qemu_plugin_hwaddr_is_io(hw)) return;
+    bool store = qemu_plugin_mem_is_store(info);
+    if (qemu_plugin_hwaddr_is_io(hw)) {
+        if (reuse) {
+            uint64_t pa = qemu_plugin_hwaddr_phys_addr(hw);
+            if (pa >= FIRST && pa < LIMIT) errors++;
+            devices[store]++;
+        }
+        return;
+    }
     unsigned shift = qemu_plugin_mem_size_shift(info);
     if (shift > 4) {
         errors++;
@@ -129,10 +144,20 @@ static void observe(unsigned cpu, qemu_plugin_meminfo_t info, uint64_t va, void 
     }
     uint64_t pa = qemu_plugin_hwaddr_phys_addr(hw);
     uint64_t end = pa + (1u << shift);
+    if (reuse) {
+        if (pa < FIRST || pa >= LIMIT || end > LIMIT) {
+            errors++;
+            return;
+        }
+        events[store]++;
+        // Inclusive first and last page of an access of at most 16 bytes.
+        uint8_t bit = 1u << store;
+        access_mask[(pa - FIRST) >> 12] |= bit;
+        access_mask[(end - FIRST - 1) >> 12] |= bit;
+    }
     for (unsigned i = 0; i < G_N_ELEMENTS(ranges); i++) {
         struct region *r = &ranges[i];
         if (pa >= r->pa + r->size || end <= r->pa) continue;
-        bool store = qemu_plugin_mem_is_store(info);
         for (uint64_t p = MAX(pa, r->pa); p < MIN(end, r->pa + r->size); p++) {
             uint8_t *v = &r->bytes[p - r->pa];
             *v |= store ? 2 : (*v & 2) ? 1 : 5;
@@ -264,7 +289,7 @@ static void translate(qemu_plugin_id_t id, struct qemu_plugin_tb *tb)
 {
     (void)id;
     uint64_t pc = qemu_plugin_tb_vaddr(tb);
-    if (exited) {
+    if (exited || reuse) {
         for (size_t i = 0; i < qemu_plugin_tb_n_insns(tb); i++) {
             qemu_plugin_register_vcpu_mem_cb(qemu_plugin_tb_get_insn(tb, i), observe,
                                             QEMU_PLUGIN_CB_NO_REGS, QEMU_PLUGIN_MEM_RW, NULL);
@@ -285,6 +310,19 @@ static void finish(qemu_plugin_id_t id, void *data)
         for (size_t k = 0; k < r->size && k < TABLE_MAX; k++) fputc('0' + r->bytes[k], out);
         fputc('\n', out);
     }
+    if (reuse) {
+        FILE *log = fopen("access.tsv", "wx");
+        if (log) {
+            fprintf(log, "data %"PRIu64" %"PRIu64" %"PRIu64" %"PRIu64"\n",
+                    events[0], events[1], devices[0], devices[1]);
+            for (unsigned i = 0, j; i < PFNS; i = j) {
+                for (j = i + 1; j < PFNS && access_mask[i] == access_mask[j]; j++) {}
+                fprintf(log, "%x %u\n", j, (unsigned)access_mask[i]);
+            }
+            fputs("end\n", log);
+            if (fclose(log)) errors++;
+        } else errors++;
+    }
     fprintf(out, "done %u %u %u %u %u\n", entered, calls, exited, kernel, errors);
     fclose(out);
     close(fd);
@@ -294,13 +332,15 @@ static void finish(qemu_plugin_id_t id, void *data)
 QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t id, const qemu_info_t *info, int argc, char **argv)
 {
     if (!info->system_emulation || strcmp(info->target_name, "aarch64") || info->version.cur != QEMU_PLUGIN_VERSION ||
-        info->system.smp_vcpus != 8 || argc != 1 || strcmp(argv[0], "fixture=exit") ||
+        info->system.smp_vcpus != 8 || argc != 1 ||
         G_BYTE_ORDER != G_LITTLE_ENDIAN) return -1;
+    reuse = !strcmp(argv[0], "fixture=reuse");
+    if (!reuse && strcmp(argv[0], "fixture=exit")) return -1;
     fd = open("virt.ram", O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
     struct stat s;
     if (fd < 0 || fstat(fd, &s) || !S_ISREG(s.st_mode) || s.st_size != (off_t)(LIMIT - FIRST) ||
         s.st_uid != geteuid() || (s.st_mode & 077) || s.st_nlink != 1) return -1;
-    out = fopen("maps.tsv", "wx");
+    out = fopen(reuse ? "exit.tsv" : "maps.tsv", "wx");
     if (!out) return -1;
     tmp = g_byte_array_new();
     qemu_plugin_register_vcpu_init_cb(id, registers);

@@ -162,7 +162,7 @@ def reconcile(regs, frames, leaves, rows, post_sweep, shape):
     return result
 
 
-def analyze(report, uart, level):
+def inspect(report, uart, level):
     rv.check_trace(uart, 'slot')
     _, stages = rv.decode(uart)
     shape = rv.Geometry('slot')
@@ -177,4 +177,8 @@ def analyze(report, uart, level):
             initial = values
         require(values == initial, 'Translation accounting drift')
     return dict(el=level, snapshots=len(records_in), cpu_stores=stores, cpu_table_stores=0,
-                **decoded, **values), leaves
+                **decoded, **values), leaves, tuple(sorted(first_frames))
+
+
+def analyze(report, uart, level):
+    return inspect(report, uart, level)[:2]

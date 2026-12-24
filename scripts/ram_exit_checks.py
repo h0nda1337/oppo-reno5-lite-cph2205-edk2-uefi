@@ -11,7 +11,8 @@ SMALL = (1 << 63) | 5
 
 
 class Trace:
-    def __init__(self, text):
+    def __init__(self, text, archive_size=345594):
+        self.archive_size = archive_size
         require(0 < len(text) < (1 << 20) and text.endswith('\n'), 'Invalid handoff trace')
         self.rows = iter(text.splitlines())
 
@@ -40,7 +41,7 @@ class Trace:
         state = {name: self.block(name) for name in keys}
         if pos:
             m = re.fullmatch(r'([a-f0-9]{1,16}) ([a-f0-9]{1,16}) ([0-9]{1,7}) ([a-f0-9]{64})', self.line('archive'))
-            require(m and m[4] == archive and int(m[3]) == 345594, 'Guest archive changed')
+            require(m and m[4] == archive and int(m[3]) == self.archive_size, 'Guest archive changed')
             state['initrd'] = (int(m[1], 16), int(m[2], 16), int(m[3]))
         return state
 
@@ -92,11 +93,11 @@ def consumption(t, rows):
                 writes_to_observed_objects=0)
 
 
-def analyze(text, uart, level, ref, header):
+def read_handoff(text, uart, level, ref, header, *, archive_size=345594):
     require(level in (1, 2) and rv.check_trace(uart, 'slot') == ref['trace'], 'Unexpected pre-start checkpoints')
     _, stages = rv.decode(uart)
     start = stages[5]
-    t = Trace(text)
+    t = Trace(text, archive_size)
     stub, el, ctl, handle, st = t.numbers('stub', 'xdxxx')
     require(el == level and ctl & 0x1005 == 0x1005, 'Unexpected EFI entry')
     e.within(start, 4, handle, 8)
@@ -137,8 +138,13 @@ def analyze(text, uart, level, ref, header):
     copies = e.check_image(header, start, rows, stub, pc)
     mat = e.check_mat(kernel['mat'][1], kernel['rs'][1], rows)
     read = consumption(t, rows)
-    return dict(el=level, sizing_bytes=required, capacities=[first_capacity, cap],
-                successful_map_bytes=[len(first)-40, len(raw)-40], last_key_matched=True, exit_status=0,
-                accepted_map_sha256=sha256(accepted[1][40:]).hexdigest(),
-                stable_through_primary=True, identity_virtual_fields=7, matched_archive_bytes=before['initrd'][2],
-                linux_fdt_bytes=len(data), mat=mat, after_primary=read, **copies, **summary)
+    result = dict(el=level, sizing_bytes=required, capacities=[first_capacity, cap],
+                  successful_map_bytes=[len(first)-40, len(raw)-40], last_key_matched=True, exit_status=0,
+                  accepted_map_sha256=sha256(accepted[1][40:]).hexdigest(),
+                  stable_through_primary=True, identity_virtual_fields=7, matched_archive_bytes=before['initrd'][2],
+                  linux_fdt_bytes=len(data), mat=mat, after_primary=read, **copies, **summary)
+    return result, dict(rows=rows, map_address=block + 40, fdt=fdt, archive=before['initrd'][1:])
+
+
+def analyze(text, uart, level, ref, header):
+    return read_handoff(text, uart, level, ref, header)[0]

@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: BSD-2-Clause
 """Check the unmodified virtual AUDIT firmware at EL1 and EL2 on diskless QEMU."""
 import argparse
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -38,8 +39,9 @@ def loaders(level):
                             '-device', 'loader,addr=0x40060000,cpu-num=0']
 
 
-def capture(work, args, level, ref, mode):
-    require(mode in ('tables', 'exit'), 'Unknown guest observer')
+@contextmanager
+def launch(work, args, level, mode):
+    require(mode in ('tables', 'exit', 'reuse'), 'Unknown guest observer')
     # Only the disposable guest RAM and short-lived observations use tmpfs.
     # Avoid reading arbitrary guest VAs through a translation we are testing.
     with tempfile.TemporaryDirectory(dir='/dev/shm', prefix='ram-tables-') as tmp:
@@ -48,19 +50,30 @@ def capture(work, args, level, ref, mode):
         with (local / 'virt.ram').open('xb') as ram:
             os.fchmod(ram.fileno(), 0o600)
             ram.truncate(RAM)
-        for name in ('observer.so', 'handoff.dtb', 'virtual.fd', 'linux.fat', 'el1.bin'):
+        plugins = ['-plugin', f'./observer.so,fixture={mode}']
+        extra = ()
+        if mode == 'reuse':
+            extra = ('table.so', 'load.so')
+            plugins.extend(['-plugin', './table.so,fixture=tables', '-plugin', './load.so,fixture=load'])
+        for name in ('observer.so', 'handoff.dtb', 'virtual.fd', 'linux.fat', 'el1.bin', *extra):
             (local / name).symlink_to(work / name)
         cmd = [v.QEMU, '-machine', v.MACHINE + ',memory-backend=ram',
                '-object', 'memory-backend-file,id=ram,size=6144M,mem-path=virt.ram,share=on',
                *args, '-kernel', 'virtual.fd', *loaders(level), '-serial', f'file:{local}/serial',
-               '-qmp', f'unix:{local}/qmp,server=on,wait=off', '-plugin', f'./observer.so,fixture={mode}']
+               '-qmp', f'unix:{local}/qmp,server=on,wait=off', *plugins]
         with subprocess.Popen(cmd, cwd=local) as guest:
             try:
-                screen = v.wait_report(guest, local, 'audit')
-                require(guest.wait(timeout=10) == 0, 'Nonzero QEMU exit')
+                yield guest, local
             finally:
                 if guest.poll() is None:
                     guest.kill()
+
+
+def capture(work, args, level, ref, mode):
+    require(mode in ('tables', 'exit'), 'Expected the AUDIT screen')
+    with launch(work, args, level, mode) as (guest, local):
+        screen = v.wait_report(guest, local, 'audit')
+        require(guest.wait(timeout=10) == 0, 'Nonzero QEMU exit')
         raw = (local / 'serial').read_bytes()
         uart = raw.decode('ascii').splitlines()
         linux, trace = w.audit.cross_check(screen, uart)

@@ -1,0 +1,1483 @@
+{
+  "scope": "Four QEMU AUDIT guests. One Linux CPU, simulated RAM, no phone or DMA.",
+  "window": "Data events after primary_entry, excluding instruction fetches and page table walks.",
+  "limits": "Page totals reflect observed TCG events. Reuse by a process is allocator dependent.",
+  "qemu": "QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)",
+  "inputs": {
+    "LINUX.EFI": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+    "INITRD.GZ": "87afde9eee2ce8d9c621ffd103db0635b975beae4aab6ec8f647611206a4dd65",
+    "synthetic_fdt": "6b541d2ec82fb2288fa1bf60fc4f30d6eb8bc566968404105f518f8238f89b86",
+    "qemu_only_fd": "4421afda75cf733d9921b9025dda4f04b2d4f42309e36bcb1ea5675aafc62084"
+  },
+  "traced_fd_sha256": "094e423994a867c89eb74e5fade7ddafa20f3b4ff8372ac9935d9c7907310d24",
+  "entry_el1_sha256": "356a463d4e18ad52c521b8c9ca353542c5d137b486e860155ac50e537c4699c1",
+  "plugin_header_sha256": "ceca12f3ba448340b38223617b1c66d7b92e0e0d78687d1e108c42287542836e",
+  "plugins": {
+    "ram-table-watch.c": "10de5e59bd8b34143ce7e83dd0439100b9faee051e70f3b34522651f9db7a1be",
+    "ram-load-watch.c": "ed08a56ea81f9660fccd47b7430732936fd701086dd03b44b6088a1d720ab8a9",
+    "ram-exit-watch.c": "f5f67e48fd18fc03382afaae8ecda6ae9f93b3afbe1311f169dad8a77f658ee6"
+  },
+  "common": {
+    "accepted_map_sha256": "8e90b9f7c91a7ba6f81198b86d424769015f2e4302dd2124f046b9343d81dd71",
+    "table_pages": 25,
+    "normalized_leaves_sha256": "4f4bf581e648709f840c889dab3dd470f596dab358aab087410df469c6be6081",
+    "memtotal_kib": 4024252,
+    "frame_location_sha256": "2a589e5b785fb337a543517542fb9d90becaed9acfce7c317f186072de59d548",
+    "descriptor_count": 98,
+    "managed_kib": {
+      "reserved": 0,
+      "loader_code": 3136,
+      "loader_data": 65864,
+      "boot_code": 8988,
+      "boot_data": 4064,
+      "conventional": 3942200,
+      "runtime_code": 0,
+      "runtime_data": 0,
+      "acpi": 0,
+      "outside_efi": 0
+    }
+  },
+  "linux_reservations_kib": {
+    "by_type": {
+      "loader_code": {
+        "code": 29888,
+        "rw": 4864,
+        "memmap_alloc": 37952
+      },
+      "loader_data": {
+        "orphan": 4,
+        "alloc_bootmem_cpumask_var + efi_config_parse_tables + pcpu_alloc_first_chunk + pcpu_setup_first_chunk + sparse_init_nid + start_kernel + swiotlb_init_remap": 4,
+        "early_pgtable_alloc": 2096,
+        "initial + pcpu_alloc_first_chunk": 4
+      },
+      "boot_code": {},
+      "boot_data": {
+        "early_pgtable_alloc": 12,
+        "efi_memattr_init": 4,
+        "memmap_alloc": 3020
+      },
+      "conventional": {
+        "swiotlb": 65536,
+        "__earlyonly_bootmem_alloc": 8,
+        "alloc_large_system_hash": 6144,
+        "early_pgtable_alloc": 6128,
+        "memblock_alloc_range_nid": 12,
+        "memblock_alloc_range_nid + sparse_init": 4,
+        "memmap_alloc": 38900,
+        "pcpu_alloc_first_chunk + sparse_index_alloc": 4,
+        "pcpu_fc_alloc": 1088,
+        "setup_arch": 4,
+        "sparse_index_alloc + sparse_init": 4,
+        "sparse_init": 124,
+        "swiotlb_init_remap": 768
+      }
+    },
+    "payload": {
+      "pe_image": {
+        "memmap_alloc": 37952
+      },
+      "kernel_copy": {
+        "code": 29888,
+        "rw": 4864
+      },
+      "fdt_capacity": {
+        "early_pgtable_alloc": 2044,
+        "initial + pcpu_alloc_first_chunk": 4
+      },
+      "archive_pages": {
+        "orphan": 4
+      },
+      "archive_padding": {
+        "early_pgtable_alloc": 52
+      },
+      "loader_pool": {
+        "alloc_bootmem_cpumask_var + efi_config_parse_tables + pcpu_alloc_first_chunk + pcpu_setup_first_chunk + sparse_init_nid + start_kernel + swiotlb_init_remap": 4
+      },
+      "virtual_disk": {},
+      "tables_low": {},
+      "tables_high": {}
+    }
+  },
+  "boots": [
+    {
+      "el": 1,
+      "traced": false,
+      "reset": true,
+      "snapshots": 10,
+      "stores_to_tables_in_dxe": 0,
+      "va_to_pfn_runs": 89,
+      "passes": 2,
+      "guest_free_list_residual_kib": 4,
+      "events": {
+        "dram_loads": 2257392363,
+        "dram_stores": 1549363035,
+        "io_loads": 58,
+        "io_stores": 384
+      },
+      "pages_kib": {
+        "all_dram": {
+          "total": 6291456,
+          "managed": 4024252,
+          "load": 3670016,
+          "read": 3805128,
+          "written": 3814568,
+          "both": 3796700,
+          "untouched": 2468460
+        },
+        "banks": {
+          "below_4g": {
+            "total": 3145728,
+            "managed": 1421288,
+            "load": 1137192,
+            "read": 1139492,
+            "written": 1149692,
+            "both": 1139492,
+            "untouched": 1996036
+          },
+          "above_4g": {
+            "total": 3145728,
+            "managed": 2602964,
+            "load": 2532824,
+            "read": 2665636,
+            "written": 2664876,
+            "both": 2657208,
+            "untouched": 472424
+          }
+        },
+        "by_type": {
+          "reserved": {
+            "total": 547020,
+            "managed": 0,
+            "load": 0,
+            "read": 0,
+            "written": 10200,
+            "both": 0,
+            "untouched": 536820
+          },
+          "loader_code": {
+            "total": 75840,
+            "managed": 3136,
+            "load": 0,
+            "read": 66732,
+            "written": 58872,
+            "both": 58348,
+            "untouched": 8584
+          },
+          "loader_data": {
+            "total": 67972,
+            "managed": 65864,
+            "load": 65536,
+            "read": 67972,
+            "written": 67968,
+            "both": 67968,
+            "untouched": 0
+          },
+          "boot_code": {
+            "total": 8988,
+            "managed": 8988,
+            "load": 6812,
+            "read": 8368,
+            "written": 8988,
+            "both": 8368,
+            "untouched": 0
+          },
+          "boot_data": {
+            "total": 7100,
+            "managed": 4064,
+            "load": 180,
+            "read": 3776,
+            "written": 7088,
+            "both": 3772,
+            "untouched": 8
+          },
+          "conventional": {
+            "total": 4060924,
+            "managed": 3942200,
+            "load": 3597488,
+            "read": 3658244,
+            "written": 3661452,
+            "both": 3658244,
+            "untouched": 399472
+          },
+          "runtime_code": {
+            "total": 1152,
+            "managed": 0,
+            "load": 0,
+            "read": 8,
+            "written": 0,
+            "both": 0,
+            "untouched": 1144
+          },
+          "runtime_data": {
+            "total": 960,
+            "managed": 0,
+            "load": 0,
+            "read": 16,
+            "written": 0,
+            "both": 0,
+            "untouched": 944
+          },
+          "acpi": {
+            "total": 12,
+            "managed": 0,
+            "load": 0,
+            "read": 12,
+            "written": 0,
+            "both": 0,
+            "untouched": 0
+          },
+          "outside_efi": {
+            "total": 1521488,
+            "managed": 0,
+            "load": 0,
+            "read": 0,
+            "written": 0,
+            "both": 0,
+            "untouched": 1521488
+          }
+        },
+        "payload": {
+          "pe_image": {
+            "total": 37952,
+            "managed": 0,
+            "load": 0,
+            "read": 37952,
+            "written": 37952,
+            "both": 37952,
+            "untouched": 0
+          },
+          "kernel_copy": {
+            "total": 37888,
+            "managed": 3136,
+            "load": 0,
+            "read": 28780,
+            "written": 20920,
+            "both": 20396,
+            "untouched": 8584
+          },
+          "fdt_capacity": {
+            "total": 2048,
+            "managed": 0,
+            "load": 0,
+            "read": 2048,
+            "written": 2048,
+            "both": 2048,
+            "untouched": 0
+          },
+          "archive_pages": {
+            "total": 332,
+            "managed": 328,
+            "load": 0,
+            "read": 332,
+            "written": 328,
+            "both": 328,
+            "untouched": 0
+          },
+          "archive_padding": {
+            "total": 52,
+            "managed": 0,
+            "load": 0,
+            "read": 52,
+            "written": 52,
+            "both": 52,
+            "untouched": 0
+          },
+          "loader_pool": {
+            "total": 4,
+            "managed": 0,
+            "load": 0,
+            "read": 4,
+            "written": 4,
+            "both": 4,
+            "untouched": 0
+          },
+          "virtual_disk": {
+            "total": 65536,
+            "managed": 65536,
+            "load": 65536,
+            "read": 65536,
+            "written": 65536,
+            "both": 65536,
+            "untouched": 0
+          },
+          "tables_low": {
+            "total": 88,
+            "managed": 88,
+            "load": 88,
+            "read": 88,
+            "written": 88,
+            "both": 88,
+            "untouched": 0
+          },
+          "tables_high": {
+            "total": 12,
+            "managed": 12,
+            "load": 0,
+            "read": 4,
+            "written": 12,
+            "both": 4,
+            "untouched": 0
+          }
+        },
+        "firmware": {
+          "firmware": {
+            "total": 8192,
+            "managed": 8192,
+            "load": 6656,
+            "read": 8192,
+            "written": 8192,
+            "both": 8192,
+            "untouched": 0
+          },
+          "pool": {
+            "total": 65536,
+            "managed": 65536,
+            "load": 65536,
+            "read": 65536,
+            "written": 65536,
+            "both": 65536,
+            "untouched": 0
+          },
+          "tails": {
+            "total": 317440,
+            "managed": 317440,
+            "load": 317440,
+            "read": 317440,
+            "written": 317440,
+            "both": 317440,
+            "untouched": 0
+          },
+          "slot": {
+            "total": 36864,
+            "managed": 36864,
+            "load": 36864,
+            "read": 36864,
+            "written": 36864,
+            "both": 36864,
+            "untouched": 0
+          },
+          "rank": {
+            "total": 262144,
+            "managed": 262144,
+            "load": 253952,
+            "read": 254480,
+            "written": 254480,
+            "both": 254480,
+            "untouched": 7664
+          },
+          "gap": {
+            "total": 98304,
+            "managed": 62784,
+            "load": 21976,
+            "read": 51708,
+            "written": 44984,
+            "both": 43324,
+            "untouched": 44936
+          },
+          "edge_low": {
+            "total": 40,
+            "managed": 40,
+            "load": 0,
+            "read": 0,
+            "written": 0,
+            "both": 0,
+            "untouched": 40
+          },
+          "edge_high": {
+            "total": 16108,
+            "managed": 460,
+            "load": 0,
+            "read": 10900,
+            "written": 11424,
+            "both": 10888,
+            "untouched": 4672
+          },
+          "sweep": {
+            "total": 730900,
+            "managed": 679732,
+            "load": 630232,
+            "read": 671392,
+            "written": 665192,
+            "both": 662996,
+            "untouched": 57312
+          }
+        },
+        "restrictions": {
+          "excluded": {
+            "total": 2032280,
+            "managed": 0,
+            "load": 0,
+            "read": 0,
+            "written": 0,
+            "both": 0,
+            "untouched": 2032280
+          },
+          "ssmr": {
+            "total": 409600,
+            "managed": 0,
+            "load": 0,
+            "read": 0,
+            "written": 0,
+            "both": 0,
+            "untouched": 409600
+          },
+          "logs": {
+            "total": 516,
+            "managed": 0,
+            "load": 0,
+            "read": 0,
+            "written": 0,
+            "both": 0,
+            "untouched": 516
+          },
+          "display": {
+            "total": 35712,
+            "managed": 0,
+            "load": 0,
+            "read": 0,
+            "written": 10200,
+            "both": 0,
+            "untouched": 25512
+          }
+        },
+        "descriptors": 98,
+        "descriptors_used": 46
+      }
+    },
+    {
+      "el": 1,
+      "traced": true,
+      "reset": true,
+      "snapshots": 10,
+      "stores_to_tables_in_dxe": 0,
+      "va_to_pfn_runs": 89,
+      "passes": 2,
+      "guest_free_list_residual_kib": 4,
+      "events": {
+        "dram_loads": 2271236329,
+        "dram_stores": 1557281086,
+        "io_loads": 1207238,
+        "io_stores": 603974
+      },
+      "pages_kib": {
+        "all_dram": {
+          "total": 6291456,
+          "managed": 4024252,
+          "load": 3670016,
+          "read": 3805772,
+          "written": 3815036,
+          "both": 3797264,
+          "untouched": 2467912
+        },
+        "banks": {
+          "below_4g": {
+            "total": 3145728,
+            "managed": 1421288,
+            "load": 1137284,
+            "read": 1139584,
+            "written": 1149784,
+            "both": 1139584,
+            "untouched": 1995944
+          },
+          "above_4g": {
+            "total": 3145728,
+            "managed": 2602964,
+            "load": 2532732,
+            "read": 2666188,
+            "written": 2665252,
+            "both": 2657680,
+            "untouched": 471968
+          }
+        },
+        "by_type": {
+          "reserved": {
+            "total": 547020,
+            "managed": 0,
+            "load": 0,
+            "read": 0,
+            "written": 10200,
+            "both": 0,
+            "untouched": 536820
+          },
+          "loader_code": {
+            "total": 75840,
+            "managed": 3136,
+            "load": 0,
+            "read": 67296,
+            "written": 59356,
+            "both": 58832,
+            "untouched": 8020
+          },
+          "loader_data": {
+            "total": 67972,
+            "managed": 65864,
+            "load": 65536,
+            "read": 67972,
+            "written": 67968,
+            "both": 67968,
+            "untouched": 0
+          },
+          "boot_code": {
+            "total": 8988,
+            "managed": 8988,
+            "load": 6812,
+            "read": 8404,
+            "written": 8988,
+            "both": 8404,
+            "untouched": 0
+          },
+          "boot_data": {
+            "total": 7100,
+            "managed": 4064,
+            "load": 180,
+            "read": 3820,
+            "written": 7088,
+            "both": 3816,
+            "untouched": 8
+          },
+          "conventional": {
+            "total": 4060924,
+            "managed": 3942200,
+            "load": 3597488,
+            "read": 3658244,
+            "written": 3661436,
+            "both": 3658244,
+            "untouched": 399488
+          },
+          "runtime_code": {
+            "total": 1152,
+            "managed": 0,
+            "load": 0,
+            "read": 8,
+            "written": 0,
+            "both": 0,
+            "untouched": 1144
+          },
+          "runtime_data": {
+            "total": 960,
+            "managed": 0,
+            "load": 0,
+            "read": 16,
+            "written": 0,
+            "both": 0,
+            "untouched": 944
+          },
+          "acpi": {
+            "total": 12,
+            "managed": 0,
+            "load": 0,
+            "read": 12,
+            "written": 0,
+            "both": 0,
+            "untouched": 0
+          },
+          "outside_efi": {
+            "total": 1521488,
+            "managed": 0,
+            "load": 0,
+            "read": 0,
+            "written": 0,
+            "both": 0,
+            "untouched": 1521488
+          }
+        },
+        "payload": {
+          "pe_image": {
+            "total": 37952,
+            "managed": 0,
+            "load": 0,
+            "read": 37952,
+            "written": 37952,
+            "both": 37952,
+            "untouched": 0
+          },
+          "kernel_copy": {
+            "total": 37888,
+            "managed": 3136,
+            "load": 0,
+            "read": 29344,
+            "written": 21404,
+            "both": 20880,
+            "untouched": 8020
+          },
+          "fdt_capacity": {
+            "total": 2048,
+            "managed": 0,
+            "load": 0,
+            "read": 2048,
+            "written": 2048,
+            "both": 2048,
+            "untouched": 0
+          },
+          "archive_pages": {
+            "total": 332,
+            "managed": 328,
+            "load": 0,
+            "read": 332,
+            "written": 328,
+            "both": 328,
+            "untouched": 0
+          },
+          "archive_padding": {
+            "total": 52,
+            "managed": 0,
+            "load": 0,
+            "read": 52,
+            "written": 52,
+            "both": 52,
+            "untouched": 0
+          },
+          "loader_pool": {
+            "total": 4,
+            "managed": 0,
+            "load": 0,
+            "read": 4,
+            "written": 4,
+            "both": 4,
+            "untouched": 0
+          },
+          "virtual_disk": {
+            "total": 65536,
+            "managed": 65536,
+            "load": 65536,
+            "read": 65536,
+            "written": 65536,
+            "both": 65536,
+            "untouched": 0
+          },
+          "tables_low": {
+            "total": 88,
+            "managed": 88,
+            "load": 88,
+            "read": 88,
+            "written": 88,
+            "both": 88,
+            "untouched": 0
+          },
+          "tables_high": {
+            "total": 12,
+            "managed": 12,
+            "load": 0,
+            "read": 4,
+            "written": 12,
+            "both": 4,
+            "untouched": 0
+          }
+        },
+        "firmware": {
+          "firmware": {
+            "total": 8192,
+            "managed": 8192,
+            "load": 6656,
+            "read": 8192,
+            "written": 8192,
+            "both": 8192,
+            "untouched": 0
+          },
+          "pool": {
+            "total": 65536,
+            "managed": 65536,
+            "load": 65536,
+            "read": 65536,
+            "written": 65536,
+            "both": 65536,
+            "untouched": 0
+          },
+          "tails": {
+            "total": 317440,
+            "managed": 317440,
+            "load": 317440,
+            "read": 317440,
+            "written": 317440,
+            "both": 317440,
+            "untouched": 0
+          },
+          "slot": {
+            "total": 36864,
+            "managed": 36864,
+            "load": 36864,
+            "read": 36864,
+            "written": 36864,
+            "both": 36864,
+            "untouched": 0
+          },
+          "rank": {
+            "total": 262144,
+            "managed": 262144,
+            "load": 253952,
+            "read": 254480,
+            "written": 254480,
+            "both": 254480,
+            "untouched": 7664
+          },
+          "gap": {
+            "total": 98304,
+            "managed": 62784,
+            "load": 21884,
+            "read": 52264,
+            "written": 45460,
+            "both": 43800,
+            "untouched": 44380
+          },
+          "edge_low": {
+            "total": 40,
+            "managed": 40,
+            "load": 0,
+            "read": 0,
+            "written": 0,
+            "both": 0,
+            "untouched": 40
+          },
+          "edge_high": {
+            "total": 16108,
+            "managed": 460,
+            "load": 0,
+            "read": 10904,
+            "written": 11428,
+            "both": 10892,
+            "untouched": 4668
+          },
+          "sweep": {
+            "total": 730900,
+            "managed": 679732,
+            "load": 630140,
+            "read": 671952,
+            "written": 665672,
+            "both": 663476,
+            "untouched": 56752
+          }
+        },
+        "restrictions": {
+          "excluded": {
+            "total": 2032280,
+            "managed": 0,
+            "load": 0,
+            "read": 0,
+            "written": 0,
+            "both": 0,
+            "untouched": 2032280
+          },
+          "ssmr": {
+            "total": 409600,
+            "managed": 0,
+            "load": 0,
+            "read": 0,
+            "written": 0,
+            "both": 0,
+            "untouched": 409600
+          },
+          "logs": {
+            "total": 516,
+            "managed": 0,
+            "load": 0,
+            "read": 0,
+            "written": 0,
+            "both": 0,
+            "untouched": 516
+          },
+          "display": {
+            "total": 35712,
+            "managed": 0,
+            "load": 0,
+            "read": 0,
+            "written": 10200,
+            "both": 0,
+            "untouched": 25512
+          }
+        },
+        "descriptors": 98,
+        "descriptors_used": 46
+      }
+    },
+    {
+      "el": 2,
+      "traced": false,
+      "reset": true,
+      "snapshots": 10,
+      "stores_to_tables_in_dxe": 0,
+      "va_to_pfn_runs": 90,
+      "passes": 2,
+      "guest_free_list_residual_kib": 4,
+      "events": {
+        "dram_loads": 2258823656,
+        "dram_stores": 1550238259,
+        "io_loads": 67,
+        "io_stores": 392
+      },
+      "pages_kib": {
+        "all_dram": {
+          "total": 6291456,
+          "managed": 4024252,
+          "load": 3670016,
+          "read": 3807008,
+          "written": 3816420,
+          "both": 3798516,
+          "untouched": 2466544
+        },
+        "banks": {
+          "below_4g": {
+            "total": 3145728,
+            "managed": 1421288,
+            "load": 1145256,
+            "read": 1147572,
+            "written": 1157772,
+            "both": 1147572,
+            "untouched": 1987956
+          },
+          "above_4g": {
+            "total": 3145728,
+            "managed": 2602964,
+            "load": 2524760,
+            "read": 2659436,
+            "written": 2658648,
+            "both": 2650944,
+            "untouched": 478588
+          }
+        },
+        "by_type": {
+          "reserved": {
+            "total": 547020,
+            "managed": 0,
+            "load": 0,
+            "read": 0,
+            "written": 10200,
+            "both": 0,
+            "untouched": 536820
+          },
+          "loader_code": {
+            "total": 75840,
+            "managed": 3136,
+            "load": 0,
+            "read": 66840,
+            "written": 58976,
+            "both": 58392,
+            "untouched": 8416
+          },
+          "loader_data": {
+            "total": 67972,
+            "managed": 65864,
+            "load": 65536,
+            "read": 67972,
+            "written": 67968,
+            "both": 67968,
+            "untouched": 0
+          },
+          "boot_code": {
+            "total": 8988,
+            "managed": 8988,
+            "load": 6812,
+            "read": 8372,
+            "written": 8988,
+            "both": 8372,
+            "untouched": 0
+          },
+          "boot_data": {
+            "total": 7100,
+            "managed": 4064,
+            "load": 180,
+            "read": 3784,
+            "written": 7088,
+            "both": 3780,
+            "untouched": 8
+          },
+          "conventional": {
+            "total": 4060924,
+            "managed": 3942200,
+            "load": 3597488,
+            "read": 3660004,
+            "written": 3663200,
+            "both": 3660004,
+            "untouched": 397724
+          },
+          "runtime_code": {
+            "total": 1152,
+            "managed": 0,
+            "load": 0,
+            "read": 8,
+            "written": 0,
+            "both": 0,
+            "untouched": 1144
+          },
+          "runtime_data": {
+            "total": 960,
+            "managed": 0,
+            "load": 0,
+            "read": 16,
+            "written": 0,
+            "both": 0,
+            "untouched": 944
+          },
+          "acpi": {
+            "total": 12,
+            "managed": 0,
+            "load": 0,
+            "read": 12,
+            "written": 0,
+            "both": 0,
+            "untouched": 0
+          },
+          "outside_efi": {
+            "total": 1521488,
+            "managed": 0,
+            "load": 0,
+            "read": 0,
+            "written": 0,
+            "both": 0,
+            "untouched": 1521488
+          }
+        },
+        "payload": {
+          "pe_image": {
+            "total": 37952,
+            "managed": 0,
+            "load": 0,
+            "read": 37952,
+            "written": 37952,
+            "both": 37952,
+            "untouched": 0
+          },
+          "kernel_copy": {
+            "total": 37888,
+            "managed": 3136,
+            "load": 0,
+            "read": 28888,
+            "written": 21024,
+            "both": 20440,
+            "untouched": 8416
+          },
+          "fdt_capacity": {
+            "total": 2048,
+            "managed": 0,
+            "load": 0,
+            "read": 2048,
+            "written": 2048,
+            "both": 2048,
+            "untouched": 0
+          },
+          "archive_pages": {
+            "total": 332,
+            "managed": 328,
+            "load": 0,
+            "read": 332,
+            "written": 328,
+            "both": 328,
+            "untouched": 0
+          },
+          "archive_padding": {
+            "total": 52,
+            "managed": 0,
+            "load": 0,
+            "read": 52,
+            "written": 52,
+            "both": 52,
+            "untouched": 0
+          },
+          "loader_pool": {
+            "total": 4,
+            "managed": 0,
+            "load": 0,
+            "read": 4,
+            "written": 4,
+            "both": 4,
+            "untouched": 0
+          },
+          "virtual_disk": {
+            "total": 65536,
+            "managed": 65536,
+            "load": 65536,
+            "read": 65536,
+            "written": 65536,
+            "both": 65536,
+            "untouched": 0
+          },
+          "tables_low": {
+            "total": 88,
+            "managed": 88,
+            "load": 88,
+            "read": 88,
+            "written": 88,
+            "both": 88,
+            "untouched": 0
+          },
+          "tables_high": {
+            "total": 12,
+            "managed": 12,
+            "load": 0,
+            "read": 4,
+            "written": 12,
+            "both": 4,
+            "untouched": 0
+          }
+        },
+        "firmware": {
+          "firmware": {
+            "total": 8192,
+            "managed": 8192,
+            "load": 6656,
+            "read": 8192,
+            "written": 8192,
+            "both": 8192,
+            "untouched": 0
+          },
+          "pool": {
+            "total": 65536,
+            "managed": 65536,
+            "load": 65536,
+            "read": 65536,
+            "written": 65536,
+            "both": 65536,
+            "untouched": 0
+          },
+          "tails": {
+            "total": 317440,
+            "managed": 317440,
+            "load": 317440,
+            "read": 317440,
+            "written": 317440,
+            "both": 317440,
+            "untouched": 0
+          },
+          "slot": {
+            "total": 36864,
+            "managed": 36864,
+            "load": 36864,
+            "read": 36864,
+            "written": 36864,
+            "both": 36864,
+            "untouched": 0
+          },
+          "rank": {
+            "total": 262144,
+            "managed": 262144,
+            "load": 253952,
+            "read": 254496,
+            "written": 254496,
+            "both": 254496,
+            "untouched": 7648
+          },
+          "gap": {
+            "total": 98304,
+            "managed": 62784,
+            "load": 18008,
+            "read": 47848,
+            "written": 41120,
+            "both": 39400,
+            "untouched": 48736
+          },
+          "edge_low": {
+            "total": 40,
+            "managed": 40,
+            "load": 0,
+            "read": 0,
+            "written": 0,
+            "both": 0,
+            "untouched": 40
+          },
+          "edge_high": {
+            "total": 16108,
+            "managed": 460,
+            "load": 0,
+            "read": 10976,
+            "written": 11500,
+            "both": 10964,
+            "untouched": 4596
+          },
+          "sweep": {
+            "total": 730900,
+            "managed": 679732,
+            "load": 626264,
+            "read": 667624,
+            "written": 661420,
+            "both": 659164,
+            "untouched": 61020
+          }
+        },
+        "restrictions": {
+          "excluded": {
+            "total": 2032280,
+            "managed": 0,
+            "load": 0,
+            "read": 0,
+            "written": 0,
+            "both": 0,
+            "untouched": 2032280
+          },
+          "ssmr": {
+            "total": 409600,
+            "managed": 0,
+            "load": 0,
+            "read": 0,
+            "written": 0,
+            "both": 0,
+            "untouched": 409600
+          },
+          "logs": {
+            "total": 516,
+            "managed": 0,
+            "load": 0,
+            "read": 0,
+            "written": 0,
+            "both": 0,
+            "untouched": 516
+          },
+          "display": {
+            "total": 35712,
+            "managed": 0,
+            "load": 0,
+            "read": 0,
+            "written": 10200,
+            "both": 0,
+            "untouched": 25512
+          }
+        },
+        "descriptors": 98,
+        "descriptors_used": 46
+      }
+    },
+    {
+      "el": 2,
+      "traced": true,
+      "reset": true,
+      "snapshots": 10,
+      "stores_to_tables_in_dxe": 0,
+      "va_to_pfn_runs": 90,
+      "passes": 2,
+      "guest_free_list_residual_kib": 4,
+      "events": {
+        "dram_loads": 2272045381,
+        "dram_stores": 1557775515,
+        "io_loads": 1208415,
+        "io_stores": 604566
+      },
+      "pages_kib": {
+        "all_dram": {
+          "total": 6291456,
+          "managed": 4024252,
+          "load": 3670016,
+          "read": 3807664,
+          "written": 3816924,
+          "both": 3799092,
+          "untouched": 2465960
+        },
+        "banks": {
+          "below_4g": {
+            "total": 3145728,
+            "managed": 1421288,
+            "load": 1145340,
+            "read": 1147656,
+            "written": 1157856,
+            "both": 1147656,
+            "untouched": 1987872
+          },
+          "above_4g": {
+            "total": 3145728,
+            "managed": 2602964,
+            "load": 2524676,
+            "read": 2660008,
+            "written": 2659068,
+            "both": 2651436,
+            "untouched": 478088
+          }
+        },
+        "by_type": {
+          "reserved": {
+            "total": 547020,
+            "managed": 0,
+            "load": 0,
+            "read": 0,
+            "written": 10200,
+            "both": 0,
+            "untouched": 536820
+          },
+          "loader_code": {
+            "total": 75840,
+            "managed": 3136,
+            "load": 0,
+            "read": 67404,
+            "written": 59460,
+            "both": 58876,
+            "untouched": 7852
+          },
+          "loader_data": {
+            "total": 67972,
+            "managed": 65864,
+            "load": 65536,
+            "read": 67972,
+            "written": 67968,
+            "both": 67968,
+            "untouched": 0
+          },
+          "boot_code": {
+            "total": 8988,
+            "managed": 8988,
+            "load": 6812,
+            "read": 8408,
+            "written": 8988,
+            "both": 8408,
+            "untouched": 0
+          },
+          "boot_data": {
+            "total": 7100,
+            "managed": 4064,
+            "load": 180,
+            "read": 3824,
+            "written": 7088,
+            "both": 3820,
+            "untouched": 8
+          },
+          "conventional": {
+            "total": 4060924,
+            "managed": 3942200,
+            "load": 3597488,
+            "read": 3660020,
+            "written": 3663220,
+            "both": 3660020,
+            "untouched": 397704
+          },
+          "runtime_code": {
+            "total": 1152,
+            "managed": 0,
+            "load": 0,
+            "read": 8,
+            "written": 0,
+            "both": 0,
+            "untouched": 1144
+          },
+          "runtime_data": {
+            "total": 960,
+            "managed": 0,
+            "load": 0,
+            "read": 16,
+            "written": 0,
+            "both": 0,
+            "untouched": 944
+          },
+          "acpi": {
+            "total": 12,
+            "managed": 0,
+            "load": 0,
+            "read": 12,
+            "written": 0,
+            "both": 0,
+            "untouched": 0
+          },
+          "outside_efi": {
+            "total": 1521488,
+            "managed": 0,
+            "load": 0,
+            "read": 0,
+            "written": 0,
+            "both": 0,
+            "untouched": 1521488
+          }
+        },
+        "payload": {
+          "pe_image": {
+            "total": 37952,
+            "managed": 0,
+            "load": 0,
+            "read": 37952,
+            "written": 37952,
+            "both": 37952,
+            "untouched": 0
+          },
+          "kernel_copy": {
+            "total": 37888,
+            "managed": 3136,
+            "load": 0,
+            "read": 29452,
+            "written": 21508,
+            "both": 20924,
+            "untouched": 7852
+          },
+          "fdt_capacity": {
+            "total": 2048,
+            "managed": 0,
+            "load": 0,
+            "read": 2048,
+            "written": 2048,
+            "both": 2048,
+            "untouched": 0
+          },
+          "archive_pages": {
+            "total": 332,
+            "managed": 328,
+            "load": 0,
+            "read": 332,
+            "written": 328,
+            "both": 328,
+            "untouched": 0
+          },
+          "archive_padding": {
+            "total": 52,
+            "managed": 0,
+            "load": 0,
+            "read": 52,
+            "written": 52,
+            "both": 52,
+            "untouched": 0
+          },
+          "loader_pool": {
+            "total": 4,
+            "managed": 0,
+            "load": 0,
+            "read": 4,
+            "written": 4,
+            "both": 4,
+            "untouched": 0
+          },
+          "virtual_disk": {
+            "total": 65536,
+            "managed": 65536,
+            "load": 65536,
+            "read": 65536,
+            "written": 65536,
+            "both": 65536,
+            "untouched": 0
+          },
+          "tables_low": {
+            "total": 88,
+            "managed": 88,
+            "load": 88,
+            "read": 88,
+            "written": 88,
+            "both": 88,
+            "untouched": 0
+          },
+          "tables_high": {
+            "total": 12,
+            "managed": 12,
+            "load": 0,
+            "read": 4,
+            "written": 12,
+            "both": 4,
+            "untouched": 0
+          }
+        },
+        "firmware": {
+          "firmware": {
+            "total": 8192,
+            "managed": 8192,
+            "load": 6656,
+            "read": 8192,
+            "written": 8192,
+            "both": 8192,
+            "untouched": 0
+          },
+          "pool": {
+            "total": 65536,
+            "managed": 65536,
+            "load": 65536,
+            "read": 65536,
+            "written": 65536,
+            "both": 65536,
+            "untouched": 0
+          },
+          "tails": {
+            "total": 317440,
+            "managed": 317440,
+            "load": 317440,
+            "read": 317440,
+            "written": 317440,
+            "both": 317440,
+            "untouched": 0
+          },
+          "slot": {
+            "total": 36864,
+            "managed": 36864,
+            "load": 36864,
+            "read": 36864,
+            "written": 36864,
+            "both": 36864,
+            "untouched": 0
+          },
+          "rank": {
+            "total": 262144,
+            "managed": 262144,
+            "load": 253952,
+            "read": 254496,
+            "written": 254496,
+            "both": 254496,
+            "untouched": 7648
+          },
+          "gap": {
+            "total": 98304,
+            "managed": 62784,
+            "load": 17924,
+            "read": 48416,
+            "written": 41604,
+            "both": 39888,
+            "untouched": 48172
+          },
+          "edge_low": {
+            "total": 40,
+            "managed": 40,
+            "load": 0,
+            "read": 0,
+            "written": 0,
+            "both": 0,
+            "untouched": 40
+          },
+          "edge_high": {
+            "total": 16108,
+            "managed": 460,
+            "load": 0,
+            "read": 10972,
+            "written": 11496,
+            "both": 10960,
+            "untouched": 4600
+          },
+          "sweep": {
+            "total": 730900,
+            "managed": 679732,
+            "load": 626180,
+            "read": 668188,
+            "written": 661900,
+            "both": 659648,
+            "untouched": 60460
+          }
+        },
+        "restrictions": {
+          "excluded": {
+            "total": 2032280,
+            "managed": 0,
+            "load": 0,
+            "read": 0,
+            "written": 0,
+            "both": 0,
+            "untouched": 2032280
+          },
+          "ssmr": {
+            "total": 409600,
+            "managed": 0,
+            "load": 0,
+            "read": 0,
+            "written": 0,
+            "both": 0,
+            "untouched": 409600
+          },
+          "logs": {
+            "total": 516,
+            "managed": 0,
+            "load": 0,
+            "read": 0,
+            "written": 0,
+            "both": 0,
+            "untouched": 516
+          },
+          "display": {
+            "total": 35712,
+            "managed": 0,
+            "load": 0,
+            "read": 0,
+            "written": 10200,
+            "both": 0,
+            "untouched": 25512
+          }
+        },
+        "descriptors": 98,
+        "descriptors_used": 46
+      }
+    }
+  ]
+}

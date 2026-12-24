@@ -791,6 +791,18 @@ python3 -B -m unittest discover -s scripts -p 'test_ram_exit.py'
 
 El [lector de la traza](../scripts/ram_exit_checks.py) asocia cada entrada a un servicio con su retorno. El [análisis de EFI](../scripts/ram_exit_efi.py) comprueba los intervalos físicos de las asignaciones, las sumas de control de las tablas, la copia del kernel y los punteros de `/chosen`. Solo se publica el resumen. Las capturas binarias de la RAM virtual se retiran al terminar. [Resultados y límites](HARDWARE_VALIDATION.md#entrega-del-mapa-de-efi-a-linux)
 
+### Reutilización de memoria tras la salida de EFI
+
+Preparar los dos FD y el entorno de la [prueba de páginas del proceso](#orden-de-las-páginas-de-un-proceso-en-qemu) y la entrada EL1 de la [prueba de tablas](#tablas-de-traducción-en-el1-y-el2). Usar el mismo kernel `IMAGE` y la cabecera de complementos de QEMU. Se necesitan más de 6 GiB libres en `/dev/shm` para la memoria y el registro temporal.
+
+```bash
+python3 -B scripts/run_ram_reuse.py "$IMAGE" .build/ram-virt/qemu-plugin.h \
+  > .build/ram-virt/reuse.json
+python3 -B -m unittest discover -s scripts -p 'test_ram_reuse.py'
+```
+
+El [ejecutor](../scripts/run_ram_reuse.py) combina los tres observadores de tablas, salida de EFI y carga en cada arranque. El [análisis](../scripts/ram_reuse_checks.py) reconstruye la vida de cada página dentro de la misma máquina virtual. La referencia de la salida de EFI fija el mapa de 98 descriptores. La prueba del proceso fija las huellas y el tamaño del archivo de inicio que lleva esa carga. El programa rechaza un cambio de mapa, de atributos de la MMU o de reservas del kernel entre niveles. Las asignaciones del proceso pueden variar. [Resultados](HARDWARE_VALIDATION.md#reutilización-de-memoria-tras-la-salida-de-efi)
+
 ### Nombre del firmware en QEMU
 
 El comprobador de AUDIT admite v2 con el nombre del proyecto en el módulo BDS. Para observar la lectura que hace Linux, usar la misma cabecera de QEMU que en el ensayo de accesos.

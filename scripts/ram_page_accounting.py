@@ -64,7 +64,7 @@ def page_runs(text):
     return out
 
 
-def efi_map(log, shape, pre_start):
+def efi_rows(log):
     """Independent parse of the pinned kernel's efi=debug output, after ExitBootServices."""
     def field(name):
         return int(once(r'efi: +MemMap ' + re.escape(name) + r' +: (0x[0-9a-f]+)$', log), 16)
@@ -87,6 +87,11 @@ def efi_map(log, shape, pre_start):
                 'Unexpected printed EFI attributes')
         rows.append(('E', n, (int(d[1], 16), int(d[2], 16) + 1), attrs[flags]))
     require(size == 48 * len(rows), 'Unexpected EFI count')
+    return address, size, rows
+
+
+def efi_map(log, shape, pre_start):
+    address, size, rows = efi_rows(log)
     same(select(rows, 'E'), shape.covered, 'Linux EFI map')
     same(select(rows, 'E', ids=[0], flags=9), FIXED, 'Linux fixed reservations')
     same(select(rows, 'E', ids=[0], flags=0), SSMR, 'Linux SSMR')
