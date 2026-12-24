@@ -102,7 +102,7 @@ def loader(file, addr):
             (',cpu-num=0' if addr == STUB else '')]
 
 
-def boot(work, shape, archive, *, prepare=properties, timeout=90):
+def boot(work, shape, archive, *, prepare=properties, timeout=90, migration_trace=None):
     """Only the fixed, unprivileged TCG machine is used. Never pass a host block device."""
     length = archive.stat().st_size
     require(0 < length < IMAGE - INITRD, 'Invalid guest initrd length')
@@ -118,6 +118,13 @@ def boot(work, shape, archive, *, prepare=properties, timeout=90):
         args = (COMMAND + ['-S', '-qmp', 'unix:qmp,server=on,wait=off', '-serial', 'file:serial'] +
                 loader('virt.dtb', TREE) + loader('Image', IMAGE) +
                 loader('initrd', INITRD) + loader('start.bin', STUB))
+        if migration_trace is not None:
+            require(shape.name == 'slot_separate', 'Wrong guest for migration observation')
+            os.symlink((work / 'observer.so').resolve(), local / 'observer.so')
+            tcg = args.index('-accel') + 1
+            require(args[tcg] == 'tcg', 'Migration test requires TCG')
+            args[tcg] = 'tcg,thread=single'
+            args += ['-plugin', 'file=./observer.so,fixture=migrate']
         with subprocess.Popen(args, cwd=local, stdin=subprocess.DEVNULL) as guest:
             try:
                 wait_reset(guest, local, timeout=timeout)
@@ -126,6 +133,8 @@ def boot(work, shape, archive, *, prepare=properties, timeout=90):
                 if guest.poll() is None:
                     guest.kill()
         serial = (local / 'serial').read_text(encoding='ascii')
+        if migration_trace is not None:
+            migration_trace.write((local / 'migrate.tsv').read_text(encoding='ascii'))
     require(serial.count('reboot: Restarting system') == 1 and not any(
         bad in serial for bad in ('Kernel panic', 'Internal error:', 'BUG:', 'WARNING:', 'Oops:',
                                   'Out of memory:', 'Call trace:')), 'Unclean virtual boot')

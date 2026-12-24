@@ -1,0 +1,1138 @@
+{
+  "scope": "Synthetic DMA consumer and process in QEMU virt. No physical device.",
+  "limits": "CPU data only. No hardware DMA, radio, secure memory service or EFI handoff.",
+  "qemu": "QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)",
+  "image_sha256": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+  "entry_sha256": "974ecddf6a00aa9edd5b78cac6e34b152b9f3c937aefb9e54c2fc75cebde79ae",
+  "original_dtb_sha256": "1722accfab8bc36919579ce73cc6bc51f51a5696aaf2a3c2efcaf727d9675057",
+  "plugin_header_sha256": "ceca12f3ba448340b38223617b1c66d7b92e0e0d78687d1e108c42287542836e",
+  "observer_sha256": "4e8961e535ac2ff0c32584b10fd4e071f1031fecc3139b7825b94b1d3d741b27",
+  "initrd_sha256": "4ea54f3fb2ccec042048324765319da9e90e932841c8e477ea07ed0da68afe1a",
+  "initrd_bytes": 680713,
+  "guest_files_sha256": {
+    "init": "d29d35e0566f15979806985c2d6c574080904bcafab5c3c2af23172ab0fcd4e5",
+    "lab_cma_cycle.ko": "b03c3c73e4d86ece09e00e8db01a14360fa17c6d157f759437c1d4ed6a861dbb",
+    "ram_owner_observer.ko": "17398666c713ae01a11d6abb60eaaa3c5cb7e7ad3401eb6041bf0637dc553ac5",
+    "lab_pool_pages.ko": "21053f5d222fbc53fc550d74606aab679ebf617d171b8bd3536dddc9bed9a99f"
+  },
+  "tests": [
+    {
+      "mode": "whole",
+      "budget": {
+        "present_kib": 4769968,
+        "boot_reserved_kib": 344880,
+        "cma_kib": 475136,
+        "initrd_freed_kib": 664,
+        "init_freed_kib": 3136,
+        "memtotal_kib": 4428888,
+        "policy": "separate",
+        "negative_control": false,
+        "dtb_sha256": "df7028f9582203e0401d44dd19a405ec82f3f9bb049c3d4c2cd152d67248136c",
+        "vfs_hash_kib": 6144,
+        "upper_edge_held_kib": 15216,
+        "low_managed_kib": 1421288,
+        "high_managed_kib": 3007600
+      },
+      "cycles": [
+        {
+          "borrowed_mib": [
+            400
+          ],
+          "rolled_back": false,
+          "bound": true,
+          "migrated_pages": 96635,
+          "to_low_pages": 96635,
+          "to_high_pages": 0,
+          "overlapping_live_pages": 0
+        },
+        {
+          "borrowed_mib": [
+            400
+          ],
+          "rolled_back": false,
+          "bound": true,
+          "migrated_pages": 0,
+          "to_low_pages": 0,
+          "to_high_pages": 0,
+          "overlapping_live_pages": 0
+        }
+      ],
+      "snapshots": [
+        {
+          "physical_runs": 0,
+          "high_pool_pages": 0,
+          "low_pool_pages": 0,
+          "migrated": 0,
+          "allocations": 3,
+          "free_cma_kib": 472064,
+          "free_pcp_kib": 20960,
+          "free_lists_kib": 4404216,
+          "anonymous_kib": 936,
+          "pools": {
+            "low": {
+              "buddy": 15616,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 768
+            },
+            "high": {
+              "buddy": 102400,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 0
+            }
+          }
+        },
+        {
+          "physical_runs": 15048,
+          "high_pool_pages": 96635,
+          "low_pool_pages": 0,
+          "migrated": 0,
+          "allocations": 3,
+          "free_cma_kib": 81516,
+          "free_pcp_kib": 36808,
+          "free_lists_kib": 727016,
+          "anonymous_kib": 3670980,
+          "pools": {
+            "low": {
+              "buddy": 15616,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 768
+            },
+            "high": {
+              "buddy": 4763,
+              "pcp": 1002,
+              "mapped": 96635,
+              "referenced": 0
+            }
+          }
+        },
+        {
+          "physical_runs": 104162,
+          "high_pool_pages": 0,
+          "low_pool_pages": 0,
+          "migrated": 96635,
+          "allocations": 4,
+          "free_cma_kib": 62464,
+          "free_pcp_kib": 14696,
+          "free_lists_kib": 317388,
+          "anonymous_kib": 3670980,
+          "pools": {
+            "low": {
+              "buddy": 15616,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 768
+            },
+            "high": {
+              "buddy": 0,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 102400
+            }
+          }
+        },
+        {
+          "physical_runs": 104162,
+          "high_pool_pages": 0,
+          "low_pool_pages": 0,
+          "migrated": 96635,
+          "allocations": 4,
+          "free_cma_kib": 441472,
+          "free_pcp_kib": 45304,
+          "free_lists_kib": 727004,
+          "anonymous_kib": 3670980,
+          "pools": {
+            "low": {
+              "buddy": 15616,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 768
+            },
+            "high": {
+              "buddy": 94752,
+              "pcp": 7648,
+              "mapped": 0,
+              "referenced": 0
+            }
+          }
+        },
+        {
+          "physical_runs": 104162,
+          "high_pool_pages": 0,
+          "low_pool_pages": 0,
+          "migrated": 96635,
+          "allocations": 5,
+          "free_cma_kib": 62464,
+          "free_pcp_kib": 14696,
+          "free_lists_kib": 317388,
+          "anonymous_kib": 3670980,
+          "pools": {
+            "low": {
+              "buddy": 15616,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 768
+            },
+            "high": {
+              "buddy": 0,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 102400
+            }
+          }
+        },
+        {
+          "physical_runs": 104162,
+          "high_pool_pages": 0,
+          "low_pool_pages": 0,
+          "migrated": 96635,
+          "allocations": 5,
+          "free_cma_kib": 441472,
+          "free_pcp_kib": 45304,
+          "free_lists_kib": 727004,
+          "anonymous_kib": 3670980,
+          "pools": {
+            "low": {
+              "buddy": 15616,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 768
+            },
+            "high": {
+              "buddy": 94752,
+              "pcp": 7648,
+              "mapped": 0,
+              "referenced": 0
+            }
+          }
+        },
+        {
+          "physical_runs": 0,
+          "high_pool_pages": 0,
+          "low_pool_pages": 0,
+          "migrated": 96635,
+          "allocations": 5,
+          "free_cma_kib": 472064,
+          "free_pcp_kib": 51596,
+          "free_lists_kib": 4404204,
+          "anonymous_kib": 964,
+          "pools": {
+            "low": {
+              "buddy": 15616,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 768
+            },
+            "high": {
+              "buddy": 102400,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 0
+            }
+          }
+        }
+      ],
+      "residual_kib": 12,
+      "private_pages": 917504,
+      "verified_tcg_word_accesses": 3758096384,
+      "unmapped_after": true,
+      "reset": true
+    },
+    {
+      "mode": "split",
+      "budget": {
+        "present_kib": 4769968,
+        "boot_reserved_kib": 344880,
+        "cma_kib": 475136,
+        "initrd_freed_kib": 664,
+        "init_freed_kib": 3136,
+        "memtotal_kib": 4428888,
+        "policy": "separate",
+        "negative_control": false,
+        "dtb_sha256": "6224bbeaf9c6d4f097d67694f4e73b172c41770295a1edb0c30f73f21b85ec4b",
+        "vfs_hash_kib": 6144,
+        "upper_edge_held_kib": 15216,
+        "low_managed_kib": 1421288,
+        "high_managed_kib": 3007600
+      },
+      "cycles": [
+        {
+          "borrowed_mib": [
+            256,
+            80
+          ],
+          "rolled_back": false,
+          "bound": true,
+          "migrated_pages": 81228,
+          "to_low_pages": 81228,
+          "to_high_pages": 0,
+          "overlapping_live_pages": 0
+        },
+        {
+          "borrowed_mib": [
+            400
+          ],
+          "rolled_back": false,
+          "bound": true,
+          "migrated_pages": 16384,
+          "to_low_pages": 16384,
+          "to_high_pages": 0,
+          "overlapping_live_pages": 0
+        }
+      ],
+      "snapshots": [
+        {
+          "physical_runs": 0,
+          "high_pool_pages": 0,
+          "low_pool_pages": 0,
+          "migrated": 0,
+          "allocations": 3,
+          "free_cma_kib": 472064,
+          "free_pcp_kib": 4472,
+          "free_lists_kib": 4404084,
+          "anonymous_kib": 936,
+          "pools": {
+            "low": {
+              "buddy": 15616,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 768
+            },
+            "high": {
+              "buddy": 102400,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 0
+            }
+          }
+        },
+        {
+          "physical_runs": 15202,
+          "high_pool_pages": 97612,
+          "low_pool_pages": 0,
+          "migrated": 0,
+          "allocations": 3,
+          "free_cma_kib": 77572,
+          "free_pcp_kib": 28384,
+          "free_lists_kib": 726884,
+          "anonymous_kib": 3670980,
+          "pools": {
+            "low": {
+              "buddy": 15616,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 768
+            },
+            "high": {
+              "buddy": 3777,
+              "pcp": 1011,
+              "mapped": 97612,
+              "referenced": 0
+            }
+          }
+        },
+        {
+          "physical_runs": 90108,
+          "high_pool_pages": 16384,
+          "low_pool_pages": 0,
+          "migrated": 81228,
+          "allocations": 5,
+          "free_cma_kib": 62464,
+          "free_pcp_kib": 10868,
+          "free_lists_kib": 382792,
+          "anonymous_kib": 3670980,
+          "pools": {
+            "low": {
+              "buddy": 15616,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 768
+            },
+            "high": {
+              "buddy": 0,
+              "pcp": 0,
+              "mapped": 16384,
+              "referenced": 86016
+            }
+          }
+        },
+        {
+          "physical_runs": 90108,
+          "high_pool_pages": 16384,
+          "low_pool_pages": 0,
+          "migrated": 81228,
+          "allocations": 5,
+          "free_cma_kib": 368896,
+          "free_pcp_kib": 48516,
+          "free_lists_kib": 726872,
+          "anonymous_kib": 3670980,
+          "pools": {
+            "low": {
+              "buddy": 15616,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 768
+            },
+            "high": {
+              "buddy": 76608,
+              "pcp": 9408,
+              "mapped": 16384,
+              "referenced": 0
+            }
+          }
+        },
+        {
+          "physical_runs": 105217,
+          "high_pool_pages": 0,
+          "low_pool_pages": 0,
+          "migrated": 97612,
+          "allocations": 6,
+          "free_cma_kib": 62464,
+          "free_pcp_kib": 9592,
+          "free_lists_kib": 317256,
+          "anonymous_kib": 3670980,
+          "pools": {
+            "low": {
+              "buddy": 15616,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 768
+            },
+            "high": {
+              "buddy": 0,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 102400
+            }
+          }
+        },
+        {
+          "physical_runs": 105217,
+          "high_pool_pages": 0,
+          "low_pool_pages": 0,
+          "migrated": 97612,
+          "allocations": 6,
+          "free_cma_kib": 441472,
+          "free_pcp_kib": 40200,
+          "free_lists_kib": 726872,
+          "anonymous_kib": 3670980,
+          "pools": {
+            "low": {
+              "buddy": 15616,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 768
+            },
+            "high": {
+              "buddy": 94752,
+              "pcp": 7648,
+              "mapped": 0,
+              "referenced": 0
+            }
+          }
+        },
+        {
+          "physical_runs": 0,
+          "high_pool_pages": 0,
+          "low_pool_pages": 0,
+          "migrated": 97612,
+          "allocations": 6,
+          "free_cma_kib": 472064,
+          "free_pcp_kib": 53164,
+          "free_lists_kib": 4404072,
+          "anonymous_kib": 964,
+          "pools": {
+            "low": {
+              "buddy": 15616,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 768
+            },
+            "high": {
+              "buddy": 102400,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 0
+            }
+          }
+        }
+      ],
+      "residual_kib": 12,
+      "private_pages": 917504,
+      "verified_tcg_word_accesses": 3758096384,
+      "unmapped_after": true,
+      "reset": true
+    },
+    {
+      "mode": "reverse",
+      "budget": {
+        "present_kib": 4769968,
+        "boot_reserved_kib": 344880,
+        "cma_kib": 475136,
+        "initrd_freed_kib": 664,
+        "init_freed_kib": 3136,
+        "memtotal_kib": 4428888,
+        "policy": "separate",
+        "negative_control": false,
+        "dtb_sha256": "fd6392e46e3c8ffb2508f23ffa8f17a5fa92c54c5881fa997cff308e0230a735",
+        "vfs_hash_kib": 6144,
+        "upper_edge_held_kib": 15216,
+        "low_managed_kib": 1421288,
+        "high_managed_kib": 3007600
+      },
+      "cycles": [
+        {
+          "borrowed_mib": [
+            80,
+            256
+          ],
+          "rolled_back": false,
+          "bound": true,
+          "migrated_pages": 81194,
+          "to_low_pages": 81194,
+          "to_high_pages": 0,
+          "overlapping_live_pages": 0
+        },
+        {
+          "borrowed_mib": [
+            400
+          ],
+          "rolled_back": false,
+          "bound": true,
+          "migrated_pages": 16384,
+          "to_low_pages": 16384,
+          "to_high_pages": 0,
+          "overlapping_live_pages": 0
+        }
+      ],
+      "snapshots": [
+        {
+          "physical_runs": 0,
+          "high_pool_pages": 0,
+          "low_pool_pages": 0,
+          "migrated": 0,
+          "allocations": 3,
+          "free_cma_kib": 472064,
+          "free_pcp_kib": 12388,
+          "free_lists_kib": 4404224,
+          "anonymous_kib": 936,
+          "pools": {
+            "low": {
+              "buddy": 15616,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 768
+            },
+            "high": {
+              "buddy": 102400,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 0
+            }
+          }
+        },
+        {
+          "physical_runs": 14885,
+          "high_pool_pages": 97578,
+          "low_pool_pages": 0,
+          "migrated": 0,
+          "allocations": 3,
+          "free_cma_kib": 77720,
+          "free_pcp_kib": 36300,
+          "free_lists_kib": 727024,
+          "anonymous_kib": 3670980,
+          "pools": {
+            "low": {
+              "buddy": 15616,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 768
+            },
+            "high": {
+              "buddy": 3814,
+              "pcp": 1008,
+              "mapped": 97578,
+              "referenced": 0
+            }
+          }
+        },
+        {
+          "physical_runs": 89915,
+          "high_pool_pages": 16384,
+          "low_pool_pages": 0,
+          "migrated": 81194,
+          "allocations": 5,
+          "free_cma_kib": 62464,
+          "free_pcp_kib": 10988,
+          "free_lists_kib": 382932,
+          "anonymous_kib": 3670980,
+          "pools": {
+            "low": {
+              "buddy": 15616,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 768
+            },
+            "high": {
+              "buddy": 0,
+              "pcp": 0,
+              "mapped": 16384,
+              "referenced": 86016
+            }
+          }
+        },
+        {
+          "physical_runs": 89915,
+          "high_pool_pages": 16384,
+          "low_pool_pages": 0,
+          "migrated": 81194,
+          "allocations": 5,
+          "free_cma_kib": 368896,
+          "free_pcp_kib": 48636,
+          "free_lists_kib": 727012,
+          "anonymous_kib": 3670980,
+          "pools": {
+            "low": {
+              "buddy": 15616,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 768
+            },
+            "high": {
+              "buddy": 76608,
+              "pcp": 9408,
+              "mapped": 16384,
+              "referenced": 0
+            }
+          }
+        },
+        {
+          "physical_runs": 105024,
+          "high_pool_pages": 0,
+          "low_pool_pages": 0,
+          "migrated": 97578,
+          "allocations": 6,
+          "free_cma_kib": 62464,
+          "free_pcp_kib": 9712,
+          "free_lists_kib": 317396,
+          "anonymous_kib": 3670980,
+          "pools": {
+            "low": {
+              "buddy": 15616,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 768
+            },
+            "high": {
+              "buddy": 0,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 102400
+            }
+          }
+        },
+        {
+          "physical_runs": 105024,
+          "high_pool_pages": 0,
+          "low_pool_pages": 0,
+          "migrated": 97578,
+          "allocations": 6,
+          "free_cma_kib": 441472,
+          "free_pcp_kib": 40320,
+          "free_lists_kib": 727012,
+          "anonymous_kib": 3670980,
+          "pools": {
+            "low": {
+              "buddy": 15616,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 768
+            },
+            "high": {
+              "buddy": 94752,
+              "pcp": 7648,
+              "mapped": 0,
+              "referenced": 0
+            }
+          }
+        },
+        {
+          "physical_runs": 0,
+          "high_pool_pages": 0,
+          "low_pool_pages": 0,
+          "migrated": 97578,
+          "allocations": 6,
+          "free_cma_kib": 472064,
+          "free_pcp_kib": 53420,
+          "free_lists_kib": 4404212,
+          "anonymous_kib": 964,
+          "pools": {
+            "low": {
+              "buddy": 15616,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 768
+            },
+            "high": {
+              "buddy": 102400,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 0
+            }
+          }
+        }
+      ],
+      "residual_kib": 12,
+      "private_pages": 917504,
+      "verified_tcg_word_accesses": 3758096384,
+      "unmapped_after": true,
+      "reset": true
+    },
+    {
+      "mode": "abort",
+      "budget": {
+        "present_kib": 4769968,
+        "boot_reserved_kib": 344880,
+        "cma_kib": 475136,
+        "initrd_freed_kib": 664,
+        "init_freed_kib": 3136,
+        "memtotal_kib": 4428888,
+        "policy": "separate",
+        "negative_control": false,
+        "dtb_sha256": "03a4aa933d3b872604001138e41677440b9ecd83e75ed8155962596da59a8e24",
+        "vfs_hash_kib": 6144,
+        "upper_edge_held_kib": 15216,
+        "low_managed_kib": 1421288,
+        "high_managed_kib": 3007600
+      },
+      "cycles": [
+        {
+          "borrowed_mib": [
+            256
+          ],
+          "rolled_back": true,
+          "bound": false,
+          "migrated_pages": 60742,
+          "to_low_pages": 60742,
+          "to_high_pages": 0,
+          "overlapping_live_pages": 0
+        },
+        {
+          "borrowed_mib": [
+            400
+          ],
+          "rolled_back": false,
+          "bound": true,
+          "migrated_pages": 36864,
+          "to_low_pages": 36864,
+          "to_high_pages": 0,
+          "overlapping_live_pages": 0
+        }
+      ],
+      "snapshots": [
+        {
+          "physical_runs": 0,
+          "high_pool_pages": 0,
+          "low_pool_pages": 0,
+          "migrated": 0,
+          "allocations": 3,
+          "free_cma_kib": 472064,
+          "free_pcp_kib": 12600,
+          "free_lists_kib": 4404212,
+          "anonymous_kib": 936,
+          "pools": {
+            "low": {
+              "buddy": 15616,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 768
+            },
+            "high": {
+              "buddy": 102400,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 0
+            }
+          }
+        },
+        {
+          "physical_runs": 14889,
+          "high_pool_pages": 97606,
+          "low_pool_pages": 0,
+          "migrated": 0,
+          "allocations": 3,
+          "free_cma_kib": 77604,
+          "free_pcp_kib": 36512,
+          "free_lists_kib": 727012,
+          "anonymous_kib": 3670980,
+          "pools": {
+            "low": {
+              "buddy": 15616,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 768
+            },
+            "high": {
+              "buddy": 3785,
+              "pcp": 1009,
+              "mapped": 97606,
+              "referenced": 0
+            }
+          }
+        },
+        {
+          "physical_runs": 71058,
+          "high_pool_pages": 36864,
+          "low_pool_pages": 0,
+          "migrated": 60742,
+          "allocations": 4,
+          "free_cma_kib": 288256,
+          "free_pcp_kib": 48508,
+          "free_lists_kib": 726984,
+          "anonymous_kib": 3670980,
+          "pools": {
+            "low": {
+              "buddy": 15616,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 768
+            },
+            "high": {
+              "buddy": 56448,
+              "pcp": 9088,
+              "mapped": 36864,
+              "referenced": 0
+            }
+          }
+        },
+        {
+          "physical_runs": 71058,
+          "high_pool_pages": 36864,
+          "low_pool_pages": 0,
+          "migrated": 60742,
+          "allocations": 4,
+          "free_cma_kib": 288256,
+          "free_pcp_kib": 48524,
+          "free_lists_kib": 727000,
+          "anonymous_kib": 3670980,
+          "pools": {
+            "low": {
+              "buddy": 15616,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 768
+            },
+            "high": {
+              "buddy": 56448,
+              "pcp": 9088,
+              "mapped": 36864,
+              "referenced": 0
+            }
+          }
+        },
+        {
+          "physical_runs": 105054,
+          "high_pool_pages": 0,
+          "low_pool_pages": 0,
+          "migrated": 97606,
+          "allocations": 5,
+          "free_cma_kib": 62464,
+          "free_pcp_kib": 9600,
+          "free_lists_kib": 317384,
+          "anonymous_kib": 3670980,
+          "pools": {
+            "low": {
+              "buddy": 15616,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 768
+            },
+            "high": {
+              "buddy": 0,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 102400
+            }
+          }
+        },
+        {
+          "physical_runs": 105054,
+          "high_pool_pages": 0,
+          "low_pool_pages": 0,
+          "migrated": 97606,
+          "allocations": 5,
+          "free_cma_kib": 441472,
+          "free_pcp_kib": 40208,
+          "free_lists_kib": 727000,
+          "anonymous_kib": 3670980,
+          "pools": {
+            "low": {
+              "buddy": 15616,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 768
+            },
+            "high": {
+              "buddy": 94752,
+              "pcp": 7648,
+              "mapped": 0,
+              "referenced": 0
+            }
+          }
+        },
+        {
+          "physical_runs": 0,
+          "high_pool_pages": 0,
+          "low_pool_pages": 0,
+          "migrated": 97606,
+          "allocations": 5,
+          "free_cma_kib": 472064,
+          "free_pcp_kib": 53196,
+          "free_lists_kib": 4404200,
+          "anonymous_kib": 964,
+          "pools": {
+            "low": {
+              "buddy": 15616,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 768
+            },
+            "high": {
+              "buddy": 102400,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 0
+            }
+          }
+        }
+      ],
+      "residual_kib": 12,
+      "private_pages": 917504,
+      "verified_tcg_word_accesses": 3758096384,
+      "unmapped_after": true,
+      "reset": true
+    },
+    {
+      "mode": "missing",
+      "budget": {
+        "present_kib": 4769968,
+        "boot_reserved_kib": 344880,
+        "cma_kib": 475136,
+        "initrd_freed_kib": 664,
+        "init_freed_kib": 3136,
+        "memtotal_kib": 4428888,
+        "policy": "separate",
+        "negative_control": false,
+        "dtb_sha256": "084cc0eb7a813a1a7d6f929019c8f168e4868fcc09303699ea29226062e20cc7",
+        "vfs_hash_kib": 6144,
+        "upper_edge_held_kib": 15216,
+        "low_managed_kib": 1421288,
+        "high_managed_kib": 3007600
+      },
+      "cycles": [
+        {
+          "borrowed_mib": [],
+          "rolled_back": false,
+          "bound": false,
+          "migrated_pages": 0,
+          "to_low_pages": 0,
+          "to_high_pages": 0,
+          "overlapping_live_pages": 0
+        },
+        {
+          "borrowed_mib": [],
+          "rolled_back": false,
+          "bound": false,
+          "migrated_pages": 0,
+          "to_low_pages": 0,
+          "to_high_pages": 0,
+          "overlapping_live_pages": 0
+        }
+      ],
+      "snapshots": [
+        {
+          "physical_runs": 0,
+          "high_pool_pages": 0,
+          "low_pool_pages": 0,
+          "migrated": 0,
+          "allocations": 3,
+          "free_cma_kib": 472064,
+          "free_pcp_kib": 20408,
+          "free_lists_kib": 4404168,
+          "anonymous_kib": 936,
+          "pools": {
+            "low": {
+              "buddy": 15616,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 768
+            },
+            "high": {
+              "buddy": 102400,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 0
+            }
+          }
+        },
+        {
+          "physical_runs": 15197,
+          "high_pool_pages": 97581,
+          "low_pool_pages": 0,
+          "migrated": 0,
+          "allocations": 3,
+          "free_cma_kib": 77712,
+          "free_pcp_kib": 36256,
+          "free_lists_kib": 726968,
+          "anonymous_kib": 3670980,
+          "pools": {
+            "low": {
+              "buddy": 15616,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 768
+            },
+            "high": {
+              "buddy": 3812,
+              "pcp": 1007,
+              "mapped": 97581,
+              "referenced": 0
+            }
+          }
+        },
+        {
+          "physical_runs": 15197,
+          "high_pool_pages": 97581,
+          "low_pool_pages": 0,
+          "migrated": 0,
+          "allocations": 3,
+          "free_cma_kib": 77712,
+          "free_pcp_kib": 36228,
+          "free_lists_kib": 726940,
+          "anonymous_kib": 3670980,
+          "pools": {
+            "low": {
+              "buddy": 15616,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 768
+            },
+            "high": {
+              "buddy": 3812,
+              "pcp": 1007,
+              "mapped": 97581,
+              "referenced": 0
+            }
+          }
+        },
+        {
+          "physical_runs": 15197,
+          "high_pool_pages": 97581,
+          "low_pool_pages": 0,
+          "migrated": 0,
+          "allocations": 3,
+          "free_cma_kib": 77712,
+          "free_pcp_kib": 36244,
+          "free_lists_kib": 726956,
+          "anonymous_kib": 3670980,
+          "pools": {
+            "low": {
+              "buddy": 15616,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 768
+            },
+            "high": {
+              "buddy": 3812,
+              "pcp": 1007,
+              "mapped": 97581,
+              "referenced": 0
+            }
+          }
+        },
+        {
+          "physical_runs": 15197,
+          "high_pool_pages": 97581,
+          "low_pool_pages": 0,
+          "migrated": 0,
+          "allocations": 3,
+          "free_cma_kib": 77712,
+          "free_pcp_kib": 36228,
+          "free_lists_kib": 726940,
+          "anonymous_kib": 3670980,
+          "pools": {
+            "low": {
+              "buddy": 15616,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 768
+            },
+            "high": {
+              "buddy": 3812,
+              "pcp": 1007,
+              "mapped": 97581,
+              "referenced": 0
+            }
+          }
+        },
+        {
+          "physical_runs": 15197,
+          "high_pool_pages": 97581,
+          "low_pool_pages": 0,
+          "migrated": 0,
+          "allocations": 3,
+          "free_cma_kib": 77712,
+          "free_pcp_kib": 36244,
+          "free_lists_kib": 726956,
+          "anonymous_kib": 3670980,
+          "pools": {
+            "low": {
+              "buddy": 15616,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 768
+            },
+            "high": {
+              "buddy": 3812,
+              "pcp": 1007,
+              "mapped": 97581,
+              "referenced": 0
+            }
+          }
+        },
+        {
+          "physical_runs": 0,
+          "high_pool_pages": 0,
+          "low_pool_pages": 0,
+          "migrated": 0,
+          "allocations": 3,
+          "free_cma_kib": 463876,
+          "free_pcp_kib": 48156,
+          "free_lists_kib": 4404156,
+          "anonymous_kib": 964,
+          "pools": {
+            "low": {
+              "buddy": 15616,
+              "pcp": 0,
+              "mapped": 0,
+              "referenced": 768
+            },
+            "high": {
+              "buddy": 100353,
+              "pcp": 2047,
+              "mapped": 0,
+              "referenced": 0
+            }
+          }
+        }
+      ],
+      "residual_kib": 12,
+      "private_pages": 917504,
+      "verified_tcg_word_accesses": 3758096384,
+      "unmapped_after": true,
+      "reset": true
+    }
+  ]
+}

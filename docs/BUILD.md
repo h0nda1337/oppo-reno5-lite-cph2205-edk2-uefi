@@ -843,6 +843,20 @@ La comparación binaria exige el mismo entorno de compilación y la misma versi�
 
 El [generador](../scripts/ram_budget_shapes.py) construye 18 geometrías o políticas a partir de los intervalos publicados. El [verificador](../scripts/ram_budget_checks.py) compara las regiones de `memblock` con los estados de las 1 572 864 páginas, exige las reservas CMA solicitadas o el rechazo previsto y compara cada cambio entre TAIL y SLOT con las cinco transcripciones físicas. Cada ejecución debe terminar con un reinicio del invitado observado por QMP. [Resultados y límites](HARDWARE_VALIDATION.md#presupuesto-de-ram-con-linux-directo)
 
+## Migración de memoria bajo carga en QEMU
+
+El ensayo usa el kernel de SLOT y el arranque directo de la sección anterior. Se necesitan también el encabezado de complementos de QEMU 10.0.13, GLib, `pkg-config`, `make`, `pahole` y un árbol de cabeceras de `6.12.117+deb13-arm64` preparado para compilar módulos desde el host. `HEADERS` señala el directorio que contiene el `Makefile` de Kbuild y `Module.symvers`. La ejecución de referencia empleó el compilador cruzado de GNU y `pahole` 1.30.
+
+```bash
+python3 -B scripts/run_ram_migration.py "$IMAGE" "$HEADERS" .build/ram-virt/qemu-plugin.h \
+  > .build/ram-virt/migration.json
+python3 -B -m unittest discover -s scripts -p 'test_ram_migration.py'
+```
+
+El [ejecutor](../scripts/run_ram_migration.py) construye tres módulos para el invitado y un archivo de inicio privado. Los módulos de laboratorio se cargan solo en el Linux simulado. Cada arranque requiere el árbol de `virt`, el kernel previsto y dos áreas de CMA. El proceso [virt-migrate](../scripts/qemu-hardware/virt-migrate.c) conserva 3,5 GiB de datos anónimos durante dos solicitudes del controlador. Un [observador de CPU](../scripts/qemu-hardware/ram-migrate-watch.c) compara las direcciones, los valores y el orden de ocho pasadas con el mapa de páginas del proceso. Otro [observador](../scripts/qemu-hardware/cma-consumer/lab_pool_pages.c) cuenta las páginas libres en el asignador general y en las listas de la CPU, las mapeadas y las que conservan referencias.
+
+El [verificador](../scripts/ram_migration_checks.py) exige que se muevan exactamente las páginas que ocupaban los intervalos prestados. Comprueba la entrega, la liberación en orden inverso, la cancelación, el rechazo sin asociación y el reinicio del invitado. La ubicación inicial de las páginas y el reparto entre listas pueden variar. Se comparan las relaciones entre los contadores de la misma ejecución. [Resultados y límites](HARDWARE_VALIDATION.md#migración-de-memoria-bajo-carga-en-qemu)
+
 ## Ensayo de 30 tramos con aislamiento
 
 Se necesitan el árbol EDK2 indicado para RANK, el mismo `KERNEL` con stub EFI, GCC AArch64, Clang, las herramientas de AAVMF y QEMU, `pyelftools` y `dump.erofs` con soporte de `--cat`. En PC, `BACKUPS` contiene las imágenes originales, `CAPTURE` corresponde al recovery con traza completa y `VENDOR` es el archivo `vendor.img` de F.72. El [informe de referencia](../evidence/connectivity-modules-2026-12-15.json) contiene sólo metadatos agregados.

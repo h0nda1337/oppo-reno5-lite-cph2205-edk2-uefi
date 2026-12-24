@@ -929,6 +929,24 @@ Las filas se solapan y cambia el coste del kernel. Por ejemplo, al habilitar en 
 
 **Control de CMA.** En tres arranques negativos, `cma=400M@0x1a6000000` superó el límite de 4 GiB observado en la máquina virtual, Linux rechazó la petición y `CmaTotal` quedó a cero. En sus tres pares positivos se solicitó una zona baja de 64 MiB y se describió otra reutilizable de 400 MiB con `shared-dma-pool`. En los tres casos se contabilizaron 475 136 KiB de CMA y se localizaron los dos intervalos exactos entre las páginas gestionadas. El par sin prefijos dio el mismo `MemTotal` con las dos políticas. En el par sobre SLOT se observaron 6 MiB de diferencia en las tablas de caché y en el par que incluye todos los prefijos se contabilizó una página adicional retenida en el extremo alto. El total de RAM por sí solo no permite reconocer el rechazo. Véanse el [límite de DMA en ARM64](https://github.com/torvalds/linux/blob/v6.12/arch/arm64/mm/init.c#L323-L325), la [validación de la región](https://github.com/torvalds/linux/blob/v6.12/mm/cma.c#L280-L290) y la [inicialización desde el árbol](https://github.com/torvalds/linux/blob/v6.12/kernel/dma/contiguous.c#L427-L466).
 
+### Migración de memoria bajo carga en QEMU
+
+**24 de diciembre de 2026, dos series de cinco arranques virtuales.** Se probó si el Linux de laboratorio puede usar una región alta para un proceso y entregarla después a un controlador. Se usó el modelo SLOT con una zona CMA baja de 64 MiB y una zona CMA alta de 400 MiB a partir de `0x1a6000000`. El total de Linux se mantuvo en 4 428 888 KiB. Cada fila muestra un arranque de la [serie publicada](../evidence/ram-cma-migration-2026-12-24.json). [Reproducción](BUILD.md#migración-de-memoria-bajo-carga-en-qemu)
+
+| Primera petición del controlador | Páginas altas del proceso al inicio de la petición | Migradas en la primera petición | Migradas en la segunda petición de 400 MiB |
+|---|---:|---:|---:|
+| 400 MiB | 96 635 | 96 635 | 0 |
+| 256 y 80 MiB | 97 612 | 81 228 | 16 384 |
+| 80 y 256 MiB | 97 578 | 81 194 | 16 384 |
+| Cancelación tras 256 MiB | 97 606 | 60 742 | 36 864 |
+| Sin enlace `memory-region` | 97 581 | 0 | 0 |
+
+El proceso conservó 917 504 páginas de 4 KiB. En los cuatro casos con enlace, cada página que tuvo que abandonar la región alta terminó por debajo de 4 GiB. La cancelación devolvió el tramo al asignador y las páginas migradas permanecieron en su nueva ubicación. En el último caso ambas solicitudes fueron rechazadas. Ninguna página del proceso se superpuso con un tramo en uso por el controlador. En cada arranque TCG verificó 3 758 096 384 accesos a palabras de 64 bits del proceso. Los siete recuentos de páginas por arranque permitieron comparar los mapas antes, durante y después de la carga.
+
+Al finalizar, las 102 400 páginas de la zona alta estaban libres. En el caso sin enlace, 100 353 estaban en el asignador general y 2 047 en la lista local de la CPU. Estas últimas explican los 8 188 KiB que faltaban en `CmaFree` respecto a los 472 064 KiB del inicio. En la región baja permanecieron 768 páginas con referencias en todos los recuentos. La diferencia final entre las listas libres de todo el sistema y las del inicio fue de 12 KiB en cada caso. Véanse la [contabilidad del asignador](https://github.com/torvalds/linux/blob/v6.12/mm/page_alloc.c#L596-L604), el [retorno desde la lista local](https://github.com/torvalds/linux/blob/v6.12/mm/page_alloc.c#L1125-L1145) y la [estructura por CPU](https://github.com/torvalds/linux/blob/v6.12/include/linux/mmzone.h#L642-L656).
+
+El consumidor utilizó la API de DMA de Linux y comprobó las marcas con la CPU. No hubo transferencias por un dispositivo físico. El ensayo no ejecuta EDK2, el firmware del módem ni el servicio seguro del OPPO. SSMR sigue excluido del mapa físico.
+
 ### Zonas de ColorOS en el CPH2205
 
 **24 de diciembre de 2026, teléfono en ColorOS F.72.** Se obtuvieron tres lecturas filtradas de `/proc/zoneinfo` y `/proc/meminfo` durante una misma sesión de Android, sin reiniciar. Los recuentos de páginas presentes y gestionadas coincidieron entre las tres lecturas. La última confirmó el modo normal y las páginas de 4 KiB. La referencia del proyecto sigue siendo **5 746 096 KiB**. Esta vez se midieron **5 746 100 KiB**, una página más. [Contadores y cálculos](../evidence/coloros-zones-cph2205-2026-12-24.json) y [reproducción](BUILD.md#zonas-de-coloros-y-comparación-con-recovery-y-slot).

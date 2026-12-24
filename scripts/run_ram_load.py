@@ -30,7 +30,7 @@ def frame(raw, size=SIZE):
     return raw[32:32+length].decode('ascii')
 
 
-def compile_guest(work, kernel, *, pfns=False):
+def build_word_test(work, guest, *, pfns=False):
     """Use ELF symbols of the local non-PIE build to limit TCG callbacks to two instructions."""
     flags = ['aarch64-linux-gnu-gcc', '-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror',
              '-static', '-fno-pie', '-no-pie']
@@ -40,7 +40,7 @@ def compile_guest(work, kernel, *, pfns=False):
         flags.append('-DOPPO_VIRT_PFNS')
     subprocess.run([*flags, '-c', str(GUEST / 'virt-load.S'), '-o', 'virt-load.o'],
                    cwd=work, check=True, timeout=90)
-    for name, src in (('check', DIR / 'test_virt_load.c'), ('init', GUEST / 'virt-load.c')):
+    for name, src in (('check', DIR / 'test_virt_load.c'), ('init', guest)):
         subprocess.run([*flags, str(src), 'virt-load.o', '-o', name],
                        cwd=work, check=True, timeout=90)
     result = subprocess.check_output(['qemu-aarch64', './check'], cwd=work, timeout=30)
@@ -58,6 +58,10 @@ def compile_guest(work, kernel, *, pfns=False):
     if pfns:
         markers += '#define OPPO_VIRT_PFNS\n'
     (work / 'load-markers.h').write_text(markers)
+
+
+def compile_guest(work, kernel, *, pfns=False):
+    build_word_test(work, GUEST / 'virt-load.c', pfns=pfns)
     archive = pages.pack_init(work / 'init')[0]
     target = work / 'EFI/OPPO/AUDIT'
     target.mkdir(parents=True)

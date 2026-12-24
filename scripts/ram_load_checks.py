@@ -15,12 +15,12 @@ EFI = {1: 'loader_code', 2: 'loader_data', 3: 'boot_code', 4: 'boot_data', 7: 'c
 PINS = ('slot', 'rank', 'gap', 'edge_low', 'edge_high')
 
 
-def counters(line, name, total):
+def counters(line, name, total, *, expected_cma=65536):
     require(re.fullmatch(name + r'(?: (?:0|[1-9][0-9]{0,6})){10}', line), 'Malformed Linux counters')
     values = dict(zip(FIELDS, map(int, line.split()[1:]), strict=True))
     require(all(value <= total and value % 4 == 0 for value in values.values()),
             'Oversize or unaligned page counts')
-    require(values['total'] == total and not values['swap'] and values['cma'] == 65536 and
+    require(values['total'] == total and not values['swap'] and values['cma'] == expected_cma and
             values['free_cma'] <= values['cma'], 'Changed MemTotal, swap, or unexpected CMA')
     require(abs(values['free'] - values['buddy']) <= 16384 and
             values['per_cpu'] + values['buddy'] + values['anonymous'] + values['tables'] <= total,
