@@ -1,0 +1,96 @@
+{
+  "scope": "CPH2205 ColorOS F.72. Three reads during one normal boot. Separate recovery and SLOT boots.",
+  "observations": {
+    "reads": 3,
+    "page_bytes": 4096,
+    "meminfo_kib": {
+      "CmaTotal": 409600,
+      "HardwareCorrupted": 0,
+      "MemTotal": 5746100
+    },
+    "pages": {
+      "DMA32": {
+        "spanned": 786432,
+        "present": 719759,
+        "managed": 678703,
+        "start_pfn": 262144
+      },
+      "Normal": {
+        "spanned": 786431,
+        "present": 786431,
+        "managed": 757822,
+        "start_pfn": 1048576
+      },
+      "Movable": {
+        "spanned": 0,
+        "present": 0,
+        "managed": 0
+      }
+    }
+  },
+  "coloros": {
+    "zones_kib": {
+      "DMA32": {
+        "installed": 3145728,
+        "outside_span": 0,
+        "holes_in_span": 266692,
+        "present": 2879036,
+        "present_not_managed": 164224,
+        "managed": 2714812
+      },
+      "Normal": {
+        "installed": 3145728,
+        "outside_span": 4,
+        "holes_in_span": 0,
+        "present": 3145724,
+        "present_not_managed": 114436,
+        "managed": 3031288
+      }
+    },
+    "outside_present_kib": 266696,
+    "present_kib": 6024760,
+    "present_not_managed_kib": 278660,
+    "memtotal_kib": 5746100
+  },
+  "recovery": {
+    "low_present_kib": 2973436,
+    "high_present_kib": 3145724,
+    "outside_present_kib": 172296,
+    "present_kib": 6119160,
+    "present_not_managed_kib": 162920,
+    "memtotal_kib": 5956240
+  },
+  "slot": {
+    "outside_present_kib": 1931088,
+    "present_kib": 4360368,
+    "present_not_managed_kib": 336116,
+    "memtotal_kib": 4024252
+  },
+  "project_reference_kib": 5746096,
+  "coloros_minus_reference_kib": 4,
+  "reference_minus_slot_kib": 1721844,
+  "recovery_minus_coloros_kib": {
+    "present_delta": 94400,
+    "fewer_present_not_managed": 115740,
+    "memtotal_delta": 210140,
+    "low_present_delta": 94400,
+    "high_present_delta": 0
+  },
+  "coloros_minus_slot_kib": {
+    "present_delta": 1664392,
+    "fewer_present_not_managed": 57456,
+    "memtotal_delta": 1721848,
+    "low_managed_minus_efi": 1227988,
+    "high_managed_minus_efi": 297288,
+    "efi_minus_memtotal": 196572
+  },
+  "conditional_ceiling_kib": {
+    "high_without_ssmr_and_final_page": 2736124,
+    "plus_coloros_low_present": 5615160,
+    "below_reference": 130936,
+    "below_coloros": 130940,
+    "below_coloros_if_low_managed_unchanged": 295164
+  },
+  "limits": "Zone counts do not locate holes, CMA, modem or DMA buffers. No new pages admitted.",
+  "added_kib": 0
+}

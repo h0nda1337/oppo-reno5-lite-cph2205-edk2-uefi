@@ -787,6 +787,28 @@ La única repetición de una asignación de código era un bloque de 156 KiB con
 
 **Compilación nativa.** El SHA-256 de AUDIT fue `a022f4279afee65bd864e6340eeec2ce903ae5c5dcb2d3c370a87a6321ccb5ac`. SEC usó como máximo estimado 13 600 de 16 384 bytes de pila. La recompilación ordinaria de SLOT mantuvo su huella original. Quedan pendientes las doce filas de `LINUX AUDIT KIB` en el CPH2205. Esta prueba no amplía las zonas autorizadas ni demuestra aislamiento de DMA.
 
+### Zonas de ColorOS en el CPH2205
+
+**24 de diciembre de 2026, teléfono en ColorOS F.72.** Se obtuvieron tres lecturas filtradas de `/proc/zoneinfo` y `/proc/meminfo` durante una misma sesión de Android, sin reiniciar. Los recuentos de páginas presentes y gestionadas coincidieron entre las tres lecturas. La última confirmó el modo normal y las páginas de 4 KiB. La referencia del proyecto sigue siendo **5 746 096 KiB**. Esta vez se midieron **5 746 100 KiB**, una página más. [Contadores y cálculos](../evidence/coloros-zones-cph2205-2026-12-24.json) y [reproducción](BUILD.md#zonas-de-coloros-y-comparación-con-recovery-y-slot).
+
+| Zona o total, KiB | Instalados | Fuera de la zona | Huecos internos | Presentes | Presentes sin gestionar | Gestionados |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| DMA32, por debajo de la dirección de 4 GiB | 3 145 728 | 0 | 266 692 | 2 879 036 | 164 224 | 2 714 812 |
+| Normal, desde esa dirección | 3 145 728 | 4 | 0 | 3 145 724 | 114 436 | 3 031 288 |
+| **Total** | **6 291 456** | **4** | **266 692** | **6 024 760** | **278 660** | **5 746 100** |
+
+La zona Movable estaba vacía. El límite de 4 GiB divide el espacio de direcciones en dos tramos de 3 GiB porque la DRAM comienza en `0x40000000`. Los bancos físicos de LK son de 2 y 4 GiB. El código publicado de OPPO explica [los tres contadores por zona](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/include/linux/mmzone.h#L393-L405), [cómo se imprimen](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/mm/vmstat.c#L1516-L1525) y [qué muestra `MemTotal`](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/fs/proc/meminfo.c#L62-L65). Aquí la suma observada de páginas gestionadas coincide exactamente con `MemTotal`. `CmaTotal` fue 409 600 KiB. El número de páginas libres de CMA puede variar entre consultas. Ningún contador agregado identifica sus direcciones ni prueba el aislamiento de un dispositivo.
+
+| Arranques distintos, KiB | Presentes | Presentes sin gestionar | `MemTotal` |
+| --- | ---: | ---: | ---: |
+| [Kernel de recovery con inicio mínimo](../evidence/linux-recovery-ram-cph2205-2026-12-15.json) | 6 119 160 | 162 920 | 5 956 240 |
+| ColorOS durante las tres lecturas | 6 024 760 | 278 660 | 5 746 100 |
+| [Linux mediante SLOT](#espacio-de-la-imagen-medido-en-el-cph2205) | 4 360 368 | 336 116 | 4 024 252 |
+
+* El recovery presenta **94 400 KiB más** que ColorOS, todos en el total por debajo de 4 GiB. El tramo alto de ambos cuenta 3 145 724 KiB. Hay además 115 740 KiB menos presentes sin gestionar en recovery. La diferencia neta es 210 140 KiB. La igualdad de cifras altas no demuestra que coincidan los propietarios entre arranques.
+* Frente a SLOT, ColorOS presenta **1 664 392 KiB más** y retiene **57 456 KiB menos** dentro de lo presente. Otra comprobación parte del mapa EFI general de SLOT. Los totales gestionados por ColorOS lo superan en 1 227 988 KiB bajos y 297 288 KiB altos. Al sumar los 196 572 KiB entre EFI y Linux se obtiene en ambos cálculos la diferencia de **1 721 848 KiB**. La distancia a la referencia histórica sigue en 1 721 844 KiB.
+* **Límite condicionado.** Conservar los 400 MiB altos de SSMR y la última página de DRAMC deja como máximo 2 736 124 KiB altos. Incluso sumando los 2 879 036 KiB bajos presentes en ColorOS y suponiendo coste cero del sistema, se alcanzarían 5 615 160 KiB. Faltarían 130 936 KiB para la referencia. Esta cuenta supone el mismo total bajo presente de Android. No localiza páginas recuperables ni cambia el mapa de SLOT.
+
 ### Dos búferes devueltos por LK
 
 Los [dos arranques de recovery con el kernel original](../evidence/lk-buffers-2026-12-24.json) identifican el espacio de trabajo de 128 MiB y el del ramdisk de 64 MiB. Solo la primera captura se asocia con el registro de LK. En dos secuencias completas que podrían estar repetidas, LK asignó los dos búferes antes de descomprimir el kernel y los devolvió antes de la comprobación final. El destino de la imagen de Linux y el del ramdisk coinciden con el registro de entrega.

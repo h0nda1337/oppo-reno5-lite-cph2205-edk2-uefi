@@ -397,6 +397,19 @@ Para reproducir el cálculo del [control físico del 14 de diciembre](HARDWARE_V
 python3 scripts/linux_ram_accounting.py < evidence/linux-ram-accounting-cph2205-2026-12-14.txt
 ```
 
+## Zonas de ColorOS y comparación con recovery y SLOT
+
+El [analizador](../scripts/inspect_coloros_zones.py) solo lee archivos. La primera orden reproduce la aritmética con los contadores públicos. La segunda requiere el directorio privado de tres lecturas filtradas y la captura original de recovery. Además coteja el FDT, las extracciones de `System RAM` y la traza del kernel. La comparación con SLOT emplea la transcripción del CPH2205.
+
+```bash
+python3 -B scripts/inspect_coloros_zones.py --verify
+python3 -B scripts/inspect_coloros_zones.py --samples "$SAMPLES" --recovery "$CAPTURE" | \
+  diff -u evidence/coloros-zones-cph2205-2026-12-24.json -
+python3 -B -m unittest discover -s scripts -p 'test_coloros_zones.py'
+```
+
+Se utilizan `coloros-memory-01.json` a `coloros-memory-03.json`. Cada objeto privado contiene `time` en ISO 8601, comprobaciones de `battery` con `percent` y `usb_powered`, y las líneas filtradas en `meminfo` y `zoneinfo`. La tercera lectura confirma `normal` y `page_bytes`. Se exigen límites de zona, contadores de páginas y totales estables. Se omiten las marcas de tiempo, la batería, el intercambio y los contadores libres en el [informe público](HARDWARE_VALIDATION.md#zonas-de-coloros-en-el-cph2205).
+
 ## Cuenta de la RAM restante y tabla de SSPM
 
 El [límite con SSMR reservado](HARDWARE_VALIDATION.md#límite-con-ssmr-reservado) se calcula en PC. `CAPTURE` identifica una captura privada completa del diagnóstico de memoria con traza inicial. `BACKUPS` contiene las copias originales `boot.bin`, `recovery.bin`, `lk.bin` y `lk2.bin`. Los programas abren archivos locales en modo de lectura.
