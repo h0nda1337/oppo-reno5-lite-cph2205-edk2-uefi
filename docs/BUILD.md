@@ -730,6 +730,20 @@ PY
 
 El inspector exige las instrucciones de entrada nativas de SEC antes de admitir una imagen. El manifiesto de AUDIT es incompatible con el de SLOT. Estos controles distinguen perfiles, sin autenticar imágenes. Las órdenes anteriores terminan en la PC. Para revisar una captura física de un ensayo coordinado, transcribir exactamente las doce filas a un archivo de texto y ejecutar `python3 -B scripts/linux_ram_audit.py --screen < filas.txt`. Una transcripción válida comprueba relaciones numéricas. Para acreditar el origen se necesita la observación de la placa. [Resultados y limitaciones](HARDWARE_VALIDATION.md#auditoría-de-slot-entre-dxe-y-linux)
 
+### Accesos de AUDIT en QEMU
+
+Después de construir la imagen virtual y la carpeta `"$audit"` del apartado anterior, se pueden observar las transacciones de datos de la CPU emulada. Se requieren QEMU 10.0.13 con plugins, GCC del host, `pkg-config`, los encabezados de GLib y la [cabecera original de QEMU 10.0.13](https://raw.githubusercontent.com/qemu/qemu/v10.0.13/include/qemu/qemu-plugin.h). El ejecutor comprueba su SHA-256 antes de compilar. No se incluye esa dependencia en el repositorio.
+
+```bash
+curl -fsSL 'https://raw.githubusercontent.com/qemu/qemu/v10.0.13/include/qemu/qemu-plugin.h' \
+  -o .build/ram-virt/qemu-plugin.h
+python3 -B scripts/run_ram_watch.py "$audit" .build/ram-virt/qemu-plugin.h \
+  > .build/ram-virt/observed.json
+python3 -B -m unittest discover -s scripts -p 'test_ram_watch.py'
+```
+
+El [ejecutor](../scripts/run_ram_watch.py) acepta las cuatro huellas de [AUDIT virtual](../evidence/linux-ram-audit-2026-12-24.json) y exige TCG con un solo hilo. El [observador](../scripts/qemu-hardware/ram-watch.c) se compila en una carpeta temporal y sólo se carga en QEMU. Los datos de prueba de las etiquetas se generan sobre la entrega sintética. El [verificador](../scripts/ram_watch_checks.py) contrasta cada intervalo con el mapa previsto y las cinco etapas con la consola. El arranque válido debe producir los mismos contadores de Linux y todos los casos deben terminar en un reinicio solicitado por el invitado. Se rechazan los cierres por tiempo agotado. [Mediciones y alcance](HARDWARE_VALIDATION.md#accesos-de-datos-observados-en-qemu)
+
 ## Ensayo de 30 tramos con aislamiento
 
 Se necesitan el árbol EDK2 indicado para RANK, el mismo `KERNEL` con stub EFI, GCC AArch64, Clang, las herramientas de AAVMF y QEMU, `pyelftools` y `dump.erofs` con soporte de `--cat`. En PC, `BACKUPS` contiene las imágenes originales, `CAPTURE` corresponde al recovery con traza completa y `VENDOR` es el archivo `vendor.img` de F.72. El [informe de referencia](../evidence/connectivity-modules-2026-12-15.json) contiene sólo metadatos agregados.

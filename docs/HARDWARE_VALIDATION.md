@@ -807,6 +807,23 @@ La única repetición de una asignación de código era un bloque de 156 KiB con
 
 **Compilación nativa.** El SHA-256 de AUDIT fue `a022f4279afee65bd864e6340eeec2ce903ae5c5dcb2d3c370a87a6321ccb5ac`. SEC usó como máximo estimado 13 600 de 16 384 bytes de pila. La recompilación ordinaria de SLOT mantuvo su huella original. Quedan pendientes las doce filas de `LINUX AUDIT KIB` en el CPH2205. Esta prueba no amplía las zonas autorizadas ni demuestra aislamiento de DMA.
 
+### Accesos de datos observados en QEMU
+
+**24 de diciembre de 2026, sólo PC.** Un [observador de TCG](../scripts/qemu-hardware/ram-watch.c) siguió las lecturas y escrituras explícitas que QEMU notificó desde el inicio del invitado hasta el quinto mapa EFI, antes de `StartImage`. El firmware virtual, el FDT de control, Linux y el initrd conservan las huellas del ensayo AUDIT. La [serie de referencia](../evidence/ram-watch-2026-12-24.json) consta de un arranque válido y 128 con datos de entrega incompatibles.
+
+En el control, las 182 725 páginas de las 31 franjas y los cinco intervalos retenidos recibieron dos pasadas. Cada una escribió y luego leyó **93 555 200 palabras de 64 bits**. El observador comprobó los valores a partir de la dirección física y el orden de las operaciones de cada página. Exigió completar cada pasada en todos los intervalos antes de la siguiente y rechazó transacciones adicionales en esas páginas. Entre los mapas cuarto y quinto se verificaron otras **52 922 880 palabras** sobre los 413 460 KiB retenidos. Linux reprodujo las doce filas de AUDIT con 4 024 252 KiB utilizables.
+
+| Superficie del invitado | Observación del control hasta el quinto mapa |
+| --- | --- |
+| 2 032 280 KiB excluidos de las traducciones de datos | Sin accesos observados |
+| Registros de arranque y página inicial del ramdisk | Sin accesos observados |
+| Disco FAT sintético en RAM | Lecturas en páginas que suman 37 032 KiB, sin escrituras |
+| Pantalla virtual | Escrituras en los 10 200 KiB de la superficie visible |
+
+En las pruebas de rechazo se alteró por separado un bit en cada byte de `atag,boot` (16), `atag,mdinfo` (12) y las dos copias de `ccci,modem_info_v2` (96). Se ensayaron además el modo 0 y tres combinaciones de los [campos conocidos de CCCI](#memoria-del-módem-en-dos-modos-de-arranque). En los **128 casos** hubo una lectura que abarcó el primer byte modificado y un reinicio solicitado por el invitado. Las páginas con lecturas sumaron 28 KiB de la imagen y 16 KiB del FDT. Las escrituras se limitaron a páginas de la imagen que suman 16 KiB. Ningún caso alcanzó el marcador de BDS ni el barrido.
+
+**Cómo interpretar los datos.** El tamaño de las páginas visitadas cuenta una sola vez cada página por dirección de transferencia. La observación no incluye la búsqueda de instrucciones, recorridos implícitos de las tablas, operaciones que QEMU no notifica ni DMA. La ausencia de accesos en la simulación no demuestra aislamiento de los periféricos del teléfono. [Reproducción en PC](BUILD.md#accesos-de-audit-en-qemu)
+
 ### Zonas de ColorOS en el CPH2205
 
 **24 de diciembre de 2026, teléfono en ColorOS F.72.** Se obtuvieron tres lecturas filtradas de `/proc/zoneinfo` y `/proc/meminfo` durante una misma sesión de Android, sin reiniciar. Los recuentos de páginas presentes y gestionadas coincidieron entre las tres lecturas. La última confirmó el modo normal y las páginas de 4 KiB. La referencia del proyecto sigue siendo **5 746 096 KiB**. Esta vez se midieron **5 746 100 KiB**, una página más. [Contadores y cálculos](../evidence/coloros-zones-cph2205-2026-12-24.json) y [reproducción](BUILD.md#zonas-de-coloros-y-comparación-con-recovery-y-slot).
