@@ -41,6 +41,11 @@ case "${NATIVE_LINUX_SLOT_LAB:-0}:$profile" in
     1:EDGE) profile=SLOT; accounting+=(-DHAVE_SLOT_REPORT) ;;
     *) echo "Slot measurement requires the EDGE profile" >&2; exit 2 ;;
 esac
+case "${NATIVE_LINUX_TYPES_LAB:-0}:$profile" in
+    0:*) ;;
+    1:SLOT) accounting+=(-DHAVE_TYPES_REPORT scripts/qemu-hardware/linux-map-types.c) ;;
+    *) echo "Type measurement requires the SLOT profile" >&2; exit 2 ;;
+esac
 mkdir -p .build/hardware
 work=$(mktemp -d "$PWD/.build/hardware/linux-ram-media.XXXXXXXX")
 media="$work/EFI/OPPO/$profile"
@@ -61,6 +66,10 @@ if (pe + 94 > len(header) or header[pe:pe+4] != b'PE\0\0' or
         struct.unpack_from('<H', header, pe+92)[0] != 10):
     raise ValueError('Expected an ARM64 PE32+ EFI application')
 PY
+if [[ ${NATIVE_LINUX_TYPES_LAB:-0} == 1 ]]; then
+    python3 -B scripts/linux_map_types.py --emit-layout > "$work/types-layout.inc"
+    accounting+=(-I"$work")
+fi
 aarch64-linux-gnu-gcc -std=gnu11 -O2 -Wall -Wextra -Werror -static -fshort-wchar \
     -DHAVE_FRAMEBUFFER_REPORT -I"$edk2/MdePkg/Include" -I"$edk2/MdePkg/Include/AArch64" \
     -IOppoReno5LitePkg/Include scripts/qemu-hardware/linux-memory-{init,screen}.c "${accounting[@]}" \

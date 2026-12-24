@@ -79,7 +79,7 @@ def check_candidate_counts(memory, projection, fence_candidates, reserve_first_t
 
 
 def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, reserve_first_tail=False,
-            tails=False, split_band=None, *, high_media=False, edge_media=False, smp=2):
+            tails=False, split_band=None, *, high_media=False, edge_media=False, types_media=False, smp=2):
     if smp not in (2, 8):
         raise ValueError('Use a 2 or 8 CPU guest')
     guarded = split_band in GUARDED_KIB
@@ -87,6 +87,8 @@ def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, r
     slot = split_band in SLOT_KIB
     rank = guarded or edges or slot or split_band in RANK_KIB
     high_gap = split_band in HIGH_KIB
+    if types_media and (not slot or memory not in (6400, 7168)):
+        raise ValueError('TYPES needs the SLOT fixture with 6400 or 7168 MiB')
     if edge_media and not edges:
         raise ValueError('Dedicated EDGE media require the boundary comparison')
     if high_media and not high_gap:
@@ -156,6 +158,11 @@ def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, r
             if serial.exists():
                 print(serial.read_text(errors='replace')[-1200:])
             raise
+        if types_media:
+            from linux_map_types import accounting as type_accounting
+            counters = type_accounting(lines)
+            check_types_layout(memory, split_band, counters)
+            return dict(guest_mib=memory, **counters, **comparison)
         if prefixes:
             counters = (slot_accounting(lines) if slot else edge_accounting(lines) if edge_media else
                         prefix_accounting(lines) if guarded else
@@ -264,6 +271,24 @@ def check_rank_layout(memory, mode, counters):
     check_prefix_layout(memory, 'control', counters, low_withheld=withheld)
 
 
+def check_types_layout(memory, mode, counters):
+    # virt extends beyond 6 GiB. Its extra WB pages and simulated SSMR are
+    # intentional. Never let its final Unusable page pass as the real DRAMC.
+    gain = SLOT_KIB[mode]
+    withheld = 36864 - gain
+    expected = dict(dramc_type=8, fixed_wb_kib=1024, ssmr_reserved_kib=409600,
+                    dtb_boot_kib=0, ramdisk_boot_kib=0, edge_acpi_kib=0,
+                    missing_kib=0, slot_kib=gain, loss_low_kib=withheld, loss_high_kib=0,
+                    other_kib=withheld, wb_kib=memory * 1024, present_kib=memory * 1024,
+                    flags=0x7e | (0x80 if withheld else 0))
+    low_bound = (3072 - 512 - 1 - 32 * 6) * 1024 - withheld
+    high_bound = (memory - 3072 - 400) * 1024 - 4
+    if (any(counters[k] != v for k, v in expected.items()) or
+            not 0 <= low_bound - counters['efi_low_kib'] < 32 * 1024 or
+            not 0 <= high_bound - counters['efi_high_kib'] < 32 * 1024):
+        raise ValueError(f'Unexpected TYPES fixture in {mode}: {counters}')
+
+
 def check_slot_layout(memory, mode, counters):
     gain = SLOT_KIB[mode]
     if counters.get('slot_kib') != gain:
@@ -294,11 +319,13 @@ def check_guarded_layout(memory, mode, counters):
     check_prefix_layout(memory, mode, counters)
 
 
-def compare_layouts(layouts, *args, high_media=False, edge_media=False, smp=2):
+def compare_layouts(layouts, *args, high_media=False, edge_media=False, types_media=False, smp=2):
     """Keep all inputs identical except for the EFI reservation fixture's mode."""
     options = {'high_media': True} if high_media else {}
     if edge_media:
         options['edge_media'] = True
+    if types_media:
+        options['types_media'] = True
     if smp != 2:
         options['smp'] = smp
     with ThreadPoolExecutor(max_workers=3) as pool:
@@ -311,6 +338,8 @@ def compare_layouts(layouts, *args, high_media=False, edge_media=False, smp=2):
             raise ValueError(f'Changed measurement inputs in {mode}')
         stable = ('cma_kib', 'ssmr_reserved_kib', 'tail_efi_kib', 'cma_reach_union_kib',
                   'sspm_fixed_kib', 'sspm_band_kib')
+        if types_media:
+            stable = ('cma_kib', 'ssmr_reserved_kib', 'fixed_wb_kib', 'wb_kib', 'extra_low_kib', 'extra_high_kib')
         if layouts in (PREFIX_KIB, HIGH_KIB, RANK_KIB, GUARDED_KIB, EDGES_KIB, SLOT_KIB):
             stable += ('initrd_freed_kib', 'init_freed_kib', 'swiotlb_kib')
         for key in stable:
@@ -360,6 +389,8 @@ if __name__ == '__main__':
                          help='use accounting media to compare 31 tails, extended tails and the combined map')
     choices.add_argument('--compare-guarded', action='store_true',
                          help='keep rank and high RAM and compare 0, 15 and 30 guarded prefixes')
+    choices.add_argument('--compare-types', action='store_true',
+                         help='check TYPES on all three SLOT controls, including the virtual-only memory')
     choices.add_argument('--compare-slot', action='store_true',
                          help='keep both edges and compare 0, 24 and 36 MiB of kernel workspace')
     choices.add_argument('--compare-edges', action='store_true',
@@ -385,6 +416,8 @@ if __name__ == '__main__':
         parser.error('--high-media requires --compare-high-gap')
     if args.compare_guarded:
         results = compare_layouts(GUARDED_KIB, *options, smp=args.smp)
+    elif args.compare_types:
+        results = compare_layouts(SLOT_KIB, *options, types_media=True, smp=args.smp)
     elif args.compare_slot:
         results = compare_layouts(SLOT_KIB, *options, smp=args.smp)
     elif args.compare_edges:

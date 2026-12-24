@@ -1,0 +1,13 @@
+{
+  "scope": "Historical CPH2205 LK/FDT shape only. No final EFI descriptor observations.",
+  "intervals": 52,
+  "plan_intervals": 39,
+  "fixed_owners": 16,
+  "fixed_intervals": 9,
+  "fixed_kib": 137420,
+  "ssmr_kib": 409600,
+  "plan_low_kib": 1486584,
+  "plan_high_kib": 2736124,
+  "fdt_bytes": 241386,
+  "fdt_rounded_kib": 236
+}

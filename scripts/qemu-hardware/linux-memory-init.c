@@ -143,6 +143,22 @@ int main(int argc, char **argv)
             int written;
 #ifdef HAVE_RANK_REPORT
             if (rank_report) {
+#ifdef HAVE_TYPES_REPORT
+                const struct linux_map_types *t = &map.types;
+                written = snprintf(report, sizeof(report),
+                         "LINUX TYPES KIB N %llu X %02X\n"
+                         "EFI L %llu H %llu\nMEM %llu PRESENT %llu\n"
+                         "C %llu B %llu L %llu\nFIX %llu S %llu D %u\n"
+                         "F %llu R %llu U %llu V %llu\nLOSS L %llu H %llu GAP %llu\n"
+                         "RTC %llu RTD %llu A %llu N %llu\nRES %llu O %llu WB %llu\n"
+                         "K %llu E %llu T %llu Z %llu\nBOOT %llu R %llu I %llu\nRESET IN 60 SECONDS",
+                         t->descriptors, t->flags, map.low, map.high, total, zones.present,
+                         t->conventional, t->boot, t->loader, t->fixed, map.ssmr_reserved, map.dramc_type,
+                         t->dtb, t->ramdisk, t->extra_low, t->extra_high, t->loss_low, t->loss_high, t->missing,
+                         t->rt_code, t->rt_data, t->acpi, t->nvs, t->reserved, t->other, t->wb,
+                         map.slot, map.edge_acpi, map.boot.swiotlb, cma,
+                         map.boot.reserved, map.boot.initrd_freed, map.boot.init_freed);
+#else
                 written = snprintf(report, sizeof(report),
 #if defined(HAVE_SLOT_REPORT)
                          "LINUX SLOT KIB X %llu N %u K %llu\n"
@@ -200,6 +216,7 @@ int main(int argc, char **argv)
 #endif
                          map.boot.reserved,
                          map.boot.initrd_freed, map.boot.init_freed, map.high_type, map.high_flags);
+#endif
             } else
 #endif
             written = snprintf(report, sizeof(report),

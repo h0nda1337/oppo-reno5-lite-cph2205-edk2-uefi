@@ -697,6 +697,27 @@ El 24 de diciembre de 2026 Linux arrancó en el OPPO con el [perfil SLOT](https:
 
 La escritura del recovery F.72 recibió confirmación de Fastboot. El anfitrión verificó la vuelta a ColorOS, retiró ambos archivos y comprobó la huella del cargador previo de la microSD. No hubo lectura posterior de la partición recovery. [Comprobación de la transcripción](BUILD.md#ensayo-del-espacio-de-la-imagen-con-slot)
 
+### Desglose de tipos de memoria en PC
+
+**24 de diciembre de 2026.** En la [foto física de SLOT](../evidence/linux-slot-cph2205-2026-12-24.txt) la memoria presente supera en 139 544 KiB al total EFI de uso general. Los [39 intervalos del plan](../evidence/linux-types-layout-2026-12-24.json) suman 1 486 584 KiB bajos y 2 736 124 KiB altos. La foto da 240 KiB más abajo y 2 124 KiB menos arriba. El FDT de referencia ocupa 236 KiB redondeados y el ramdisk de transporte cabe en una página. Si los 16 propietarios fijos aparecen como reservados con atributo WB, aportarían 137 420 KiB de los 139 544 KiB. Las cifras por sí solas no identifican los descriptores.
+
+La variante [TYPES](BUILD.md#desglose-de-tipos-efi-con-el-mismo-firmware-slot) usa el mismo conjunto de páginas y la misma línea de arranque. Solo procesa el registro `efi=debug`, los contadores de arranque y los archivos de Linux que ya leía SLOT. Divide por dirección los descriptores validados y distingue los bytes ausentes de los cubiertos por tipos ajenos al total EFI de uso general. El atributo WB impreso describe el mapa EFI, sin implicar que SEC haya creado una traducción para cada página reservada.
+
+| Campos en KiB salvo indicación | Cómo se comprueban |
+| --- | --- |
+| `N`, `X` | Número de descriptores y máscara hexadecimal de diferencias con la placa. |
+| `EFI L H`, `C B L` | La suma baja y alta debe coincidir con la de memoria convencional, servicios de arranque y cargador. |
+| `MEM PRESENT`, `BOOT R I` | `MemTotal = PRESENT − BOOT + R + I`. `R` e `I` son las liberaciones del initrd y de la inicialización del kernel. |
+| `FIX S D` | Páginas fijas reservadas WB, reserva de SSMR y tipo EFI de la página final de DRAMC. |
+| `F R U V` | Prefijos continuos de tipo Boot Data en los espacios de LK para el FDT y el ramdisk. `U` y `V` miden el resto de memoria general baja y alta exterior al plan. |
+| `LOSS L H GAP` | Páginas del plan que faltan del total general a cada lado de los 4 GiB. `GAP` cuenta solo las que carecen de descriptor. |
+| `RTC RTD A N`, `RES O WB` | Código y datos de ejecución, memoria recuperable de ACPI, NVS, reservada y otros tipos dentro del plan. Su suma más `GAP` debe coincidir con las dos pérdidas. `WB` cuenta por separado todos los descriptores con ese atributo. |
+| `K E T Z` | Espacio del kernel, ACPI recuperable en el extremo alto, SWIOTLB y CMA. `E` ya está incluido en `A`. |
+
+La máscara distingue `01` falta de WB en el plan, `02` reservas fijas, `04` SSMR, `08` búferes de LK, `10` otros descriptores dentro de la DRAM, `20` memoria exterior inesperada, `40` controles de SLOT y `80` tipo o atributo inesperado en las pérdidas. Una diferencia no concede permiso para probar otras páginas.
+
+**Simulación.** En [12 arranques de Linux con AAVMF](../evidence/linux-types-qemu-2026-12-24.json) se cruzaron 6400 y 7168 MiB con 2 y 8 CPU virtuales anunciadas. Linux usó una CPU. Se retuvieron 36, 12 o 0 MiB como `Unusable` dentro del plan. El diagnóstico los contó como otros tipos, con cero páginas ausentes. Las cuatro series ganaron respectivamente 24 528 y 36 796 KiB de `MemTotal` sobre su control. La página final de DRAMC se simuló con tipo 8, distinto del tipo 0 de la placa. El ensayo de registros sintéticos también cubre 96 divisiones de un descriptor, un hueco de una página y cambios de atributos. Ninguna de estas mediciones aumenta el total físico del OPPO.
+
 ### Dos búferes devueltos por LK
 
 Los [dos arranques de recovery con el kernel original](../evidence/lk-buffers-2026-12-24.json) identifican el espacio de trabajo de 128 MiB y el del ramdisk de 64 MiB. Solo la primera captura se asocia con el registro de LK. En dos secuencias completas que podrían estar repetidas, LK asignó los dos búferes antes de descomprimir el kernel y los devolvió antes de la comprobación final. El destino de la imagen de Linux y el del ramdisk coinciden con el registro de entrega.

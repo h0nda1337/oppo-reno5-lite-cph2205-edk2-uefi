@@ -154,6 +154,16 @@ gcc "${flags[@]}" -I"$edk2/MdePkg/Include/X64" -g -O1 -fsanitize=address,undefin
 gcc "${flags[@]}" -I"$edk2/MdePkg/Include/X64" -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer \
   -DHAVE_SLOT_REPORT -DHAVE_EDGE_REPORT scripts/test_linux_efi_map.c "$libs/OppoMemoryPlanLib/OsMemoryMap.c" -o "$out/linux-slot-map"
 "$out/linux-slot-map"
+python3 -B scripts/linux_map_types.py --emit-layout > "$out/types-layout.inc"
+types=(-D_GNU_SOURCE -DHAVE_EDGE_REPORT -DHAVE_SLOT_REPORT -DHAVE_TYPES_REPORT -DHAVE_RAM_ACCOUNTING
+       -I"$out" scripts/test_linux_map_types.c scripts/qemu-hardware/linux-map-types.c
+       scripts/qemu-hardware/linux-boot-counts.c "$libs/OppoMemoryPlanLib/OsMemoryMap.c")
+gcc "${flags[@]}" -I"$edk2/MdePkg/Include/X64" -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer \
+  "${types[@]}" -o "$out/linux-types"
+"$out/linux-types"
+aarch64-linux-gnu-gcc "${flags[@]}" -I"$edk2/MdePkg/Include/AArch64" -O2 -mstrict-align -static \
+  "${types[@]}" -o "$out/arm64-types"
+qemu-aarch64 "$out/arm64-types"
 aarch64-linux-gnu-gcc "${flags[@]}" -I"$edk2/MdePkg/Include/AArch64" -O2 -mstrict-align \
   -static "${sources[@]}" -o "$out/arm64"
 qemu-aarch64 "$out/arm64" "$out/synthetic.dtb" "$@"

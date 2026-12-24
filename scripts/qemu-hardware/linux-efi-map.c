@@ -9,6 +9,9 @@
 #include <string.h>
 #include <sys/klog.h>
 #include "linux-efi-map.h"
+#ifdef HAVE_TYPES_REPORT
+#include "linux-map-types.h"
+#endif
 #include "linux-cma-geometry.h"
 
 static char *trim(char *text)
@@ -265,6 +268,10 @@ static int count_map(char *log, size_t length, struct linux_efi_kib *report)
         result.edge_acpi = edge_acpi >> 10;
 #endif
         project_candidates(map, count, &result);
+#ifdef HAVE_TYPES_REPORT
+        if (count_linux_types(map, count, &totals, &result))
+            goto done;
+#endif
         *report = result;
         status = 0;
     }

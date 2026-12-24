@@ -597,6 +597,28 @@ python3 -B scripts/inspect_ram_budget.py "$CAPTURE" --edge-screen "$edge_screen"
   --slot-screen "$slot_screen" | diff -u evidence/ram-budget-slot-2026-12-24.json -
 ```
 
+## Desglose de tipos EFI con el mismo firmware SLOT
+
+La opción `NATIVE_LINUX_TYPES_LAB=1` cambia únicamente el programa de medición del initramfs. Requiere el perfil SLOT completo. Mantiene el nombre `EFI/OPPO/SLOT`, la orden `ram-slot`, el kernel y la imagen de firmware. Guardar cada variante en el directorio independiente que devuelve el script. No sustituir los archivos de un ensayo previo.
+
+```bash
+python3 -B scripts/linux_map_types.py --check-layout "$CAPTURE/runtime.dtb"
+bash scripts/test_lk_inventory.sh "$CAPTURE/runtime.dtb"
+types=$(NATIVE_LINUX_TAIL_LAB=1 NATIVE_LINUX_RAM_ACCOUNTING=1 \
+  NATIVE_LINUX_HIGH_LAB=1 NATIVE_LINUX_RANK_LAB=1 NATIVE_LINUX_EDGE_LAB=1 \
+  NATIVE_LINUX_SLOT_LAB=1 NATIVE_LINUX_TYPES_LAB=1 \
+  bash scripts/prepare_linux_ram_media.sh "$IMAGE")
+for mem in 6400 7168; do
+  for cpu in 2 8; do
+    python3 -B scripts/test_linux_ram_screen.py "$types" --tails --compare-types \
+      --memory-mib "$mem" --smp "$cpu" --reserve-ssmr-mib 400 --fence-candidates
+  done
+done
+python3 -B -m unittest discover -s scripts -p 'test_*.py'
+```
+
+El generador produce la tabla de intervalos desde los límites de [SLOT](#ensayo-del-espacio-de-la-imagen-con-slot). La comprobación histórica requiere el FDT privado. Los demás pasos funcionan con la geometría pública y el entorno de SLOT. El lector comprueba las doce filas del framebuffer virtual y espera el reinicio de cada huésped. Para comprobar una futura transcripción física se puede ejecutar `python3 -B scripts/linux_map_types.py --phone < filas.txt`. No admite como evidencia de placa los controles de QEMU.
+
 ## Ensayo de 30 tramos con aislamiento
 
 Se necesitan el árbol EDK2 indicado para RANK, el mismo `KERNEL` con stub EFI, GCC AArch64, Clang, las herramientas de AAVMF y QEMU, `pyelftools` y `dump.erofs` con soporte de `--cat`. En PC, `BACKUPS` contiene las imágenes originales, `CAPTURE` corresponde al recovery con traza completa y `VENDOR` es el archivo `vendor.img` de F.72. El [informe de referencia](../evidence/connectivity-modules-2026-12-15.json) contiene sólo metadatos agregados.
