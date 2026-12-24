@@ -830,6 +830,23 @@ En las pruebas de rechazo se alteró por separado un bit en cada byte de `atag,b
 
 Los diez casos terminaron con `pin changed`, descarga correcta de la imagen hija y reinicio solicitado por el invitado. En cada mapa posterior a la descarga seguían retenidos los **413 460 KiB**. En el último extremo se verificaron 52 922 879 palabras correctas antes de detectar el cambio. La prueba reproduce un cambio puntual en RAM virtual. La [segunda serie con AUDIT v2](../evidence/ram-late-v2-2026-12-24.json) obtuvo los mismos diez rechazos, descargas y recuentos de palabras. No representa una transferencia DMA ni cubre cambios posteriores a la última lectura. [Reproducción](BUILD.md#comprobación-final-de-los-cinco-intervalos)
 
+### Tablas de traducción en EL1 y EL2
+
+**24 de diciembre de 2026, QEMU con AUDIT v2.** En el OPPO se observó la entrada en EL1. Para contrastarla con la entrada en EL2 del simulador, se probaron ambos niveles sobre el mismo archivo de firmware de `virt`. Los dos arranques produjeron la misma traza UART, las doce filas de Linux y 4 024 252 KiB en `MemTotal`. [Registro agregado](../evidence/ram-tables-2026-12-24.json) · [Reproducción](BUILD.md#tablas-de-traducción-en-el1-y-el2)
+
+Entre el primer `BEGIN` y el quinto `END` se copiaron diez veces las tablas por arranque. El espacio virtual de 40 bits se reconstruyó a partir del registro de control, la raíz activa y los descriptores físicos de cuatro niveles. Las 25 páginas de tablas se repartieron en 1, 1, 5 y 18 por nivel. EFI mantuvo las 22 bajas y las 3 altas como datos de los servicios de arranque. Las 22 bajas figuraban además en los HOB de asignación. El observador de TCG registró 205 626 227 escrituras a RAM en EL1 y 205 625 207 en EL2. Ninguna afectó a esas páginas durante la ventana observada.
+
+| Destino en la máquina virtual | KiB | Comprobación |
+|---|---:|---|
+| Sistema y dos registros de diagnóstico | 4 223 464 | Caché de escritura diferida, incluidos 516 KiB de registros |
+| Pantalla | 35 712 | Memoria normal sin caché |
+| DRAM excluida | 2 032 280 | Sin traducción, incluidos los 400 MiB de SSMR |
+| GIC y UART virtuales, fuera de DRAM | 2 116 | Memoria de dispositivo |
+
+Se contaron dos bloques de 1 GiB, 1 045 bloques de 2 MiB y 5 995 páginas de 4 KiB. Los [bits de ejecución de ARM64](https://github.com/tianocore/edk2/blob/b03a21a63e3bd001f52c527e5a57feddb53a690b/MdePkg/Include/AArch64/AArch64Mmu.h) difieren entre EL1 y EL2. Una vez interpretados, las 7 042 entradas terminales coincidieron en dirección, longitud, tipo de memoria, escritura y restricción de ejecución. No se detectaron direcciones alternativas ni mapeos adicionales. Las consultas `AT` y la reconstrucción desde las tablas cubrieron los mismos intervalos dentro de DRAM.
+
+Esta ventana termina antes de `StartImage`. No mide la actividad de otros procesadores, transferencias DMA ni la MMU del teléfono. El cambio de nivel en QEMU no reproduce el estado completo que deja LK en el CPH2205.
+
 ### Nombre del firmware durante el arranque de Linux
 
 **24 de diciembre de 2026, PC y QEMU.** Al prolongar la observación más allá del quinto mapa EFI apareció una lectura de 16 bits en la dirección física cero. En la versión anterior nuestro BDS dejaba vacíos `FirmwareVendor` y `FirmwareRevision` de la tabla del sistema. El [núcleo DXE de la dependencia](https://github.com/tianocore/edk2/blob/b03a21a63e3bd001f52c527e5a57feddb53a690b/MdeModulePkg/Core/Dxe/DxeMain/DxeMain.c#L131) parte de estos campos sin completar. [Linux 6.12](https://github.com/torvalds/linux/blob/v6.12/drivers/firmware/efi/efi-init.c#L106) pasa la dirección al [lector de cabecera](https://github.com/torvalds/linux/blob/v6.12/drivers/firmware/efi/efi.c#L776-L814), que solicita una ventana de 200 bytes y lee caracteres de dos bytes hasta encontrar el terminador.

@@ -767,6 +767,18 @@ python3 -B -m unittest discover -s scripts -p 'test_ram_watch.py'
 
 El [ejecutor](../scripts/run_ram_watch.py) acepta las cuatro huellas de [AUDIT v2 virtual](../evidence/linux-ram-audit-v2-2026-12-24.json) y exige TCG con un solo hilo. El [observador](../scripts/qemu-hardware/ram-watch.c) se compila en una carpeta temporal y sólo se carga en QEMU. Los datos de prueba de las etiquetas se generan sobre la entrega sintética. El [verificador](../scripts/ram_watch_checks.py) contrasta cada intervalo con el mapa previsto y las cinco etapas con la consola. El arranque válido debe producir los mismos contadores de Linux y todos los casos deben terminar en un reinicio solicitado por el invitado. Se rechazan los cierres por tiempo agotado. [Mediciones y alcance](HARDWARE_VALIDATION.md#accesos-de-datos-observados-en-qemu)
 
+### Tablas de traducción en EL1 y EL2
+
+Una vez preparado AUDIT v2 para QEMU, la [prueba de las tablas](../scripts/run_ram_tables.py) arranca dos veces el mismo firmware virtual. Se requieren las herramientas del observador de TCG, el compilador cruzado de GNU y al menos 6 GiB más 32 MiB disponibles en `/dev/shm`. El [archivo temporal de respaldo](https://qemu-project.gitlab.io/qemu/system/invocation.html) contiene únicamente la RAM del invitado y el ejecutor lo retira al terminar cada arranque.
+
+```bash
+python3 -B scripts/run_ram_tables.py "$audit" .build/ram-virt/qemu-plugin.h \
+  > .build/ram-virt/tables.json
+python3 -B -m unittest discover -s scripts -p 'test_ram_tables.py'
+```
+
+El [código de entrada de EL1](../scripts/qemu-hardware/virt-el1.S) solo se carga en la máquina virtual. La otra ejecución conserva la entrada habitual en EL2. El [complemento de QEMU](../scripts/qemu-hardware/ram-table-watch.c) lee los registros del núcleo de arranque al comienzo y al final de cada punto de control de DXE. Copia solo las páginas de tablas alcanzables desde la raíz activa mediante lecturas físicas del archivo de RAM. El [verificador](../scripts/ram_table_checks.py) reconstruye los intervalos, comprueba los atributos y compara los dos arranques. El número de escrituras de la CPU puede variar. [Mediciones y alcance](HARDWARE_VALIDATION.md#tablas-de-traducción-en-el1-y-el2)
+
 ### Nombre del firmware en QEMU
 
 El comprobador de AUDIT admite v2 con el nombre del proyecto en el módulo BDS. Para observar la lectura que hace Linux, usar la misma cabecera de QEMU que en el ensayo de accesos.

@@ -1,0 +1,82 @@
+{
+  "scope": "QEMU virt AUDIT v2 only. No phone or physical DMA.",
+  "window": "BEGIN 1 through END 5, before StartImage. Ten snapshots per boot.",
+  "qemu": "QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)",
+  "sha256": {
+    "LINUX.EFI": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+    "INITRD.GZ": "714413839f378436e26fa929ce17d9c836b64c0cd6fc28f598b46b2993e53cf7",
+    "synthetic_fdt": "6b541d2ec82fb2288fa1bf60fc4f30d6eb8bc566968404105f518f8238f89b86",
+    "qemu_only_fd": "4421afda75cf733d9921b9025dda4f04b2d4f42309e36bcb1ea5675aafc62084"
+  },
+  "plugin_header_sha256": "ceca12f3ba448340b38223617b1c66d7b92e0e0d78687d1e108c42287542836e",
+  "source_sha256": "10de5e59bd8b34143ce7e83dd0439100b9faee051e70f3b34522651f9db7a1be",
+  "entry_el1_sha256": "356a463d4e18ad52c521b8c9ca353542c5d137b486e860155ac50e537c4699c1",
+  "uart_sha256": "f5359d7c4bf16c75aca3265716dd84aa6b36821d8bbd8ce6c1b93c71536dd947",
+  "normalized_leaves_sha256": "4f4bf581e648709f840c889dab3dd470f596dab358aab087410df469c6be6081",
+  "identical_leaves": 7042,
+  "identical_screen_lines": 12,
+  "boots": [
+    {
+      "el": 1,
+      "snapshots": 10,
+      "cpu_stores": 205626227,
+      "cpu_table_stores": 0,
+      "table_sha256": "6ec460d305a3c3fd7894ae3a3d72dfd9584a9db0d607cbd48871274d5f4a555d",
+      "root": "0x46fee000",
+      "va_bits": 40,
+      "tables_by_level": [
+        1,
+        1,
+        5,
+        18
+      ],
+      "leaves_by_level": [
+        0,
+        2,
+        1045,
+        5995
+      ],
+      "wb_kib": 4223464,
+      "framebuffer_kib": 35712,
+      "mmio_kib": 2116,
+      "unmapped_kib": 2032280,
+      "low_table_pages": 22,
+      "high_table_pages": 3,
+      "wb_readonly_kib": 696,
+      "wb_xn_kib": 996,
+      "memtotal_kib": 4024252,
+      "reset": true
+    },
+    {
+      "el": 2,
+      "snapshots": 10,
+      "cpu_stores": 205625207,
+      "cpu_table_stores": 0,
+      "table_sha256": "bb6f870020d57d5c60b0b43daf8f438fb7adb9275b037e745499a911fd14b0fb",
+      "root": "0x46fee000",
+      "va_bits": 40,
+      "tables_by_level": [
+        1,
+        1,
+        5,
+        18
+      ],
+      "leaves_by_level": [
+        0,
+        2,
+        1045,
+        5995
+      ],
+      "wb_kib": 4223464,
+      "framebuffer_kib": 35712,
+      "mmio_kib": 2116,
+      "unmapped_kib": 2032280,
+      "low_table_pages": 22,
+      "high_table_pages": 3,
+      "wb_readonly_kib": 696,
+      "wb_xn_kib": 996,
+      "memtotal_kib": 4024252,
+      "reset": true
+    }
+  ]
+}
