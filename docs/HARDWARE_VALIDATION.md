@@ -550,6 +550,26 @@ El valor de `SSMR` se mantuvo en 409 600 KiB y `F` en 1 024 KiB. `B`, `P`, `S` y
 
 **Restauración.** La batería marcó 100 % al inicio y al final. Fastboot confirmó la escritura de la copia original de recovery verificada por SHA-256. ADB confirmó el arranque de ColorOS F.72. Se comprobó el contenido de los dos archivos temporales antes de retirarlos, la ausencia de la carpeta de prueba y la huella del cargador previo de la microSD. No se releyó la partición recovery.
 
+### Memoria del módem en dos modos de arranque
+
+**24 de diciembre de 2026, análisis de registros anteriores.** Dos arranques fallidos de Android, modo 0, coinciden en la descripción de MD1 que entregó LK y en las devoluciones registradas por Linux. Un registro distinto de recovery, modo 2, muestra que LK omitió la carga del módem. En ese arranque el kernel informó base, tamaño y número de etiquetas en cero y ninguna imagen habilitada. Se cotejaron también las propiedades vacías en dos FDT de recovery y ocho mensajes del kernel de fábrica. [Cifras agregadas](../evidence/modem-memory-2026-12-24.json) y [pruebas](BUILD.md#comparación-de-la-memoria-del-módem-entre-modos).
+
+En cada intento de Android, MD1 tenía **248 MiB** declarados en `[0xac000000, 0xbb800000)`. Para cada devolución se comprobaron las direcciones físicas del procesador, los desplazamientos relativos al módem, la cantidad liberada en páginas y el resultado. El [lector de CCCI](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/ccci_util/ccci_util_lib_fo.c#L930-L976) y el [código de AMMS](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/memory-amms/memory-amms.c#L126-L154) explican por qué hace falta el mensaje de liberación además del código de retorno.
+
+| Intervalos de los registros, KiB | Total | Coinciden con las 31 franjas de SLOT | Otros de SLOT | Prefijos | Guardas de 64 KiB | Banda de 2 a 2,5 GiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Devoluciones dentro de MD1 | 129 152 | 78 272 | 0 | 50 432 | 448 | 0 |
+| MD1 sin devolución registrada | 124 800 | 77 376 | 0 | 46 848 | 576 | 0 |
+| Quinta devolución, contigua a MD1 | 8 192 | 8 192 | 0 | 0 | 0 | 0 |
+| Memoria compartida | 36 864 | 0 | 0 | 0 | 0 | 36 864 |
+| Mapeo de etiquetas de LK | 64 | 0 | 64 | 0 | 0 | 0 |
+
+Las primeras dos filas completan los 253 952 KiB declarados. La quinta devolución empieza exactamente en el extremo superior de MD1 y termina en `0xbc000000`. Las cinco suman 137 344 KiB. La memoria compartida consta de 9 MiB y 27 MiB. Los 22 MiB de CCB están **dentro** del segundo intervalo. El controlador confirmó ambas regiones al inicializarse. Las 22 etiquetas de LK ocupaban 2 872 bytes de un mapeo de 64 KiB. Se contabiliza la extensión mapeada, sin presuponer su permanencia tras [la limpieza de CCCI](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/ccci_util/ccci_util_lib_fo.c#L1027-L1041).
+
+**Límite de uso.** Los 77 376 KiB de coincidencia con MD1 sin devolución registrada explican por qué el plan de recovery no se puede trasladar a un arranque normal. El registro de recovery con cabecera vacía tampoco demuestra aislamiento de DMA. No se deduce la ubicación de los 94 400 KiB de diferencia entre recovery y [ColorOS](#zonas-de-coloros-en-el-cph2205). Se mantienen las restricciones de radio, SSPM y SSMR.
+
+**Pruebas en PC.** Con una copia del FDT sintético completo y otra del FDT archivado se cambió por separado cada byte de `ccci,modem_info_v2` en `/chosen` y `/mddriver`. Se ensayaron además la base, el tamaño y el número de etiquetas [en sus posiciones del formato v2](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/ccci_util/ccci_util_lib_fo.c#L63-L70) en una, otra o ambas propiedades. SLOT rechazó los 99 casos y conservó las salidas sin modificar, tanto en la prueba local como en ARM64 emulado. Con las propiedades restauradas volvió a generar el plan original.
+
 ### Ampliación con el módem y la conectividad aislados
 
 El perfil experimental `sd-linux-prefix-lab` toma como control el [segundo banco medido en el teléfono](#segundo-banco-medido-en-el-cph2205). En los primeros 30 bloques de 16 MiB a partir de `0xa0000000` añade el intervalo entre los desplazamientos de 64 KiB y 6 MiB. Los 30 tramos miden 6 080 KiB cada uno. El plan excluye 30 separaciones de 64 KiB y los primeros 6 MiB de `0xbe000000` y `0xbf000000`, un total de **14 208 KiB**. Así conserva las dos distribuciones históricas de Wi-Fi y consys. Mantiene fuera del ensayo los 512 MiB de la banda de SSPM, el MiB fijo y los 400 MiB altos de SSMR.

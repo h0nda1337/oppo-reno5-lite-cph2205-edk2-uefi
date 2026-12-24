@@ -1,0 +1,94 @@
+{
+  "scope": "Two historical failed Android starts, one recovery log and two recovery FDTs. A projection across boots, not live modem ownership or proof of DMA isolation.",
+  "kernel_config": {
+    "MTK_CCCI_DEVICES": "y",
+    "MTK_MD1_SUPPORT": "12",
+    "MTK_MD3_SUPPORT": "0",
+    "MTK_ECCCI_DRIVER": "y",
+    "MTK_AMMS": "y"
+  },
+  "checked_kernel_markers": 8,
+  "recovery": {
+    "mode": 2,
+    "empty_headers": 2,
+    "lk_skipped_modem": true,
+    "no_image_enabled": true
+  },
+  "android": {
+    "mode": 0,
+    "matching_sequences": 2,
+    "release_pairs_per_start": 5,
+    "driver_shared_check": true,
+    "declared_md1_kib": 253952,
+    "return_sizes_kib": [
+      108032,
+      16256,
+      3904,
+      960,
+      8192
+    ],
+    "all_returns_kib": 137344,
+    "in_md1_kib": 129152,
+    "outside_md1_kib": 8192,
+    "shared_kib": [
+      9216,
+      27648
+    ],
+    "cached_partitions_kib": [
+      4096,
+      384,
+      640,
+      22528,
+      0
+    ],
+    "ccb_within_cached_kib": 22528,
+    "tag_bytes": 2872,
+    "tag_count": 22,
+    "tag_mapping_kib": 64,
+    "projection_kib": {
+      "md1_returned": {
+        "total": 129152,
+        "slot_tails": 78272,
+        "slot_other": 0,
+        "radio_prefixes": 50432,
+        "radio_guards": 448,
+        "low_band": 0
+      },
+      "md1_without_logged_return": {
+        "total": 124800,
+        "slot_tails": 77376,
+        "slot_other": 0,
+        "radio_prefixes": 46848,
+        "radio_guards": 576,
+        "low_band": 0
+      },
+      "adjacent_returned": {
+        "total": 8192,
+        "slot_tails": 8192,
+        "slot_other": 0,
+        "radio_prefixes": 0,
+        "radio_guards": 0,
+        "low_band": 0
+      },
+      "shared": {
+        "total": 36864,
+        "slot_tails": 0,
+        "slot_other": 0,
+        "radio_prefixes": 0,
+        "radio_guards": 0,
+        "low_band": 36864
+      },
+      "tag_mapping": {
+        "total": 64,
+        "slot_tails": 0,
+        "slot_other": 64,
+        "radio_prefixes": 0,
+        "radio_guards": 0,
+        "low_band": 0
+      }
+    },
+    "slot_kib_under_md1_or_tag_before_returns": 155712,
+    "slot_kib_under_md1_without_logged_return": 77376
+  },
+  "added_kib": 0
+}

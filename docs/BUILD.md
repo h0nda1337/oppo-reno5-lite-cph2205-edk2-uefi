@@ -410,6 +410,19 @@ python3 -B -m unittest discover -s scripts -p 'test_coloros_zones.py'
 
 Se utilizan `coloros-memory-01.json` a `coloros-memory-03.json`. Cada objeto privado contiene `time` en ISO 8601, comprobaciones de `battery` con `percent` y `usb_powered`, y las líneas filtradas en `meminfo` y `zoneinfo`. La tercera lectura confirma `normal` y `page_bytes`. Se exigen límites de zona, contadores de páginas y totales estables. Se omiten las marcas de tiempo, la batería, el intercambio y los contadores libres en el [informe público](HARDWARE_VALIDATION.md#zonas-de-coloros-en-el-cph2205).
 
+## Comparación de la memoria del módem entre modos
+
+El [analizador de CCCI](../scripts/inspect_modem_memory.py) usa las mismas entradas privadas que el análisis del servicio de SSPM. `LOGR` es el archivo de texto con el registro de LK y recovery. `LOGA` y `LOGB` son dos registros históricos de intentos de Android. El análisis es local. No requiere acceso al teléfono.
+
+```bash
+python3 -B scripts/inspect_modem_memory.py "$BACKUPS" "$CAPTURE" "$COMPACT" \
+  "$LOGR" "$LOGA" "$LOGB" | diff -u evidence/modem-memory-2026-12-24.json -
+python3 -B -m unittest discover -s scripts -p 'test_modem_memory.py'
+bash scripts/test_lk_inventory.sh "$CAPTURE/runtime.dtb"
+```
+
+Sin las capturas privadas se pueden repetir las pruebas de Python y ejecutar `bash scripts/test_lk_inventory.sh` con los FDT sintéticos. El [informe](HARDWARE_VALIDATION.md#memoria-del-módem-en-dos-modos-de-arranque) expresa superposiciones entre mapas de arranques diferentes.
+
 ## Cuenta de la RAM restante y tabla de SSPM
 
 El [límite con SSMR reservado](HARDWARE_VALIDATION.md#límite-con-ssmr-reservado) se calcula en PC. `CAPTURE` identifica una captura privada completa del diagnóstico de memoria con traza inicial. `BACKUPS` contiene las copias originales `boot.bin`, `recovery.bin`, `lk.bin` y `lk2.bin`. Los programas abren archivos locales en modo de lectura.

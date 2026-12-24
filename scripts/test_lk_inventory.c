@@ -630,6 +630,42 @@ static void slot_rejected(const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDOFF *ha
   assert(!memcmp(&plan, &before, sizeof plan) && !memcmp(&tails, &before, sizeof tails));
 }
 
+// Exercise full synthetic and archived FDTs in memory. The three fields
+// below come from the historical AP tag mapping, not from a full tag dump.
+static void check_modem_headers(UINT8 *raw, const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDOFF *handoff,
+                                const OPPO_EARLY_MEMORY_PLAN *early, const UINT8 *header)
+{
+  const char *paths[] = {"/chosen", "/mddriver"};
+  UINT8 *tags[2], fields[48] = {0};
+  write_le(fields, 0xbff60000, 8);
+  write_le(fields + 8, 0xb38, 4);
+  write_le(fields + 20, 22, 4);
+  for (size_t i = 0; i < ARRAY_SIZE(paths); ++i) {
+    const void *value;
+    UINT32 size;
+    assert(OppoFdtProperty(view, paths[i], "ccci,modem_info_v2", &value, &size) == EFI_SUCCESS);
+    assert(size == sizeof fields);
+    tags[i] = raw + ((const UINT8 *)value - view->Data);
+    for (size_t j = 0; j < size; ++j) {
+      assert(tags[i][j] == 0);
+      tags[i][j] = 1;
+      slot_rejected(view, handoff, early, header);
+      tags[i][j] = 0;
+    }
+  }
+  assert(tags[0] != tags[1]);
+  for (unsigned mask = 1; mask <= 3; ++mask) {
+    for (unsigned i = 0; i < ARRAY_SIZE(tags); ++i)
+      if (mask & (1U << i)) memcpy(tags[i], fields, sizeof fields);
+    modem_rejected(view, handoff, early);
+    consumers_rejected(view, handoff, early);
+    prefix_rejected(view, handoff, early);
+    slot_rejected(view, handoff, early, header);
+    for (size_t i = 0; i < ARRAY_SIZE(tags); ++i) memset(tags[i], 0, sizeof fields);
+  }
+  puts("SLOT rejected 96 single-byte changes and three CCCI combinations before publishing any plan.");
+}
+
 static void slot_plan(UINT8 *raw, const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDOFF *handoff,
                       const OPPO_EARLY_MEMORY_PLAN *early)
 {
@@ -642,6 +678,8 @@ static void slot_plan(UINT8 *raw, const OPPO_FDT_VIEW *view, const OPPO_BOOT_HAN
   assert(OppoPlanLkLinuxEdgeMemory(view, handoff, early, &edges, &reference) == EFI_SUCCESS);
   assert(OppoPlanLkLinuxSlotMemory(view, handoff, early, header, 64, &plan, &tails) == EFI_SUCCESS);
   assert(plan.Count == 43 && plan.TotalBytes == 4148980ULL * 1024);
+  check_modem_headers(raw, view, handoff, early, header);
+  assert(OppoPlanLkLinuxSlotMemory(view, handoff, early, header, 64, &plan, &tails) == EFI_SUCCESS);
   assert(plan.Free[0].Base == 0x40880000 && plan.Free[0].Length == 36 * SIZE_1MB);
   assert(plan.Free[0].Base + plan.Free[0].Length == 0x42c80000);
   assert(plan.Free[1].Base > pool.Base + pool.Length);
