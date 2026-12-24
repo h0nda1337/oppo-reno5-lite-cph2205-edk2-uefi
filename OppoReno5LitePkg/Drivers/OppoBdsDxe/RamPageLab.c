@@ -263,7 +263,9 @@ STATIC CONST OPPO_MEMORY_RANGE mPins[] = {
   {OPPO_RANK_WINDOW_BASE, OPPO_RANK_WINDOW_SIZE},
 #endif
   {OPPO_HIGH_GAP_BASE, OPPO_HIGH_GAP_SIZE},
-#if defined (OPPO_LINUX_PREFIX_LAB) || defined (OPPO_QEMU_PREFIX_SWEEP)
+#if defined (OPPO_LINUX_EDGE_LAB) || defined (OPPO_QEMU_EDGE_SWEEP)
+  OPPO_EDGE_LOW_RANGE, OPPO_EDGE_HIGH_RANGE,
+#elif defined (OPPO_LINUX_PREFIX_LAB) || defined (OPPO_QEMU_PREFIX_SWEEP)
   OPPO_RAM_PREFIX_LIST (ADD_PIN)
 #endif
 };
@@ -498,13 +500,14 @@ STATIC CONST CHAR8 *VerifyRam (EFI_SYSTEM_TABLE *St, CONST OPPO_ADDITIONAL_MEMOR
   // through ACPI installation and the EFI image load.
   if (!RefreshMap (Boot, NULL) || !DisjointMap ()) return "released map";
   if (!Failure && HighOwner) {
-    UINT64 Low = Plan->TotalBytes;
+    UINT64 Low = Plan->TotalBytes, High = 0;
     for (UINTN I = 0; I < ARRAY_SIZE (mPins); I++) {
       Result->LastAddress = mPins[I].Base;
       if (!TypeCovers (mPins[I], EfiLoaderData)) return "pin incomplete";
       if (mPins[I].Base < OPPO_RAM_LAB_HIGH) Low += mPins[I].Length;
+      else High += mPins[I].Length;
     }
-    if (Result->VerifiedHighBytes != OPPO_HIGH_GAP_SIZE || Result->VerifiedLowBytes != Low)
+    if (Result->VerifiedHighBytes != High || Result->VerifiedLowBytes != Low)
       return "high incomplete";
   }
   for (UINTN I = Count - Owned; I < Count; I++) {
@@ -579,6 +582,8 @@ CONST CHAR8 *OppoReleaseRamHigh (EFI_SYSTEM_TABLE *St, UINT64 *ConventionalBytes
 #endif
 #ifdef OPPO_LINUX_PREFIX_LAB
   if (!OppoConfirmRamIsolation (&S)) return "post-check domain state";
+#endif
+#if defined (OPPO_LINUX_PREFIX_LAB) || defined (OPPO_LINUX_EDGE_LAB)
   UINT64 Last;
   Failure = OppoCheckLinuxRamExclusions (St, &Last);
   if (Failure) return Failure;

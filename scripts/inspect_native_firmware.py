@@ -64,6 +64,14 @@ LINUX_RANK_OPTION = ' -- ram-rank\0'.encode('utf-16le')
 LINUX_RANK_OPTIONS = (LINUX_RANK_INITRD +
                       'acpi=force efi=debug maxcpus=1 rdinit=/init ro noresume console=tty0 quiet panic=15'
                       .encode('utf-16le') + LINUX_RANK_OPTION)
+LINUX_EDGE_SEC_MARKER = b'OPPO_SEC_LINUX_EDGE_PIN_V1\0'
+LINUX_EDGE_BDS_MARKER = b'OPPO_BDS_LINUX_EDGE_PIN_V1\0'
+LINUX_EDGE_PATH = '\\EFI\\OPPO\\EDGE\\LINUX.EFI\0'.encode('utf-16le')
+LINUX_EDGE_INITRD = 'initrd=\\EFI\\OPPO\\EDGE\\INITRD.GZ '.encode('utf-16le')
+LINUX_EDGE_OPTION = ' -- ram-edge\0'.encode('utf-16le')
+LINUX_EDGE_OPTIONS = (LINUX_EDGE_INITRD +
+                      'acpi=force efi=debug maxcpus=1 rdinit=/init ro noresume console=tty0 quiet panic=15'
+                        .encode('utf-16le') + LINUX_EDGE_OPTION)
 LINUX_PREFIX_SEC_MARKER = b'OPPO_SEC_LINUX_PREFIX_PIN_V1\0'
 LINUX_PREFIX_BDS_MARKER = b'OPPO_BDS_LINUX_PREFIX_PIN_V1\0'
 LINUX_PREFIX_PATH = '\\EFI\\OPPO\\PREFIX\\LINUX.EFI\0'.encode('utf-16le')
@@ -217,6 +225,7 @@ def require_entry_probe(raw, phase='handoff'):
     payload = raw[te['offset']:te['offset'] + te['size']]
     if (RAM_PAGE_SEC_MARKER in payload or OS_RAM_SEC_MARKER in payload or LINUX_TAIL_SEC_MARKER in payload or
             LINUX_HIGH_SEC_MARKER in payload or LINUX_RANK_SEC_MARKER in payload or
+            LINUX_EDGE_SEC_MARKER in payload or
             LINUX_PREFIX_SEC_MARKER in payload or
             any(marker in payload for marker, _ in SWEEP_MODES.values()) or
             payload.count(PROBE_MARKERS[phase]) != 1 or
@@ -227,6 +236,7 @@ def require_entry_probe(raw, phase='handoff'):
     bds = next(item for item in report['files'] if item.get('role') == 'original-bds')
     payload = raw[bds['offset']:bds['offset'] + bds['size']]
     if (LINUX_TAIL_BDS_MARKER in payload or LINUX_HIGH_BDS_MARKER in payload or LINUX_RANK_BDS_MARKER in payload or
+            LINUX_EDGE_BDS_MARKER in payload or
             LINUX_PREFIX_BDS_MARKER in payload or
             any(marker in payload for _, marker in SWEEP_MODES.values())):
         raise ValueError('Short SEC probes cannot include a RAM sweep or Linux tail BDS')
@@ -244,6 +254,7 @@ def require_native_lab(raw):
     linux_tail = payload.count(LINUX_TAIL_SEC_MARKER)
     linux_high = payload.count(LINUX_HIGH_SEC_MARKER)
     linux_rank = payload.count(LINUX_RANK_SEC_MARKER)
+    linux_edge = payload.count(LINUX_EDGE_SEC_MARKER)
     linux_prefix = payload.count(LINUX_PREFIX_SEC_MARKER)
     if any(marker in payload for marker in PROBE_MARKERS.values()):
         raise ValueError('Short SEC probes cannot run as the DXE/Shell lab')
@@ -320,6 +331,11 @@ def require_native_lab(raw):
     linux_ram = payload.count(LINUX_RAM_BDS_MARKER)
     if linux_ram and (linux_ram != 1 or not combined or not os_ram or handoff):
         raise ValueError('Linux RAM measurement requires the ACPI SD boot and LK OS memory profiles')
+    if (linux_edge > 1 or linux_edge + linux_prefix + linux_rank + linux_high > linux_tail or
+            any(payload.count(marker) != linux_edge for marker in
+                (LINUX_EDGE_BDS_MARKER, LINUX_EDGE_PATH, LINUX_EDGE_INITRD,
+                 LINUX_EDGE_OPTION, LINUX_EDGE_OPTIONS))):
+        raise ValueError('Edge measurement requires the pinned SEC/BDS pair and dedicated command line')
     if (linux_prefix > 1 or linux_prefix + linux_rank + linux_high > linux_tail or
             any(payload.count(marker) != linux_prefix for marker in
                 (LINUX_PREFIX_BDS_MARKER, LINUX_PREFIX_PATH, LINUX_PREFIX_INITRD,
@@ -334,10 +350,10 @@ def require_native_lab(raw):
                 (LINUX_HIGH_BDS_MARKER, LINUX_HIGH_PATH, LINUX_HIGH_INITRD, LINUX_HIGH_OPTION, LINUX_HIGH_OPTIONS))):
         raise ValueError('Linux high measurement requires the pinned SEC/BDS pair and exact command line')
     if (linux_tail > 1 or (linux_tail and not linux_ram) or payload.count(LINUX_TAIL_BDS_MARKER) != linux_tail or
-            any(payload.count(marker) != linux_tail - linux_high - linux_rank - linux_prefix for marker in
+            any(payload.count(marker) != linux_tail - linux_high - linux_rank - linux_prefix - linux_edge for marker in
                 (LINUX_TAIL_PATH, LINUX_TAIL_INITRD, LINUX_TAIL_OPTION))):
         raise ValueError('Linux tail measurement requires paired markers and its dedicated SD paths and options')
-    if linux_tail and not (linux_high or linux_rank or linux_prefix):
+    if linux_tail and not (linux_high or linux_rank or linux_prefix or linux_edge):
         # The initrd and diagnostic selector must belong to the same CHAR16 string.
         initrd = payload.index(LINUX_TAIL_INITRD)
         selector = payload.index(LINUX_TAIL_OPTION)
@@ -347,6 +363,7 @@ def require_native_lab(raw):
     report['sd_linux_tail_lab'] = bool(linux_tail)
     report['sd_linux_high_lab'] = bool(linux_high)
     report['sd_linux_rank_lab'] = bool(linux_rank)
+    report['sd_linux_edge_lab'] = bool(linux_edge)
     report['sd_linux_prefix_lab'] = bool(linux_prefix)
     report['sd_acpi_boot_lab'] = bool(combined)
     # Check the emitted FFS bytecode, not only the DSC source: the producer

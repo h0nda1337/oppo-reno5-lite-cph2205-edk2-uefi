@@ -32,6 +32,7 @@
   DEFINE OPPO_LINUX_HIGH_LAB = FALSE
   DEFINE OPPO_LINUX_RANK_LAB = FALSE
   DEFINE OPPO_LINUX_PREFIX_LAB = FALSE
+  DEFINE OPPO_LINUX_EDGE_LAB = FALSE
   DEFINE OPPO_OS_RAM_LAB = FALSE
   DEFINE OPPO_SD_FAST_READ_LAB = FALSE
   DEFINE OPPO_ACPI_PROFILE_LAB = FALSE
@@ -47,6 +48,11 @@
     !error Read-only isolation observation requires only the LK inventory
   !endif
   GCC:*_*_*_CC_FLAGS = -fno-jump-tables -DOPPO_LK_CONSUMER_INVENTORY -DOPPO_ISOLATION_PROBE
+!elseif $(OPPO_LINUX_EDGE_LAB) == TRUE
+  !if $(OPPO_LINUX_PREFIX_LAB) == TRUE || $(OPPO_LINUX_RANK_LAB) != TRUE || $(OPPO_LINUX_HIGH_LAB) != TRUE
+    !error The edge profile requires the high and rank labs without the prefix lab
+  !endif
+  GCC:*_*_*_CC_FLAGS = -fno-jump-tables -DOPPO_LK_CONSUMER_INVENTORY -DOPPO_LINUX_HIGH_LAB -DOPPO_LINUX_RANK_LAB -DOPPO_LINUX_EDGE_LAB
 !elseif $(OPPO_LINUX_PREFIX_LAB) == TRUE
   !if $(OPPO_LINUX_RANK_LAB) != TRUE || $(OPPO_LINUX_HIGH_LAB) != TRUE
     !error The prefix profile requires the high and rank labs

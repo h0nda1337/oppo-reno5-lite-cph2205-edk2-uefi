@@ -137,6 +137,37 @@ EFI_STATUS EFIAPI OppoCheckLinuxRankMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN
   return CheckLinuxMap (Map, Bytes, Stride, Version, TRUE, Pinned, TRUE, FALSE);
 }
 
+EFI_STATUS EFIAPI OppoCheckLinuxEdgeMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN Bytes,
+                                        UINTN Stride, UINT32 Version, BOOLEAN Pinned)
+{
+  // The rank check rejects malformed and overlapping entries before this walk.
+  EFI_STATUS Status = OppoCheckLinuxRankMap (Map, Bytes, Stride, Version, Pinned);
+  if (Status != EFI_SUCCESS) return Status;
+  STATIC CONST OPPO_MEMORY_RANGE Bounds[] = {
+    OPPO_EDGE_LOW_RANGE, OPPO_EDGE_HIGH_RANGE, {OPPO_DRAMC_RK1_BASE, EFI_PAGE_SIZE}
+  };
+  UINT64 Covered[ARRAY_SIZE (Bounds)] = {0};
+  for (UINTN I = 0; I < Bytes; I += Stride) {
+    CONST EFI_MEMORY_DESCRIPTOR *D = (CONST VOID *)((CONST UINT8 *)Map + I);
+    UINT64 Start = D->PhysicalStart, End = Start + EFI_PAGES_TO_SIZE (D->NumberOfPages);
+    for (UINTN J = 0; J < ARRAY_SIZE (Bounds); J++) {
+      UINT64 A = MAX (Start, Bounds[J].Base);
+      UINT64 B = MIN (End, Bounds[J].Base + Bounds[J].Length);
+      if (A >= B) continue;
+      if (D->Attribute & (EFI_MEMORY_RUNTIME | EFI_MEMORY_SP | EFI_MEMORY_NV)) return EFI_ACCESS_DENIED;
+      if (Bounds[J].Base == OPPO_DRAMC_RK1_BASE) {
+        if (D->Type != EfiReservedMemoryType) return EFI_ACCESS_DENIED;
+      } else if (D->Type != (UINT32)(Pinned ? EfiLoaderData : EfiConventionalMemory) ||
+                 !(D->Attribute & EFI_MEMORY_WB) ||
+                 (D->Attribute & (EFI_MEMORY_WP | EFI_MEMORY_RP | EFI_MEMORY_RO))) return EFI_ACCESS_DENIED;
+      Covered[J] += B - A;
+    }
+  }
+  for (UINTN I = 0; I < ARRAY_SIZE (Bounds); I++)
+    if (Covered[I] != Bounds[I].Length) return EFI_ACCESS_DENIED;
+  return EFI_SUCCESS;
+}
+
 EFI_STATUS EFIAPI OppoCheckLinuxPrefixMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN Bytes,
                                            UINTN Stride, UINT32 Version, BOOLEAN Pinned)
 {

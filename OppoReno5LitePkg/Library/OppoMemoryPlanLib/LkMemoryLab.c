@@ -825,8 +825,8 @@ STATIC EFI_STATUS EFIAPI CountLowWindows (OPPO_MEMORY_RANGE R, VOID *Context)
     OPPO_MEMORY_RANGE Window = {Start, mLinuxCandidates[I].End - Start};
     Review->Low[I] += Intersection (R, Window).Length;
   }
-  Review->Edge[0] += Intersection (R, (OPPO_MEMORY_RANGE){0xffff6000, 0xa000}).Length;
-  Review->Edge[1] += Intersection (R, (OPPO_MEMORY_RANGE){0x1bf044000ULL, 0xfbb000}).Length;
+  Review->Edge[0] += Intersection (R, (OPPO_MEMORY_RANGE)OPPO_EDGE_LOW_RANGE).Length;
+  Review->Edge[1] += Intersection (R, (OPPO_MEMORY_RANGE)OPPO_EDGE_HIGH_RANGE).Length;
   return EFI_SUCCESS;
 }
 
@@ -845,6 +845,52 @@ EFI_STATUS EFIAPI OppoReviewLkLow (
   Status = OppoVisitLkFreePages (View, Handoff, Early, CountLowWindows, &Result, &Inventory);
   if (Status != EFI_SUCCESS) return Status;
   *Review = Result;
+  return EFI_SUCCESS;
+}
+
+EFI_STATUS EFIAPI OppoPlanLkLinuxEdgeMemory (
+  CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff,
+  CONST OPPO_EARLY_MEMORY_PLAN *Early, OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
+  OPPO_ADDITIONAL_MEMORY_PLAN *Tails
+  )
+{
+  STATIC CONST CHAR8 Last[] = "/reserved-memory/mblock-2-dramc-rk1";
+  STATIC_ASSERT (OPPO_EDGE_LOW_BASE == OPPO_RAM_LAB_LOW_LIMIT &&
+                 OPPO_EDGE_LOW_BASE + OPPO_EDGE_LOW_SIZE == OPPO_RAM_LAB_HIGH, "Low edge");
+  STATIC_ASSERT (OPPO_EDGE_HIGH_BASE == OPPO_SSMR_BASE + OPPO_SSMR_SIZE + 0x44000 &&
+                 OPPO_EDGE_HIGH_BASE + OPPO_EDGE_HIGH_SIZE == OPPO_DRAMC_RK1_BASE, "High edge");
+  STATIC_ASSERT (OPPO_RAM_TAIL_COUNT + ARRAY_SIZE (mLinuxControl) + 4 <= OPPO_MAX_ADDITIONAL_RANGES,
+                 "Edge plan exceeds capacity");
+  if (!View || !Handoff || !Early || !Plan || !Tails || Plan == Tails) return EFI_INVALID_PARAMETER;
+  CONST VOID *Data;
+  if (Handoff->ReservedCount > ARRAY_SIZE (Handoff->Reserved)) return EFI_COMPROMISED_DATA;
+  OPPO_LK_LOW_REVIEW Review;
+  EFI_STATUS Status = OppoReviewLkLow (View, Handoff, Early, &Review);
+  if (Status != EFI_SUCCESS) return Status;
+  if (Review.Edge[0] != OPPO_EDGE_LOW_SIZE || Review.Edge[1] != OPPO_EDGE_HIGH_SIZE ||
+      !NodeEnabled (View, Last) || !Property (View, Last, "no-map", 0, &Data) ||
+      !Absent (View, Last, "reusable") || !WindowIs (View, Last, "reg", OPPO_DRAMC_RK1_BASE, EFI_PAGE_SIZE))
+    return EFI_ACCESS_DENIED;
+  // Require that the same page also made it into the parsed handoff. The
+  // rank planner rebuilds and checks all protected types before returning.
+  BOOLEAN Fixed = FALSE;
+  for (UINTN I = 0; I < Handoff->ReservedCount; I++) {
+    OPPO_MEMORY_RANGE R = Handoff->Reserved[I];
+    if (R.Base == OPPO_DRAMC_RK1_BASE && R.Length == EFI_PAGE_SIZE &&
+        Handoff->ReservedFlags[I] == OPPO_RESERVATION_NO_MAP) Fixed = TRUE;
+  }
+  if (!Fixed) return EFI_ACCESS_DENIED;
+  Status = OppoPlanLkLinuxRankMemory (View, Handoff, Early, Plan, Tails);
+  if (Status != EFI_SUCCESS) return Status;
+  // Keep the original resource extents and both exact, separate pins.
+  // The rank control ends in the high window, the gap and the 272 KiB
+  // above SSMR. Insert the low edge immediately before those three.
+  UINTN At = Plan->Count - 3;
+  for (UINTN I = Plan->Count; I > At; I--) Plan->Free[I] = Plan->Free[I - 1];
+  Plan->Free[At] = (OPPO_MEMORY_RANGE)OPPO_EDGE_LOW_RANGE;
+  Plan->Free[Plan->Count + 1] = (OPPO_MEMORY_RANGE)OPPO_EDGE_HIGH_RANGE;
+  Plan->Count += 2;
+  Plan->TotalBytes += OPPO_EDGE_LOW_SIZE + OPPO_EDGE_HIGH_SIZE;
   return EFI_SUCCESS;
 }
 

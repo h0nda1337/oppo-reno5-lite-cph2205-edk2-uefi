@@ -13,6 +13,9 @@ static const struct {
   {0x7fac0000, 0x7fbc0000, EfiGcdMemoryTypeReserved},
   {0x80000000, 0xa0000000, EfiGcdMemoryTypeNonExistent},
   {0x1a6000000ULL, 0x1bf000000ULL, EfiGcdMemoryTypeReserved},
+#ifdef OPPO_LINUX_EDGE_LAB
+  {0x1bffff000ULL, 0x1c0000000ULL, EfiGcdMemoryTypeReserved},
+#endif
 #ifdef OPPO_LINUX_PREFIX_LAB
 #define GUARD(I) {0xa0000000ULL+(I)*SIZE_16MB,0xa0010000ULL+(I)*SIZE_16MB,EfiGcdMemoryTypeNonExistent}
   GUARD(0),GUARD(1),GUARD(2),GUARD(3),GUARD(4),GUARD(5),GUARD(6),GUARD(7),GUARD(8),GUARD(9),
@@ -27,6 +30,9 @@ static const struct {
 typedef struct {
   EFI_HOB_HANDOFF_INFO_TABLE phit;
   EFI_HOB_RESOURCE_DESCRIPTOR fixed, high, other;
+#ifdef OPPO_LINUX_EDGE_LAB
+  EFI_HOB_RESOURCE_DESCRIPTOR dramc;
+#endif
   EFI_HOB_MEMORY_ALLOCATION allocation;
   EFI_HOB_GENERIC_HEADER end;
 } HOBS;
@@ -55,6 +61,9 @@ static void reset_hobs(void)
              .Version = EFI_HOB_HANDOFF_TABLE_VERSION, .EfiEndOfHobList = (UINTN)&hobs.end},
     .fixed = resource(zones[0].start, zones[0].end),
     .high = resource(zones[2].start, zones[2].end),
+#ifdef OPPO_LINUX_EDGE_LAB
+    .dramc = resource(zones[3].start, zones[3].end),
+#endif
     .other = resource(0x43000000, 0x47000000),
     .allocation = {.Header = {EFI_HOB_TYPE_MEMORY_ALLOCATION, sizeof(hobs.allocation), 0},
                    .AllocDescriptor = {.MemoryBaseAddress = 0x43000000, .MemoryLength = EFI_PAGE_SIZE,
@@ -110,7 +119,13 @@ static EFI_DXE_SERVICES dxe = {.GetMemorySpaceDescriptor = gcd};
 
 static UINT64 read_par(UINT64 page)
 {
-  assert(allowPar && gcdCalls == (split ? 2 : 1) * ARRAY_SIZE(zones));
+  // A one-page DRAMC region does not admit an internal page split.
+  UINTN expected = ARRAY_SIZE(zones);
+  if (split) {
+    for (UINTN i = 0; i < ARRAY_SIZE(zones); ++i)
+      if (zones[i].end - zones[i].start > EFI_PAGE_SIZE) ++expected;
+  }
+  assert(allowPar && gcdCalls == expected);
   assert(!(page & EFI_PAGE_MASK));
   UINTN i = zone_at(page), index = (page - zones[i].start) >> EFI_PAGE_SHIFT;
   assert(!seen[i][index]);
@@ -133,6 +148,9 @@ static void accepted(void)
   assert(!check(TRUE) && !last);
   // Every page once, including the last page on each side of 4 GiB.
   UINTN pages = (1 + 512 + 400) * 256;
+#ifdef OPPO_LINUX_EDGE_LAB
+  ++pages;
+#endif
 #ifdef OPPO_LINUX_PREFIX_LAB
   pages += 30 * 16 + 2 * 6 * 256;
 #endif
@@ -194,11 +212,15 @@ static void test_hobs(void)
     hobs.other = resource(start, end); reject_hobs(); // Duplicate or forbidden band.
     if (zones[i].type == EfiGcdMemoryTypeNonExistent) continue;
     EFI_HOB_RESOURCE_DESCRIPTOR *r = i == 0 ? &hobs.fixed : &hobs.high;
+#ifdef OPPO_LINUX_EDGE_LAB
+    if (i == 3) r = &hobs.dramc;
+#endif
     r->Header.HobType = EFI_HOB_TYPE_UNUSED; reject_hobs();
     r->ResourceType = EFI_RESOURCE_SYSTEM_MEMORY; reject_hobs();
     r->ResourceLength--; reject_hobs();
     r->ResourceLength++; reject_hobs();
     r->PhysicalStart++; reject_hobs();
+    if (end - start == EFI_PAGE_SIZE) continue;
     r->ResourceLength -= EFI_PAGE_SIZE;
     hobs.other = resource(end - EFI_PAGE_SIZE, end); reject_hobs();
   }
@@ -227,7 +249,7 @@ static void test_translation(void)
   for (UINTN i = 0; i < ARRAY_SIZE(zones); ++i) {
     UINT64 pages[] = {zones[i].start, (zones[i].start + zones[i].end) / 2, zones[i].end - EFI_PAGE_SIZE};
     for (UINTN p = 0; p < ARRAY_SIZE(pages); ++p) {
-      badPage = pages[p];
+      badPage = pages[p] & ~(UINT64)EFI_PAGE_MASK;
       UINT64 invalid[] = {0xff00000000000000ULL | badPage, 0, 1, 1 | (13 << 1),
                           1 | (5 << 1) | BIT8, 1 | (5 << 1) | BIT9};
       for (UINTN j = 0; j < ARRAY_SIZE(invalid); ++j) {
@@ -244,7 +266,9 @@ int main(void)
   test_hobs();
   test_gcd();
   test_translation();
-#ifdef OPPO_LINUX_PREFIX_LAB
+#if defined(OPPO_LINUX_EDGE_LAB)
+  puts("RAM exclusions passed including the final DRAMC page, 233729 simulated pages.");
+#elif defined(OPPO_LINUX_PREFIX_LAB)
   puts("RAM exclusions passed: 35 exclusions, 237280 simulated pages.");
 #else
   puts("RAM exclusions passed: fixed SSPM, withheld band and high SSMR, 233728 simulated pages.");

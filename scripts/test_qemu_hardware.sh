@@ -23,6 +23,11 @@ case "${QEMU_PREFIX_SWEEP:-0}" in
      cc+=(-DOPPO_QEMU_PREFIX_SWEEP) ;;
   *) echo 'QEMU_PREFIX_SWEEP must be 0 or 1' >&2; exit 1 ;;
 esac
+case "${QEMU_EDGE_SWEEP:-0}:${QEMU_RANK_SWEEP:-0}:${QEMU_PREFIX_SWEEP:-0}" in
+  0:*) ;;
+  1:1:0) cc+=(-DOPPO_QEMU_EDGE_SWEEP) ;;
+  *) echo 'The edge sweep requires rank, no prefixes and a 0 or 1 flag' >&2; exit 1 ;;
+esac
 smp="$root/OppoReno5LitePkg/Drivers/OppoBdsDxe"
 "${cc[@]}" -DOPPO_QEMU_SSPM_SWEEP -I"$smp" -c "$src/probe.c" -o probe.obj
 "${cc[@]}" -c "$smp/AArch64/SecondaryEntry.S" -o secondary.obj
@@ -61,6 +66,10 @@ case "${QEMU_RAM_GAP_RELOCATE:-0}" in
   1) memory=6208M ;;
   *) echo 'QEMU_RAM_GAP_RELOCATE must be 0 or 1' >&2; exit 1 ;;
 esac
+# Both edge layouts need AAVMF's own pool clear of the last test page.
+if [[ "${QEMU_EDGE_SWEEP:-0}" == 1 ]]; then
+  if [[ "$memory" == 6144M ]]; then memory=6400M; else memory=7168M; fi
+fi
 args=(-cpu cortex-a76 -smp 8 -m "$memory" -accel tcg -display none -nic none)
 qemu-system-aarch64 -machine "$machine,dumpdtb=virt.dtb" "${args[@]}"
 test "$(fdtget -t s virt.dtb /psci method)" = smc
@@ -76,7 +85,11 @@ python3 "$src/run.py" qemu-system-aarch64 -machine "$machine" "${args[@]}" \
   -drive if=none,id=media,format=raw,file=usb.img,readonly=on \
   -device usb-storage,bus=xhci.0,port=1.3,drive=media,bootindex=1
 grep -Eq '^PASS RAM tails: .* KiB: 317436$' result.txt
-if [[ "${QEMU_PREFIX_SWEEP:-0}" == 1 ]]; then
+if [[ "${QEMU_EDGE_SWEEP:-0}" == 1 ]]; then
+  grep -Fq 'PASS edge pins: 579624 low + 114412 high KiB, four pins and reallocation' result.txt
+  grep -Fq 'PASS edge faults: owner, size, ACPI, held word, stale proof and final page rejected' result.txt
+  grep -Fq 'PASS rank faults: owner, size, ACPI, held word and stale proof rejected' result.txt
+elif [[ "${QEMU_PREFIX_SWEEP:-0}" == 1 ]]; then
   grep -Fq 'PASS prefix pins: 761984 low + 98304 high KiB, 32 pins and reallocation' result.txt
   grep -Fq 'PASS prefix faults: owner, size, ACPI, held word and stale proof rejected' result.txt
   grep -Fq 'PASS rank faults: owner, size, ACPI, held word and stale proof rejected' result.txt
@@ -89,6 +102,6 @@ fi
 grep -Fq 'PASS high release: ACPI page excluded, changed HOB and stale proof rejected, one release' result.txt
 grep -Fq 'PASS stage-one translation: mapped RAM and unmapped guest address' result.txt
 grep -Eq '^PASS simulated SSPM: .* KiB: 322368$' result.txt
-if [[ "$memory" == 6208M ]]; then
+if [[ "$memory" != 6144M ]]; then
   grep -Fxq 'RAM gaps low/high/occupied KiB: 9972/272/4' result.txt
 fi

@@ -609,6 +609,14 @@ Los [doce arranques de control](../evidence/linux-edges-qemu-2026-12-24.json) us
 
 EFI añadió 16 108 KiB altos y luego 40 KiB bajos. Linux ganó 16 080 y 40 KiB en `MemTotal`, respectivamente. El residuo fue cero en cada arranque. Estos **16 120 KiB útiles** se midieron en máquinas virtuales. La [prueba de SEC](#aislamiento-medido-en-el-cph2205) sólo contó los intervalos que LK declaraba libres. [Reproducción](BUILD.md#lectura-de-aislamiento-y-límites-del-segundo-banco)
 
+### Ensayo EDGE en PC
+
+SEC comprueba el mapa que LK entrega en ese arranque y el nodo `no-map` de DRAMC. Al plan RANK añade diez páginas que terminan en 4 GiB y 4 027 que terminan justo antes de `0x1bffff000`. Retiene cada tramo por separado, además del inicio del segundo banco y el hueco de 96 MiB. El plan tiene 42 recursos adicionales con 4 112 116 KiB en total. Los 30 tramos sujetos a la comprobación de aislamiento permanecen excluidos.
+
+El ensayo de reservas bajo AAVMF con 6 400 y 7 168 MiB verificó dos patrones sobre 579 624 KiB bajos y 114 412 KiB altos. Rechazó identificadores y longitudes incorrectos, asignaciones ACPI en páginas retenidas, una escritura tardía en cada límite y la reutilización de una verificación fallida. La última página siguió inaccesible al asignador tras liberar los cuatro tramos. El modelo de exclusiones de la placa comprobó los recursos HOB, el mapa GCD y las traducciones de 233 729 páginas con entradas sintéticas.
+
+Los [doce arranques con el diagnóstico EDGE](../evidence/linux-edge-media-qemu-2026-12-24.json) repitieron los totales anteriores con el mismo kernel y un initramfs que mide los límites y el tipo de la última página. Las cifras de la tabla son de máquinas virtuales. El perfil exige en la placa que DRAMC siga reservado y sin traducción, y que cada nuevo intervalo conserve su propietario hasta la última verificación anterior a la entrega. [Pruebas en PC](BUILD.md#ensayo-de-los-dos-límites-con-edge)
+
 ### Límite con SSMR reservado
 
 La [cuenta por intervalos](../evidence/ram-budget-rank-2026-12-15.json) compara la [traza de recovery](#reservas-del-kernel-de-recovery-en-el-cph2205) con el [arranque del segundo banco](#segundo-banco-medido-en-el-cph2205). Son arranques distintos. El cálculo separa los intervalos por dirección física y presupone que se conservan las reservas indicadas. Cada fila añade exclusiones a la anterior. La última columna mide lo que faltaría para llegar a los 5 746 096 KiB de Android incluso si se pudiera aprovechar cada página restante sin coste para el firmware ni el kernel.

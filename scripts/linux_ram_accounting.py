@@ -92,6 +92,52 @@ def rank_accounting(lines):
     return data
 
 
+def edge_accounting(lines):
+    """Check two independent edge lengths, the DRAMC page type and ACPI reclaim."""
+    if len(lines) != 12 or any(len(row) > 30 for row in lines):
+        raise ValueError('Expected twelve edge rows of at most thirty columns')
+    tail = re.fullmatch(r'(TAIL \d+ REACH \d+) D (\d+)', lines[4], re.ASCII)
+    fixed = re.fullmatch(r'(F \d+ B \d+ P \d+ S \d+) A (\d+)', lines[6], re.ASCII)
+    rank = re.fullmatch(r'(RANK \d+ HOLD \d+) L (\d+)', lines[7], re.ASCII)
+    present = re.fullmatch(r'(PRESENT \d+ HELD \d+) H (\d+)', lines[8], re.ASCII)
+    if not tail or not fixed or not rank or not present or not lines[0].startswith('LINUX EDGE KIB '):
+        raise ValueError('Missing edge identity, counts or final page type')
+    normalized = list(lines)
+    normalized[0] = lines[0].replace('LINUX EDGE KIB ', 'LINUX RANK KIB ', 1)
+    normalized[4] = tail[1]
+    normalized[6:9] = fixed[1], rank[1], present[1]
+    data = rank_accounting(normalized)
+    dramc, acpi, low, high = map(int, (tail[2], fixed[2], rank[2], present[2]))
+    low_seen = sum(data[k + '_kib'] for k in ('rank_efi', 'tail_efi', 'prefix_efi', 'split_efi'))
+    if (dramc not in (0, 8) or low % 4 or high % 4 or acpi % 4 or low > 40 or high + acpi > 16108 or
+            low + low_seen > data['efi_low_kib'] or high + data['high_gap_kib'] > data['efi_high_kib']):
+        raise ValueError('Inconsistent edge coverage or unsafe final page')
+    return dict(data, edge_low_kib=low, edge_high_kib=high, edge_acpi_kib=acpi, dramc_type=dramc)
+
+
+def check_phone_edge(lines):
+    """Require both edges and a physically reserved DRAMC page in the final EFI map."""
+    data = edge_accounting(lines)
+    expected = dict(ssmr_reserved_kib=409600, sspm_fixed_kib=1024, sspm_band_kib=0, tail_efi_kib=317440,
+                    cma_reach_union_kib=0, prefix_efi_kib=0, split_efi_kib=0, rank_efi_kib=262144,
+                    rank_held_kib=0, high_absent_kib=0, high_held_kib=0, cma_kib=65536, swiotlb_kib=65536,
+                    edge_low_kib=40, dramc_type=0, residual_kib=0, efi_low_kib=1449920 + 40,
+                    efi_high_kib=2717892 + 16108, present_kib=4307356 + 16148)
+    if (any(data[k] != v for k, v in expected.items()) or
+            data['edge_high_kib'] + data['edge_acpi_kib'] != 16108 or
+            data['high_other_kib'] + data['edge_acpi_kib'] != 8 or
+            (data['high_other_kib'] and (data['high_other_type'] != 9 or data['high_other_count'] != 1 or
+                                          data['high_other_attributes'] != '0x0000000000000009'))):
+        raise ValueError(f'Unexpected CPH2205 edge map: {data}')
+    data['delta_rank_control_kib'] = data['memtotal_kib'] - 3971340
+    data['delta_efi_low_kib'] = data['efi_low_kib'] - 1449920
+    data['delta_efi_high_kib'] = data['efi_high_kib'] - 2717892
+    data['android_gap_kib'] = 5746096 - data['memtotal_kib']
+    if not 0 < data['delta_rank_control_kib'] <= 16148:
+        raise ValueError('Unexpected gain over rank control')
+    return data
+
+
 def prefix_accounting(lines):
     """Keep rank accounting and count all EFI descriptors inside the mandatory gaps."""
     if len(lines) != 12 or any(len(line) > 30 for line in lines):
@@ -189,12 +235,14 @@ if __name__ == '__main__':
     mode.add_argument('--high', action='store_true', help='require the entire 96 MiB high extension')
     mode.add_argument('--observe-high', action='store_true',
                       help='compare measured high totals and report unclassified coverage without certifying it')
+    mode.add_argument('--edge', action='store_true', help='check the two LK edges against the rank lab')
     mode.add_argument('--prefix', action='store_true', help='check 30 guarded intervals against the rank lab')
     mode.add_argument('--rank', action='store_true', help='check the full second-rank window against the high lab')
     args = parser.parse_args()
     try:
         lines = sys.stdin.read().splitlines()
-        counters = (check_phone_prefix(lines) if args.prefix else check_phone_rank(lines) if args.rank else
+        counters = (check_phone_edge(lines) if args.edge else check_phone_prefix(lines) if args.prefix else
+                    check_phone_rank(lines) if args.rank else
                     check_phone_control(lines, high=args.high, observe_high=args.observe_high))
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc

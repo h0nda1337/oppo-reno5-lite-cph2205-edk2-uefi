@@ -12,6 +12,7 @@ from inspect_native_firmware import (FD_BASE, FD_SIZE, FV_START, REQUIRED, inspe
     LINUX_HIGH_SEC_MARKER, LINUX_HIGH_BDS_MARKER, LINUX_HIGH_PATH, LINUX_HIGH_OPTIONS,
     LINUX_RANK_SEC_MARKER, LINUX_RANK_BDS_MARKER, LINUX_RANK_PATH, LINUX_RANK_OPTIONS,
     LINUX_PREFIX_SEC_MARKER, LINUX_PREFIX_BDS_MARKER, LINUX_PREFIX_PATH, LINUX_PREFIX_OPTIONS,
+    LINUX_EDGE_SEC_MARKER, LINUX_EDGE_BDS_MARKER, LINUX_EDGE_PATH, LINUX_EDGE_OPTIONS,
     require_entry_probe, require_native_lab, SD_ACPI_BOOT_LAB_MARKER, DISPLAY_PROBE_MARKER, LK_MEMORY_PROBE_MARKER, ISOLATION_PROBE_MARKER)
 
 
@@ -90,7 +91,7 @@ def fixture(probe=False, mmu=False, lab=False, pcd_depex=b'\x06\x08', pcd_presen
     return raw
 
 
-def linux_tail_fixture(high=False, rank=False, prefix=False, **overrides):
+def linux_tail_fixture(high=False, rank=False, prefix=False, edge=False, **overrides):
     path = '\\EFI\\OPPO\\TAILS\\LINUX.EFI\0'.encode('utf-16le')
     options = 'initrd=\\EFI\\OPPO\\TAILS\\INITRD.GZ acpi=force -- ram-tails\0'.encode('utf-16le')
     params = dict(lab=True, sd=True, ram_sec=OS_RAM_SEC_MARKER + LINUX_TAIL_SEC_MARKER,
@@ -100,6 +101,10 @@ def linux_tail_fixture(high=False, rank=False, prefix=False, **overrides):
         params['ram_sec'] += LINUX_RANK_SEC_MARKER
         params['lab_marker'] = (params['lab_marker'].removesuffix(path + options) +
                                 LINUX_RANK_BDS_MARKER + LINUX_RANK_PATH + LINUX_RANK_OPTIONS)
+    if edge:
+        params['ram_sec'] += LINUX_EDGE_SEC_MARKER
+        params['lab_marker'] = (params['lab_marker'].removesuffix(path + options) +
+                                LINUX_EDGE_BDS_MARKER + LINUX_EDGE_PATH + LINUX_EDGE_OPTIONS)
     if prefix:
         params['ram_sec'] += LINUX_PREFIX_SEC_MARKER
         params['lab_marker'] = (params['lab_marker'].removesuffix(path + options) +
@@ -131,6 +136,25 @@ class NativeFirmwareTests(unittest.TestCase):
             require_native_lab(raw.replace(LINUX_RANK_PATH, LINUX_HIGH_PATH))
         with self.assertRaises(ValueError):
             require_native_lab(raw.replace(LINUX_RANK_BDS_MARKER, LINUX_HIGH_BDS_MARKER))
+
+    def test_edge_profile_keeps_both_pins_and_its_own_command_line(self):
+        raw = linux_tail_fixture(edge=True)
+        report = require_native_lab(raw)
+        self.assertTrue(report['sd_linux_edge_lab'] and report['sd_linux_tail_lab'])
+        for mode in ('high', 'rank', 'prefix'):
+            self.assertFalse(report[f'sd_linux_{mode}_lab'])
+            with self.subTest(mode=mode), self.assertRaises(ValueError):
+                require_native_lab(linux_tail_fixture(edge=True, **{mode: True}))
+        for marker in (LINUX_TAIL_SEC_MARKER, LINUX_TAIL_BDS_MARKER, LINUX_EDGE_SEC_MARKER,
+                       LINUX_EDGE_BDS_MARKER, LINUX_EDGE_PATH, 'EDGE\\INITRD.GZ'.encode('utf-16le'),
+                       'ram-edge'.encode('utf-16le'), 'maxcpus=1'.encode('utf-16le'), 'noresume'.encode('utf-16le')):
+            self.assertEqual(raw.count(marker), 1)
+            with self.subTest(marker=marker), self.assertRaises(ValueError):
+                require_native_lab(raw.replace(marker, bytes(len(marker))))
+        with self.assertRaises(ValueError):
+            require_native_lab(raw.replace(LINUX_EDGE_OPTIONS, LINUX_RANK_OPTIONS))
+        with self.assertRaises(ValueError):
+            require_entry_probe(fixture(memory=True, ram_sec=LINUX_EDGE_SEC_MARKER), 'memory')
 
     def test_prefix_requires_dedicated_sec_bds_options_and_media(self):
         raw = linux_tail_fixture(prefix=True)

@@ -311,15 +311,21 @@ STATIC VOID EFIAPI ContinueBoot (VOID *Context, VOID *Unused)
   Hold->AllocDescriptor.MemoryBaseAddress = OPPO_RANK_WINDOW_BASE;
   Hold->AllocDescriptor.MemoryLength = OPPO_RANK_WINDOW_SIZE;
   Hold->AllocDescriptor.MemoryType = EfiLoaderData;
-#ifdef OPPO_LINUX_PREFIX_LAB
+#if defined (OPPO_LINUX_EDGE_LAB) || defined (OPPO_LINUX_PREFIX_LAB)
+#ifdef OPPO_LINUX_EDGE_LAB
+  STATIC CONST OPPO_MEMORY_RANGE Edges[] = {OPPO_EDGE_LOW_RANGE, OPPO_EDGE_HIGH_RANGE};
+  for (UINTN I = 0; I < ARRAY_SIZE (Edges); I++) {
+    OPPO_MEMORY_RANGE Range = Edges[I];
+#else
   for (UINTN I = 0; I < OPPO_RAM_PREFIX_COUNT; I++) {
-    OPPO_MEMORY_RANGE Prefix = OppoRamPrefix (I);
+    OPPO_MEMORY_RANGE Range = OppoRamPrefix (I);
+#endif
     Hold = CreateHob (EFI_HOB_TYPE_MEMORY_ALLOCATION, sizeof (*Hold));
     if (!Hold) Stop ();
     ZeroMem (&Hold->AllocDescriptor, sizeof (Hold->AllocDescriptor));
     Hold->AllocDescriptor.Name = gOppoRamSweepPlanGuid;
-    Hold->AllocDescriptor.MemoryBaseAddress = Prefix.Base;
-    Hold->AllocDescriptor.MemoryLength = Prefix.Length;
+    Hold->AllocDescriptor.MemoryBaseAddress = Range.Base;
+    Hold->AllocDescriptor.MemoryLength = Range.Length;
     Hold->AllocDescriptor.MemoryType = EfiLoaderData;
   }
 #endif
@@ -524,7 +530,11 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
       if (FeaturePcdGet (PcdNativeLinuxTailLab)) {
         STATIC CONST volatile CHAR8 TailIdentity[] = "OPPO_SEC_LINUX_TAILS_V2";
         if (TailIdentity[0] != 'O') Stop ();
-#if defined (OPPO_LINUX_PREFIX_LAB)
+#if defined (OPPO_LINUX_EDGE_LAB)
+        STATIC CONST volatile CHAR8 EdgeIdentity[] = "OPPO_SEC_LINUX_EDGE_PIN_V1";
+        if (EdgeIdentity[0] != 'O') Stop ();
+        Status = OppoPlanLkLinuxEdgeMemory (&View, &State.Handoff, &State.Plan, &State.Extra, &mLinuxTails);
+#elif defined (OPPO_LINUX_PREFIX_LAB)
         STATIC CONST volatile CHAR8 PrefixIdentity[] = "OPPO_SEC_LINUX_PREFIX_PIN_V1";
         if (PrefixIdentity[0] != 'O') Stop ();
         Status = OppoPlanLkLinuxPrefixMemory (&View, &State.Handoff, &State.Plan, &State.Extra, &mLinuxTails);

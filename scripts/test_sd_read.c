@@ -36,7 +36,9 @@ STATIC UINTN mFlowRecords, mMapCalls, mTailRejections;
 // ranges are intentionally built independently of the planner's helper.
 typedef struct {EFI_MEMORY_DESCRIPTOR Desc; UINT64 Padding;} MAP_ENTRY;
 enum { SSPM_ROW=32, TAIL_ROWS=33, FIRST_LIVE_FAILURE=33,
-#if defined(OPPO_LINUX_PREFIX_LAB)
+#if defined(OPPO_LINUX_EDGE_LAB)
+       BOOT_ROWS=38, BAD_QUERY=61, MODES=5, RELEASED_KIB=694036
+#elif defined(OPPO_LINUX_PREFIX_LAB)
        BOOT_ROWS=65, BAD_QUERY=59, MODES=5, RELEASED_KIB=860288
 #elif defined(OPPO_LINUX_RANK_LAB)
        BOOT_ROWS=35, BAD_QUERY=53, MODES=5, RELEASED_KIB=677888
@@ -87,6 +89,69 @@ STATIC EFI_STATUS HighMap(CONST MAP_ENTRY *Map,UINTN Count,BOOLEAN Pinned)
 STATIC EFI_STATUS RankMap(CONST MAP_ENTRY *Map,UINTN Count,BOOLEAN Pinned)
 {
   return OppoCheckLinuxRankMap(&Map[0].Desc,Count*sizeof(*Map),sizeof(*Map),EFI_MEMORY_DESCRIPTOR_VERSION,Pinned);
+}
+
+STATIC EFI_STATUS EdgeMap(CONST MAP_ENTRY *Map,UINTN Count,BOOLEAN Pinned)
+{
+  return OppoCheckLinuxEdgeMap(&Map[0].Desc,Count*sizeof(*Map),sizeof(*Map),EFI_MEMORY_DESCRIPTOR_VERSION,Pinned);
+}
+
+STATIC VOID EdgeRows(MAP_ENTRY *Rows)
+{
+  Rows[TAIL_ROWS+2]=(MAP_ENTRY){.Desc={.Type=EfiLoaderData,.Attribute=EFI_MEMORY_WB,
+                                       .PhysicalStart=0xffff6000,.NumberOfPages=10}};
+  Rows[TAIL_ROWS+3]=(MAP_ENTRY){.Desc={.Type=EfiLoaderData,.Attribute=EFI_MEMORY_WB,
+                                       .PhysicalStart=0x1bf044000ULL,.NumberOfPages=4027}};
+  Rows[TAIL_ROWS+4]=(MAP_ENTRY){.Desc={.Type=EfiReservedMemoryType,
+                                       .PhysicalStart=0x1bffff000ULL,.NumberOfPages=1}};
+}
+
+STATIC VOID CheckEdgeMaps(VOID)
+{
+  enum { first=TAIL_ROWS+2, count=first+3 };
+  MAP_ENTRY map[count+1];
+  TailMap(map);
+  map[TAIL_ROWS]=(MAP_ENTRY){.Desc={.Type=EfiLoaderData,.Attribute=EFI_MEMORY_WB,
+                                    .PhysicalStart=0x1a0000000ULL,.NumberOfPages=24576}};
+  map[TAIL_ROWS+1]=(MAP_ENTRY){.Desc={.Type=EfiLoaderData,.Attribute=EFI_MEMORY_WB,
+                                      .PhysicalStart=0xc0000000,.NumberOfPages=65536}};
+  EdgeRows(map);
+  CONST UINT64 flags[]={EFI_MEMORY_RUNTIME,EFI_MEMORY_SP,EFI_MEMORY_NV,EFI_MEMORY_RP,EFI_MEMORY_WP,EFI_MEMORY_RO};
+  for(UINTN phase=0;phase<2;++phase){
+    BOOLEAN pinned=phase==0;
+    for(UINTN i=TAIL_ROWS;i<count-1;++i)map[i].Desc.Type=pinned?EfiLoaderData:EfiConventionalMemory;
+    assert(EdgeMap(map,count,pinned)==EFI_SUCCESS);
+    assert(EdgeMap(map,count,!pinned)==EFI_ACCESS_DENIED);
+    assert(EdgeMap(map,count-1,pinned)==EFI_ACCESS_DENIED);
+    for(UINTN i=first;i<count;++i){
+      EFI_MEMORY_DESCRIPTOR original=map[i].Desc;
+      for(UINTN f=0;f<(i==count-1?3:ARRAY_SIZE(flags));++f){
+        map[i].Desc.Attribute=original.Attribute|flags[f];
+        assert(EdgeMap(map,count,pinned)==EFI_ACCESS_DENIED);
+      }
+      map[i].Desc=original;
+      for(UINT32 type=0;type<=EfiPersistentMemory;++type){
+        if(type==original.Type)continue;
+        map[i].Desc.Type=type;
+        assert(EdgeMap(map,count,pinned)==EFI_ACCESS_DENIED);
+      }
+      map[i].Desc=original;
+      map[count]=map[i];
+      assert(EdgeMap(map,count+1,pinned)==EFI_COMPROMISED_DATA);
+      if(i+1==count)continue;
+      map[i].Desc.Attribute=EFI_MEMORY_UC;
+      assert(EdgeMap(map,count,pinned)==EFI_ACCESS_DENIED);
+      map[i].Desc=original;
+      --map[i].Desc.NumberOfPages;
+      assert(EdgeMap(map,count,pinned)==EFI_ACCESS_DENIED);
+      map[count].Desc.NumberOfPages=1;
+      map[count].Desc.PhysicalStart+=EFI_PAGES_TO_SIZE(map[i].Desc.NumberOfPages);
+      assert(EdgeMap(map,count+1,pinned)==EFI_SUCCESS);
+      map[count].Desc.Type=EfiACPIReclaimMemory;
+      assert(EdgeMap(map,count+1,pinned)==EFI_ACCESS_DENIED);
+      map[i].Desc=original;
+    }
+  }
 }
 
 STATIC EFI_STATUS PrefixMap(CONST MAP_ENTRY *Map,UINTN Count,BOOLEAN Pinned)
@@ -420,14 +485,25 @@ STATIC EFI_STATUS EFIAPI MemoryMap(UINTN *Bytes,EFI_MEMORY_DESCRIPTOR *Map,UINTN
     Rows[TAIL_ROWS+1]=(MAP_ENTRY){.Desc={.Type=EfiLoaderData,.PhysicalStart=0xc0000000,
       .NumberOfPages=65536,.Attribute=EFI_MEMORY_WB}};
 #endif
-#ifdef OPPO_LINUX_PREFIX_LAB
+#if defined(OPPO_LINUX_EDGE_LAB)
+    EdgeRows(Rows);
+#elif defined(OPPO_LINUX_PREFIX_LAB)
     PrefixRows(Rows);
 #endif
     assert(mAlive ? mFlow.Stage==OPPO_BOOT_LOAD_RETURNED && mMapCalls==4 : mMapCalls==2);
     switch(Fault) {
 #ifdef OPPO_LINUX_HIGH_LAB
 #ifdef OPPO_LINUX_RANK_LAB
-#ifdef OPPO_LINUX_PREFIX_LAB
+#if defined(OPPO_LINUX_EDGE_LAB)
+      case 53: Rows[TAIL_ROWS+2].Desc.NumberOfPages--; break;
+      case 54: Rows[TAIL_ROWS+3].Desc.NumberOfPages--; break;
+      case 55: Rows[TAIL_ROWS+3].Desc.Attribute|=EFI_MEMORY_RUNTIME; break;
+      case 56: Rows[TAIL_ROWS+2].Desc.Type=EfiConventionalMemory; break;
+      case 57: Rows[TAIL_ROWS+3].Desc.Type=EfiACPIReclaimMemory; break;
+      case 58: Rows[TAIL_ROWS+4].Desc.Type=EfiConventionalMemory; break;
+      case 59: Rows[TAIL_ROWS+4].Desc.Attribute|=EFI_MEMORY_RUNTIME; break;
+      case 60: Rows[TAIL_ROWS+4].Desc.PhysicalStart+=EFI_PAGE_SIZE; break;
+#elif defined(OPPO_LINUX_PREFIX_LAB)
       case 53: Rows[TAIL_ROWS+2].Desc.NumberOfPages--; break;
       case 54: Rows[TAIL_ROWS+31].Desc.Type=EfiReservedMemoryType; break;
       case 55: Rows[TAIL_ROWS+17].Desc.Attribute|=EFI_MEMORY_RUNTIME; break;
@@ -501,7 +577,9 @@ UINTN EFIAPI DevicePathNodeLength(CONST VOID *Node)
 {CONST EFI_DEVICE_PATH_PROTOCOL *P=Node;return P->Length[0]|((UINT16)P->Length[1]<<8);}
 STATIC VOID CheckBootName(CONST CHAR16 *Name)
 {
-#if defined(OPPO_LINUX_PREFIX_LAB)
+#if defined(OPPO_LINUX_EDGE_LAB)
+  CONST CHAR16 *Expected=mLinuxTail ? L"\\EFI\\OPPO\\EDGE\\LINUX.EFI" :
+#elif defined(OPPO_LINUX_PREFIX_LAB)
   CONST CHAR16 *Expected=mLinuxTail ? L"\\EFI\\OPPO\\PREFIX\\LINUX.EFI" :
 #elif defined(OPPO_LINUX_RANK_LAB)
   CONST CHAR16 *Expected=mLinuxTail ? L"\\EFI\\OPPO\\RANK\\LINUX.EFI" :
@@ -567,7 +645,11 @@ STATIC EFI_STATUS EFIAPI Start(EFI_HANDLE Child, UINTN *Bytes, CHAR16 **Data)
   assert(Child==(VOID *)4 && mAlive && !Bytes && !Data && mCloses==2 && mAllocations==1);
   assert(mFlow.Stage==OPPO_BOOT_START_ACTIVE && mFlow.LoadStatus==EFI_SUCCESS && mFlow.StartStatus==EFI_NOT_STARTED);
   if(mLinuxTail) {
-#if defined(OPPO_LINUX_PREFIX_LAB)
+#if defined(OPPO_LINUX_EDGE_LAB)
+    assert(mReleaseCalls==1 && !mFailRelease);
+    STATIC CONST CHAR16 Options[]=L"initrd=\\EFI\\OPPO\\EDGE\\INITRD.GZ acpi=force efi=debug maxcpus=1 "
+                                  L"rdinit=/init ro noresume console=tty0 quiet panic=15 -- ram-edge";
+#elif defined(OPPO_LINUX_PREFIX_LAB)
     assert(mReleaseCalls==1 && !mFailRelease);
     STATIC CONST CHAR16 Options[]=L"initrd=\\EFI\\OPPO\\PREFIX\\INITRD.GZ acpi=force efi=debug maxcpus=1 "
                                   L"rdinit=/init ro noresume console=tty0 quiet panic=15 -- ram-prefix";
@@ -647,6 +729,7 @@ int main(void)
   CheckTailMaps();
   CheckHighMaps();
   CheckRankMaps();
+  CheckEdgeMaps();
   CheckPrefixMaps();
   CheckSspmMaps();
   gOppoSdDeviceGuid.Data1=1;

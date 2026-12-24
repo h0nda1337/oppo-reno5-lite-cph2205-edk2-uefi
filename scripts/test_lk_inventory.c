@@ -619,6 +619,86 @@ static void prefix_plan(UINT8 *raw, const OPPO_FDT_VIEW *view, const OPPO_BOOT_H
   puts("Prefix plan: 70 ranges, 4278368 KiB, 25 bindings and 60 conflicting locations rejected.");
 }
 
+static void edge_rejected(const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDOFF *handoff,
+                          const OPPO_EARLY_MEMORY_PLAN *early)
+{
+  OPPO_ADDITIONAL_MEMORY_PLAN plan, tails, before;
+  memset(&before, 0x6a, sizeof before);
+  plan = tails = before;
+  assert(OppoPlanLkLinuxEdgeMemory(view, handoff, early, &plan, &tails) != EFI_SUCCESS);
+  assert(!memcmp(&plan, &before, sizeof before) && !memcmp(&tails, &before, sizeof before));
+}
+
+static void edge_plan(UINT8 *raw, const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDOFF *handoff,
+                      const OPPO_EARLY_MEMORY_PLAN *early)
+{
+  OPPO_ADDITIONAL_MEMORY_PLAN plan, tails, rank, original;
+  assert(OppoPlanLkLinuxRankMemory(view, handoff, early, &rank, &original) == EFI_SUCCESS);
+  assert(OppoPlanLkLinuxEdgeMemory(view, handoff, early, &plan, &tails) == EFI_SUCCESS);
+  assert(plan.Count == 42 && plan.TotalBytes == 4112116ULL * 1024);
+  assert(tails.Count == original.Count && tails.TotalBytes == original.TotalBytes &&
+         !memcmp(tails.Free, original.Free, tails.Count * sizeof(tails.Free[0])));
+  assert(plan.Free[37].Base == 0xffff6000 && plan.Free[37].Length == 40960);
+  assert(plan.Free[41].Base == 0x1bf044000ULL && plan.Free[41].Length == 16108 * 1024);
+  UINT64 total = 0, end = 0;
+  for (UINTN i = 0; i < plan.Count; ++i) {
+    const OPPO_MEMORY_RANGE r = plan.Free[i];
+    assert(r.Base >= end && r.Length && !((r.Base | r.Length) & EFI_PAGE_MASK));
+    end = r.Base + r.Length;
+    total += r.Length;
+    if (i != 37 && i != 41) {
+      OPPO_MEMORY_RANGE expected = rank.Free[i < 37 ? i : i-1];
+      assert(r.Base == expected.Base && r.Length == expected.Length);
+    }
+  }
+  assert(total == plan.TotalBytes && end == 0x1bffff000ULL);
+  assert(OppoPlanLkLinuxEdgeMemory(view, handoff, early, &plan, &plan) == EFI_INVALID_PARAMETER);
+  assert(OppoPlanLkLinuxEdgeMemory(view, handoff, early, &plan, NULL) == EFI_INVALID_PARAMETER);
+  assert(OppoPlanLkLinuxEdgeMemory(view, handoff, early, NULL, &tails) == EFI_INVALID_PARAMETER);
+  _Alignas(OPPO_ADDITIONAL_MEMORY_PLAN) UINT8 overlap[sizeof plan + sizeof(UINT64)];
+  memset(overlap, 0xa5, sizeof overlap);
+  assert(OppoPlanLkLinuxEdgeMemory(view, handoff, early, (void *)overlap,
+                                   (void *)(overlap + sizeof(UINT64))) == EFI_INVALID_PARAMETER);
+  for (UINTN j = 0; j < sizeof overlap; ++j) assert(overlap[j] == 0xa5);
+  UINT8 *lca = raw + property_offset(view, "lca_reserved_mem");
+  UINT8 saved[16];
+  memcpy(saved, lca, sizeof saved);
+  write_le(lca + 8, 1, 8);
+  const UINT64 holes[] = {0xffff6000, 0xfffff000, 0xffffffff, 0x1bf044000ULL, 0x1bf804123ULL, 0x1bfffefffULL};
+  for (UINTN i = 0; i < ARRAY_SIZE(holes); ++i) {
+    write_le(lca, holes[i], 8);
+    edge_rejected(view, handoff, early);
+    assert(OppoPlanLkLinuxRankMemory(view, handoff, early, &rank, &original) == EFI_SUCCESS);
+  }
+  memcpy(lca, saved, sizeof saved);
+  const void *value;
+  UINT32 length;
+  const char *last = "/reserved-memory/mblock-2-dramc-rk1";
+  assert(OppoFdtProperty(view, last, "reg", &value, &length) == EFI_SUCCESS && length == 16);
+  UINT8 *reg = raw + ((const UINT8 *)value - view->Data);
+  reg[6] ^= 0x10;
+  edge_rejected(view, handoff, early);
+  reg[6] ^= 0x10;
+  assert(OppoFdtProperty(view, last, "no-map", &value, &length) == EFI_SUCCESS && !length);
+  UINT8 *token = raw + ((const UINT8 *)value - view->Data) - 12;
+  memcpy(saved, token, 12);
+  memset(token, 0, 12);
+  token[3] = token[7] = token[11] = 4; // FDT_NOP
+  edge_rejected(view, handoff, early);
+  memcpy(token, saved, 12);
+  OPPO_BOOT_HANDOFF bad = *handoff;
+  bad.ReservedCount = ARRAY_SIZE(bad.Reserved) + 1;
+  edge_rejected(view, &bad, early);
+  bad = *handoff;
+  UINTN j = 0;
+  while (j < bad.ReservedCount && bad.Reserved[j].Base != 0x1bffff000ULL) ++j;
+  assert(j < bad.ReservedCount);
+  bad.ReservedFlags[j] = OPPO_RESERVATION_BOOT_DATA;
+  edge_rejected(view, &bad, early);
+  assert(OppoPlanLkLinuxEdgeMemory(view, handoff, early, &plan, &tails) == EFI_SUCCESS);
+  puts("Edge lab plan: 42 ranges, 4112116 KiB, both boundaries and the last no-map page checked.");
+}
+
 static void rank_rejected(const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDOFF *handoff,
                           const OPPO_EARLY_MEMORY_PLAN *early)
 {
@@ -626,6 +706,7 @@ static void rank_rejected(const OPPO_FDT_VIEW *view, const OPPO_BOOT_HANDOFF *ha
   memset(&before, 0x5a, sizeof before);
   plan = tails = before;
   prefix_rejected(view, handoff, early);
+  edge_rejected(view, handoff, early);
   assert(OppoPlanLkLinuxRankMemory(view, handoff, early, &plan, &tails) != EFI_SUCCESS);
   assert(!memcmp(&plan, &before, sizeof before) && !memcmp(&tails, &before, sizeof before));
 }
@@ -698,6 +779,12 @@ static void rank_synthetic(const UINT8 *input, UINTN bytes)
   write_le(blocks + 136, 0x10000000, 8);
   write_le(blocks + 144, 1, 4);
   rank_plan(raw, &view, &handoff, &early);
+  // An unrelated synthetic reservation intersects only the upper edge.
+  edge_rejected(&view, &handoff, &early);
+  UINT8 *tee = raw + property_offset(&view, "tee_reserved_mem");
+  write_le(tee, 0x40020001, 8);
+  edge_plan(raw, &view, &handoff, &early);
+  write_le(tee, 0x1bff80001ULL, 8);
   assert(OppoFdtProperty(&view, "/observer", "memory-region", &value, &length) == EFI_SUCCESS && length == 8);
   UINT8 *peer = raw + ((const UINT8 *)value - view.Data);
   const char *consumers[] = {"/soc/wifi@18000000", "/soc/consys@18002000"};
@@ -1115,6 +1202,7 @@ static void run(const char *path, int capture)
     puts("Captured FDT: isolated plan covers all 31 tails, 317440 KiB, mask 0x7fffffff.");
     check_linux_tail_plan(&view, &handoff, &early);
     rank_plan(raw, &view, &handoff, &early);
+    edge_plan(raw, &view, &handoff, &early);
     puts("Captured FDT model only: 66 pilot / 101 full ranges, 3878824 / 4057892 KiB additional RAM.");
     sspm_capture(raw, &view, &handoff, &early);
     check_consumers(raw, &view, &handoff, &early);

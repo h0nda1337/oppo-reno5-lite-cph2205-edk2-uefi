@@ -16,6 +16,10 @@ struct linux_efi_kib {
 #ifdef HAVE_PREFIX_REPORT
     unsigned long long fence_coverage;
 #endif
+#ifdef HAVE_EDGE_REPORT
+    unsigned long long edge_low, edge_high, edge_acpi;
+    unsigned int dramc_type;
+#endif
     unsigned long long high_other, high_flags;
     unsigned int high_type, high_count;
 #ifdef HAVE_RAM_ACCOUNTING

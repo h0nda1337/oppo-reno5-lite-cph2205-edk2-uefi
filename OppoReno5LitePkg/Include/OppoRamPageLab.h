@@ -120,7 +120,13 @@ EFI_STATUS EFIAPI OppoCheckLinuxRankMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN
 EFI_STATUS EFIAPI OppoCheckLinuxPrefixMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN Bytes,
                                           UINTN Stride, UINT32 Version, BOOLEAN Pinned);
 
-#if defined (OPPO_LINUX_PREFIX_LAB)
+/** Keep both rank edges in named allocations and the DRAMC page reserved. */
+EFI_STATUS EFIAPI OppoCheckLinuxEdgeMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN Bytes,
+                                        UINTN Stride, UINT32 Version, BOOLEAN Pinned);
+
+#if defined (OPPO_LINUX_EDGE_LAB)
+#define OppoCheckPinnedLinuxMap  OppoCheckLinuxEdgeMap
+#elif defined (OPPO_LINUX_PREFIX_LAB)
 #define OppoCheckPinnedLinuxMap  OppoCheckLinuxPrefixMap
 #elif defined (OPPO_LINUX_RANK_LAB)
 #define OppoCheckPinnedLinuxMap  OppoCheckLinuxRankMap

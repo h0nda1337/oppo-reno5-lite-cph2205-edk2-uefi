@@ -13,7 +13,7 @@ import subprocess
 import tempfile
 
 from test_ram_handoff_qemu import read_guest_report
-from linux_ram_accounting import accounting, prefix_accounting, rank_accounting
+from linux_ram_accounting import accounting, edge_accounting, prefix_accounting, rank_accounting
 
 ROOT = Path(__file__).resolve().parents[1]
 SPLIT_KIB = {'withheld': 0, 'pilot': 143304, 'full': 322372}
@@ -77,13 +77,15 @@ def check_candidate_counts(memory, projection, fence_candidates, reserve_first_t
 
 
 def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, reserve_first_tail=False,
-            tails=False, split_band=None, *, high_media=False, smp=2):
+            tails=False, split_band=None, *, high_media=False, edge_media=False, smp=2):
     if smp not in (2, 8):
         raise ValueError('Use a 2 or 8 CPU guest')
     guarded = split_band in GUARDED_KIB
     edges = split_band in EDGES_KIB
     rank = guarded or edges or split_band in RANK_KIB
     high_gap = split_band in HIGH_KIB
+    if edge_media and not edges:
+        raise ValueError('Dedicated EDGE media require the boundary comparison')
     if high_media and not high_gap:
         raise ValueError('Dedicated HIGH media require the high interval comparison')
     prefixes = rank or high_gap or split_band in PREFIX_KIB
@@ -108,13 +110,14 @@ def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, r
     with tempfile.TemporaryDirectory(prefix='linux-ram-') as tmp:
         work = Path(tmp)
         esp = work / 'esp'
-        folder = Path('EFI/OPPO') / ('PREFIX' if guarded else 'RANK' if rank else 'HIGH' if high_media else
+        folder = Path('EFI/OPPO') / ('EDGE' if edge_media else 'PREFIX' if guarded else
+                                    'RANK' if rank else 'HIGH' if high_media else
                                     'TAILS' if tails else 'RAMLAB')
         dest = esp / folder
         dest.mkdir(parents=True)
         for filename in ('LINUX.EFI', 'INITRD.GZ'):
             shutil.copyfile(media / folder / filename, dest / filename)
-        profile = ('OPPO_LINUX_PREFIX' if guarded else 'OPPO_LINUX_RANK' if rank else
+        profile = ('OPPO_LINUX_EDGE' if edge_media else 'OPPO_LINUX_PREFIX' if guarded else 'OPPO_LINUX_RANK' if rank else
                    'OPPO_LINUX_HIGH' if high_media else
                    'OPPO_LINUX_TAIL' if tails else 'OPPO_LINUX_RAM')
         command = 'fs0:' + setting(profile + '_PATH') + ' ' + setting(profile + '_OPTIONS')
@@ -149,12 +152,13 @@ def measure(media, memory, firmware, reserve_mib=None, fence_candidates=False, r
                 print(serial.read_text(errors='replace')[-1200:])
             raise
         if prefixes:
-            counters = prefix_accounting(lines) if guarded else rank_accounting(lines) if rank else accounting(lines)
+            counters = (edge_accounting(lines) if edge_media else prefix_accounting(lines) if guarded else
+                        rank_accounting(lines) if rank else accounting(lines))
             check_candidate_counts(memory, counters, fence_candidates, reserve_first_tail)
             if guarded:
                 check_guarded_layout(memory, split_band, counters)
             elif edges:
-                check_edge_layout(memory, split_band, counters)
+                check_edge_layout(memory, split_band, counters, edge_media)
             elif rank:
                 check_rank_layout(memory, split_band, counters)
             elif high_gap:
@@ -252,11 +256,14 @@ def check_rank_layout(memory, mode, counters):
     check_prefix_layout(memory, 'control', counters, low_withheld=withheld)
 
 
-def check_edge_layout(memory, mode, counters):
+def check_edge_layout(memory, mode, counters, edge_media=False):
     # The permanent final 4 KiB are withheld in every virtual boot.
     gain = EDGES_KIB[mode]
     expected = dict(rank_efi_kib=262144, rank_held_kib=0, rank_unclassified_kib=0,
                     high_gap_kib=98304, high_held_kib=0, high_other_kib=0, high_absent_kib=0)
+    if edge_media:
+        expected.update(edge_low_kib=max(0, gain - 16108), edge_high_kib=min(16108, gain),
+                        edge_acpi_kib=0, dramc_type=8)
     if (any(counters.get(k) != v for k, v in expected.items()) or
             counters['efi_low_kib'] + counters['efi_high_kib'] != counters['efi_total_kib']):
         raise ValueError(f'Unexpected rank coverage in {mode}: {counters}')
@@ -272,9 +279,11 @@ def check_guarded_layout(memory, mode, counters):
     check_prefix_layout(memory, mode, counters)
 
 
-def compare_layouts(layouts, *args, high_media=False, smp=2):
+def compare_layouts(layouts, *args, high_media=False, edge_media=False, smp=2):
     """Keep all inputs identical except for the EFI reservation fixture's mode."""
     options = {'high_media': True} if high_media else {}
+    if edge_media:
+        options['edge_media'] = True
     if smp != 2:
         options['smp'] = smp
     with ThreadPoolExecutor(max_workers=3) as pool:
@@ -347,7 +356,10 @@ if __name__ == '__main__':
     parser.add_argument('--reserve-first-tail', action='store_true',
                         help='reserve the first 10 MiB candidate itself in the disposable QEMU guest')
     parser.add_argument('--code', type=Path, default=Path('/usr/share/AAVMF/AAVMF_CODE.fd'))
+    parser.add_argument('--edge-media', action='store_true', help='read both edges and the DRAMC type with EDGE media')
     args = parser.parse_args()
+    if args.edge_media and not args.compare_edges:
+        parser.error('--edge-media requires --compare-edges')
     options = (args.media, args.memory_mib, args.code, args.reserve_ssmr_mib,
                args.fence_candidates, args.reserve_first_tail, args.tails)
     if args.high_media and not args.compare_high_gap:
@@ -355,7 +367,7 @@ if __name__ == '__main__':
     if args.compare_guarded:
         results = compare_layouts(GUARDED_KIB, *options, smp=args.smp)
     elif args.compare_edges:
-        results = compare_layouts(EDGES_KIB, *options, smp=args.smp)
+        results = compare_layouts(EDGES_KIB, *options, smp=args.smp, edge_media=args.edge_media)
     elif args.compare_rank:
         results = compare_layouts(RANK_KIB, *options, smp=args.smp)
     elif args.compare_high_gap:

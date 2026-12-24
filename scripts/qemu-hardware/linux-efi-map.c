@@ -134,6 +134,10 @@ static int count_map(char *log, size_t length, struct linux_efi_kib *report)
 #ifdef HAVE_PREFIX_REPORT
         UINT64 fences = 0;
 #endif
+#ifdef HAVE_EDGE_REPORT
+        UINT64 edge_low = 0, edge_high = 0, edge_acpi = 0, dramc = 0;
+        unsigned int dramc_type = 0;
+#endif
         UINT64 rank = 0, rank_held = 0, other = 0, flags = 0;
         unsigned int type = 0, descriptors = 0;
         for (size_t i = 0; i < count; ++i) {
@@ -152,6 +156,19 @@ static int count_map(char *log, size_t length, struct linux_efi_kib *report)
                 fences += part;
             }
 #endif
+#ifdef HAVE_EDGE_REPORT
+            // The physical board must retain the final page as Reserved.
+            // AAVMF uses Unusable for exact 4 KiB granularity. Expose the
+            // original type so the two reports cannot be interchanged.
+            UINT64 last = overlap(start, end, OPPO_DRAMC_RK1_BASE, OPPO_DRAMC_RK1_BASE + EFI_PAGE_SIZE);
+            if (last) {
+                if ((map[i].Type != EfiReservedMemoryType && map[i].Type != EfiUnusableMemory) ||
+                    (map[i].Attribute & (EFI_MEMORY_RUNTIME | EFI_MEMORY_SP | EFI_MEMORY_NV)))
+                    goto done;
+                dramc_type = map[i].Type;
+                dramc += last;
+            }
+#endif
             // The band should have no descriptors at all on the board, even
             // Reserved or MMIO. Only non-runtime Reserved counts as withheld.
             sspm_band += overlap(start, end, OPPO_SSPM_BAND_BASE, OPPO_SSPM_BAND_BASE + OPPO_SSPM_BAND_SIZE);
@@ -167,6 +184,16 @@ static int count_map(char *log, size_t length, struct linux_efi_kib *report)
             OPPO_OS_MEMORY_TOTALS entry;
             if (OppoCountOsMemory(&map[i], sizeof(*map), sizeof(*map), version, &entry) != EFI_SUCCESS)
                 goto done;
+#ifdef HAVE_EDGE_REPORT
+            UINT64 lo = overlap(start, end, OPPO_EDGE_LOW_BASE, OPPO_EDGE_LOW_BASE + OPPO_EDGE_LOW_SIZE);
+            UINT64 hi = overlap(start, end, OPPO_EDGE_HIGH_BASE, OPPO_DRAMC_RK1_BASE);
+            if (entry.LowBytes) edge_low += lo;
+            if (entry.HighBytes) edge_high += hi;
+            // Account for the EFI stub's ACPI reclaim pages if they migrate
+            // to the new highest allocation. Preserve the separate GAP row.
+            if (map[i].Type == EfiACPIReclaimMemory && map[i].Attribute == (EFI_MEMORY_UC | EFI_MEMORY_WB))
+                edge_acpi += hi;
+#endif
             if (entry.HighBytes) {
                 gap += high_part;
             } else if (high_part) {
@@ -205,6 +232,13 @@ static int count_map(char *log, size_t length, struct linux_efi_kib *report)
                                        .sspm_fixed = sspm_fixed >> 10, .sspm_band = sspm_band >> 10};
 #ifdef HAVE_PREFIX_REPORT
         result.fence_coverage = fences >> 10;
+#endif
+#ifdef HAVE_EDGE_REPORT
+        if (dramc != EFI_PAGE_SIZE) goto done;
+        result.dramc_type = dramc_type;
+        result.edge_low = edge_low >> 10;
+        result.edge_high = edge_high >> 10;
+        result.edge_acpi = edge_acpi >> 10;
 #endif
         project_candidates(map, count, &result);
         *report = result;

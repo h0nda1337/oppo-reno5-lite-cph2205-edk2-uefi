@@ -21,6 +21,16 @@
 #define OPPO_RANK_WINDOW_SIZE  0x10000000ULL
 #define OPPO_RANK_WINDOW_END   (OPPO_RANK_WINDOW_BASE + OPPO_RANK_WINDOW_SIZE)
 
+// Two disjoint ranges allocated by the stock recovery kernel after LK handoff.
+// Do not round the upper one across the last no-map page of the second rank.
+#define OPPO_EDGE_LOW_BASE    0xffff6000ULL
+#define OPPO_EDGE_LOW_SIZE    0xa000ULL
+#define OPPO_EDGE_HIGH_BASE   0x1bf044000ULL
+#define OPPO_EDGE_HIGH_SIZE   0xfbb000ULL
+#define OPPO_DRAMC_RK1_BASE   0x1bffff000ULL
+#define OPPO_EDGE_LOW_RANGE   {OPPO_EDGE_LOW_BASE, OPPO_EDGE_LOW_SIZE}
+#define OPPO_EDGE_HIGH_RANGE  {OPPO_EDGE_HIGH_BASE, OPPO_EDGE_HIGH_SIZE}
+
 // The fixed SSPM firmware is a no-map owner. The separate low band is
 // deliberately absent from the CPH2205 Linux tails diagnostic.
 #define OPPO_SSPM_FIXED_BASE  0x7fac0000ULL
@@ -188,6 +198,14 @@ EFI_STATUS EFIAPI OppoPlanLkLinuxRankMemory (
   IN CONST OPPO_EARLY_MEMORY_PLAN *Early, OUT OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
   OUT OPPO_ADDITIONAL_MEMORY_PLAN *Tails
   );
+/** Add only the LK-free rank edges, keeping the final DRAMC page reserved.
+    Both added resources require individual named SEC allocations. */
+EFI_STATUS EFIAPI OppoPlanLkLinuxEdgeMemory (
+  IN CONST OPPO_FDT_VIEW *View, IN CONST OPPO_BOOT_HANDOFF *Handoff,
+  IN CONST OPPO_EARLY_MEMORY_PLAN *Early, OUT OPPO_ADDITIONAL_MEMORY_PLAN *Plan,
+  OUT OPPO_ADDITIONAL_MEMORY_PLAN *Tails
+  );
+
 /** Require the rank profile and corroborated power-domain and device
     bindings. Callers must still observe isolation before building HOBs. */
 EFI_STATUS EFIAPI OppoPlanLkLinuxPrefixMemory (

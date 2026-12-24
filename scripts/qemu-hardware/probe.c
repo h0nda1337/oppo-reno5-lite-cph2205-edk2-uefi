@@ -130,6 +130,27 @@ static VOID CheckHighSweep (EFI_SYSTEM_TABLE *Table, CONST OPPO_ADDITIONAL_MEMOR
   *LowLast = 987;
 #endif
   EFI_HOB_MEMORY_ALLOCATION *Next = Hold + 1;
+  UINT64 ExpectedHigh = OPPO_HIGH_GAP_SIZE;
+#ifdef OPPO_QEMU_EDGE_SWEEP
+  // Independent constants make an off-by-one in the native header visible.
+  STATIC CONST OPPO_MEMORY_RANGE Edges[] = {{0xffff6000, 40 * 1024}, {0x1bf044000ULL, 16108 * 1024}};
+  EFI_HOB_MEMORY_ALLOCATION *Edge = Next;
+  EFI_PHYSICAL_ADDRESS Guard = 0x1bffff000ULL;
+  if (EFI_ERROR (Boot->AllocatePages (AllocateAddress, EfiUnusableMemory, 1, &Guard)) ||
+      Guard != 0x1bffff000ULL) Fail ("FAIL virtual final page\n");
+  for (UINTN I = 0; I < ARRAY_SIZE (Edges); ++I, ++Next) {
+    EFI_PHYSICAL_ADDRESS A = Edges[I].Base;
+    Boot->CopyMem (Next, Hold, sizeof (*Hold));
+    Next->AllocDescriptor.MemoryBaseAddress = A;
+    Next->AllocDescriptor.MemoryLength = Edges[I].Length;
+    if (EFI_ERROR (Boot->AllocatePages (AllocateAddress, EfiLoaderData, EFI_SIZE_TO_PAGES (Edges[I].Length), &A)) ||
+        A != Edges[I].Base) Fail ("FAIL virtual edge allocation\n");
+    *(volatile UINT64 *)(UINTN)A = 751 + I;
+    *(volatile UINT64 *)(UINTN)(A + Edges[I].Length - sizeof (UINT64)) = 495 + I;
+  }
+  ExtraLow += 40 * 1024;
+  ExpectedHigh += 16108 * 1024;
+#endif
 #ifdef OPPO_QEMU_PREFIX_SWEEP
   EFI_HOB_MEMORY_ALLOCATION *Prefixes = Next;
   for (UINTN I = 0; I < 30; I++, Next++) {
@@ -196,10 +217,26 @@ static VOID CheckHighSweep (EFI_SYSTEM_TABLE *Table, CONST OPPO_ADDITIONAL_MEMOR
       Fail ("FAIL writes before prefix ownership\n");
   }
 #endif
+#ifdef OPPO_QEMU_EDGE_SWEEP
+  for (UINTN I = 0; I < ARRAY_SIZE (Edges); ++I) {
+    Edge[I].AllocDescriptor.Name.Data1 ^= 1;
+    if (!OppoVerifyRamHigh (&Shadow, Tails, &Sweep)) Fail ("FAIL wrong edge owner accepted\n");
+    Edge[I].AllocDescriptor.Name.Data1 ^= 1;
+    Edge[I].AllocDescriptor.MemoryLength -= EFI_PAGE_SIZE;
+    if (!OppoVerifyRamHigh (&Shadow, Tails, &Sweep)) Fail ("FAIL short edge pin accepted\n");
+    Edge[I].AllocDescriptor.MemoryLength += 2 * EFI_PAGE_SIZE;
+    if (!OppoVerifyRamHigh (&Shadow, Tails, &Sweep)) Fail ("FAIL long edge pin accepted\n");
+    Edge[I].AllocDescriptor.MemoryLength -= EFI_PAGE_SIZE;
+    UINT64 A = Edges[I].Base;
+    if (*(volatile UINT64 *)(UINTN)A != 751 + I ||
+        *(volatile UINT64 *)(UINTN)(A + Edges[I].Length - sizeof (UINT64)) != 495 + I)
+      Fail ("FAIL writes before edge ownership\n");
+  }
+#endif
   if (*First != 123 || *Last != 456) Fail ("FAIL writes before high ownership\n");
   CONST CHAR8 *Failure = OppoVerifyRamHigh (&Shadow, Tails, &Sweep);
   if (Failure) { Report ("FAIL high test: "); Fail (Failure); }
-  if (Sweep.VerifiedHighBytes != OPPO_HIGH_GAP_SIZE || Sweep.VerifiedLowBytes != Tails->TotalBytes + ExtraLow ||
+  if (Sweep.VerifiedHighBytes != ExpectedHigh || Sweep.VerifiedLowBytes != Tails->TotalBytes + ExtraLow ||
       Sweep.OccupiedBytes) Fail ("FAIL high sweep accounting\n");
   UINT64 Conventional = 0;
   if (!OppoReleaseRamHigh (Table, &Conventional) || !OppoVerifyRamHigh (&Shadow, Tails, &Sweep))
@@ -219,6 +256,13 @@ static VOID CheckHighSweep (EFI_SYSTEM_TABLE *Table, CONST OPPO_ADDITIONAL_MEMOR
     Target = 0xa0600000ULL + I * SIZE_16MB - EFI_PAGE_SIZE;
     if (!EFI_ERROR (Boot->AllocatePages (AllocateAddress, EfiACPIReclaimMemory, 1, &Target)))
       Fail ("FAIL ACPI entered held prefix extent\n");
+  }
+#endif
+#ifdef OPPO_QEMU_EDGE_SWEEP
+  for (UINTN I = 0; I < ARRAY_SIZE (Edges); ++I) {
+    Target = Edges[I].Base + Edges[I].Length - EFI_PAGE_SIZE;
+    if (!EFI_ERROR (Boot->AllocatePages (AllocateAddress, EfiACPIReclaimMemory, 1, &Target)))
+      Fail ("FAIL ACPI entered held edge\n");
   }
 #endif
   Target = OPPO_SSMR_BASE - 1;
@@ -244,6 +288,18 @@ static VOID CheckHighSweep (EFI_SYSTEM_TABLE *Table, CONST OPPO_ADDITIONAL_MEMOR
   Failure = OppoVerifyRamHigh (&Shadow, Tails, &Sweep);
   if (Failure) { Report ("FAIL rank recheck: "); Fail (Failure); }
 #endif
+#ifdef OPPO_QEMU_EDGE_SWEEP
+  for (UINTN I = 0; I < ARRAY_SIZE (Edges); ++I) {
+    volatile UINT64 *Word = (VOID *)(UINTN)(Edges[I].Base + Edges[I].Length - sizeof (UINT64));
+    *Word ^= 1;
+    Failure = OppoReleaseRamHigh (&Shadow, &Conventional);
+    if (!Failure || Conventional) Fail ("FAIL changed edge word accepted\n");
+    *Word ^= 1;
+    if (!OppoReleaseRamHigh (&Shadow, &Conventional)) Fail ("FAIL stale edge proof\n");
+    Failure = OppoVerifyRamHigh (&Shadow, Tails, &Sweep);
+    if (Failure) { Report ("FAIL edge recheck: "); Fail (Failure); }
+  }
+#endif
 #ifdef OPPO_QEMU_PREFIX_SWEEP
   volatile UINT64 *PrefixLast = (VOID *)(UINTN)(0xbd600000ULL - sizeof (UINT64));
   *PrefixLast ^= 1;
@@ -265,7 +321,19 @@ static VOID CheckHighSweep (EFI_SYSTEM_TABLE *Table, CONST OPPO_ADDITIONAL_MEMOR
   if (EFI_ERROR (Boot->AllocatePages (AllocateAddress, EfiLoaderData, LowPages, &LowBase)) ||
       LowBase != OPPO_RANK_WINDOW_BASE || EFI_ERROR (Boot->FreePages (LowBase, LowPages)))
     Fail ("FAIL rank reallocation\n");
-#ifdef OPPO_QEMU_PREFIX_SWEEP
+#if defined (OPPO_QEMU_EDGE_SWEEP)
+  for (UINTN I = 0; I < ARRAY_SIZE (Edges); ++I) {
+    EFI_PHYSICAL_ADDRESS A = Edges[I].Base;
+    UINTN N = EFI_SIZE_TO_PAGES (Edges[I].Length);
+    if (EFI_ERROR (Boot->AllocatePages (AllocateAddress, EfiLoaderData, N, &A)) ||
+        A != Edges[I].Base || EFI_ERROR (Boot->FreePages (A, N))) Fail ("FAIL edge reallocation\n");
+  }
+  EFI_PHYSICAL_ADDRESS Check = Guard;
+  if (!EFI_ERROR (Boot->AllocatePages (AllocateAddress, EfiLoaderData, 1, &Check)) ||
+      EFI_ERROR (Boot->FreePages (Guard, 1))) Fail ("FAIL virtual final page lost\n");
+  Report ("PASS edge pins: 579624 low + 114412 high KiB, four pins and reallocation\n");
+  Report ("PASS edge faults: owner, size, ACPI, held word, stale proof and final page rejected\n");
+#elif defined (OPPO_QEMU_PREFIX_SWEEP)
   for (UINTN I = 0; I < 30; I++) {
     EFI_PHYSICAL_ADDRESS Address = 0xa0010000ULL + I * SIZE_16MB;
     if (EFI_ERROR (Boot->AllocatePages (AllocateAddress, EfiLoaderData, 1520, &Address)) ||

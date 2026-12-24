@@ -31,6 +31,11 @@ case "${NATIVE_LINUX_PREFIX_LAB:-0}:$profile" in
     1:RANK) profile=PREFIX; accounting+=(-DHAVE_PREFIX_REPORT) ;;
     *) echo "Prefix measurement requires the rank profile" >&2; exit 2 ;;
 esac
+case "${NATIVE_LINUX_EDGE_LAB:-0}:$profile" in
+    0:*) ;;
+    1:RANK) profile=EDGE; accounting+=(-DHAVE_EDGE_REPORT) ;;
+    *) echo "Edge measurement requires the rank profile without the prefix lab" >&2; exit 2 ;;
+esac
 mkdir -p .build/hardware
 work=$(mktemp -d "$PWD/.build/hardware/linux-ram-media.XXXXXXXX")
 media="$work/EFI/OPPO/$profile"
@@ -56,7 +61,7 @@ aarch64-linux-gnu-gcc -std=gnu11 -O2 -Wall -Wextra -Werror -static -fshort-wchar
     -IOppoReno5LitePkg/Include scripts/qemu-hardware/linux-memory-{init,screen}.c "${accounting[@]}" \
     scripts/qemu-hardware/linux-efi-map.c OppoReno5LitePkg/Library/OppoMemoryPlanLib/OsMemoryMap.c \
     OppoReno5LitePkg/Library/OppoFrameBufferLib/OppoFrameBufferLib.c -o "$work/initrd/init"
-if [[ $profile == RANK || $profile == PREFIX ]]; then
+if [[ $profile == RANK || $profile == PREFIX || $profile == EDGE ]]; then
     # Keep host inode numbers, permissions and creation times out of the
     # comparison. Use the same bounded newc writer as the native transport.
     python3 -B - "$work/initrd/init" <<'PY' | gzip -n > "$media/INITRD.GZ"

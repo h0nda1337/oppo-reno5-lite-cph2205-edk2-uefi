@@ -471,6 +471,41 @@ done
 python3 -B -m unittest discover -s scripts -p 'test_linux_edges.py'
 ```
 
+## Ensayo de los dos límites con EDGE
+
+Este perfil usa el mismo kernel ARM64 con stub EFI de RANK. Mantener desactivado el ensayo de los 30 tramos. Las rutas del firmware y del medio son exclusivas de EDGE. Para reproducir en PC, definir las variables del apartado anterior y ejecutar lo siguiente desde la raíz del proyecto.
+
+```sh
+bash scripts/test_lk_inventory.sh "$CAPTURE/runtime.dtb"
+bash scripts/test_ram_exclusions.sh
+bash scripts/test_bds.sh
+bash scripts/test_sd_read.sh
+for relocate in 0 1; do
+  QEMU_RANK_SWEEP=1 QEMU_EDGE_SWEEP=1 QEMU_RAM_GAP_RELOCATE="$relocate" \
+    bash scripts/test_qemu_hardware.sh
+done
+NATIVE_SD_BOOT_LAB=1 NATIVE_SD_POWER_LAB=1 NATIVE_SD_FAST_READ_LAB=1 \
+  NATIVE_EXTRA_MEMORY_LAB=1 NATIVE_OS_RAM_LAB=1 NATIVE_SD_ACPI_BOOT_LAB=1 \
+  NATIVE_LINUX_RAM_LAB=1 NATIVE_LINUX_TAIL_LAB=1 NATIVE_LINUX_HIGH_LAB=1 \
+  NATIVE_LINUX_RANK_LAB=1 NATIVE_LINUX_EDGE_LAB=1 bash scripts/build_native_firmware.sh
+out=.build/native/sd-linux-edge-lab
+sec="$EDK2_SOURCE/.build/OppoNative/RELEASE_GCC/AARCH64/OppoReno5LitePkg/Sec/OppoSec/DEBUG/OppoSec.dll"
+aarch64-linux-gnu-objdump -d "$sec" > "$out/sec.dis"
+python3 -B scripts/check_sec_stack.py "$out/sec.dis"
+edge=$(NATIVE_LINUX_TAIL_LAB=1 NATIVE_LINUX_RAM_ACCOUNTING=1 \
+  NATIVE_LINUX_HIGH_LAB=1 NATIVE_LINUX_RANK_LAB=1 NATIVE_LINUX_EDGE_LAB=1 \
+  bash scripts/prepare_linux_ram_media.sh "$IMAGE")
+for mem in 6400 7168; do
+  for cpu in 2 8; do
+    python3 -B scripts/test_linux_ram_screen.py "$edge" --tails --compare-edges --edge-media \
+      --memory-mib "$mem" --smp "$cpu" --reserve-ssmr-mib 400 --fence-candidates
+  done
+done
+python3 -B -m unittest discover -s scripts -p 'test_*.py'
+```
+
+En la pantalla de doce filas, `L` y `H` miden los KiB aptos para el SO en cada límite. `A` cuenta las páginas de recuperación ACPI del límite alto en KiB con atributos `0x9`. `X` sigue correspondiendo al hueco de 96 MiB. `D` es el tipo EFI de la última página del banco. La aplicación de la VM retiene esa página como tipo 8. Para validar un registro físico, `python3 -B scripts/linux_ram_accounting.py --edge` lee la transcripción de la entrada estándar y exige el tipo 0, la cobertura de los dos intervalos y el cierre de la cuenta frente al control RANK.
+
 ## Ensayo de 30 tramos con aislamiento
 
 Se necesitan el árbol EDK2 indicado para RANK, el mismo `KERNEL` con stub EFI, GCC AArch64, Clang, las herramientas de AAVMF y QEMU, `pyelftools` y `dump.erofs` con soporte de `--cat`. En PC, `BACKUPS` contiene las imágenes originales, `CAPTURE` corresponde al recovery con traza completa y `VENDOR` es el archivo `vendor.img` de F.72. El [informe de referencia](../evidence/connectivity-modules-2026-12-15.json) contiene sólo metadatos agregados.

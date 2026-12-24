@@ -61,7 +61,9 @@ int main(int argc, char **argv)
 #ifdef HAVE_RAM_ACCOUNTING
     tails |= argc == 2 && !strcmp(argv[1], "ram-high");
 #ifdef HAVE_RANK_REPORT
-#ifdef HAVE_PREFIX_REPORT
+#if defined(HAVE_EDGE_REPORT)
+    int rank_report = argc == 2 && !strcmp(argv[1], "ram-edge");
+#elif defined(HAVE_PREFIX_REPORT)
     int rank_report = argc == 2 && !strcmp(argv[1], "ram-prefix");
 #else
     int rank_report = argc == 2 && !strcmp(argv[1], "ram-rank");
@@ -140,27 +142,55 @@ int main(int argc, char **argv)
 #ifdef HAVE_RANK_REPORT
             if (rank_report) {
                 written = snprintf(report, sizeof(report),
-#ifdef HAVE_PREFIX_REPORT
+#if defined(HAVE_EDGE_REPORT)
+                         "LINUX EDGE KIB X %llu N %u\n"
+#elif defined(HAVE_PREFIX_REPORT)
                          "LINUX PREFIX KIB X %llu N %u\n"
 #else
                          "LINUX RANK KIB X %llu N %u\n"
 #endif
                          "EFI LOW %llu HIGH %llu\nEFI TOTAL %llu GAP %llu\n"
-                         "MEMTOTAL %llu CMA %llu\nTAIL %llu REACH %llu\nSSMR %llu SWIOTLB %llu\n"
-                         "F %llu B %llu P %llu S %llu\nRANK %llu HOLD %llu"
-#ifdef HAVE_PREFIX_REPORT
-                         " G %llu"
+                         "MEMTOTAL %llu CMA %llu\nTAIL %llu REACH %llu"
+#ifdef HAVE_EDGE_REPORT
+                         " D %u"
 #endif
-                         "\nPRESENT %llu HELD %llu\n"
+                         "\nSSMR %llu SWIOTLB %llu\nF %llu B %llu P %llu S %llu"
+#ifdef HAVE_EDGE_REPORT
+                         " A %llu"
+#endif
+                         "\nRANK %llu HOLD %llu"
+#if defined(HAVE_PREFIX_REPORT)
+                         " G %llu"
+#elif defined(HAVE_EDGE_REPORT)
+                         " L %llu"
+#endif
+                         "\nPRESENT %llu HELD %llu"
+#ifdef HAVE_EDGE_REPORT
+                         " H %llu"
+#endif
+                         "\n"
                          "BOOT %llu RD %llu INIT %llu\nTYPE %u ATTR %016llX\nRESET IN 60 SECONDS",
                          map.high_other, map.high_count, map.low, map.high, map.low + map.high, map.high_gap,
-                         total, cma, map.tail_efi, map.candidate_reachable, map.ssmr_reserved, map.boot.swiotlb,
-                         map.sspm_fixed, map.sspm_band, map.prefix_efi, map.split_efi, map.rank_efi,
-                         map.rank_held,
-#ifdef HAVE_PREFIX_REPORT
-                         map.fence_coverage,
+                         total, cma, map.tail_efi, map.candidate_reachable,
+#ifdef HAVE_EDGE_REPORT
+                         map.dramc_type,
 #endif
-                         zones.present, map.high_held, map.boot.reserved,
+                         map.ssmr_reserved, map.boot.swiotlb,
+                         map.sspm_fixed, map.sspm_band, map.prefix_efi, map.split_efi,
+#ifdef HAVE_EDGE_REPORT
+                         map.edge_acpi,
+#endif
+                         map.rank_efi, map.rank_held,
+#if defined(HAVE_PREFIX_REPORT)
+                         map.fence_coverage,
+#elif defined(HAVE_EDGE_REPORT)
+                         map.edge_low,
+#endif
+                         zones.present, map.high_held,
+#ifdef HAVE_EDGE_REPORT
+                         map.edge_high,
+#endif
+                         map.boot.reserved,
                          map.boot.initrd_freed, map.boot.init_freed, map.high_type, map.high_flags);
             } else
 #endif

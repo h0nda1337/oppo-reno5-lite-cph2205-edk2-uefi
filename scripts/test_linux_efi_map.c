@@ -22,7 +22,33 @@ static int parse(const char *entries, struct linux_efi_kib *report)
 int main(void)
 {
     struct linux_efi_kib map;
-#ifdef HAVE_PREFIX_REPORT
+#if defined(HAVE_EDGE_REPORT)
+    const char *layout =
+        "efi: 0xffff5000-0xffffefff [Conventional|WB]\n"
+        "efi: 0xfffff000-0x100000fff [Boot Data|WB]\n"
+        "efi: 0x1bf044000-0x1bfffcfff [Conventional|WB]\n"
+        "efi: 0x1bfffd000-0x1bfffefff [ACPI Reclaim|WB|UC]\n";
+    char lines[700];
+    const char *bad[] = {"Conventional|WB", "Loader Data|WB", "Reserved|RUN|WB",
+                         "Unusable|SP", "ACPI Reclaim|WB", "Reserved|NV"};
+    memset(&map, 0x33, sizeof map);
+    struct linux_efi_kib before = map;
+    assert(parse(layout, &map) < 0);
+    for (size_t i = 0; i < ARRAY_SIZE(bad); ++i) {
+        snprintf(lines, sizeof lines, "%sefi: 0x1bffff000-0x1bfffffff [%s]\n", layout, bad[i]);
+        assert(parse(lines, &map) < 0 && !memcmp(&map, &before, sizeof map));
+    }
+    snprintf(lines, sizeof lines, "%sefi: 0x1bffff000-0x1bfffffff [Reserved|UC]\n", layout);
+    assert(!parse(lines, &map) && map.dramc_type == 0 && map.edge_low == 40 &&
+           map.edge_high == 16100 && map.edge_acpi == 8 && !map.high_other);
+    assert(!parse("efi: 0xffff6000-0xffffffff [Unusable|WB]\n"
+                  "efi: 0x1bf044000-0x1bfffffff [Unusable|WB]\n", &map));
+    assert(map.dramc_type == 8 && !map.edge_low && !map.edge_high && !map.edge_acpi);
+    assert(!parse("efi: 0x1bf044000-0x1bfffefff [ACPI Reclaim|WB|UC|RUN]\n"
+                  "efi: 0x1bffff000-0x1bfffffff [Reserved|UC]\n", &map));
+    assert(!map.edge_high && !map.edge_acpi);
+    puts("Linux EFI edge map validated, including a split at 4 GiB, ACPI and the final reserved page.");
+#elif defined(HAVE_PREFIX_REPORT)
     const char *bad[] = {"Conventional|WB", "Loader Data|WB", "Reserved|RUN|WB",
                          "MMIO|UC", "ACPI Reclaim|WB", "Boot Data|WB"};
     for (unsigned int i = 0; i < 32; i++) {

@@ -82,7 +82,7 @@ reserved-memory {
     compatible = "mediatek,SSPM-reserved"; no-map; reg = <0 0x7fac0000 0 0x100000>;
   };
   rank0-end { no-map; reg = <0 0xbffff000 0 0x1000>; };
-  rank1-end { no-map; reg = <1 0xbffff000 0 0x1000>; };
+  mblock-2-dramc-rk1 { no-map; reg = <1 0xbffff000 0 0x1000>; };
   reserve-memory-sspm_share {
     compatible = "mediatek,reserve-memory-sspm_share";
     no-map; status = "okay"; size = <0 0x510000>; alignment = <0 0x10000>;
@@ -147,6 +147,9 @@ gcc "${flags[@]}" -I"$edk2/MdePkg/Include/X64" -g -O1 -fsanitize=address,undefin
 gcc "${flags[@]}" -I"$edk2/MdePkg/Include/X64" -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer \
   -DHAVE_PREFIX_REPORT scripts/test_linux_efi_map.c "$libs/OppoMemoryPlanLib/OsMemoryMap.c" -o "$out/linux-prefix-map"
 "$out/linux-prefix-map"
+gcc "${flags[@]}" -I"$edk2/MdePkg/Include/X64" -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer \
+  -DHAVE_EDGE_REPORT scripts/test_linux_efi_map.c "$libs/OppoMemoryPlanLib/OsMemoryMap.c" -o "$out/linux-edge-map"
+"$out/linux-edge-map"
 aarch64-linux-gnu-gcc "${flags[@]}" -I"$edk2/MdePkg/Include/AArch64" -O2 -mstrict-align \
   -static "${sources[@]}" -o "$out/arm64"
 qemu-aarch64 "$out/arm64" "$out/synthetic.dtb" "$@"
