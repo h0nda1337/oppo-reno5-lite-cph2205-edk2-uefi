@@ -87,8 +87,11 @@ def check_span(free, owners, placement, ops):
 def audit(backups, capture):
     initial, image = rank.factory_inputs(*[(backups / name).read_bytes()
                                           for name in ('recovery.bin', 'boot.bin', 'lk.bin', 'lk2.bin')])
+    return audit_inputs(initial, image, rank.verified_inputs(capture))
+
+
+def audit_inputs(initial, image, inputs):
     check_kernel(image)
-    inputs = rank.verified_inputs(capture)
     raw = inputs['runtime.dtb']
     trace = inputs['ram-trace.txt'].decode('ascii')
     tree = lk.parse_fdt(raw)

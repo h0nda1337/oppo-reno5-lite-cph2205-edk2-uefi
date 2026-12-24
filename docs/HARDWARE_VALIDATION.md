@@ -643,6 +643,31 @@ Los saldos de 240 y 2 124 KiB son diferencias netas entre el perfil y la pantall
 
 Fastboot confirmó la escritura del recovery original. El anfitrión verificó el arranque completo de ColorOS F.72, retiró los dos archivos temporales de la microSD y comprobó que el cargador previo conservaba su huella. No hubo lectura posterior de la partición recovery.
 
+### Solicitudes que alcanzan los ocho intervalos bajos
+
+El [análisis de las ocho regiones](../evidence/low-owners-2026-12-24.json) usa la captura privada de recovery y coteja las longitudes con la [lectura de SEC](#aislamiento-medido-en-el-cph2205). Los 508 KiB ya verificados en `0x7fa41000` quedan fuera de este cálculo. Ninguna de las seis ubicaciones observadas en el recovery de diciembre se solapaba con los 564 800 KiB pendientes. Para evaluar otras ubicaciones, el análisis solo considera barreras las reservas fijas `no-map`. Un búfer temporal de LK se puede devolver antes de la asignación.
+
+| Solicitud | Tamaño en KiB | Inicios alineados que tocan algún intervalo | Unión alcanzable en KiB |
+| --- | ---: | ---: | ---: |
+| SSPM | 5 184 | 8 929 | 564 800 |
+| ADSP | 16 384 | 8 984 | 558 144 |
+| CMA de SSMR | 409 600 | 21 | 544 256 |
+| Wi-Fi | 6 144 | 35 | 204 800 |
+| Conectividad | 4 096 | 35 | 139 264 |
+| SCP | 3 584 | 35 | 121 856 |
+
+Las filas se solapan. Cada una considera por separado todos los inicios posibles, incluso los que empiezan antes de las ocho regiones. La columna final mide la unión de esas posibilidades. La solicitud de SSPM ocupa solo 5 184 KiB por asignación. La enumeración y el cálculo directo de los extremos alineados coinciden página por página.
+
+En **4 608 KiB** la única solicitud que podría cruzar las páginas es SSPM. Son `[0x47d80000, 0x47dd0000)`, `[0x47fd0000, 0x48000000)` y `[0x48600000, 0x48a00000)`. La última región corresponde a los 4 MiB superiores del intervalo de 6 MiB. Wi-Fi también podría tocar los 2 MiB inferiores. Aunque se pruebe la ubicación de SSPM, queda por descartar DMA autónomo y respetar las demás exclusiones. El mapa del OPPO se mantiene en el perfil EDGE.
+
+### Inicio del servicio de SSPM
+
+El [contraste de tres secuencias históricas](../evidence/sspm-service-2026-12-24.json) exige el enlace con el reloj y cinco mensajes consecutivos del controlador, seguidos del modo de arranque. En dos intentos antiguos de Android en modo 0 que fallaron más tarde transcurrieron 26 y 27 µs entre los avisos de IPI disponible y servicio listo. La latencia propia del coprocesador queda sin medir. La secuencia de recovery en modo 2 carece de tiempos comparables. Su entrega desde LK coincide con la captura de un initrd de 332 556 bytes. El registro con la asignación en `0x9faf0000` corresponde a otro arranque.
+
+La [configuración de esta familia de controladores](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/sspm/sspm_define.h#L19-L22) activa el servicio de plataforma. El [controlador para MT6779](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/sspm/sspm_mt6779.c#L60-L95) anuncia el servicio después de la inicialización de plataforma. La [rutina de inicialización](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/sspm/sspm_plt.c#L85-L156) envía la base y el tamaño del primer bloque y exige una respuesta distinta de cero. La [tabla de la imagen de fábrica](#tabla-de-memoria-compartida-de-sspm) asigna 1 048 832 bytes a ese bloque.
+
+Los mensajes concuerdan con una inicialización satisfactoria. No muestran la respuesta cruda ni la dirección comunicada. En el perfil con `CONFIG_MTK_EMI=y` y sin `CONFIG_MTK_EMI_LEGACY`, la [ruta de la región compartida](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/sspm/sspm_reservedmem.c#L165-L171) y la [aplicación posterior de la protección](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/sspm/sspm_emi_mpu.c#L32-L63) son pasos distintos. La señal de servicio listo precede a ambos. Queda por demostrar el estado del acceso a DRAM antes del controlador y en la entrega nativa. El análisis solo lee archivos en la PC. [Reproducción](BUILD.md#propietarios-de-ram-baja-y-servicio-de-sspm)
+
 ### Límite con SSMR reservado
 
 La [cuenta por intervalos](../evidence/ram-budget-rank-2026-12-15.json) compara la [traza de recovery](#reservas-del-kernel-de-recovery-en-el-cph2205) con el [arranque del segundo banco](#segundo-banco-medido-en-el-cph2205). Son arranques distintos. El cálculo separa los intervalos por dirección física y presupone que se conservan las reservas indicadas. Cada fila añade exclusiones a la anterior. La última columna mide lo que faltaría para llegar a los 5 746 096 KiB de Android incluso si se pudiera aprovechar cada página restante sin coste para el firmware ni el kernel.
@@ -696,7 +721,7 @@ En las copias de fábrica del CPH2205, `boot` y `recovery` contienen el mismo ke
 
 En la traza del kernel original, la operación 36 retiró `[0x9faf0000, 0xa0000000)`, con el tamaño y la alineación de `reserve-memory-sspm_share`. El intervalo estaba libre en LK. El propietario fijo `SSPM-reserved` ocupa otro MiB en `[0x7fac0000, 0x7fbc0000)` desde antes de la entrega. Se conservaron ambos.
 
-El código de referencia de OPPO [obtiene la base de la reserva dinámica](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/sspm/sspm_reservedmem.c#L71-L86), [define las ocho entradas](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/sspm/sspm_reservedmem_define_mt6779.h#L13-L54) e [inicializa las reservas antes del servicio de plataforma](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/sspm/sspm_mt6779.c#L65-L93). Durante esa inicialización [envía la dirección y tamaño del primer bloque y comprueba la respuesta](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/sspm/sspm_plt.c#L92-L156). La traza usada aquí acredita la reserva de Linux. Falta observar el intercambio con el coprocesador y determinar qué accede a la banda antes de que se inicie el controlador. [Reproducción en PC](BUILD.md#cuenta-de-la-ram-restante-y-tabla-de-sspm)
+El código de referencia de OPPO [obtiene la base de la reserva dinámica](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/sspm/sspm_reservedmem.c#L71-L86), [define las ocho entradas](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/sspm/sspm_reservedmem_define_mt6779.h#L13-L54) e [inicializa las reservas antes del servicio de plataforma](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/sspm/sspm_mt6779.c#L65-L93). Durante esa inicialización [envía la dirección y tamaño del primer bloque y comprueba la respuesta](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/sspm/sspm_plt.c#L92-L156). La traza usada aquí acredita la reserva de Linux. La [secuencia histórica del servicio](#inicio-del-servicio-de-sspm) aporta evidencia indirecta del intercambio. Sigue pendiente determinar qué accede a la banda antes de que se inicie el controlador. [Reproducción en PC](BUILD.md#cuenta-de-la-ram-restante-y-tabla-de-sspm)
 
 ### Uso previsto de los 400 MiB de SSMR
 

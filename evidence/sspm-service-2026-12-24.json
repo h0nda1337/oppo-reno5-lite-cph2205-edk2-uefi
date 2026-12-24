@@ -1,0 +1,48 @@
+{
+  "scope": "Historical logs from two failed Android starts and a separate recovery segment. No proof of pre-OS DMA isolation or live addresses.",
+  "reference_config": {
+    "MTK_EMI": "y",
+    "MTK_EMI_LEGACY": null,
+    "MTK_EMI_MPU": null,
+    "MTK_TINYSYS_SSPM_PLT_SUPPORT": null
+  },
+  "checked_additional_kernel_markers": 6,
+  "recovery": {
+    "boot_mode": 2,
+    "continuous_probe_messages": 5,
+    "ipi_ready": true,
+    "platform_ready": true,
+    "raw_ack_observed": false,
+    "share_address_in_sequence": false,
+    "mpu_programming_confirmed": false
+  },
+  "android": [
+    {
+      "boot_mode": 0,
+      "continuous_probe_messages": 5,
+      "ipi_ready": true,
+      "platform_ready": true,
+      "raw_ack_observed": false,
+      "share_address_in_sequence": false,
+      "mpu_programming_confirmed": false,
+      "ipi_ready_us": 308713,
+      "platform_ready_us": 308739,
+      "between_messages_us": 26
+    },
+    {
+      "boot_mode": 0,
+      "continuous_probe_messages": 5,
+      "ipi_ready": true,
+      "platform_ready": true,
+      "raw_ack_observed": false,
+      "share_address_in_sequence": false,
+      "mpu_programming_confirmed": false,
+      "ipi_ready_us": 309119,
+      "platform_ready_us": 309146,
+      "between_messages_us": 27
+    }
+  ],
+  "separate_trace_shared_kib": 5184,
+  "first_block_bytes": 1048832,
+  "added_kib": 0
+}

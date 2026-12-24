@@ -417,6 +417,24 @@ python3 -B scripts/inspect_rank_edges.py "$CAPTURE"
 python3 -B -m unittest discover -s scripts -p 'test_rank_edges.py'
 ```
 
+## Propietarios de RAM baja y servicio de SSPM
+
+Las pruebas públicas reconstruyen [las restricciones de los ocho intervalos](HARDWARE_VALIDATION.md#solicitudes-que-alcanzan-los-ocho-intervalos-bajos) y ejecutan casos de registro sintéticos.
+
+```sh
+python3 -B scripts/test_low_owners.py
+python3 -B scripts/test_sspm_service.py
+```
+
+El contraste privado requiere `CAPTURE` y `BACKUPS` del apartado anterior. `COMPACT` identifica la carpeta del recovery anterior con `runtime.dtb` e `iomem.txt` y el initrd de 332 556 bytes. `LK_LOG` contiene las cadenas de LK y del kernel de ese perfil de recovery. `LOG_A` y `LOG_B` corresponden a dos registros de Android en modo 0.
+
+```sh
+python3 -B scripts/inspect_low_owners.py "$CAPTURE" | \
+  diff -u evidence/low-owners-2026-12-24.json -
+python3 -B scripts/inspect_sspm_service.py "$BACKUPS" "$CAPTURE" "$COMPACT" "$LK_LOG" "$LOG_A" "$LOG_B" | \
+  diff -u evidence/sspm-service-2026-12-24.json -
+```
+
 ## Escenarios de video y ciclos de CMA
 
 La [comprobación de la configuración de SSMR](HARDWARE_VALIDATION.md#uso-previsto-de-los-400-mib-de-ssmr) lee las copias locales, la captura de recovery y los dos registros de inicio históricos del CPH2205. El informe omite el contenido de los registros. Las pruebas unitarias generan entradas sintéticas.

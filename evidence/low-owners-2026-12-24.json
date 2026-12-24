@@ -1,0 +1,273 @@
+{
+  "scope": "Independent possible placements, not concurrent owners or DMA state. PC only.",
+  "candidates": [
+    {
+      "base": "0x40000000",
+      "end_exclusive": "0x40080000"
+    },
+    {
+      "base": "0x47d80000",
+      "end_exclusive": "0x47dd0000"
+    },
+    {
+      "base": "0x47fd0000",
+      "end_exclusive": "0x48000000"
+    },
+    {
+      "base": "0x48400000",
+      "end_exclusive": "0x48a00000"
+    },
+    {
+      "base": "0x50c00000",
+      "end_exclusive": "0x51c00000"
+    },
+    {
+      "base": "0x55c00000",
+      "end_exclusive": "0x57300000"
+    },
+    {
+      "base": "0x57380000",
+      "end_exclusive": "0x76520000"
+    },
+    {
+      "base": "0x7e010000",
+      "end_exclusive": "0x7e800000"
+    }
+  ],
+  "candidate_kib": 564800,
+  "barriers": [
+    {
+      "base": "0x47c80000",
+      "end_exclusive": "0x47c90000"
+    },
+    {
+      "base": "0x47c90000",
+      "end_exclusive": "0x47d70000"
+    },
+    {
+      "base": "0x47d70000",
+      "end_exclusive": "0x47d80000"
+    },
+    {
+      "base": "0x48a00000",
+      "end_exclusive": "0x48c00000"
+    },
+    {
+      "base": "0x76520000",
+      "end_exclusive": "0x78800000"
+    },
+    {
+      "base": "0x78800000",
+      "end_exclusive": "0x7e000000"
+    },
+    {
+      "base": "0x7e000000",
+      "end_exclusive": "0x7e010000"
+    },
+    {
+      "base": "0x7f800000",
+      "end_exclusive": "0x7fa00000"
+    },
+    {
+      "base": "0x7fac0000",
+      "end_exclusive": "0x7fbc0000"
+    },
+    {
+      "base": "0x7fc00000",
+      "end_exclusive": "0x80000000"
+    },
+    {
+      "base": "0xbff00000",
+      "end_exclusive": "0xbff40000"
+    },
+    {
+      "base": "0xbff70000",
+      "end_exclusive": "0xbfff0000"
+    },
+    {
+      "base": "0xbffff000",
+      "end_exclusive": "0xc0000000"
+    },
+    {
+      "base": "0x1bffff000",
+      "end_exclusive": "0x1c0000000"
+    }
+  ],
+  "observed_recovery_overlap_kib": 0,
+  "isolation_fault_mask": "0x70",
+  "requests": {
+    "ADSP": {
+      "size_kib": 16384,
+      "alignment_kib": 64,
+      "window": {
+        "base": "0x40000000",
+        "end_exclusive": "0x80000000"
+      },
+      "starts_touching_low": 8984,
+      "reachable_kib": 558144
+    },
+    "CONN": {
+      "size_kib": 4096,
+      "alignment_kib": 16384,
+      "window": {
+        "base": "0x40000000",
+        "end_exclusive": "0xc0000000"
+      },
+      "starts_touching_low": 35,
+      "reachable_kib": 139264
+    },
+    "SCP": {
+      "size_kib": 3584,
+      "alignment_kib": 16384,
+      "window": {
+        "base": "0x40000000",
+        "end_exclusive": "0x90000000"
+      },
+      "starts_touching_low": 35,
+      "reachable_kib": 121856
+    },
+    "SSMR": {
+      "size_kib": 409600,
+      "alignment_kib": 16384,
+      "window": {
+        "base": "0x40000000",
+        "end_exclusive": "0x1c0000000"
+      },
+      "starts_touching_low": 21,
+      "reachable_kib": 544256
+    },
+    "SSPM": {
+      "size_kib": 5184,
+      "alignment_kib": 64,
+      "window": {
+        "base": "0x40000000",
+        "end_exclusive": "0xa0000000"
+      },
+      "starts_touching_low": 8929,
+      "reachable_kib": 564800
+    },
+    "WiFi": {
+      "size_kib": 6144,
+      "alignment_kib": 16384,
+      "window": {
+        "base": "0x40000000",
+        "end_exclusive": "0xc0000000"
+      },
+      "starts_touching_low": 35,
+      "reachable_kib": 204800
+    }
+  },
+  "groups": [
+    {
+      "requests": [
+        "ADSP",
+        "CONN",
+        "SCP",
+        "SSMR",
+        "SSPM",
+        "WiFi"
+      ],
+      "kib": 117760,
+      "spans": 33
+    },
+    {
+      "requests": [
+        "ADSP",
+        "CONN",
+        "SCP",
+        "SSPM"
+      ],
+      "kib": 3584,
+      "spans": 1
+    },
+    {
+      "requests": [
+        "ADSP",
+        "CONN",
+        "SCP",
+        "SSPM",
+        "WiFi"
+      ],
+      "kib": 512,
+      "spans": 1
+    },
+    {
+      "requests": [
+        "ADSP",
+        "CONN",
+        "SSMR",
+        "SSPM",
+        "WiFi"
+      ],
+      "kib": 16896,
+      "spans": 33
+    },
+    {
+      "requests": [
+        "ADSP",
+        "CONN",
+        "SSPM"
+      ],
+      "kib": 512,
+      "spans": 1
+    },
+    {
+      "requests": [
+        "ADSP",
+        "SSMR",
+        "SSPM"
+      ],
+      "kib": 342016,
+      "spans": 35
+    },
+    {
+      "requests": [
+        "ADSP",
+        "SSMR",
+        "SSPM",
+        "WiFi"
+      ],
+      "kib": 67584,
+      "spans": 33
+    },
+    {
+      "requests": [
+        "ADSP",
+        "SSPM"
+      ],
+      "kib": 9280,
+      "spans": 2
+    },
+    {
+      "requests": [
+        "SSPM"
+      ],
+      "kib": 4608,
+      "spans": 3
+    },
+    {
+      "requests": [
+        "SSPM",
+        "WiFi"
+      ],
+      "kib": 2048,
+      "spans": 1
+    }
+  ],
+  "only_sspm": [
+    {
+      "base": "0x47d80000",
+      "end_exclusive": "0x47dd0000"
+    },
+    {
+      "base": "0x47fd0000",
+      "end_exclusive": "0x48000000"
+    },
+    {
+      "base": "0x48600000",
+      "end_exclusive": "0x48a00000"
+    }
+  ],
+  "clear_kib": 0,
+  "added_kib": 0
+}
