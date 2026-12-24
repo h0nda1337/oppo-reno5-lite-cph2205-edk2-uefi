@@ -671,6 +671,32 @@ Antes de incorporar las páginas, SEC contrasta los 64 bytes del encabezado en m
 
 La ganancia simulada de **35,93 MiB** mide el efecto de variar el mapa con el mismo kernel y el mismo inicio mínimo. La VM carece del LK y de los periféricos del OPPO. [Reproducción del ensayo](BUILD.md#ensayo-del-espacio-de-la-imagen-con-slot).
 
+### Espacio de la imagen medido en el CPH2205
+
+El 24 de diciembre de 2026 Linux arrancó en el OPPO con el [perfil SLOT](https://github.com/h0nda1337/oppo-reno5-lite-cph2205-edk2-uefi/commit/79a791544329cc1c4e2eca115a91be2bc199781c). La [transcripción física](../evidence/linux-slot-cph2205-2026-12-24.txt) recoge las doce filas de Linux. La captura no muestra la pantalla anterior de EDK2. El [registro de la medición](../evidence/linux-slot-cph2205-2026-12-24.json) identifica el firmware y el par de archivos de la microSD. El kernel y el inicio mínimo coinciden con los de la simulación de SLOT.
+
+| Contador en KiB | EDGE | SLOT | Cambio |
+| --- | ---: | ---: | ---: |
+| EFI por debajo de 4 GiB | 1 449 960 | 1 486 824 | +36 864 |
+| EFI desde 4 GiB | 2 734 000 | 2 734 000 | 0 |
+| EFI total | 4 183 960 | 4 220 824 | +36 864 |
+| Presentes en Linux | 4 323 504 | 4 360 368 | +36 864 |
+| Reserva inicial | 339 512 | 339 584 | +72 |
+| `MemTotal` | 3 987 460 | **4 024 252** | **+36 792** |
+
+`K 36864` contabiliza los 36 MiB completos. El resultado equivale a **3,838 GiB** utilizables y a un incremento de **35,93 MiB**. Los 72 KiB adicionales de la reserva de arranque explican la diferencia entre el incremento de EFI y el de Linux. El incremento medido en el OPPO fue 4 KiB menor que el simulado. Los contadores disponibles no identifican al solicitante de esa página de diferencia.
+
+`D 0` mantiene reservada la página de DRAMC. `L 40`, `H 16100` y `A 8` coinciden con EDGE. Los 400 MiB de SSMR siguen reservados. El MiB fijo de SSPM no se suma a la RAM útil. La banda de SSPM y los tramos de conectividad siguen sin aportar páginas. El [balance frente a los 5 746 096 KiB de ColorOS](../evidence/ram-budget-slot-2026-12-24.json) cuenta el tramo de la imagen una sola vez.
+
+```text
+4 360 368 − 339 584 + 332 + 3 136 = 4 024 252            (Linux)
+39 100 + 1 264 640 + (256 512 − 36 864 − 240) + 2 124
+                                    = 1 525 272          (Android − EFI)
+1 525 272 + 196 572                 = 1 721 844          (Android − Linux)
+```
+
+La escritura del recovery F.72 recibió confirmación de Fastboot. El anfitrión verificó la vuelta a ColorOS, retiró ambos archivos y comprobó la huella del cargador previo de la microSD. No hubo lectura posterior de la partición recovery. [Comprobación de la transcripción](BUILD.md#ensayo-del-espacio-de-la-imagen-con-slot)
+
 ### Solicitudes que alcanzan los ocho intervalos bajos
 
 El [análisis de las ocho regiones](../evidence/low-owners-2026-12-24.json) usa la captura privada de recovery y coteja las longitudes con la [lectura de SEC](#aislamiento-medido-en-el-cph2205). Los 508 KiB ya verificados en `0x7fa41000` quedan fuera de este cálculo. Ninguna de las seis ubicaciones observadas en el recovery de diciembre se solapaba con los 564 800 KiB pendientes. Para evaluar otras ubicaciones, el análisis solo considera barreras las reservas fijas `no-map`. Un búfer temporal de LK se puede devolver antes de la asignación.
@@ -686,7 +712,7 @@ El [análisis de las ocho regiones](../evidence/low-owners-2026-12-24.json) usa 
 
 Las filas se solapan. Cada una considera por separado todos los inicios posibles, incluso los que empiezan antes de las ocho regiones. La columna final mide la unión de esas posibilidades. La solicitud de SSPM ocupa solo 5 184 KiB por asignación. La enumeración y el cálculo directo de los extremos alineados coinciden página por página.
 
-En **4 608 KiB** la única solicitud que podría cruzar las páginas es SSPM. Son `[0x47d80000, 0x47dd0000)`, `[0x47fd0000, 0x48000000)` y `[0x48600000, 0x48a00000)`. La última región corresponde a los 4 MiB superiores del intervalo de 6 MiB. Wi-Fi también podría tocar los 2 MiB inferiores. Aunque se pruebe la ubicación de SSPM, queda por descartar DMA autónomo y respetar las demás exclusiones. El mapa del OPPO se mantiene en el perfil EDGE.
+En **4 608 KiB** la única solicitud que podría cruzar las páginas es SSPM. Son `[0x47d80000, 0x47dd0000)`, `[0x47fd0000, 0x48000000)` y `[0x48600000, 0x48a00000)`. La última región corresponde a los 4 MiB superiores del intervalo de 6 MiB. Wi-Fi también podría tocar los 2 MiB inferiores. Aunque se pruebe la ubicación de SSPM, queda por descartar DMA autónomo y respetar las demás exclusiones. Los perfiles EDGE y SLOT excluyen los ocho intervalos.
 
 ### Inicio del servicio de SSPM
 

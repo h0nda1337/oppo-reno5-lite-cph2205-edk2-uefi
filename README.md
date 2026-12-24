@@ -6,7 +6,9 @@ La fase 2 optimizará MSDC1 una vez validada la primera. Los nuevos intentos de
 WinPE y Windows 11 ARM64 quedan suspendidos hasta completar ambas fases.
 [Roadmap y criterios de aceptación](docs/ROADMAP.md)
 
-**3,803 GiB utilizables en el OPPO, 24 de diciembre de 2026.** [Linux ARM64 arrancado por EDK2 midió 3 987 460 KiB](docs/HARDWARE_VALIDATION.md#dos-límites-medidos-en-el-cph2205), el **69,4 %** de la referencia de ColorOS. Los dos extremos del segundo banco aportaron 15,74 MiB útiles. La página final de DRAMC, la reserva de SSMR y los 30 tramos de conectividad quedaron protegidos. El OPPO volvió a ColorOS F.72 con el recovery original.
+**3,838 GiB utilizables en el OPPO, 24 de diciembre de 2026.** [Linux ARM64 arrancado por EDK2 midió 4 024 252 KiB](docs/HARDWARE_VALIDATION.md#espacio-de-la-imagen-medido-en-el-cph2205), el **70,03 %** de la referencia de ColorOS. El tramo de 36 MiB dentro del espacio del kernel aportó **35,93 MiB útiles**. Se mantuvieron las reservas de DRAMC, SSMR, SSPM y conectividad. Se restauró el recovery original y se verificó el regreso a ColorOS F.72.
+
+**Extremos del segundo banco, 24 de diciembre de 2026.** [Linux ARM64 arrancado por EDK2 midió 3 987 460 KiB](docs/HARDWARE_VALIDATION.md#dos-límites-medidos-en-el-cph2205), el **69,4 %** de la referencia de ColorOS. Los dos extremos del segundo banco aportaron 15,74 MiB útiles. La página final de DRAMC, la reserva de SSMR y los 30 tramos de conectividad quedaron protegidos. El OPPO volvió a ColorOS F.72 con el recovery original.
 
 **Segundo banco, 15 de diciembre de 2026.** [Linux en el CPH2205 midió 3 971 340 KiB](docs/HARDWARE_VALIDATION.md#segundo-banco-medido-en-el-cph2205), el **69,1 %** de la referencia de Android. La ampliación de 256 MiB del segundo banco aportó **251,5 MiB útiles**. La franja alta conservó su tamaño y se identificaron los 8 KiB de ACPI. Se restauró el recovery original y se comprobó el regreso a ColorOS.
 

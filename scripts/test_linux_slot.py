@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-"""Cross-check the kernel image, placement order, QEMU controls and synthetic board counters."""
+"""Cross-check the kernel image, placement order, QEMU controls and board counters."""
 from copy import deepcopy
 import json
 from pathlib import Path
@@ -134,6 +134,36 @@ class SlotMeasurements(unittest.TestCase):
                     self.assertEqual(compare_layouts(SLOT_KIB, smp=int(cpu))['runs'], runs)
                 self.assertEqual(runs['slot-code']['delta_memtotal_kib'], 24528)
                 self.assertEqual(runs['slot-full']['delta_memtotal_kib'], 36796)
+
+    def test_cph2205_workspace(self):
+        def read(name):
+            return json.loads((EVIDENCE / (name + '-2026-12-24.json')).read_text(encoding='ascii'))
+
+        observed = read('linux-slot-cph2205')
+        self.assertEqual(observed['transcription'], 'linux-slot-cph2205-2026-12-24.txt')
+        lines = (EVIDENCE / observed['transcription']).read_text(encoding='ascii').splitlines()
+        board = check_phone_slot(lines)
+        self.assertEqual(board, observed['counters'])
+        edge = read('linux-edge-cph2205')['counters']
+        self.assertEqual(board['memtotal_kib'], 4024252)
+        self.assertEqual(board['delta_edge_control_kib'], 36792)
+        self.assertEqual(board['boot_reserved_kib'] - edge['boot_reserved_kib'], 72)
+        self.assertEqual(board['android_gap_kib'], 1721844)
+        for field in ('efi_high_kib', 'edge_acpi_kib', 'dramc_type', 'initrd_freed_kib', 'init_freed_kib'):
+            self.assertEqual(board[field], edge[field])
+        report = read('ram-budget-slot')
+        old = read('ram-budget-edge')
+        self.assertEqual({k: report[k] for k in old}, old)
+        comparison = budget.compare_workspace(old['outside_exclusions_kib'], edge, board)
+        self.assertEqual({k: report[k] for k in comparison}, comparison)
+        self.assertEqual(comparison['reduction_from_edge_by_term_kib']['efi_to_linux'], -72)
+        sim = read('linux-slot-qemu')
+        self.assertEqual(observed['media_sha256'],
+                         {k: sim['inputs'][k]['sha256'] for k in ('LINUX.EFI', 'INITRD.GZ')})
+        for guests in sim['by_vcpu'].values():
+            for runs in guests.values():
+                delta = runs['slot-full']['delta_memtotal_kib']
+                self.assertEqual(delta - board['delta_edge_control_kib'], 4)
 
     def test_synthetic_only_board_rules(self):
         # Illustrative gain deliberately distinct from any QEMU calculation.

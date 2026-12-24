@@ -571,6 +571,17 @@ python3 -B -m unittest discover -s scripts -p 'test_*.py'
 
 El perfil produce un FD de 8 MiB, con 44 MiB efectivos en su encabezado, y el par `EFI/OPPO/SLOT/LINUX.EFI` e `INITRD.GZ`. La pantalla conserva los contadores de EDGE y añade `K` en la primera fila. Para validar la transcripción física, `python3 -B scripts/linux_ram_accounting.py --slot` lee doce filas de la entrada estándar y exige que `K` cubra los 36 864 KiB y que la última página de DRAMC siga reservada. La [evidencia de PC](HARDWARE_VALIDATION.md#espacio-de-la-imagen-en-pc) separa el barrido de memoria y los arranques de Linux.
 
+Para repetir la [comparación física con EDGE](HARDWARE_VALIDATION.md#espacio-de-la-imagen-medido-en-el-cph2205) se pueden usar los archivos públicos. La última orden requiere la captura privada de recovery.
+
+```sh
+edge_screen=evidence/linux-edge-cph2205-2026-12-24.txt
+slot_screen=evidence/linux-slot-cph2205-2026-12-24.txt
+python3 -B scripts/linux_ram_accounting.py --slot < "$slot_screen"
+python3 -B -m unittest discover -s scripts -p 'test_linux_slot.py'
+python3 -B scripts/inspect_ram_budget.py "$CAPTURE" --edge-screen "$edge_screen" \
+  --slot-screen "$slot_screen" | diff -u evidence/ram-budget-slot-2026-12-24.json -
+```
+
 ## Ensayo de 30 tramos con aislamiento
 
 Se necesitan el árbol EDK2 indicado para RANK, el mismo `KERNEL` con stub EFI, GCC AArch64, Clang, las herramientas de AAVMF y QEMU, `pyelftools` y `dump.erofs` con soporte de `--cat`. En PC, `BACKUPS` contiene las imágenes originales, `CAPTURE` corresponde al recovery con traza completa y `VENDOR` es el archivo `vendor.img` de F.72. El [informe de referencia](../evidence/connectivity-modules-2026-12-15.json) contiene sólo metadatos agregados.
