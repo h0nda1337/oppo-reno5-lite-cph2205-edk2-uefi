@@ -1,0 +1,40 @@
+{
+  "scope": "QEMU only. Compared all recorded fields after replacing only the synthetic FD digests.",
+  "boots": 149,
+  "other_field_changes": 0,
+  "old_to_new_fd_sha256": {
+    "4ec58048d31f9eb76d9ffe8345e8230153c752752c31645e8b19110aaf5a5e4d": "3bad807ffe13c52866e6a55143f1dda3bb5dda24685ffcd51c0e528f2a2dba73",
+    "5704e96832396d112136724e6f348a35e59ef95513f8b94287b658623338e3d5": "fd8c06e426db0b66518f7b473dd1bb51c23a3eac32f3752ff6140678456bc318",
+    "e5572740f7d83df9ae3910984876f45f0d165d5d7e1c52ab57ade4b16809d8cd": "16f38fbc65f2a3c4c486d783db023bd9ce9b17f869d3481f0becc086eb8eb515",
+    "c852aabfb953e7ebf26012a34b4b8ff625e6cd16f550162212c2542881d82caa": "4bd8598d7266b507160fe19670cccc0b843a2e5bc8c1b6fb6deeb8d59164640d",
+    "59e0ddc9bff78828a60610741b366e9e3b28f337f6db8ebd72f15fe73dd7f250": "4421afda75cf733d9921b9025dda4f04b2d4f42309e36bcb1ea5675aafc62084",
+    "3d1403c13a37a8feb34a48e8c5e834f40f4fd84cdc7b724b99f426d5336bf5e7": "266b3c26897a95a8df186f517899da7af96324742bbc3a43780134fb885a3801"
+  },
+  "reports": {
+    "linux-ram-virt": {
+      "boots": 3,
+      "fd_fields": 3,
+      "canonical_sha256": "09534a6c8d83053c39b132ad3377dc44923d783d896be9ca970373e68207d464"
+    },
+    "linux-ram-pages": {
+      "boots": 5,
+      "fd_fields": 5,
+      "canonical_sha256": "ff5d39795b93d88ce60ba70d4e5213ae652c91b38537fb8cbe3e0f8445d5798f"
+    },
+    "linux-ram-audit": {
+      "boots": 1,
+      "fd_fields": 1,
+      "canonical_sha256": "7ed2b3b9556ce3d2c795f9919ad0b16d81d350b520c02f5299deab28fe9caf26"
+    },
+    "ram-watch": {
+      "boots": 129,
+      "fd_fields": 1,
+      "canonical_sha256": "4ac470fe5eaea4e353bc6d3eb6f6970fa02fd5f33d833a84e5f39e4cf5d31f66"
+    },
+    "ram-late": {
+      "boots": 11,
+      "fd_fields": 1,
+      "canonical_sha256": "74c34a5883ba4c8b91b39dc55ca91b20cbd105760c65763dc0c473c4f7665d4a"
+    }
+  }
+}

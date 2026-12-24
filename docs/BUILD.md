@@ -697,6 +697,18 @@ python3 -B scripts/run_ram_pages.py --trace "$IMAGE" > .build/ram-virt/pages.jso
 El [inicio mínimo para QEMU](../scripts/qemu-hardware/virt-pages.c) se compila en un directorio temporal. Exige el kernel ARM64 indicado, páginas de 4 KiB y una MADT con ocho CPU y el distribuidor GIC de la máquina virtual. Consulta los metadatos de las páginas, sin leer su contenido. El proceso envía el informe al framebuffer virtual. El lector espera el reinicio generado por el invitado y conserva solo las cifras agregadas. No se crea una imagen de recovery. Los FD y el inicio mínimo de este ensayo son exclusivos de la máquina virtual.
 
 El [analizador por página](../scripts/ram_page_accounting.py) exige los intervalos de EFI, `memblock`, las banderas de los 1 572 864 marcos y el total de Linux en el mismo arranque. El [verificador de asignaciones](../scripts/ram_virt_memblock.py) reconstruye la lista en bytes antes de redondear a páginas. Compara los mismos intervalos con el control sin traza y rechaza una reserva sin correspondencia, una liberación fuera de rango o un cambio de mapa. Los tamaños de las dos imágenes de inicio de QEMU pueden diferir de las que dieron las [fotos del equipo](HARDWARE_VALIDATION.md#espacio-de-la-imagen-medido-en-el-cph2205). Se comparan `MemTotal`, las páginas presentes y la memoria general de EFI. [Resultados y límites](HARDWARE_VALIDATION.md#contabilidad-de-linux-por-página-en-qemu)
+### Comparación de los informes de firmware v1 y v2
+
+```bash
+python3 -B scripts/verify_ram_replays.py --verify
+python3 -B scripts/verify_ram_replays.py --virt .build/ram-virt/replay.json \
+  --pages .build/ram-virt/pages.json > .build/ram-virt/replays-v2.json
+diff -u evidence/ram-replays-v2-2026-12-24.json .build/ram-virt/replays-v2.json
+python3 -B -m unittest discover -s scripts -p 'test_ram_replays.py'
+```
+
+La primera orden reconstruye la [comparación de los 149 arranques](HARDWARE_VALIDATION.md#comparación-del-firmware-en-149-arranques) con los archivos del repositorio. Las dos siguientes incorporan los ocho arranques de las secciones de EDGE, SLOT y contabilidad por página. Los otros tres informes de AUDIT se leen de `evidence/`. Para recalcular cada huella JSON se ordenan las claves, se emplean separadores sin espacios, texto ASCII escapado y se omite el salto de línea final.
+
 ## Auditoría de SLOT entre DXE y Linux
 
 AUDIT conserva los intervalos de SLOT. El [comprobador de DXE](../OppoReno5LitePkg/Drivers/OppoBdsDxe/RamAudit.c) y el [lector de Linux](../scripts/qemu-hardware/linux-audit.c) contrastan el mismo arranque. Hacen falta los requisitos de [SLOT](#ensayo-del-espacio-de-la-imagen-con-slot) y de [la repetición en QEMU](#repetición-de-edge-y-slot-con-edk2-en-qemu), incluido `IMAGE`. La opción TYPES corresponde al inicio mínimo. En el firmware se activa AUDIT sobre SLOT.
