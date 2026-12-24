@@ -1,0 +1,73 @@
+{
+  "scope": "Filtered CPH2205 ColorOS F.72 reads. Geometry from matching zone counters. Only zone starts and counters were collected, without probing individual pages.",
+  "cma_total_kib": 409600,
+  "free_kib": [
+    {
+      "global_before": 9600,
+      "low": 0,
+      "high": 9208,
+      "global_after": 9208
+    },
+    {
+      "global_before": 9108,
+      "low": 0,
+      "high": 9108,
+      "global_after": 9288
+    },
+    {
+      "global_before": 9476,
+      "low": 0,
+      "high": 9476,
+      "global_after": 9520
+    }
+  ],
+  "low_positive_samples": 0,
+  "high_positive_samples": 3,
+  "global_changed_during_read": 3,
+  "address_bounds_kib": {
+    "low_outside_slot_plan": {
+      "region": 1659144,
+      "present_min": 1392452,
+      "present_max": 1659144,
+      "managed_min": 1228228,
+      "managed_max": 1659144
+    },
+    "eight_lk_regions": {
+      "region": 564800,
+      "present_min": 298108,
+      "present_max": 564800,
+      "managed_min": 133884,
+      "managed_max": 564800
+    },
+    "largest_of_eight": {
+      "region": 509568,
+      "present_min": 242876,
+      "present_max": 509568,
+      "managed_min": 78652,
+      "managed_max": 509568
+    },
+    "sspm_band": {
+      "region": 524288,
+      "present_min": 257596,
+      "present_max": 524288,
+      "managed_min": 93372,
+      "managed_max": 524288
+    },
+    "eight_and_band": {
+      "region": 1089088,
+      "present_min": 822396,
+      "present_max": 1089088,
+      "managed_min": 658172,
+      "managed_max": 1089088
+    },
+    "high_ssmr_addresses": {
+      "region": 409600,
+      "present_min": 409600,
+      "present_max": 409600,
+      "managed_min": 295164,
+      "managed_max": 409600
+    }
+  },
+  "limits": "Separate address sets, not additive. No attribution of free pages to SSMR, current DMA state, or permission to access a physical range.",
+  "added_kib": 0
+}

@@ -410,6 +410,17 @@ python3 -B -m unittest discover -s scripts -p 'test_coloros_zones.py'
 
 Se utilizan `coloros-memory-01.json` a `coloros-memory-03.json`. Cada objeto privado contiene `time` en ISO 8601, comprobaciones de `battery` con `percent` y `usb_powered`, y las líneas filtradas en `meminfo` y `zoneinfo`. La tercera lectura confirma `normal` y `page_bytes`. Se exigen límites de zona, contadores de páginas y totales estables. Se omiten las marcas de tiempo, la batería, el intercambio y los contadores libres en el [informe público](HARDWARE_VALIDATION.md#zonas-de-coloros-en-el-cph2205).
 
+### Verificación de las muestras de CMA
+
+```bash
+python3 -B scripts/inspect_coloros_cma.py --verify
+python3 -B -m unittest discover -s scripts -p 'test_coloros*.py'
+```
+
+La primera orden valida los datos publicados de las zonas y vuelve a calcular los [límites](HARDWARE_VALIDATION.md#páginas-libres-de-cma-y-límites-por-zona). Las pruebas enumeran todas las asignaciones de hasta ocho páginas en tres estados, ausentes, presentes sin gestionar y gestionadas. Contrastan los extremos alcanzables con las fórmulas para cada tamaño de región.
+
+La opción `--samples "$SAMPLES"` permite volver a leer los tres archivos privados `coloros-cma-01.json` a `coloros-cma-03.json`. Cada archivo contiene `time`, `percent`, `usb_powered`, `normal`, `page_bytes`, `zoneinfo` y los dos textos filtrados de `meminfo` en `before` y `after`. Los contadores libres pueden cambiar. La geometría y los totales se cotejan con las mediciones anteriores. Ninguna orden accede al teléfono.
+
 ## Comparación de la memoria del módem entre modos
 
 El [analizador de CCCI](../scripts/inspect_modem_memory.py) usa las mismas entradas privadas que el análisis del servicio de SSPM. `LOGR` es el archivo de texto con el registro de LK y recovery. `LOGA` y `LOGB` son dos registros históricos de intentos de Android. El análisis es local. No requiere acceso al teléfono.

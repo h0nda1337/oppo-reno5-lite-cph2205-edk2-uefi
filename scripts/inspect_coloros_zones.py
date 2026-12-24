@@ -38,8 +38,8 @@ def load(path):
     return json.loads(path.read_text(encoding='utf-8-sig'), object_pairs_hook=unique)
 
 
-def parse_zones(text):
-    """Parse the filtered rows only. Ignore free CMA pages, never their units."""
+def zone_counters(text):
+    """Parse filtered per-zone rows in pages, including the instantaneous free CMA count."""
     zones = {}
     current = None
     for line in text.splitlines():
@@ -62,12 +62,19 @@ def parse_zones(text):
         raise ValueError('Unexpected zones')
     for name in ZONES:
         z = zones[name]
-        if set(z) != set(FULL_FIELDS) | {'nr_free_cma'} or z.pop('nr_free_cma') > z['managed']:
+        if set(z) != set(FULL_FIELDS) | {'nr_free_cma'} or z['nr_free_cma'] > z['managed']:
             raise ValueError('Incomplete zone or invalid free count')
     return zones
 
 
-def parse_meminfo(text):
+def parse_zones(text):
+    zones = zone_counters(text)
+    for name in ZONES:
+        del zones[name]['nr_free_cma']
+    return zones
+
+
+def meminfo_counters(text):
     counters = {}
     for line in text.splitlines():
         match = re.fullmatch(r'(MemTotal|HardwareCorrupted|CmaTotal|CmaFree|SwapTotal):\s+' +
@@ -77,8 +84,14 @@ def parse_meminfo(text):
         counters[match[1]] = int(match[2])
     if not MEM_FIELDS <= counters.keys() or counters['CmaFree'] > counters['CmaTotal']:
         raise ValueError('Incomplete meminfo or invalid CMA')
-    # Free counts change between /proc reads. Swap does not describe DRAM.
-    return {k: counters[k] for k in sorted(MEM_FIELDS - {'CmaFree'})}
+    # Swap does not describe DRAM.
+    return {k: counters[k] for k in sorted(MEM_FIELDS)}
+
+
+def parse_meminfo(text):
+    counters = meminfo_counters(text)
+    del counters['CmaFree']
+    return counters
 
 
 def check_counts(d, fields):

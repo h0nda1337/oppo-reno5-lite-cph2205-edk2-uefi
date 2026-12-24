@@ -896,6 +896,31 @@ La zona Movable estaba vacía. El límite de 4 GiB divide el espacio de direccio
 * Frente a SLOT, ColorOS presenta **1 664 392 KiB más** y retiene **57 456 KiB menos** dentro de lo presente. Otra comprobación parte del mapa EFI general de SLOT. Los totales gestionados por ColorOS lo superan en 1 227 988 KiB bajos y 297 288 KiB altos. Al sumar los 196 572 KiB entre EFI y Linux se obtiene en ambos cálculos la diferencia de **1 721 848 KiB**. La distancia a la referencia histórica sigue en 1 721 844 KiB.
 * **Límite condicionado.** Conservar los 400 MiB altos de SSMR y la última página de DRAMC deja como máximo 2 736 124 KiB altos. Incluso sumando los 2 879 036 KiB bajos presentes en ColorOS y suponiendo coste cero del sistema, se alcanzarían 5 615 160 KiB. Faltarían 130 936 KiB para la referencia. Esta cuenta supone el mismo total bajo presente de Android. No localiza páginas recuperables ni cambia el mapa de SLOT.
 
+### Páginas libres de CMA y límites por zona
+
+**24 de diciembre de 2026, ColorOS F.72 en el CPH2205.** En tres lecturas nuevas, la distribución estable de las zonas coincidió con la de la tabla anterior. Se leyeron los dos contadores de `nr_free_cma` entre dos consultas de `CmaFree`. Cada página vale 4 KiB. Las [tres mediciones](../evidence/coloros-cma-cph2205-2026-12-24.json) pertenecen a una sesión de Android. No hubo reinicios ni lecturas del contenido de esas páginas.
+
+| Medición en KiB | Global antes | DMA32 | Normal | Global después |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 9 600 | 0 | 9 208 | 9 208 |
+| 2 | 9 108 | 0 | 9 108 | 9 288 |
+| 3 | 9 476 | 0 | 9 476 | 9 520 |
+
+Las páginas libres de CMA observadas estaban en la zona alta. El contador global cambió entre consultas las tres veces. Un cero en la zona baja sólo indica que en esa lectura no había páginas libres contabilizadas allí. El [kernel publicado de OPPO](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/fs/proc/meminfo.c#L144-L146) toma `CmaTotal` de [las áreas declaradas](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/mm/cma.c#L202-L216) y `CmaFree` del estado global. Para [activar un área](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/mm/cma.c#L96-L132) comprueba que pertenezca a una sola zona. Al [iniciar sus bloques](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/mm/page_alloc.c#L1763-L1789) ajusta la cuenta gestionada. Sin el número de áreas activas y sus límites, los 409 600 KiB declarados y las muestras libres no identifican los 400 MiB de SSMR.
+
+**Qué puede deducirse de los recuentos.** Si se representan las páginas gestionadas de cada zona como un subconjunto de sus páginas presentes, para una región de tamaño `R` dentro de una zona de extensión `U` como máximo `U − R` páginas pueden quedar fuera de la región. Con `M` páginas gestionadas en la zona, al menos `máx(0, M + R − U)` caen dentro. Para las presentes se usa la misma fórmula con su contador. El [verificador](../scripts/inspect_coloros_cma.py) cruza estos límites con intervalos de direcciones de otros arranques.
+
+| Conjunto de direcciones, KiB | Tamaño | Mínimo presente | Mínimo gestionado |
+| --- | ---: | ---: | ---: |
+| Zona baja fuera del plan SLOT | 1 659 144 | 1 392 452 | 1 228 228 |
+| Ocho intervalos de LK | 564 800 | 298 108 | 133 884 |
+| Mayor de esos ocho | 509 568 | 242 876 | 78 652 |
+| Banda de SSPM | 524 288 | 257 596 | 93 372 |
+| Unión de los ocho y la banda | 1 089 088 | 822 396 | 658 172 |
+| Direcciones históricas de SSMR | 409 600 | 409 600 | 295 164 |
+
+La última fila se obtiene también al restar los 114 436 KiB presentes sin gestionar de toda la zona alta a los 409 600 KiB de `[0x1a6000000, 0x1bf000000)`. Las filas se solapan y cada mínimo corresponde al conjunto completo de esa fila. El cálculo no identifica páginas individuales, su función actual ni su estado DMA en recovery. **No se agrega RAM al mapa del teléfono.** [Reproducción](BUILD.md#verificación-de-las-muestras-de-cma)
+
 ### Dos búferes devueltos por LK
 
 Los [dos arranques de recovery con el kernel original](../evidence/lk-buffers-2026-12-24.json) identifican el espacio de trabajo de 128 MiB y el del ramdisk de 64 MiB. Solo la primera captura se asocia con el registro de LK. En dos secuencias completas que podrían estar repetidas, LK asignó los dos búferes antes de descomprimir el kernel y los devolvió antes de la comprobación final. El destino de la imagen de Linux y el del ramdisk coinciden con el registro de entrega.
