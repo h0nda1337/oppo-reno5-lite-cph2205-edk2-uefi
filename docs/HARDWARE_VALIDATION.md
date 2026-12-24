@@ -847,6 +847,31 @@ Se contaron dos bloques de 1 GiB, 1 045 bloques de 2 MiB y 5 995 páginas de 4 K
 
 Esta ventana termina antes de `StartImage`. No mide la actividad de otros procesadores, transferencias DMA ni la MMU del teléfono. El cambio de nivel en QEMU no reproduce el estado completo que deja LK en el CPH2205.
 
+### Entrega del mapa de EFI a Linux
+
+**24 de diciembre de 2026, QEMU con AUDIT v2.** El [registro de los dos arranques](../evidence/ram-exit-2026-12-24.json) coincide en EL1 y EL2. La observación empieza en la entrada de Linux como aplicación EFI. Usa el quinto control de DXE como punto de partida y termina cuando el invitado solicita el reinicio. [Reproducción](BUILD.md#entrega-del-mapa-de-efi-a-linux)
+
+| Punto de observación | Descriptores | Memoria convencional en KiB |
+|---|---:|---:|
+| Antes de `StartImage` | 91 | 4 101 268 |
+| Primera copia de `GetMemoryMap` | 92 | 4 101 256 |
+| Última copia aceptada | 98 | 4 060 924 |
+
+Cada copia estuvo precedida por una consulta de tamaño. El [cargador de Linux](https://github.com/torvalds/linux/blob/v6.12/drivers/firmware/efi/libstub/mem.c) obtuvo 4 416 y 4 704 bytes de descriptores. Las claves eran distintas. [`ExitBootServices`](https://uefi.org/specs/UEFI/2.11/07_Services_Boot_Services.html) recibió la última clave con el identificador de la imagen y devolvió éxito al primer intento. En la copia final solo cambiaron las direcciones virtuales de las siete regiones de ejecución, que quedaron iguales a las físicas. Esos bytes se conservaron al retorno y al llegar a `primary_entry`. Tanto el registro de configuración de Linux como [el árbol que recibe en `x0`](https://github.com/torvalds/linux/blob/v6.12/drivers/firmware/efi/libstub/fdt.c) apuntaron al mismo mapa. También coincidió la huella de los 345 594 bytes del archivo de inicio.
+
+El descenso de 40 344 KiB de memoria convencional se reparte así.
+
+| Nuevo uso | KiB |
+|---|---:|
+| Segunda copia de Linux como código del cargador | 37 888 |
+| Espacio del árbol, archivo de inicio redondeado y página de configuración | 2 048 + 384 + 4 |
+| Datos de los servicios de arranque | 12 |
+| Mapa de EFI conservado en memoria recuperable de ACPI | 8 |
+
+Solo los últimos 8 KiB salieron de la suma de memoria general de EFI. Los 4 KiB de ACPI originales ya estaban separados. El resultado fue 4 220 824 KiB en EFI y 4 024 252 KiB en `MemTotal`. La [tabla de atributos](https://uefi.org/specs/UEFI/2.10/04_EFI_System_Table.html) describió los 2 112 KiB de ejecución en 20 entradas. Los punteros de los 14 servicios cayeron en los 256 KiB marcados como código ejecutable. Esta comprobación cubre su ubicación y permisos declarados. Probar su funcionamiento requiere llamadas específicas.
+
+A partir de `primary_entry`, TCG registró lecturas de la CPU del tipo, inicio físico, número de páginas y atributos de los 98 descriptores, además de las siete direcciones virtuales de ejecución. Se leyeron 2 812 bytes distintos del mapa, 816 de la tabla de atributos y 44 de la tabla del sistema. No se observaron escrituras de CPU sobre esos tres objetos hasta el reinicio. La traza corresponde a la máquina virtual y no mide accesos DMA ni el traspaso físico en el OPPO.
+
 ### Nombre del firmware durante el arranque de Linux
 
 **24 de diciembre de 2026, PC y QEMU.** Al prolongar la observación más allá del quinto mapa EFI apareció una lectura de 16 bits en la dirección física cero. En la versión anterior nuestro BDS dejaba vacíos `FirmwareVendor` y `FirmwareRevision` de la tabla del sistema. El [núcleo DXE de la dependencia](https://github.com/tianocore/edk2/blob/b03a21a63e3bd001f52c527e5a57feddb53a690b/MdeModulePkg/Core/Dxe/DxeMain/DxeMain.c#L131) parte de estos campos sin completar. [Linux 6.12](https://github.com/torvalds/linux/blob/v6.12/drivers/firmware/efi/efi-init.c#L106) pasa la dirección al [lector de cabecera](https://github.com/torvalds/linux/blob/v6.12/drivers/firmware/efi/efi.c#L776-L814), que solicita una ventana de 200 bytes y lee caracteres de dos bytes hasta encontrar el terminador.

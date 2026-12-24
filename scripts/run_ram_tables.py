@@ -38,7 +38,8 @@ def loaders(level):
                             '-device', 'loader,addr=0x40060000,cpu-num=0']
 
 
-def boot(work, args, level, ref):
+def capture(work, args, level, ref, mode):
+    require(mode in ('tables', 'exit'), 'Unknown guest observer')
     # Only the disposable guest RAM and short-lived observations use tmpfs.
     # Avoid reading arbitrary guest VAs through a translation we are testing.
     with tempfile.TemporaryDirectory(dir='/dev/shm', prefix='ram-tables-') as tmp:
@@ -52,7 +53,7 @@ def boot(work, args, level, ref):
         cmd = [v.QEMU, '-machine', v.MACHINE + ',memory-backend=ram',
                '-object', 'memory-backend-file,id=ram,size=6144M,mem-path=virt.ram,share=on',
                *args, '-kernel', 'virtual.fd', *loaders(level), '-serial', f'file:{local}/serial',
-               '-qmp', f'unix:{local}/qmp,server=on,wait=off', '-plugin', './observer.so,fixture=tables']
+               '-qmp', f'unix:{local}/qmp,server=on,wait=off', '-plugin', f'./observer.so,fixture={mode}']
         with subprocess.Popen(cmd, cwd=local) as guest:
             try:
                 screen = v.wait_report(guest, local, 'audit')
@@ -65,9 +66,14 @@ def boot(work, args, level, ref):
         linux, trace = w.audit.cross_check(screen, uart)
         require(screen == ref['screen'] and linux == ref['linux'] and trace == ref['trace'],
                 'Virtual AUDIT outcome changed')
-        result, leaves = tables.analyze((local / 'maps.tsv').read_text(), uart, level)
-        result.update(memtotal_kib=linux['memtotal_kib'], reset=True)
-        return result, leaves, raw
+        return (local / 'maps.tsv').read_text(), raw
+
+
+def boot(work, args, level, ref):
+    report, raw = capture(work, args, level, ref, 'tables')
+    result, leaves = tables.analyze(report, raw.decode('ascii').splitlines(), level)
+    result.update(memtotal_kib=ref['linux']['memtotal_kib'], reset=True)
+    return result, leaves, raw
 
 
 def run(media, header):

@@ -1,0 +1,118 @@
+{
+  "scope": "QEMU virt AUDIT v2. No physical boot, DMA or storage.",
+  "window": "EFI application entry through primary_entry, CPU load coverage until guest reset.",
+  "qemu": "QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)",
+  "sha256": {
+    "LINUX.EFI": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+    "INITRD.GZ": "714413839f378436e26fa929ce17d9c836b64c0cd6fc28f598b46b2993e53cf7",
+    "synthetic_fdt": "6b541d2ec82fb2288fa1bf60fc4f30d6eb8bc566968404105f518f8238f89b86",
+    "qemu_only_fd": "4421afda75cf733d9921b9025dda4f04b2d4f42309e36bcb1ea5675aafc62084"
+  },
+  "plugin_header_sha256": "ceca12f3ba448340b38223617b1c66d7b92e0e0d78687d1e108c42287542836e",
+  "source_sha256": "1db982dd62e941a16ea69893920ea7d571a3172c0f45fd2fce665048cb189c72",
+  "entry_el1_sha256": "356a463d4e18ad52c521b8c9ca353542c5d137b486e860155ac50e537c4699c1",
+  "uart_sha256": "f5359d7c4bf16c75aca3265716dd84aa6b36821d8bbd8ce6c1b93c71536dd947",
+  "exception_levels": [
+    1,
+    2
+  ],
+  "guest_resets": 2,
+  "linux": {
+    "descriptors": 98,
+    "efi_low_kib": 1486824,
+    "efi_high_kib": 2734000,
+    "memtotal_kib": 4024252,
+    "present_kib": 4360368,
+    "fixed_wb_kib": 137420,
+    "ssmr_reserved_kib": 409600,
+    "dtb_boot_kib": 236,
+    "ramdisk_boot_kib": 4,
+    "slot_kib": 36864,
+    "map_kib": 8,
+    "runtime_code_kib": 1152,
+    "runtime_data_kib": 960,
+    "acpi_kib": 12,
+    "runtime_records": 7,
+    "wb_kib": 4360368,
+    "cma_kib": 65536,
+    "swiotlb_kib": 65536,
+    "before_kib": 3796052,
+    "final_kib": 4101268,
+    "resources": 64,
+    "allocations": 34,
+    "gcd": 169,
+    "queries": 3145728,
+    "high_gap_kib": 98304,
+    "edge_acpi_kib": 8,
+    "boot_reserved_kib": 339588,
+    "initrd_freed_kib": 336,
+    "init_freed_kib": 3136,
+    "efi_total_kib": 4220824,
+    "efi_minus_memtotal_kib": 196572,
+    "residual_kib": 0
+  },
+  "handoff": {
+    "sizing_bytes": [
+      4608,
+      4848
+    ],
+    "capacities": [
+      6144,
+      6384
+    ],
+    "successful_map_bytes": [
+      4416,
+      4704
+    ],
+    "last_key_matched": true,
+    "exit_status": 0,
+    "accepted_map_sha256": "8e90b9f7c91a7ba6f81198b86d424769015f2e4302dd2124f046b9343d81dd71",
+    "stable_through_primary": true,
+    "identity_virtual_fields": 7,
+    "matched_archive_bytes": 345594,
+    "linux_fdt_bytes": 665,
+    "mat": {
+      "entries": 20,
+      "services": 14,
+      "code_kib": 256,
+      "data_xp_kib": 1600,
+      "readonly_xp_kib": 256
+    },
+    "after_primary": {
+      "descriptor_bytes_read": 2812,
+      "mat_bytes_read": 816,
+      "system_table_bytes_read": 44,
+      "descriptors_read": 98,
+      "runtime_virtual_fields_read": 7,
+      "writes_to_observed_objects": 0
+    },
+    "pe_allocation_kib": 37952,
+    "kernel_copy_kib": 37888,
+    "kernel_base": "0x1a3a00000",
+    "conventional_kib": [
+      4101268,
+      4101256,
+      4060924
+    ],
+    "descriptors": [
+      91,
+      92,
+      98
+    ],
+    "data_gain_kib": 2436,
+    "boot_data_gain_kib": 12,
+    "map_gain_kib": 8,
+    "final_by_type_kib": {
+      "0": 547020,
+      "1": 75840,
+      "2": 67972,
+      "3": 8988,
+      "4": 7100,
+      "5": 1152,
+      "6": 960,
+      "7": 4060924,
+      "9": 12
+    },
+    "physical_map_sha256": "6b2f31b00c2877a15707ffe1726cf0c59c1e04ffa8329fd77def744cf42036b7"
+  }
+}

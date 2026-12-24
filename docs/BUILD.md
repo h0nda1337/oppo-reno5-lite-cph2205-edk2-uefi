@@ -779,6 +779,18 @@ python3 -B -m unittest discover -s scripts -p 'test_ram_tables.py'
 
 El [código de entrada de EL1](../scripts/qemu-hardware/virt-el1.S) solo se carga en la máquina virtual. La otra ejecución conserva la entrada habitual en EL2. El [complemento de QEMU](../scripts/qemu-hardware/ram-table-watch.c) lee los registros del núcleo de arranque al comienzo y al final de cada punto de control de DXE. Copia solo las páginas de tablas alcanzables desde la raíz activa mediante lecturas físicas del archivo de RAM. El [verificador](../scripts/ram_table_checks.py) reconstruye los intervalos, comprueba los atributos y compara los dos arranques. El número de escrituras de la CPU puede variar. [Mediciones y alcance](HARDWARE_VALIDATION.md#tablas-de-traducción-en-el1-y-el2)
 
+### Entrega del mapa de EFI a Linux
+
+Con el mismo entorno, medio AUDIT v2 y espacio temporal de la prueba de tablas, el [ejecutor](../scripts/run_ram_exit.py) sigue al cargador EFI de Linux en EL1 y EL2. Compara las huellas del firmware, el kernel, el archivo de inicio, el árbol virtual y la entrada en EL1 con la prueba anterior. El [observador](../scripts/qemu-hardware/ram-exit-watch.c) reconoce las instrucciones de esta compilación concreta. Al cambiar un binario hay que revisar las direcciones y repetir la validación.
+
+```bash
+python3 -B scripts/run_ram_exit.py "$audit" .build/ram-virt/qemu-plugin.h \
+  > .build/ram-virt/exit.json
+python3 -B -m unittest discover -s scripts -p 'test_ram_exit.py'
+```
+
+El [lector de la traza](../scripts/ram_exit_checks.py) asocia cada entrada a un servicio con su retorno. El [análisis de EFI](../scripts/ram_exit_efi.py) comprueba los intervalos físicos de las asignaciones, las sumas de control de las tablas, la copia del kernel y los punteros de `/chosen`. Solo se publica el resumen. Las capturas binarias de la RAM virtual se retiran al terminar. [Resultados y límites](HARDWARE_VALIDATION.md#entrega-del-mapa-de-efi-a-linux)
+
 ### Nombre del firmware en QEMU
 
 El comprobador de AUDIT admite v2 con el nombre del proyecto en el módulo BDS. Para observar la lectura que hace Linux, usar la misma cabecera de QEMU que en el ensayo de accesos.
