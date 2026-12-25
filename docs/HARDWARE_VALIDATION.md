@@ -814,6 +814,37 @@ El [comprobador de Linux](../scripts/qemu-hardware/linux-audit.c) contrastó el 
 
 **Regreso a Android.** Fastboot confirmó la escritura del recovery original. ADB verificó el arranque de ColorOS F.72. Se retiraron los dos archivos de AUDIT y se comprobó que la huella del cargador de la microSD siguiera intacta. La partición recovery no tuvo una segunda lectura. [Validación de la transcripción](BUILD.md#auditoría-de-slot-entre-dxe-y-linux)
 
+### El firmware nativo de AUDIT en QEMU
+
+**25 de diciembre de 2026, simulación en la PC.** QEMU ejecutó los mismos bytes de `OPPONATIVE.fd`, `LINUX.EFI` e `INITRD.GZ` que se usaron en la [prueba física](#audit-v2-en-el-cph2205). El [registro de ocho arranques](../evidence/ram-machine-2026-12-25.json) incluye las tres huellas. El [modelo de prueba](../scripts/qemu-hardware/native-ram) sustituye periféricos en QEMU. El firmware conserva su entrada nativa, ACPI, controlador de pantalla, ruta de alimentación y lectura de microSD. [Cómo reproducirlo](BUILD.md#el-firmware-nativo-de-audit-en-qemu)
+
+| Lectura | OPPO | QEMU con el mismo FD | OPPO menos QEMU |
+| --- | ---: | ---: | ---: |
+| Descriptores aceptados | 101 | 97 | +4 |
+| KiB convencionales antes del barrido | 3 791 312 | 3 791 316 | −4 |
+| KiB convencionales antes de `StartImage` | 4 166 720 | 4 166 728 | −8 |
+| KiB generales de EFI | 4 220 824 | 4 220 824 | 0 |
+| KiB utilizables de Linux | 4 024 252 | 4 024 252 | 0 |
+
+Coincidieron 29 de los 32 campos que devuelve el [lector de AUDIT](../scripts/linux_ram_audit.py), incluidos tres valores calculados. Los tres primeros renglones de la tabla reúnen todas las diferencias. La comparación de totales deja abierta la distribución física de los descriptores.
+
+**Qué siguió TCG.** En dos arranques EL1, con y sin observadores, coincidieron las doce filas de Linux, las lecturas de la tarjeta y el reinicio. Al entrar en SEC, `PC` era `0x40080000` y `X0` contenía `0x57300000`, la dirección del árbol de LK simulado. La primera instrucción de la entrada de Linux observada tras el cargador EFI se ejecutó en `0x19cb240f0` con `X0 = 0x1bfd90000`. Estas direcciones corresponden al invitado.
+
+- DXE leyó 64 recursos y 37 asignaciones HOB. Se comprobaron 173 intervalos GCD y dos rondas de traducción de toda la DRAM. Durante el barrido de 730 900 KiB, el observador cotejó dos patrones de 93 555 200 palabras de 64 bits por pasada. Las 31 franjas suman 317 440 KiB y los otros cinco intervalos, 413 460 KiB.
+- Las diez lecturas de las tablas de traducción en cinco etapas localizaron 25 páginas de tablas por debajo de 4 GiB y tres por encima. En la ventana de observación hubo 7 111 entradas terminales y cero escrituras de CPU sobre las tablas activas.
+- En la última etapa de BDS, en la primera consulta completa del cargador y en el mapa aceptado hubo respectivamente 93, 94 y 97 descriptores. La memoria convencional pasó de 4 166 728 a 4 166 716 y después a 4 164 284 KiB. La diferencia de 2 444 KiB corresponde a 2 436 KiB de datos del cargador y 8 KiB de mapa. La base `0x19ae00000` de la imagen ya estaba alineada. El cargador evitó la segunda copia de 37 MiB que se observó en la variante de UART.
+- La última clave fue la que aceptó `ExitBootServices`. La copia del mapa se conservó hasta la entrada de Linux. El observador registró lecturas de los 97 descriptores y de los nueve campos virtuales de runtime. El seguimiento de accesos de CPU deja fuera el DMA.
+
+**Qué se comprobó de la tarjeta.** En [cuatro arranques adicionales](../evidence/ram-layouts-2026-12-25.json), cada disco virtual de 64 MiB contenía los mismos dos archivos. Se verificaron las cadenas de ambos archivos y las dos copias de la FAT. Las lecturas cubrieron los 73 696 sectores del kernel y los 675 del archivo de inicio. Con FAT16 hubo 74 969 lecturas y con FAT32, 75 162. Empezar el volumen en el sector 0 o tras una MBR en el 2 048 cambió los sectores visitados. Ninguna de las cuatro variantes cambió una fila de AUDIT. El ensayo no identifica el formato de la microSD real.
+
+**Dónde se detuvo el firmware.** Los otros seis casos de la primera serie terminaron con reinicio sin entregar el control a Linux. Se probó una entrada EL2, una selección de pines incorrecta, CRC de la consulta de alimentación, ausencia de tensión simulada, rechazo del modo de cuatro bits y CRC de datos. En EL2, DXE ya había consultado los sectores 0, 1 y 64 a 67 al llegar a la comprobación de CPU de BDS. Los sectores de los archivos quedaron intactos y sin leer. En el fallo de tensión el modelo registró la reversión de los cinco cambios. En los fallos de ancho de bus y CRC de datos, las salidas simuladas permanecieron activas hasta el reinicio.
+
+**Límites.** QEMU ofrece ocho Cortex-A55 virtuales y Linux usa un solo procesador. El árbol sintético describe los seis A55 y dos A75 previstos en la placa. El invitado ve PSCI 1.1 con SMC y `SRE=7`. En la placa se observaron PSCI 1.0 y `SRE=1`. La máquina simula registros de pantalla, reloj, I²C, alimentación y MSDC1 con PIO. La selección de cuatro bits y 13 MHz solo verifica la ruta del código. Quedan fuera de la simulación la estabilidad eléctrica, las frecuencias reales y el aislamiento de los propietarios de RAM.
+
+Hay un aviso de QEMU por arranque completo. Linux [consulta `GICD_TYPER2`](https://github.com/torvalds/linux/blob/v6.12/drivers/irqchip/irq-gic-v3.c#L1933-L1938) en el [desplazamiento `0xc`](https://github.com/torvalds/linux/blob/v6.12/include/linux/irqchip/arm-gic-v3.h#L14). El [distribuidor de QEMU 10.0.13](https://github.com/qemu/qemu/blob/v10.0.13/hw/intc/arm_gicv3_dist.c#L850-L889) devuelve cero para esa lectura. El verificador exige ese único aviso en los casos completos y ninguno en los seis reinicios previos.
+
+**Regresión del modelo anterior.** Al compartir los observadores de patrones y tablas, se repitieron [129 arranques de control y rechazo](../evidence/ram-watch-v2-2026-12-25.json), [dos de tablas](../evidence/ram-tables-2026-12-25.json), [dos de salida EFI](../evidence/ram-exit-2026-12-25.json) y [cuatro de reutilización bajo carga](../evidence/ram-reuse-2026-12-25.json). Los mapas aceptados y las reservas coinciden con los del 24 de diciembre. El número de accesos y las páginas que elige el asignador de Linux pueden variar. Se conservan los dos juegos de resultados.
+
 ### Auditoría de SLOT entre DXE y Linux
 
 **24 de diciembre de 2026, compilación y QEMU.** Se conservó el mapa físico de [SLOT](#espacio-de-la-imagen-medido-en-el-cph2205). La primera ejecución física de [AUDIT v2](#audit-v2-en-el-cph2205) se hizo al día siguiente. [Informe de la simulación](../evidence/linux-ram-audit-2026-12-24.json) y [reproducción](BUILD.md#auditoría-de-slot-entre-dxe-y-linux).

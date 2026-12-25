@@ -18,6 +18,7 @@ ADDITIONAL_TEXT_SOURCES = {
     'scripts/qemu-hardware/sparse-guest.dts',
     'scripts/qemu-hardware/lk-synthetic.dts',
     'scripts/qemu-hardware/sd-profile.dtsi',
+    'scripts/qemu-hardware/native-ram/board.dtsi',
 }
 # Owner explicitly requested these photographs. Reviewed visually; camera EXIF
 # and other APP metadata removed, keeping only orientation and its ICC profile.

@@ -97,27 +97,32 @@ def parse(lines, accepted, *, mismatch_after=None):
     return spans
 
 
-def footprint(spans):
+def footprint(spans, *, virtual_disk=True, dxe_fdt=()):
     shape = Geometry('slot')
     reads = [(s.start, s.end) for s in spans if s.read]
     writes = [(s.start, s.end) for s in spans if s.write]
+    later_fdt = []
     for s in spans:
-        if lk.intersect([(s.start, s.end)], [DISK]):
+        if virtual_disk and lk.intersect([(s.start, s.end)], [DISK]):
             require(not s.write and not s.read & ~24, 'Unexpected virtual media access')
-        if lk.intersect([(s.start, s.end)], [FDT]):
-            require(not s.write and s.read <= 1, 'Unexpected FDT access')
+        part = lk.intersect([(s.start, s.end)], [FDT])
+        if part:
+            require(not s.write and not s.read & ~5, 'Unexpected FDT access')
+            if s.read & 4:
+                later_fdt.extend(part)
+    same(later_fdt, list(dxe_fdt), 'DXE FDT reads')
     require(not lk.subtract(reads, shape.system) and not lk.subtract(writes, shape.system + [FRAME]),
             'Access to excluded memory')
     require(not lk.intersect(reads + writes, [RAMDISK] + LOGS), 'Access to ramdisk or logs')
     frame = same(lk.intersect(writes, FRAMEBUFFER), [FRAME], 'display')
-    media = b.KIB(lk.intersect(reads, [DISK]))
-    require(media and lk.intersect(reads, [FDT]), 'Missing virtual disk or FDT reads')
+    media = b.KIB(lk.intersect(reads, [DISK])) if virtual_disk else 0
+    require((media or not virtual_disk) and lk.intersect(reads, [FDT]), 'Missing virtual disk or FDT reads')
     return dict(reads_kib=b.KIB(reads), writes_kib=b.KIB(writes), display_writes_kib=frame,
                 disk_reads_kib=media, disk_writes_kib=0, absent_kib=b.KIB(shape.absent),
                 absent_accesses=0, log_accesses=0, ramdisk_accesses=0)
 
 
-def check(lines, accepted):
+def check(lines, accepted, *, virtual_disk=True, dxe_fdt=()):
     spans = parse(lines, accepted)
     reads = [(s.start, s.end) for s in spans if s.read]
     writes = [(s.start, s.end) for s in spans if s.write]
@@ -141,7 +146,7 @@ def check(lines, accepted):
     freed = same(tails, b.TAILS, 'tail memory')
     return dict(total_pages=TOTAL, sweep_pages=(held + freed) // 4, paired_words=(held + freed) * 128,
                 final_pin_words=held * 128, tails_kib=freed, pins_kib=held,
-                **footprint(spans))
+                **footprint(spans, virtual_disk=virtual_disk, dxe_fdt=dxe_fdt))
 
 
 def fault_target(case):

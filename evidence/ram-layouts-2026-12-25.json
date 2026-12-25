@@ -1,0 +1,251 @@
+{
+  "scope": "TCG only. Four freshly constructed 64 MiB images. No physical card or timing data.",
+  "control": "ram-machine-2026-12-25.json",
+  "sha256": {
+    "LINUX.EFI": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+    "INITRD.GZ": "714413839f378436e26fa929ce17d9c836b64c0cd6fc28f598b46b2993e53cf7",
+    "qemu_source": "6a0888e806c2ffc0c5f0733e974f9aea55491950d3c47c98669c8b236dde59ae",
+    "native_fd": "3f92476a986b54d7e608ad106da15bffbde80e1d8993f9d8dfc422046167010d",
+    "synthetic_fdt": "e53f9c68a5890b34c1c502f6ce57ff010fe3a1bb1c7364390d12e33b290e933e",
+    "entry_el1": "356a463d4e18ad52c521b8c9ca353542c5d137b486e860155ac50e537c4699c1",
+    "plugin_header": "ceca12f3ba448340b38223617b1c66d7b92e0e0d78687d1e108c42287542836e",
+    "fixture": {
+      "oppo-ram.inc": "fdf2ddb3add1f50d2640ee2398eba128ee321fc43e3126942a70498fe7db1dde",
+      "ram-devices.h": "c2d2477d59a524b99f27a7ffa36a37978e898ae80de0fe67fcbb9bab70e170bb",
+      "rails.h": "e83becaa6cfba8b09cbad9b10e4d00a456ef1fe39a9a08a228288ac871567e76",
+      "sd-reader.h": "a11d76ae718587c25c7e7f13ee412881e4298ac7a394449af9263a19ce7fcda8",
+      "board.dtsi": "c1992c98b23ebbfe60ca82a4005c5ea613e95228c8f6f10b0dd111e00a52d09e",
+      "ram-machine-watch.c": "20985fab4c07ef2cbbcc0324b72a63f9096acf57f6e9159924f63479ed1847c8",
+      "ram-exit-watch.c": "645f6ed277e53bfc5a712dec5fb9e92f9c7f228a1f2afa2a0658ec7e5f2b99fc",
+      "ram-pattern-capture.h": "8ceb6ec8dd2e7a8d90e2b7c0cbbcc80728a944c70551342fe296bcd95da520f0",
+      "ram-table-capture.h": "43fa4d117fb43ef9f1c8544a111790f256fc9161c35c364ecdb9b13fde55a3d5"
+    }
+  },
+  "qemu": "QEMU emulator version 10.0.13",
+  "el": 1,
+  "guest_resets": 4,
+  "boots": [
+    {
+      "fat": 16,
+      "first_lba": 0,
+      "shutdown": "guest-reset",
+      "MMIO": {
+        "reads": 11320661,
+        "writes": 600190,
+        "wdt": 1,
+        "plane": 1,
+        "pads": 31,
+        "clocks": 3
+      },
+      "RAILS": {
+        "transfers": 29,
+        "updates": 5,
+        "restored": 1,
+        "vmch_good": 1,
+        "vmc_good": 1,
+        "reg5": 192,
+        "reg9": 170,
+        "reg11": 192,
+        "reg12": 64,
+        "reg15": 42
+      },
+      "MSDC": {
+        "commands": 74983,
+        "narrow": 4,
+        "wide": 74965,
+        "done": 74969,
+        "beyond": 4,
+        "words": 9596032,
+        "width": 4,
+        "cfg": 139,
+        "last": 17,
+        "crc": 0
+      },
+      "gicd_typer2_read_as_zero": 1,
+      "volume": {
+        "distinct": 74689,
+        "required": {
+          "metadata": 5,
+          "LINUX.EFI": 73696,
+          "INITRD.GZ": 675
+        },
+        "observed": {
+          "metadata": 5,
+          "LINUX.EFI": 73696,
+          "INITRD.GZ": 675
+        },
+        "other": 313
+      }
+    },
+    {
+      "fat": 16,
+      "first_lba": 2048,
+      "shutdown": "guest-reset",
+      "MMIO": {
+        "reads": 11320661,
+        "writes": 600190,
+        "wdt": 1,
+        "plane": 1,
+        "pads": 31,
+        "clocks": 3
+      },
+      "RAILS": {
+        "transfers": 29,
+        "updates": 5,
+        "restored": 1,
+        "vmch_good": 1,
+        "vmc_good": 1,
+        "reg5": 192,
+        "reg9": 170,
+        "reg11": 192,
+        "reg12": 64,
+        "reg15": 42
+      },
+      "MSDC": {
+        "commands": 74983,
+        "narrow": 4,
+        "wide": 74965,
+        "done": 74969,
+        "beyond": 4,
+        "words": 9596032,
+        "width": 4,
+        "cfg": 139,
+        "last": 17,
+        "crc": 0
+      },
+      "gicd_typer2_read_as_zero": 1,
+      "volume": {
+        "distinct": 74695,
+        "required": {
+          "metadata": 6,
+          "LINUX.EFI": 73696,
+          "INITRD.GZ": 675
+        },
+        "observed": {
+          "metadata": 6,
+          "LINUX.EFI": 73696,
+          "INITRD.GZ": 675
+        },
+        "other": 318
+      }
+    },
+    {
+      "fat": 32,
+      "first_lba": 0,
+      "shutdown": "guest-reset",
+      "MMIO": {
+        "reads": 11349828,
+        "writes": 601734,
+        "wdt": 1,
+        "plane": 1,
+        "pads": 31,
+        "clocks": 3
+      },
+      "RAILS": {
+        "transfers": 29,
+        "updates": 5,
+        "restored": 1,
+        "vmch_good": 1,
+        "vmc_good": 1,
+        "reg5": 192,
+        "reg9": 170,
+        "reg11": 192,
+        "reg12": 64,
+        "reg15": 42
+      },
+      "MSDC": {
+        "commands": 75176,
+        "narrow": 4,
+        "wide": 75158,
+        "done": 75162,
+        "beyond": 4,
+        "words": 9620736,
+        "width": 4,
+        "cfg": 139,
+        "last": 17,
+        "crc": 0
+      },
+      "gicd_typer2_read_as_zero": 1,
+      "volume": {
+        "distinct": 75138,
+        "required": {
+          "metadata": 5,
+          "LINUX.EFI": 73696,
+          "INITRD.GZ": 675
+        },
+        "observed": {
+          "metadata": 5,
+          "LINUX.EFI": 73696,
+          "INITRD.GZ": 675
+        },
+        "other": 762
+      }
+    },
+    {
+      "fat": 32,
+      "first_lba": 2048,
+      "shutdown": "guest-reset",
+      "MMIO": {
+        "reads": 11349828,
+        "writes": 601734,
+        "wdt": 1,
+        "plane": 1,
+        "pads": 31,
+        "clocks": 3
+      },
+      "RAILS": {
+        "transfers": 29,
+        "updates": 5,
+        "restored": 1,
+        "vmch_good": 1,
+        "vmc_good": 1,
+        "reg5": 192,
+        "reg9": 170,
+        "reg11": 192,
+        "reg12": 64,
+        "reg15": 42
+      },
+      "MSDC": {
+        "commands": 75176,
+        "narrow": 4,
+        "wide": 75158,
+        "done": 75162,
+        "beyond": 4,
+        "words": 9620736,
+        "width": 4,
+        "cfg": 139,
+        "last": 17,
+        "crc": 0
+      },
+      "gicd_typer2_read_as_zero": 1,
+      "volume": {
+        "distinct": 75144,
+        "required": {
+          "metadata": 6,
+          "LINUX.EFI": 73696,
+          "INITRD.GZ": 675
+        },
+        "observed": {
+          "metadata": 6,
+          "LINUX.EFI": 73696,
+          "INITRD.GZ": 675
+        },
+        "other": 767
+      }
+    }
+  ],
+  "identical_screen": [
+    "LINUX AUDIT KIB N 97 X 00",
+    "EFI L 1486824 H 2734000",
+    "MEM 4024252 PRESENT 4360368",
+    "FIX 137420 S 409600 D 0",
+    "F 236 R 4 K 36864 M 8",
+    "RTC 1152 RTD 960 A 12 T 9",
+    "WB 4360368 C 65536 Z 65536",
+    "PRE 3791316 END 4166728",
+    "RES 64 ALLOC 37 GCD 173",
+    "AT 3145728 GAP 98304 E 8",
+    "BOOT 339588 R 336 I 3136",
+    "RESET IN 60 SECONDS"
+  ]
+}

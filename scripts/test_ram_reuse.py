@@ -100,7 +100,12 @@ class ReuseTests(unittest.TestCase):
                 c.profile(spans, managed, used, data)
 
     def test_aggregate(self):
-        result = json.loads(r.PFN_REF.with_name('ram-reuse-2026-12-24.json').read_text())
+        prior = json.loads(r.PFN_REF.with_name('ram-reuse-2026-12-24.json').read_text())
+        result = json.loads(r.PFN_REF.with_name('ram-reuse-2026-12-25.json').read_text())
+        # PFN choice and per-boot access counts can vary. Preserve the complete
+        # accepted map, reservations, managed totals, input and observer contracts.
+        self.assertEqual(result, prior | {'plugins': result['plugins'], 'boots': result['boots']})
+        self.assertEqual(result['plugins'].keys(), prior['plugins'].keys())
         accepted = json.loads(r.EXIT_REF.read_text())['handoff']
         common = result['common']
         self.assertEqual(common['accepted_map_sha256'], accepted['accepted_map_sha256'])

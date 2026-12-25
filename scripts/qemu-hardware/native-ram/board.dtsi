@@ -1,0 +1,96 @@
+/* SPDX-License-Identifier: BSD-2-Clause */
+/* Synthetic LK bindings expected by the native image. The machine runs one
+ * active Cortex-A55. The last two CPU names describe the phone profile only. */
+&{/soc} {
+    compatible = "simple-bus";
+    clock-controller@14000000 {
+        compatible = "mediatek,mt6779-mmsys", "syscon";
+        reg = <0 0x14000000 0 0x1000>;
+    };
+    disp_ovl0@14008000 {
+        compatible = "mediatek,mt6779-disp_ovl0";
+        reg = <0 0x14008000 0 0x1000>;
+    };
+    disp_ovl0_2l@14009000 {
+        compatible = "mediatek,mt6779-disp_ovl0_2l";
+        reg = <0 0x14009000 0 0x1000>;
+    };
+    disp_ovl1_2l@1400a000 {
+        compatible = "mediatek,mt6779-disp_ovl1_2l";
+        reg = <0 0x1400a000 0 0x1000>;
+    };
+    lab_gic: interrupt-controller@0c000000 {
+        compatible = "arm,gic-v3";
+        reg = <0 0x0c000000 0 0x40000>, <0 0x0c040000 0 0x200000>, <0 0x0c53a650 0 0x50>;
+        interrupt-controller;
+        #interrupt-cells = <3>;
+        #address-cells = <0>;
+        #redistributor-regions = <1>;
+        interrupt-parent = <&lab_gic>;
+        interrupts = <1 9 4>;
+    };
+};
+/ {
+    cpus {
+        #address-cells = <1>;
+        #size-cells = <0>;
+        cpu@0 {
+            device_type = "cpu";
+            compatible = "arm,cortex-a55";
+            reg = <0x0>;
+            enable-method = "psci";
+        };
+        cpu@100 {
+            device_type = "cpu";
+            compatible = "arm,cortex-a55";
+            reg = <0x100>;
+            enable-method = "psci";
+        };
+        cpu@200 {
+            device_type = "cpu";
+            compatible = "arm,cortex-a55";
+            reg = <0x200>;
+            enable-method = "psci";
+        };
+        cpu@300 {
+            device_type = "cpu";
+            compatible = "arm,cortex-a55";
+            reg = <0x300>;
+            enable-method = "psci";
+        };
+        cpu@400 {
+            device_type = "cpu";
+            compatible = "arm,cortex-a55";
+            reg = <0x400>;
+            enable-method = "psci";
+        };
+        cpu@500 {
+            device_type = "cpu";
+            compatible = "arm,cortex-a55";
+            reg = <0x500>;
+            enable-method = "psci";
+        };
+        cpu@600 {
+            device_type = "cpu";
+            compatible = "arm,cortex-a75";
+            reg = <0x600>;
+            enable-method = "psci";
+        };
+        cpu@700 {
+            device_type = "cpu";
+            compatible = "arm,cortex-a75";
+            reg = <0x700>;
+            enable-method = "psci";
+        };
+    };
+    timer {
+        compatible = "arm,armv8-timer";
+        interrupt-parent = <&lab_gic>;
+        interrupts = <1 13 0xff08>, <1 14 0xff08>, <1 11 0xff08>, <1 10 0xff08>;
+    };
+    pmu {
+        compatible = "arm,armv8-pmuv3";
+        interrupt-parent = <&lab_gic>;
+        interrupts = <1 7 8>;
+    };
+};

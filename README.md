@@ -14,7 +14,7 @@ WinPE y Windows 11 ARM64 quedan suspendidos hasta completar ambas fases.
 >
 > En QEMU, `X0` apuntó al árbol de dispositivos simulado de LK en `0x57300000` al entrar
 > en EDK2 y al que preparó el cargador EFI de Linux en `0x1bfd90000` al entrar
-> en el kernel. AUDIT v2 llegó a **4 024 252 KiB** en esta simulación.
+> en el kernel. AUDIT v2 llegó a **4 024 252 KiB** con el [mismo firmware que en el OPPO](docs/HARDWARE_VALIDATION.md#el-firmware-nativo-de-audit-en-qemu).
 
 **25 de diciembre · La respuesta del OPPO.** *Me aprendí de memoria tus doce líneas.* 💌 En la [prueba física de AUDIT v2](docs/HARDWARE_VALIDATION.md#audit-v2-en-el-cph2205), Linux conservó los **3,838 GiB útiles** de SLOT. Sus 101 descriptores explican los 139 544 KiB de diferencia entre la RAM presente y la de uso general de EFI. Fastboot confirmó la restauración del recovery y el OPPO volvió a ColorOS F.72.
 
@@ -315,8 +315,7 @@ cambios publicables no requieren commits vacíos. Véase [docs/PUBLISHING.md](do
 
 ## Licencias
 
-Los archivos originales de este proyecto usan BSD-2-Clause. La compilación de
-la biblioteca utiliza cabeceras EDK2 externas; las referencias inspeccionadas y
+El firmware y las herramientas originales usan BSD-2-Clause, salvo el [adaptador de QEMU](scripts/qemu-hardware/native-ram/oppo-ram.inc), que usa GPL-2.0-or-later. La biblioteca utiliza cabeceras EDK2 externas. Las referencias inspeccionadas y
 sus revisiones están en [evidence/dependencies.json](evidence/dependencies.json).
 Las fuentes descargadas, los binarios y los respaldos no están incluidos en Git.
 Las incorporaciones futuras deben conservar sus licencias y atribuciones originales.

@@ -753,6 +753,26 @@ PY
 
 El inspector exige las instrucciones de entrada nativas de SEC antes de admitir una imagen. El manifiesto de AUDIT es incompatible con el de SLOT. Estos controles distinguen perfiles, sin autenticar imágenes. Las órdenes anteriores terminan en la PC. Para revisar una captura física de un ensayo coordinado, transcribir exactamente las doce filas a un archivo de texto y ejecutar `python3 -B scripts/linux_ram_audit.py --screen < evidence/linux-audit-cph2205-2026-12-25.txt`. Una transcripción válida comprueba relaciones numéricas. Para acreditar el origen se necesita la observación de la placa. [Resultados y limitaciones](HARDWARE_VALIDATION.md#auditoría-de-slot-entre-dxe-y-linux)
 
+### El firmware nativo de AUDIT en QEMU
+
+El [constructor](../scripts/build_ram_machine.py) prepara una copia de trabajo de QEMU en una carpeta nueva. Requiere el [archivo fuente de Debian 10.0.13+ds](https://deb.debian.org/debian/pool/main/q/qemu/qemu_10.0.13+ds.orig.tar.xz) con SHA-256 `6a0888e806c2ffc0c5f0733e974f9aea55491950d3c47c98669c8b236dde59ae`. Comprueba el archivo y los tres originales que modifica. La compilación desactiva descargas y la instalación de firmware adicional. Se probó en Debian con Python 3.13.5, `venv`, Meson 1.7, Ninja, GCC, `pkg-config`, GLib y libfdt de desarrollo. Para la reproducción se usaron también el compilador cruzado ARM64, `dtc` 1.7.2 y mtools 4.0.48. Se necesitan más de 6 GiB y 128 MiB libres en `/dev/shm` durante la traza, además de RAM para el host y espacio para las fuentes.
+
+Partir de la carpeta `"$audit"` y la imagen nativa del [apartado anterior](#auditoría-de-slot-entre-dxe-y-linux). Definir `TOOLS` como carpeta local de herramientas en el volumen de trabajo y `EDK2_HEADERS` como la raíz de EDK2. El destino `"$TOOLS/ram-machine"` debe ser nuevo. Todos los pasos se ejecutan en la PC.
+
+```bash
+bash scripts/test_ram_fixture.sh
+python3 -B -m unittest discover -s scripts -p 'test_ram_*.py'
+lab="$TOOLS/ram-machine"
+python3 -B scripts/build_ram_machine.py "$TOOLS/qemu_10.0.13+ds.orig.tar.xz" "$lab" -j 6
+vm="$lab/build/qemu-system-aarch64"
+header="$lab/qemu-10.0.13/include/qemu/qemu-plugin.h"
+native=.build/native/sd-linux-audit-lab/OPPONATIVE.fd
+python3 -B scripts/run_ram_machine.py "$vm" "$native" "$audit" "$header" > "$lab/native.json"
+python3 -B scripts/run_ram_layouts.py "$vm" "$native" "$audit" "$header" > "$lab/layouts.json"
+```
+
+El [ejecutor](../scripts/run_ram_machine.py) verifica la imagen nativa, el kernel, el inicio mínimo y la cabecera de plugins. Comprueba la descripción de la máquina emitida por QEMU por separado del árbol sintético de LK. Monta el ensayo en un directorio temporal privado, sin tarjeta física. Lee el framebuffer por QMP, compara los dos arranques de Linux y espera seis reinicios de control. El [segundo ejecutor](../scripts/run_ram_layouts.py) trata el formato y el inicio del volumen como dos variables independientes. Ambos usan TCG de un hilo y discos virtuales desechables. Los contadores de instrucciones pueden cambiar con la planificación del invitado. [Resultados, comparación con el OPPO y límites](HARDWARE_VALIDATION.md#el-firmware-nativo-de-audit-en-qemu)
+
 ### Accesos de AUDIT en QEMU
 
 Después de construir la imagen virtual y la carpeta `"$audit"` del apartado anterior, se pueden observar las transacciones de datos de la CPU emulada. Se requieren QEMU 10.0.13 con plugins, GCC del host, `pkg-config`, los encabezados de GLib y la [cabecera original de QEMU 10.0.13](https://raw.githubusercontent.com/qemu/qemu/v10.0.13/include/qemu/qemu-plugin.h). El ejecutor comprueba su SHA-256 antes de compilar. No se incluye esa dependencia en el repositorio.

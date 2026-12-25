@@ -10,7 +10,7 @@ import ram_exit_efi as e
 from inspect_coloros_zones import load, EVIDENCE
 import run_ram_exit as run
 
-PUBLIC = EVIDENCE / 'ram-exit-2026-12-24.json'
+PUBLIC = EVIDENCE / 'ram-exit-2026-12-25.json'
 PAGE = 4096
 
 
@@ -95,6 +95,8 @@ class ExitTests(unittest.TestCase):
 
     def test_verified_record(self):
         doc = load(PUBLIC)
+        prior = load(EVIDENCE / 'ram-exit-2026-12-24.json')
+        self.assertEqual(doc, prior | {'source_sha256': doc['source_sha256']})
         reference = load(run.w.REF)
         self.assertEqual(doc['linux'], reference['linux'])
         self.assertEqual(doc['sha256'], reference['sha256'])

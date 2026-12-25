@@ -5,7 +5,7 @@ from inspect_coloros_zones import EVIDENCE, load
 import ram_table_checks as t
 import run_ram_tables as run
 
-PUBLIC = EVIDENCE / 'ram-tables-2026-12-24.json'
+PUBLIC = EVIDENCE / 'ram-tables-2026-12-25.json'
 ROOT = 0x46fee000
 L1, L2, L3 = ROOT - 4096, ROOT - 8192, ROOT - 12288
 HIGH = 1 << 32
@@ -104,6 +104,11 @@ class TranslationTests(unittest.TestCase):
 
     def test_public_snapshot_totals(self):
         report = load(PUBLIC)
+        prior = load(EVIDENCE / 'ram-tables-2026-12-24.json')
+        # Scheduling can change the total CPU store count, independently of page-table writes.
+        for before, now in zip(prior['boots'], report['boots'], strict=True):
+            before['cpu_stores'] = now['cpu_stores']
+        self.assertEqual(report, prior | {'source_sha256': report['source_sha256']})
         baseline = load(run.w.REF)
         self.assertEqual(report['sha256'], baseline['sha256'])
         self.assertEqual(report['source_sha256'], run.v.digest(run.SOURCE.read_bytes()))

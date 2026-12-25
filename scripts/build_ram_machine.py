@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: BSD-2-Clause
+"""Build a private, disposable QEMU with a synthetic CPH2205 RAM fixture."""
+import argparse
+import hashlib
+from pathlib import Path
+import shutil
+import subprocess
+import tarfile
+
+FILES = ('oppo-ram.inc', 'ram-devices.h', 'rails.h', 'sd-reader.h')
+TEMPLATE = Path(__file__).resolve().parent / 'qemu-hardware/native-ram'
+PIN = '6a0888e806c2ffc0c5f0733e974f9aea55491950d3c47c98669c8b236dde59ae'
+VIRT = '25ba8b095c0999cc1e2e9b89e9e75e990c8aa74da2a54c48914f30befdc0e67c'
+DEFAULT = '16c4a9e12081911634685f48eb23a65844c3398e55968ed6d4ec9bd1cb030461'
+OPTIONS = ['--target-list=aarch64-softmmu', '--without-default-features',
+           '--without-default-devices', '--disable-download', '--disable-docs',
+           '--disable-install-blobs', '--disable-tools', '--disable-guest-agent',
+           '--disable-debug-info', '--disable-werror', '--enable-tcg',
+           '--enable-plugins', '--enable-fdt=system']
+
+
+def sha(path):
+    with path.open('rb') as f:
+        return hashlib.file_digest(f, 'sha256').hexdigest()
+
+
+def verified(path, digest):
+    if path.is_symlink() or not path.is_file() or sha(path) != digest:
+        raise ValueError(f'Unexpected build input: {path.name}')
+
+
+def changes(text):
+    # One Aff1 group per CPU. The in-tree QEMU GICv3 and PSCI models
+    # generate the redistributor affinities and CPU power states themselves.
+    # Move unrelated platform and PCI windows away from board register space.
+    for key, replacement in (
+            ('{ 0x08000000, 0x00010000 }', '{ 0x0c000000, 0x00040000 }'),
+            ('{ 0x080A0000, 0x00F60000 }', '{ 0x0c040000, 0x00200000 }'),
+            ('{ 0x0c000000, 0x02000000 }', '{ 0x0b000000, 0x01000000 }'),
+            ('{ 0x10000000, 0x2eff0000 }', '{ 0x20000000, 0x1eff0000 }'),
+            ('clustersz = GICV3_TARGETLIST_BITS;', 'clustersz = 1;'),
+            ('static void machvirt_init(MachineState *machine)',
+             '#include "oppo-ram.inc"\n\nstatic void machvirt_init(MachineState *machine)'),
+            ('    create_gic(vms, sysmem);', '    create_gic(vms, sysmem);\n    oppo_ram_init(machine, sysmem);')):
+        if text.count(key) != 1:
+            raise ValueError('Unrecognized QEMU board version')
+        text = text.replace(key, replacement)
+    return text
+
+
+def skip_blobs(source):
+    # Debian's +ds tarball omits packaged firmware images. Meson still
+    # tries to extract them if bzip2 is installed even with install_blobs off.
+    rules = source / 'pc-bios/meson.build'
+    verified(rules, '45378c725d02525d02bb9cc2ca81ba235e6654c91cd66f02e015188106209de2')
+    rules.write_text('unpack_edk2_blobs = false\n' + rules.read_text())
+
+
+def stage(source, model=TEMPLATE):
+    board = source / 'hw/arm/virt.c'
+    devices = source / 'configs/devices/aarch64-softmmu/default.mak'
+    verified(board, VIRT)
+    verified(devices, DEFAULT)
+    skip_blobs(source)
+    board.write_text(changes(board.read_text()))
+    devices.write_text('CONFIG_ARM_VIRT=y\nCONFIG_GENERIC_LOADER=y\n')
+    for name in FILES:
+        src, dst = model / name, board.with_name(name)
+        if src.is_symlink() or not src.is_file() or dst.is_symlink() or dst.exists():
+            raise ValueError(f'Unexpected model path: {name}')
+        shutil.copyfile(src, dst)
+
+
+def build(archive, out, jobs):
+    if not 1 <= jobs <= 32:
+        raise ValueError('Use between 1 and 32 build jobs')
+    verified(archive, PIN)
+    # The digest is of the Debian source archive before any local modifications.
+    out.mkdir()
+    with tarfile.open(archive, 'r:xz') as tar:
+        tar.extractall(out, filter='data')
+    source = out / 'qemu-10.0.13'
+    target = out / 'build'
+    target.mkdir()
+    stage(source)
+    subprocess.run([source / 'configure', *OPTIONS], cwd=target, check=True)
+    subprocess.run(['ninja', '-j', str(jobs), 'qemu-system-aarch64'], cwd=target, check=True)
+    program = target / 'qemu-system-aarch64'
+    print(sha(program), program)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('archive', type=Path, help='Debian qemu_10.0.13+ds.orig.tar.xz')
+    parser.add_argument('out', type=Path, help='New build directory on the tool volume')
+    parser.add_argument('-j', type=int, default=6)
+    args = parser.parse_args()
+    build(args.archive.absolute(), args.out.absolute(), args.j)

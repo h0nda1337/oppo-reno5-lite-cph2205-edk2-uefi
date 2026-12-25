@@ -79,12 +79,12 @@ def loads(text, fields):
     return text.count('5')
 
 
-def consumption(t, rows):
+def consumption(t, rows, *, native=False):
     fields = []
     for _, n, _, _ in rows:
         fields.extend([(4, True), (4, False), (8, True), (8, n in (5, 6)), (16, True), (8, False)])
     physical = loads(t.line('usage map'), fields)
-    mat = loads(t.line('usage mat'), [(16, True)] + [(40, True), (8, False)] * 20)
+    mat = loads(t.line('usage mat'), [(16, True)] + [(40, True), (8, False)] * (21 if native else 20))
     system = loads(t.line('usage st'), [(12, True), (12, False), (8, True), (56, False),
                                         (8, True), (8, False), (16, True)])
     require(t.line('done') == '1 5 1 1 0' and next(t.rows, None) is None, 'Incomplete EFI handoff')
@@ -96,7 +96,12 @@ def consumption(t, rows):
 def read_handoff(text, uart, level, ref, header, *, archive_size=345594):
     require(level in (1, 2) and rv.check_trace(uart, 'slot') == ref['trace'], 'Unexpected pre-start checkpoints')
     _, stages = rv.decode(uart)
-    start = stages[5]
+    return handoff(text, stages[5], level, ref, header, archive_size=archive_size)
+
+
+def handoff(text, start, level, ref, header, *, archive_size=345594, native=False):
+    """Check the service calls against the last independent BDS checkpoint."""
+    require(level in ((1,) if native else (1, 2)), 'Unexpected execution level')
     t = Trace(text, archive_size)
     stub, el, ctl, handle, st = t.numbers('stub', 'xdxxx')
     require(el == level and ctl & 0x1005 == 0x1005, 'Unexpected EFI entry')
@@ -118,7 +123,7 @@ def read_handoff(text, uart, level, ref, header, *, archive_size=345594):
     e.within(start, 1, ret, 4)
     before = t.tables(1, ref['sha256']['INITRD.GZ'])
     accepted = t.block('map')
-    require(accepted == (block, raw[:40] + e.normalized(raw[40:])), 'Map changed before exit')
+    require(accepted == (block, raw[:40] + e.normalized(raw[40:], native=native)), 'Map changed before exit')
     require(t.numbers('result', 'xx') == (ret, 0), 'ExitBootServices failed')
     after = t.tables(2, ref['sha256']['INITRD.GZ'])
     require(accepted == t.block('map'), 'Map changed on return')
@@ -132,18 +137,23 @@ def read_handoff(text, uart, level, ref, header, *, archive_size=345594):
     snapshots = [entry, before, after, kernel]
     cfg = e.verify_tables(snapshots, start, st, (service, exit_pc))
     require(before['initrd'] == kernel['initrd'] and before['initrd'][0] == cfg[e.INITRD], 'Archive pointer drift')
-    summary, rows = e.reconcile(start, first[40:], raw[40:], block, cfg, fdt, before['initrd'][1:], ref['linux'])
+    summary, rows = e.reconcile(start, first[40:], raw[40:], block, cfg, fdt, before['initrd'][1:],
+                                ref['linux'], native=native)
     e.within(e.entries(first[40:]), 2, initial, first_capacity + 40)
     e.within(rows, 9, block, cap + 40)
-    copies = e.check_image(header, start, rows, stub, pc)
-    mat = e.check_mat(kernel['mat'][1], kernel['rs'][1], rows)
-    read = consumption(t, rows)
+    copies = e.check_image(header, start, rows, stub, pc, native=native)
+    mat = e.check_mat(kernel['mat'][1], kernel['rs'][1], rows, native=native)
+    read = consumption(t, rows, native=native)
     result = dict(el=level, sizing_bytes=required, capacities=[first_capacity, cap],
                   successful_map_bytes=[len(first)-40, len(raw)-40], last_key_matched=True, exit_status=0,
                   accepted_map_sha256=sha256(accepted[1][40:]).hexdigest(),
-                  stable_through_primary=True, identity_virtual_fields=7, matched_archive_bytes=before['initrd'][2],
+                  stable_through_primary=True, identity_virtual_fields=9 if native else 7,
+                  matched_archive_bytes=before['initrd'][2],
                   linux_fdt_bytes=len(data), mat=mat, after_primary=read, **copies, **summary)
-    return result, dict(rows=rows, map_address=block + 40, fdt=fdt, archive=before['initrd'][1:])
+    if native:
+        result.update(linux_pc=hex(pc), linux_fdt_x0=hex(dtb), stub_pc=hex(stub))
+    return result, dict(rows=rows, map_address=block + 40, fdt=fdt, archive=before['initrd'][1:],
+                        system=entry['st'], acpi=cfg[e.ACPI])
 
 
 def analyze(text, uart, level, ref, header):

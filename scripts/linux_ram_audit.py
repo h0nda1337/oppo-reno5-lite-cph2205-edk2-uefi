@@ -70,20 +70,25 @@ def accounting(lines):
 def cross_check(lines, uart):
     result = accounting(lines)
     trace = rv.check_trace(uart, 'slot')
+    _, checkpoints = rv.decode(uart)
+    verify_receipt(result, trace, checkpoints[5])
+    return result, trace
+
+
+def verify_receipt(result, trace, final_rows):
+    """Compare the on-screen receipt to a separately observed DXE map."""
     first, last = (trace['maps'][k] for k in ('pre_sweep', 'pre_start'))
     coverage = trace['coverage']
-    _, checkpoints = rv.decode(uart)
     expected = dict(resources=coverage['resource_hobs'], allocations=coverage['allocation_hobs'],
                     gcd=coverage['gcd_ranges'], queries=coverage['pages'] * 2,
                     before_kib=first['conventional_kib'], final_kib=last['conventional_kib'],
                     runtime_code_kib=last['runtime_code_kib'], runtime_data_kib=last['runtime_data_kib'],
-                    runtime_records=len(rv.select(checkpoints[5], 'E', ids=[5, 6])),
+                    runtime_records=len(rv.select(final_rows, 'E', ids=[5, 6])),
                     acpi_kib=last['acpi_kib'] + result['map_kib'],
                     efi_total_kib=last['general_kib'] - result['map_kib'])
     for key, value in expected.items():
         if result[key] != value:
-            raise ValueError(f'UART and AUDIT disagree on {key}: {value} vs {result[key]}')
-    return result, trace
+            raise ValueError(f'DXE and AUDIT disagree on {key}: {value} vs {result[key]}')
 
 
 def replay(media):

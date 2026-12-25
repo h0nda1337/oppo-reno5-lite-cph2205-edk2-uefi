@@ -1,0 +1,692 @@
+{
+  "scope": "TCG only, exact native AUDIT v2 FD with synthetic LK, GIC, PMIC and read-only SD.",
+  "limits": "No phone, physical timing, rails, DMA, storage or physical AUDIT measurements.",
+  "qemu": "QEMU emulator version 10.0.13",
+  "cpu": "cortex-a55,cntfrq=13000000",
+  "virtual_cpus": 8,
+  "linux_maxcpus": 1,
+  "ram_mib": 6144,
+  "sha256": {
+    "LINUX.EFI": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+    "INITRD.GZ": "714413839f378436e26fa929ce17d9c836b64c0cd6fc28f598b46b2993e53cf7",
+    "qemu_source": "6a0888e806c2ffc0c5f0733e974f9aea55491950d3c47c98669c8b236dde59ae",
+    "native_fd": "3f92476a986b54d7e608ad106da15bffbde80e1d8993f9d8dfc422046167010d",
+    "synthetic_fdt": "e53f9c68a5890b34c1c502f6ce57ff010fe3a1bb1c7364390d12e33b290e933e",
+    "entry_el1": "356a463d4e18ad52c521b8c9ca353542c5d137b486e860155ac50e537c4699c1",
+    "plugin_header": "ceca12f3ba448340b38223617b1c66d7b92e0e0d78687d1e108c42287542836e",
+    "fixture": {
+      "oppo-ram.inc": "fdf2ddb3add1f50d2640ee2398eba128ee321fc43e3126942a70498fe7db1dde",
+      "ram-devices.h": "c2d2477d59a524b99f27a7ffa36a37978e898ae80de0fe67fcbb9bab70e170bb",
+      "rails.h": "e83becaa6cfba8b09cbad9b10e4d00a456ef1fe39a9a08a228288ac871567e76",
+      "sd-reader.h": "a11d76ae718587c25c7e7f13ee412881e4298ac7a394449af9263a19ce7fcda8",
+      "board.dtsi": "c1992c98b23ebbfe60ca82a4005c5ea613e95228c8f6f10b0dd111e00a52d09e",
+      "ram-machine-watch.c": "20985fab4c07ef2cbbcc0324b72a63f9096acf57f6e9159924f63479ed1847c8",
+      "ram-exit-watch.c": "645f6ed277e53bfc5a712dec5fb9e92f9c7f228a1f2afa2a0658ec7e5f2b99fc",
+      "ram-pattern-capture.h": "8ceb6ec8dd2e7a8d90e2b7c0cbbcc80728a944c70551342fe296bcd95da520f0",
+      "ram-table-capture.h": "43fa4d117fb43ef9f1c8544a111790f256fc9161c35c364ecdb9b13fde55a3d5"
+    }
+  },
+  "linux_boots": 2,
+  "matched_without_observer": true,
+  "accepted": {
+    "case": "ok",
+    "el": 1,
+    "shutdown": "guest-reset",
+    "media": {
+      "MMIO": {
+        "reads": 11320661,
+        "writes": 600190,
+        "wdt": 1,
+        "plane": 1,
+        "pads": 31,
+        "clocks": 3
+      },
+      "RAILS": {
+        "transfers": 29,
+        "updates": 5,
+        "restored": 1,
+        "vmch_good": 1,
+        "vmc_good": 1,
+        "reg5": 192,
+        "reg9": 170,
+        "reg11": 192,
+        "reg12": 64,
+        "reg15": 42
+      },
+      "MSDC": {
+        "commands": 74983,
+        "narrow": 4,
+        "wide": 74965,
+        "done": 74969,
+        "beyond": 4,
+        "words": 9596032,
+        "width": 4,
+        "cfg": 139,
+        "last": 17,
+        "crc": 0
+      },
+      "gicd_typer2_read_as_zero": 1,
+      "volume": {
+        "distinct": 74689,
+        "required": {
+          "metadata": 5,
+          "LINUX.EFI": 73696,
+          "INITRD.GZ": 675
+        },
+        "observed": {
+          "metadata": 5,
+          "LINUX.EFI": 73696,
+          "INITRD.GZ": 675
+        },
+        "other": 313
+      }
+    },
+    "screen": [
+      "LINUX AUDIT KIB N 97 X 00",
+      "EFI L 1486824 H 2734000",
+      "MEM 4024252 PRESENT 4360368",
+      "FIX 137420 S 409600 D 0",
+      "F 236 R 4 K 36864 M 8",
+      "RTC 1152 RTD 960 A 12 T 9",
+      "WB 4360368 C 65536 Z 65536",
+      "PRE 3791316 END 4166728",
+      "RES 64 ALLOC 37 GCD 173",
+      "AT 3145728 GAP 98304 E 8",
+      "BOOT 339588 R 336 I 3136",
+      "RESET IN 60 SECONDS"
+    ],
+    "linux": {
+      "descriptors": 97,
+      "efi_low_kib": 1486824,
+      "efi_high_kib": 2734000,
+      "memtotal_kib": 4024252,
+      "present_kib": 4360368,
+      "fixed_wb_kib": 137420,
+      "ssmr_reserved_kib": 409600,
+      "dtb_boot_kib": 236,
+      "ramdisk_boot_kib": 4,
+      "slot_kib": 36864,
+      "map_kib": 8,
+      "runtime_code_kib": 1152,
+      "runtime_data_kib": 960,
+      "acpi_kib": 12,
+      "runtime_records": 9,
+      "wb_kib": 4360368,
+      "cma_kib": 65536,
+      "swiotlb_kib": 65536,
+      "before_kib": 3791316,
+      "final_kib": 4166728,
+      "resources": 64,
+      "allocations": 37,
+      "gcd": 173,
+      "queries": 3145728,
+      "high_gap_kib": 98304,
+      "edge_acpi_kib": 8,
+      "boot_reserved_kib": 339588,
+      "initrd_freed_kib": 336,
+      "init_freed_kib": 3136,
+      "efi_total_kib": 4220824,
+      "efi_minus_memtotal_kib": 196572,
+      "residual_kib": 0
+    },
+    "observer": {
+      "entry_el": 1,
+      "code_sha256": "597a65f9e504a6a5591d63d5627d72bb0ebcfac08c3326e14aac6f004ce908e2",
+      "matched_fd_and_dtb": true,
+      "trace": {
+        "sweep_low_kib": 616488,
+        "sweep_high_kib": 114412,
+        "maps": {
+          "pre_sweep": {
+            "descriptors": 94,
+            "conventional_kib": 3791316,
+            "general_kib": 4220836,
+            "loader_data_kib": 413460,
+            "runtime_code_kib": 1152,
+            "runtime_data_kib": 960,
+            "acpi_kib": 0
+          },
+          "post_sweep": {
+            "descriptors": 94,
+            "conventional_kib": 3791316,
+            "general_kib": 4220836,
+            "loader_data_kib": 413460,
+            "runtime_code_kib": 1152,
+            "runtime_data_kib": 960,
+            "acpi_kib": 0
+          },
+          "post_acpi": {
+            "descriptors": 95,
+            "conventional_kib": 3791312,
+            "general_kib": 4220832,
+            "loader_data_kib": 413460,
+            "runtime_code_kib": 1152,
+            "runtime_data_kib": 960,
+            "acpi_kib": 4
+          },
+          "pre_load": {
+            "descriptors": 94,
+            "conventional_kib": 3791220,
+            "general_kib": 4220832,
+            "loader_data_kib": 413460,
+            "runtime_code_kib": 1152,
+            "runtime_data_kib": 960,
+            "acpi_kib": 4
+          },
+          "pre_start": {
+            "descriptors": 93,
+            "conventional_kib": 4166728,
+            "general_kib": 4220832,
+            "loader_data_kib": 0,
+            "runtime_code_kib": 1152,
+            "runtime_data_kib": 960,
+            "acpi_kib": 4
+          }
+        },
+        "coverage": {
+          "module_alias_kib": 156,
+          "pinned_kib": 413460,
+          "excluded_kib": 1521488,
+          "system_kib": 4222948,
+          "wb_translation_kib": 4223464,
+          "framebuffer_kib": 35712,
+          "translation_fault_kib": 2032280,
+          "fixed_kib": 137420,
+          "ssmr_kib": 409600,
+          "fixed_logs_kib": 516,
+          "pages": 1572864,
+          "resource_hobs": 64,
+          "allocation_hobs": 37,
+          "gcd_ranges": 173,
+          "translation_runs": 87
+        },
+        "acpi": {
+          "rsdp": "0x19fc03000",
+          "bytes": 1528,
+          "cpus": 8,
+          "psci": "smc",
+          "gic_version": 3,
+          "sha256": "4b9f8a66371d601839693b04177b41ba4aa661b05a24ef591f853c73489ff0b7"
+        }
+      },
+      "mmu": {
+        "snapshots": 10,
+        "cpu_stores": 266224627,
+        "cpu_table_stores": 0,
+        "normalized_leaves_sha256": "a753aee8688a0203217fb45e6c293bc8f38beabc0313ee48a126a8a3e33ab1cc",
+        "table_sha256": "64a1163161cc875bc115c729a235dbb4d002aa3542f9e5ce0708b64c4d23c62e",
+        "root": "0x46fee000",
+        "va_bits": 40,
+        "tables_by_level": [
+          1,
+          1,
+          5,
+          21
+        ],
+        "leaves_by_level": [
+          0,
+          2,
+          1045,
+          6064
+        ],
+        "wb_kib": 4223464,
+        "framebuffer_kib": 35712,
+        "mmio_kib": 2392,
+        "unmapped_kib": 2032280,
+        "low_table_pages": 25,
+        "high_table_pages": 3,
+        "wb_readonly_kib": 724,
+        "wb_xn_kib": 976
+      },
+      "traffic": {
+        "total_pages": 1572864,
+        "sweep_pages": 182725,
+        "paired_words": 93555200,
+        "final_pin_words": 52922880,
+        "tails_kib": 317440,
+        "pins_kib": 413460,
+        "reads_kib": 772820,
+        "writes_kib": 824672,
+        "display_writes_kib": 10200,
+        "absent_kib": 2032280,
+        "absent_accesses": 0,
+        "log_accesses": 0,
+        "ramdisk_accesses": 0,
+        "dxe_fdt_reads_kib": 12
+      },
+      "exit_boot_services": {
+        "el": 1,
+        "sizing_bytes": [
+          4704,
+          4800
+        ],
+        "capacities": [
+          6240,
+          6336
+        ],
+        "successful_map_bytes": [
+          4512,
+          4656
+        ],
+        "last_key_matched": true,
+        "exit_status": 0,
+        "accepted_map_sha256": "1de6449786dc637b60b073fee59d55d8cc9e82e6b8715c350c891a908108606a",
+        "stable_through_primary": true,
+        "identity_virtual_fields": 9,
+        "matched_archive_bytes": 345594,
+        "linux_fdt_bytes": 685,
+        "mat": {
+          "entries": 21,
+          "services": 14,
+          "code_kib": 256,
+          "data_xp_kib": 1600,
+          "readonly_xp_kib": 256
+        },
+        "after_primary": {
+          "descriptor_bytes_read": 2800,
+          "mat_bytes_read": 856,
+          "system_table_bytes_read": 44,
+          "descriptors_read": 97,
+          "runtime_virtual_fields_read": 9,
+          "writes_to_observed_objects": 0
+        },
+        "pe_allocation_kib": 37952,
+        "kernel_copy_kib": 0,
+        "kernel_base": "0x19ae00000",
+        "conventional_kib": [
+          4166728,
+          4166716,
+          4164284
+        ],
+        "descriptors": [
+          93,
+          94,
+          97
+        ],
+        "data_gain_kib": 2436,
+        "boot_data_gain_kib": 0,
+        "map_gain_kib": 8,
+        "final_by_type_kib": {
+          "0": 547020,
+          "1": 37952,
+          "2": 2436,
+          "3": 8996,
+          "4": 7156,
+          "5": 1152,
+          "6": 960,
+          "7": 4164284,
+          "9": 12
+        },
+        "physical_map_sha256": "e24b79384b9709f59f0a4c25c01f816b932eccfb9913dc06e29010506e8fface",
+        "linux_pc": "0x19cb240f0",
+        "linux_fdt_x0": "0x1bfd90000",
+        "stub_pc": "0x19cbb7610",
+        "firmware_pc": "0x40080000",
+        "lk_fdt_x0": "0x57300000"
+      }
+    }
+  },
+  "rejected": [
+    {
+      "case": "el2",
+      "el": 2,
+      "shutdown": "guest-reset",
+      "media": {
+        "MMIO": {
+          "reads": 4077,
+          "writes": 638,
+          "wdt": 1,
+          "plane": 1,
+          "pads": 31,
+          "clocks": 3
+        },
+        "RAILS": {
+          "transfers": 29,
+          "updates": 5,
+          "restored": 1,
+          "vmch_good": 1,
+          "vmc_good": 1,
+          "reg5": 192,
+          "reg9": 170,
+          "reg11": 192,
+          "reg12": 64,
+          "reg15": 42
+        },
+        "MSDC": {
+          "commands": 39,
+          "narrow": 4,
+          "wide": 21,
+          "done": 25,
+          "beyond": 4,
+          "words": 3200,
+          "width": 4,
+          "cfg": 139,
+          "last": 17,
+          "crc": 0
+        },
+        "gicd_typer2_read_as_zero": 0,
+        "volume": {
+          "distinct": 6,
+          "required": {
+            "metadata": 5,
+            "LINUX.EFI": 73696,
+            "INITRD.GZ": 675
+          },
+          "observed": {
+            "metadata": 1,
+            "LINUX.EFI": 0,
+            "INITRD.GZ": 0
+          },
+          "other": 5
+        }
+      },
+      "stopped": [
+        "OS CPU EL=8 SRE=F PSCI=10001 CPU_ON64=0 AFF64=0 BOOT_ON=1",
+        "OS ACPI PROFILE AND CPU GATE=UNSUPPORTED",
+        "BDS SD PLATFORM GATE=UNSUPPORTED"
+      ]
+    },
+    {
+      "case": "pinmux",
+      "el": 1,
+      "shutdown": "guest-reset",
+      "media": {
+        "MMIO": {
+          "reads": 29,
+          "writes": 2,
+          "wdt": 1,
+          "plane": 1,
+          "pads": 0,
+          "clocks": 0
+        },
+        "RAILS": {
+          "transfers": 0,
+          "updates": 0,
+          "restored": 1,
+          "vmch_good": 0,
+          "vmc_good": 0,
+          "reg5": 128,
+          "reg9": 128,
+          "reg11": 128,
+          "reg12": 0,
+          "reg15": 37
+        },
+        "MSDC": {
+          "commands": 0,
+          "narrow": 0,
+          "wide": 0,
+          "done": 0,
+          "beyond": 0,
+          "words": 0,
+          "width": 0,
+          "cfg": 0,
+          "last": 0,
+          "crc": 0
+        },
+        "gicd_typer2_read_as_zero": 0,
+        "volume": {
+          "distinct": 0,
+          "required": {
+            "metadata": 5,
+            "LINUX.EFI": 73696,
+            "INITRD.GZ": 675
+          },
+          "observed": {
+            "metadata": 0,
+            "LINUX.EFI": 0,
+            "INITRD.GZ": 0
+          },
+          "other": 0
+        }
+      },
+      "stopped": [
+        "SD PROFILE=SUCCESS BOARD=NOT READY INIT=NOT STARTED PUBLISH=NOT STARTED",
+        "SD POWER PROFILE=UNSUPPORTED QUERY=NOT STARTED RESTORE=NOT STARTED VALID=00"
+      ]
+    },
+    {
+      "case": "ldo-crc",
+      "el": 1,
+      "shutdown": "guest-reset",
+      "media": {
+        "MMIO": {
+          "reads": 83,
+          "writes": 55,
+          "wdt": 1,
+          "plane": 1,
+          "pads": 31,
+          "clocks": 3
+        },
+        "RAILS": {
+          "transfers": 2,
+          "updates": 0,
+          "restored": 1,
+          "vmch_good": 0,
+          "vmc_good": 0,
+          "reg5": 128,
+          "reg9": 128,
+          "reg11": 128,
+          "reg12": 0,
+          "reg15": 37
+        },
+        "MSDC": {
+          "commands": 0,
+          "narrow": 0,
+          "wide": 0,
+          "done": 0,
+          "beyond": 0,
+          "words": 0,
+          "width": 0,
+          "cfg": 0,
+          "last": 0,
+          "crc": 0
+        },
+        "gicd_typer2_read_as_zero": 0,
+        "volume": {
+          "distinct": 0,
+          "required": {
+            "metadata": 5,
+            "LINUX.EFI": 73696,
+            "INITRD.GZ": 675
+          },
+          "observed": {
+            "metadata": 0,
+            "LINUX.EFI": 0,
+            "INITRD.GZ": 0
+          },
+          "other": 0
+        }
+      },
+      "stopped": [
+        "SD PROFILE=SUCCESS BOARD=DEVICE ERROR INIT=NOT STARTED PUBLISH=NOT STARTED",
+        "SD POWER PROFILE=SUCCESS QUERY=CRC ERROR RESTORE=SUCCESS VALID=01"
+      ]
+    },
+    {
+      "case": "no-card-power",
+      "el": 1,
+      "shutdown": "guest-reset",
+      "media": {
+        "MMIO": {
+          "reads": 628,
+          "writes": 1636,
+          "wdt": 1,
+          "plane": 1,
+          "pads": 31,
+          "clocks": 3
+        },
+        "RAILS": {
+          "transfers": 143,
+          "updates": 10,
+          "restored": 1,
+          "vmch_good": 0,
+          "vmc_good": 0,
+          "reg5": 128,
+          "reg9": 128,
+          "reg11": 128,
+          "reg12": 0,
+          "reg15": 37
+        },
+        "MSDC": {
+          "commands": 0,
+          "narrow": 0,
+          "wide": 0,
+          "done": 0,
+          "beyond": 0,
+          "words": 0,
+          "width": 0,
+          "cfg": 0,
+          "last": 0,
+          "crc": 0
+        },
+        "gicd_typer2_read_as_zero": 0,
+        "volume": {
+          "distinct": 0,
+          "required": {
+            "metadata": 5,
+            "LINUX.EFI": 73696,
+            "INITRD.GZ": 675
+          },
+          "observed": {
+            "metadata": 0,
+            "LINUX.EFI": 0,
+            "INITRD.GZ": 0
+          },
+          "other": 0
+        }
+      },
+      "stopped": [
+        "SD PROFILE=SUCCESS BOARD=DEVICE ERROR INIT=NOT STARTED PUBLISH=NOT STARTED",
+        "SD POWER APPLY=TIME OUT ROLLBACK=SUCCESS FAILURE REG=05"
+      ]
+    },
+    {
+      "case": "one-bit",
+      "el": 1,
+      "shutdown": "guest-reset",
+      "media": {
+        "MMIO": {
+          "reads": 851,
+          "writes": 460,
+          "wdt": 1,
+          "plane": 1,
+          "pads": 31,
+          "clocks": 3
+        },
+        "RAILS": {
+          "transfers": 29,
+          "updates": 5,
+          "restored": 1,
+          "vmch_good": 1,
+          "vmc_good": 1,
+          "reg5": 192,
+          "reg9": 170,
+          "reg11": 192,
+          "reg12": 64,
+          "reg15": 42
+        },
+        "MSDC": {
+          "commands": 16,
+          "narrow": 4,
+          "wide": 0,
+          "done": 4,
+          "beyond": 2,
+          "words": 512,
+          "width": 1,
+          "cfg": 395,
+          "last": 51,
+          "crc": 0
+        },
+        "gicd_typer2_read_as_zero": 0,
+        "volume": {
+          "distinct": 2,
+          "required": {
+            "metadata": 5,
+            "LINUX.EFI": 73696,
+            "INITRD.GZ": 675
+          },
+          "observed": {
+            "metadata": 1,
+            "LINUX.EFI": 0,
+            "INITRD.GZ": 0
+          },
+          "other": 1
+        }
+      },
+      "stopped": [
+        "SD PROFILE=SUCCESS BOARD=SUCCESS INIT=UNSUPPORTED PUBLISH=NOT STARTED",
+        "SD FAST=UNSUPPORTED WIDTH=1 CLOCK=6500000 MAX=25000000 SAMPLES=0"
+      ]
+    },
+    {
+      "case": "data-crc",
+      "el": 1,
+      "shutdown": "guest-reset",
+      "media": {
+        "MMIO": {
+          "reads": 1011,
+          "writes": 478,
+          "wdt": 1,
+          "plane": 1,
+          "pads": 31,
+          "clocks": 3
+        },
+        "RAILS": {
+          "transfers": 29,
+          "updates": 5,
+          "restored": 1,
+          "vmch_good": 1,
+          "vmc_good": 1,
+          "reg5": 192,
+          "reg9": 170,
+          "reg11": 192,
+          "reg12": 64,
+          "reg15": 42
+        },
+        "MSDC": {
+          "commands": 19,
+          "narrow": 4,
+          "wide": 1,
+          "done": 5,
+          "beyond": 2,
+          "words": 640,
+          "width": 4,
+          "cfg": 139,
+          "last": 17,
+          "crc": 1
+        },
+        "gicd_typer2_read_as_zero": 0,
+        "volume": {
+          "distinct": 2,
+          "required": {
+            "metadata": 5,
+            "LINUX.EFI": 73696,
+            "INITRD.GZ": 675
+          },
+          "observed": {
+            "metadata": 1,
+            "LINUX.EFI": 0,
+            "INITRD.GZ": 0
+          },
+          "other": 1
+        }
+      },
+      "stopped": [
+        "SD PROFILE=SUCCESS BOARD=SUCCESS INIT=CRC ERROR PUBLISH=NOT STARTED",
+        "SD FAST=CRC ERROR WIDTH=4 CLOCK=13000000 MAX=25000000 SAMPLES=0"
+      ]
+    }
+  ],
+  "guest_resets": 8,
+  "comparison": {
+    "vs_physical_slot_memtotal_kib": 0,
+    "vs_previous_virtual_audit": {
+      "allocations": 3,
+      "before_kib": -4736,
+      "descriptors": -1,
+      "final_kib": 65460,
+      "gcd": 4,
+      "runtime_records": 2
+    }
+  }
+}

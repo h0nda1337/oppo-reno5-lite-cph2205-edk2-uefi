@@ -125,7 +125,7 @@ def verify_spaces(rows, shape):
     return r
 
 
-def check_efi(rows, stage, shape, first):
+def check_efi(rows, stage, shape, first, *, virtual_disk=True):
     """Use half-open physical intervals, independently of descriptor splits."""
     same(select(rows, 'E'), shape.covered, 'EFI')
     same(select(rows, 'E', ids=[0], flags=0), SSMR, 'EFI SSMR')
@@ -134,7 +134,7 @@ def check_efi(rows, stage, shape, first):
     require(all(attr == (RUN | 9 if n in (5, 6) else 9)
                 for k, n, _, attr in rows if k == 'E' and n), 'Wrong EFI attributes')
     data = select(rows, 'E', ids=[2])
-    wanted = (shape.pins if stage < 5 else []) + ([DISK] if stage >= 4 else [])
+    wanted = (shape.pins if stage < 5 else []) + ([DISK] if virtual_disk and stage >= 4 else [])
     same(data, wanted, 'pinned loader data and virtual disk')
     require((stage == 5) == bool(select(rows, 'E', ids=[1])), 'Linux image timing')
     for n, name in ((3, 'FD'), (4, 'FDT and ramdisk')):

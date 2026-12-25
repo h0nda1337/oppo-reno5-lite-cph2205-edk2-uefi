@@ -104,9 +104,10 @@ def entries(data):
     return rows
 
 
-def check_mat(data, runtime, rows):
-    require(len(data) >= 16 and struct.unpack_from('<4I', data) == (2, 20, DESC.size, 0)
-            and len(data) == 16 + 20 * DESC.size, 'Unexpected EFI MAT layout')
+def check_mat(data, runtime, rows, *, native=False):
+    count = 21 if native else 20
+    require(len(data) >= 16 and struct.unpack_from('<4I', data) == (2, count, DESC.size, 0)
+            and len(data) == 16 + count * DESC.size, 'Unexpected EFI MAT layout')
     mat = entries(data[16:])
     require(all(t in (5, 6) and flags in (rv.RUN | RO, rv.RUN | XP, rv.RUN | RO | XP) and
                 (t == 5 or flags == rv.RUN | XP) and (start | end) % 65536 == 0
@@ -147,8 +148,8 @@ def changes(a, b):
     return totals
 
 
-def normalized(data):
-    """Only Linux's seven runtime VirtualStart fields may change before exit."""
+def normalized(data, *, native=False):
+    """Only runtime VirtualStart fields may change before exit."""
     expected = bytearray(data)
     count = 0
     for i, (_, kind, (base, _), attr) in enumerate(entries(data)):
@@ -156,11 +157,11 @@ def normalized(data):
             require(kind in (5, 6), 'Unexpected runtime descriptor')
             struct.pack_into('<Q', expected, i * DESC.size + 16, base)
             count += 1
-    require(count == 7, 'Runtime count changed')
+    require(count == (9 if native else 7), 'Runtime count changed')
     return bytes(expected)
 
 
-def check_image(header, start, rows, stub, primary):
+def check_image(header, start, rows, stub, primary, *, native=False):
     pe = struct.unpack_from('<I', header, 60)[0]
     require(pe == 64 and header[pe:pe+6] == b'PE\0\0\x64\xaa' and header[56:60] == b'ARM\x64', 'Bad guest header')
     entry, align, image = [struct.unpack_from('<I', header, pe + off)[0] for off in (40, 56, 80)]
@@ -173,11 +174,17 @@ def check_image(header, start, rows, stub, primary):
     require(z - a == size + align and base + size <= z and base + entry == stub, 'EFI entry mismatch')
     copies = subtract(select(rows, 'E', ids=[1]), original)
     branch = struct.unpack_from('<I', header, 4)[0]
-    require(len(copies) == 1 and copies[0][1] - copies[0][0] == size and branch >> 25 == 10 and
-            copies[0][0] + 4 + 4 * (branch & 0x3ffffff) == primary < copies[0][1],
-            'Linux relocation or Image entry mismatch')
+    if native:
+        # The native BDS places the PE image on a 2 MiB boundary.
+        require(not copies and base % (2 << 20) == 0, 'Unexpected native image relocation')
+        target = base
+    else:
+        require(len(copies) == 1 and copies[0][1] - copies[0][0] == size, 'Unexpected Linux relocation')
+        target = copies[0][0]
+    require(branch >> 25 == 10 and target + 4 + 4 * (branch & 0x3ffffff) == primary < target + size,
+            'Linux Image entry mismatch')
     same(select(rows, 'E', ids=[1]), original + copies, 'Linux images')
-    return dict(pe_allocation_kib=KIB(original), kernel_copy_kib=KIB(copies), kernel_base=hex(copies[0][0]))
+    return dict(pe_allocation_kib=KIB(original), kernel_copy_kib=KIB(copies), kernel_base=hex(target))
 
 
 def chosen(fdt, st, address, length):
@@ -190,20 +197,25 @@ def chosen(fdt, st, address, length):
                 'EFI handoff differs from /chosen')
 
 
-def reconcile(start, first, final, block, cfg, fdt, initrd, linux):
+def reconcile(start, first, final, block, cfg, fdt, initrd, linux, *, native=False):
     rows = physical(final, start)
     interim = physical(first, start)
-    require(changes(start, interim) == {(7, 2): 12} and
-            changes(interim, rows) == {(7, 1): 37888, (7, 2): 2432, (7, 4): 4, (2, 4): 8, (7, 9): 8} and
-            changes(start, rows) == {(7, 1): 37888, (7, 2): 2436, (7, 4): 12, (7, 9): 8},
-            'Unexpected memory transitions')
+    if native:
+        # Two pages from the first loader buffer become the accepted map.
+        second = {(7, 2): 2432, (2, 9): 8}
+        net = {(7, 2): 2436, (7, 9): 8}
+    else:
+        second = {(7, 1): 37888, (7, 2): 2432, (7, 4): 4, (2, 4): 8, (7, 9): 8}
+        net = {(7, 1): 37888, (7, 2): 2436, (7, 4): 12, (7, 9): 8}
+    require(changes(start, interim) == {(7, 2): 12} and changes(interim, rows) == second and
+            changes(start, rows) == net, 'Unexpected memory transitions')
     require(cfg[BOOTMAP] == block and block % PAGE == 24, 'Bad Linux map configuration record')
     within(rows, 2, cfg[INITRD], 16)
     within(rows, 2, cfg[MEMRESERVE], 16)
     rd, size = initrd
     require(rd == fdt + (2 << 20) and rd % 65536 == fdt % 65536 == 0, 'Boot payload alignment')
     data = [(fdt, rd + ((size + 65535) & -65536)), (cfg[INITRD] & -PAGE, (cfg[INITRD] & -PAGE) + PAGE)]
-    same(select(rows, 'E', ids=[2]), data + [rv.DISK], 'loader data')
+    same(select(rows, 'E', ids=[2]), data if native else data + [rv.DISK], 'loader data')
     acpi = select(start, 'E', ids=[9])
     same(acpi, [(cfg[ACPI], cfg[ACPI] + PAGE)], 'ACPI configuration')
     span = [(block & -PAGE, (block + META.size + len(final) + PAGE - 1) & -PAGE)]
@@ -217,6 +229,6 @@ def reconcile(start, first, final, block, cfg, fdt, initrd, linux):
         require(linux[name] == value, f'Linux and handoff disagree on {name}')
     return dict(conventional_kib=[KIB(select(m, 'E', ids=[7])) for m in (start, interim, rows)],
                 descriptors=[len(select(m, 'E')) for m in (start, interim, rows)],
-                data_gain_kib=KIB(data), boot_data_gain_kib=12, map_gain_kib=KIB(span),
+                data_gain_kib=KIB(data), boot_data_gain_kib=net.get((7, 4), 0), map_gain_kib=KIB(span),
                 final_by_type_kib={str(i): KIB(select(rows, 'E', ids=[i])) for i in (0, 1, 2, 3, 4, 5, 6, 7, 9)},
                 physical_map_sha256=sha256(final).hexdigest()), rows

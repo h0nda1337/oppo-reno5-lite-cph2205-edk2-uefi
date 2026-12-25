@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: BSD-2-Clause
 """Synthetic, offline counterexamples to the QEMU observer acceptance rules."""
 from pathlib import Path
+import json
 import shutil
 import tempfile
 import unittest
@@ -34,6 +35,13 @@ def summary(accepted=True, extra=()):
 
 
 class Watch(unittest.TestCase):
+    def test_rebuilt_pattern_observer(self):
+        now = json.loads(run.REF.with_name('ram-watch-v2-2026-12-25.json').read_text())
+        prior = json.loads(run.REF.with_name('ram-watch-v2-2026-12-24.json').read_text())
+        source = run.v.digest(run.SOURCE.read_bytes())
+        self.assertEqual(now, prior | {'observer_source_sha256': source})
+        self.assertEqual(now['guest_resets'], 129)
+
     def test_pair_and_late_check(self):
         result = watch.check(summary(), True)
         self.assertEqual(result['sweep_pages'], 182725)

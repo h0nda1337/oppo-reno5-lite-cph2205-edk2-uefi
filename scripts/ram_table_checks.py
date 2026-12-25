@@ -127,7 +127,7 @@ def ranges(leaves, attribute=None, writable=None, xn=None):
                                and (writable is None or writable == rw) and (xn is None or xn == nx)])
 
 
-def reconcile(regs, frames, leaves, rows, post_sweep, shape):
+def reconcile(regs, frames, leaves, rows, post_sweep, shape, *, mmio=MMIO, virtual_disk=True):
     """Compare the full VA tree to EFI, the planned intervals and the separate AT observation."""
     wb = ranges(leaves, WB)
     nc = ranges(leaves, NC)
@@ -135,7 +135,7 @@ def reconcile(regs, frames, leaves, rows, post_sweep, shape):
     absent = rv.lk.subtract(rv.DRAM, wb + nc)
     result = dict(wb_kib=rv.same(wb, shape.system + rv.LOGS, 'WB leaves'),
                   framebuffer_kib=rv.same(nc, rv.FRAMEBUFFER, 'NC leaves'),
-                  mmio_kib=rv.same(devices, MMIO, 'device leaves'),
+                  mmio_kib=rv.same(devices, mmio, 'device leaves'),
                   unmapped_kib=rv.same(absent, shape.absent, 'unmapped DRAM'))
     for kind, spans in ((WB, wb), (NC, nc), (256, absent)):
         rv.same(spans, rv.select(post_sweep, 'M', ids=[kind]), 'AT versus descriptor')
@@ -148,7 +148,7 @@ def reconcile(regs, frames, leaves, rows, post_sweep, shape):
     alloc = rv.select(post_sweep, 'A')
     require(not rv.lk.subtract(low, rv.select(post_sweep, 'A', ids=[4])) and
             not rv.lk.subtract(low, [rv.b.INITIAL[1]]) and not rv.lk.intersect(high, alloc) and
-            not rv.lk.intersect(table_pages, shape.pins + rv.b.TAILS + [rv.DISK]),
+            not rv.lk.intersect(table_pages, shape.pins + rv.b.TAILS + ([rv.DISK] if virtual_disk else [])),
             'Overlapping or misplaced translation page')
     pc = regs['pc'] & -PAGE
     require(not rv.lk.subtract([(pc, pc + PAGE)], ranges(leaves, WB, False, False)) and
