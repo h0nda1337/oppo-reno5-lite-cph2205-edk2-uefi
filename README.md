@@ -6,6 +6,16 @@ La fase 2 optimizará MSDC1 una vez validada la primera. Los nuevos intentos de
 WinPE y Windows 11 ARM64 quedan suspendidos hasta completar ambas fases.
 [Roadmap y criterios de aceptación](docs/ROADMAP.md)
 
+> **25 de diciembre de 2026 · De `PC` para `X0`** 💌
+>
+> *En `0x40080000` me diste la dirección de un árbol. Cuando volvimos a vernos
+> en `0x19cb240f0`, me diste la de otro. Y yo, que me paso la vida saltando
+> de una dirección a otra, por primera vez quise quedarme.*
+>
+> En QEMU, `X0` apuntó al árbol de dispositivos simulado de LK en `0x57300000` al entrar
+> en EDK2 y al que preparó el cargador EFI de Linux en `0x1bfd90000` al entrar
+> en el kernel. AUDIT v2 llegó a **4 024 252 KiB** en esta simulación.
+
 **3,838 GiB utilizables en el OPPO, 24 de diciembre de 2026.** [Linux ARM64 arrancado por EDK2 midió 4 024 252 KiB](docs/HARDWARE_VALIDATION.md#espacio-de-la-imagen-medido-en-el-cph2205), el **70,03 %** de la referencia de ColorOS. El tramo de 36 MiB dentro del espacio del kernel aportó **35,93 MiB útiles**. Se mantuvieron las reservas de DRAMC, SSMR, SSPM y conectividad. Se restauró el recovery original y se verificó el regreso a ColorOS F.72.
 
 **Tabla UEFI, solo PC.** En dos arranques de QEMU, el cambio de [AUDIT v1 a v2](docs/HARDWARE_VALIDATION.md#nombre-del-firmware-durante-el-arranque-de-linux) eliminó una lectura de Linux en la dirección física cero al consultar el nombre del firmware y conservó la misma RAM utilizable. En [tres pruebas de carga](docs/HARDWARE_VALIDATION.md#asignación-de-35-gib-tras-el-arranque), Linux asignó y verificó **3,5 GiB** sin intercambio y devolvió las páginas. Ambos resultados siguen pendientes de prueba física.
@@ -288,6 +298,11 @@ BGRT con checksum correcto y estado inicial «no mostrado». Las pruebas y la
 compilación ARM64 no equivalen a mostrar el logo desde UEFI. Faltan GOP, la
 instalación de la tabla y la validación con Windows; los gráficos del fabricante
 se conservan fuera de Git. Véase [docs/LOGO_BGRT.md](docs/LOGO_BGRT.md).
+
+## Contribuciones
+
+- **[@h0nda1337](https://github.com/h0nda1337)** dirige el proyecto y realiza las pruebas físicas en el OPPO Reno5 Lite.
+- **[OpenAI Codex](https://openai.com/codex/)** participa como asistente de IA en el desarrollo del firmware, la simulación, las pruebas automatizadas y la documentación.
 
 ## Publicación de avances
 
