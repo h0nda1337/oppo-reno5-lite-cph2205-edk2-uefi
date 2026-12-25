@@ -20,7 +20,7 @@
 
 **Verificación en la PC, 24 de diciembre.** En el [cruce de EFI, Linux y TCG](HARDWARE_VALIDATION.md#orden-y-uso-de-las-páginas-en-linux), Linux gestionó 679 732 de los 730 900 KiB probados por DXE y retuvo 51 168 KiB. Los dos arranques de QEMU identificaron las mismas reservas. Cada proceso usó 917 504 páginas físicas distintas, entre ellas los 36 MiB de SLOT, los 256 MiB del segundo banco y las 31 franjas completas. La distribución por página en el OPPO sigue sin medirse.
 
-**Siguiente medición en la placa.** [AUDIT v2](HARDWARE_VALIDATION.md#nombre-del-firmware-durante-el-arranque-de-linux) corrige la publicación de la identidad del firmware. QEMU conservó las doce filas de diagnóstico. Falta cotejar en el CPH2205 el mapa aceptado por Linux con las cinco comprobaciones previas de DXE en el mismo arranque. Solo se prevé probar el mapa de SLOT, con las mismas reservas y restauración posterior.
+**AUDIT v2 en la placa, 25 de diciembre de 2026.** El [mapa final de 101 descriptores](HARDWARE_VALIDATION.md#audit-v2-en-el-cph2205) pasó las comprobaciones de Linux con 4 220 824 KiB de EFI general y 4 024 252 KiB utilizables. Las reservas fijas WB, el runtime y ACPI explican la diferencia entre EFI y las páginas presentes. Queda medir en la placa cuántas de esas páginas gestiona el kernel en cada banco y qué intervalos conserva bajo carga. El objetivo de RAM sigue abierto.
 
 **Alcance de SLOT.** Los [registros históricos del módem](HARDWARE_VALIDATION.md#memoria-del-módem-en-dos-modos-de-arranque) revelan una superposición de 77 376 KiB entre las franjas de recovery y la parte de MD1 sin devolución registrada en dos inicios de Android. Se conserva el requisito de modo recovery y cabeceras vacías. El aislamiento de conectividad sigue pendiente.
 

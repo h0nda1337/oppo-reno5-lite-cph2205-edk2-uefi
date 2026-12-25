@@ -1,0 +1,65 @@
+{
+  "scope": "CPH2205 sd-linux-audit-lab v2. Physical screen transcription and separate host receipts. No raw map or device data.",
+  "source_commit": "35df0222374862f4126a1eebc15fedad941348f8",
+  "fd_sha256": "3f92476a986b54d7e608ad106da15bffbde80e1d8993f9d8dfc422046167010d",
+  "media_sha256": {
+    "LINUX.EFI": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+    "INITRD.GZ": "714413839f378436e26fa929ce17d9c836b64c0cd6fc28f598b46b2993e53cf7"
+  },
+  "linux_started": true,
+  "transcription": "linux-audit-cph2205-2026-12-25.txt",
+  "counters": {
+    "descriptors": 101,
+    "efi_low_kib": 1486824,
+    "efi_high_kib": 2734000,
+    "memtotal_kib": 4024252,
+    "present_kib": 4360368,
+    "fixed_wb_kib": 137420,
+    "ssmr_reserved_kib": 409600,
+    "dtb_boot_kib": 236,
+    "ramdisk_boot_kib": 4,
+    "slot_kib": 36864,
+    "map_kib": 8,
+    "runtime_code_kib": 1152,
+    "runtime_data_kib": 960,
+    "acpi_kib": 12,
+    "runtime_records": 9,
+    "wb_kib": 4360368,
+    "cma_kib": 65536,
+    "swiotlb_kib": 65536,
+    "before_kib": 3791312,
+    "final_kib": 4166720,
+    "resources": 64,
+    "allocations": 37,
+    "gcd": 173,
+    "queries": 3145728,
+    "high_gap_kib": 98304,
+    "edge_acpi_kib": 8,
+    "boot_reserved_kib": 339588,
+    "initrd_freed_kib": 336,
+    "init_freed_kib": 3136,
+    "efi_total_kib": 4220824,
+    "efi_minus_memtotal_kib": 196572,
+    "residual_kib": 0
+  },
+  "physical_slot_comparison": {
+    "compared": 16,
+    "differences": {
+      "boot_reserved_kib": 4,
+      "initrd_freed_kib": 4
+    }
+  },
+  "accounting_kib": {
+    "fixed_plus_runtime_plus_acpi": 139544,
+    "present_minus_efi": 139544,
+    "dxe_net_conventional": 375408,
+    "android_gap": 1721844
+  },
+  "restore": {
+    "stock_recovery_write_acknowledged": true,
+    "partition_readback": false,
+    "android_boot_completed": true,
+    "temporary_files_removed": 2,
+    "sd_bootloader_digest_unchanged": true
+  }
+}

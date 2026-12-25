@@ -751,7 +751,7 @@ print(r['fd_sha256'])
 PY
 ```
 
-El inspector exige las instrucciones de entrada nativas de SEC antes de admitir una imagen. El manifiesto de AUDIT es incompatible con el de SLOT. Estos controles distinguen perfiles, sin autenticar imágenes. Las órdenes anteriores terminan en la PC. Para revisar una captura física de un ensayo coordinado, transcribir exactamente las doce filas a un archivo de texto y ejecutar `python3 -B scripts/linux_ram_audit.py --screen < filas.txt`. Una transcripción válida comprueba relaciones numéricas. Para acreditar el origen se necesita la observación de la placa. [Resultados y limitaciones](HARDWARE_VALIDATION.md#auditoría-de-slot-entre-dxe-y-linux)
+El inspector exige las instrucciones de entrada nativas de SEC antes de admitir una imagen. El manifiesto de AUDIT es incompatible con el de SLOT. Estos controles distinguen perfiles, sin autenticar imágenes. Las órdenes anteriores terminan en la PC. Para revisar una captura física de un ensayo coordinado, transcribir exactamente las doce filas a un archivo de texto y ejecutar `python3 -B scripts/linux_ram_audit.py --screen < evidence/linux-audit-cph2205-2026-12-25.txt`. Una transcripción válida comprueba relaciones numéricas. Para acreditar el origen se necesita la observación de la placa. [Resultados y limitaciones](HARDWARE_VALIDATION.md#auditoría-de-slot-entre-dxe-y-linux)
 
 ### Accesos de AUDIT en QEMU
 

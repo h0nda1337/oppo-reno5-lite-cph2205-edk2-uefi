@@ -794,9 +794,29 @@ La única repetición de una asignación de código era un bloque de 156 KiB con
 **Controles.** El verificador cotejó las asignaciones y liberaciones con [`memblock`](https://docs.kernel.org/6.12/core-api/boot-time-mm.html) antes de redondear. Se contó una sola vez la doble reserva del mapa EFI. El informe distingue los eventos con llamada identificada, dos peticiones sin etiqueta inmediata y un intervalo ya existente en el primer volcado. Cuando varias reservas comparten página se cuentan juntas. La marca interna [`KPF_RESERVED`](https://github.com/torvalds/linux/blob/v6.12/include/linux/kernel-page-flags.h#L10) se verificó en las cabeceras de la versión ensayada. No se presupone estable en otros kernels.
 
 **Control de alineación.** Un arranque de control conservó exactamente el archivo CPIO y completó con ceros la última página comprimida. La [liberación del inicio mínimo](https://github.com/torvalds/linux/blob/v6.12/init/initramfs.c#L592-L602) retiró el intervalo redondeado de `memblock`. [El recuento de páginas liberadas](https://github.com/torvalds/linux/blob/v6.12/mm/page_alloc.c#L5448-L5455) solo incluyó páginas completas. `MemTotal` subió 4 KiB. Es una variación entre dos archivos de la simulación. Se conserva el valor físico original.
+### AUDIT v2 en el CPH2205
+
+**25 de diciembre de 2026, placa física.** La [transcripción de la pantalla](../evidence/linux-audit-cph2205-2026-12-25.txt) y los [contadores verificados](../evidence/linux-audit-cph2205-2026-12-25.json) corresponden a un arranque en el OPPO. Se usó la [imagen nativa v2](#nombre-del-firmware-durante-el-arranque-de-linux), con el mismo conjunto de páginas que [SLOT](#espacio-de-la-imagen-medido-en-el-cph2205). Linux volvió a medir **4 024 252 KiB**. Se conservaron las reservas de SSPM, SSMR y conectividad.
+
+| Qué midió el diagnóstico | Resultado en la placa |
+| --- | ---: |
+| Recursos y asignaciones HOB, intervalos GCD | 64, 37, 173 |
+| Consultas de traducción en las dos rondas | 3 145 728 |
+| Memoria convencional antes del barrido y antes de `StartImage` | 3 791 312 y 4 166 720 KiB |
+| Descriptores del mapa final, indicadores de discrepancia | 101, `00` |
+| EFI general por debajo y por encima de 4 GiB | 1 486 824 y 2 734 000 KiB |
+| Runtime en nueve intervalos, código y datos | 1 152 y 960 KiB |
+| ACPI, incluida la copia del mapa | 12 KiB, de ellos 8 KiB del mapa |
+
+El [comprobador de Linux](../scripts/qemu-hardware/linux-audit.c) contrastó el RSDP, las regiones de runtime y los tipos y atributos del mapa con la información de DXE. Los 101 descriptores de 48 bytes suman 4 848 bytes y ocupan dos páginas. El recuento de traducciones cubre dos veces las 1 572 864 páginas de la DRAM. El barrido de datos se limita a 730 900 KiB. La foto recoge el resultado de las comprobaciones y los totales. No permite reconstruir cada dirección ni observar DMA.
+
+**La diferencia de 139 544 KiB queda explicada.** Entre los 4 220 824 KiB de EFI general y los 4 360 368 KiB presentes hay 137 420 KiB de reservas fijas con atributo WB, 2 112 KiB de runtime y 12 KiB de ACPI. La reserva separada de SSMR suma 409 600 KiB y queda fuera de esa cuenta. En Linux se cumple `4 360 368 − 339 588 + 336 + 3 136 = 4 024 252`. Frente a SLOT, tanto la reserva de arranque como la liberación del `initrd` subieron 4 KiB y se compensaron. Faltan 170 052 KiB para 4 GiB útiles y 1 721 844 KiB para la referencia de ColorOS.
+
+**Regreso a Android.** Fastboot confirmó la escritura del recovery original. ADB verificó el arranque de ColorOS F.72. Se retiraron los dos archivos de AUDIT y se comprobó que la huella del cargador de la microSD siguiera intacta. La partición recovery no tuvo una segunda lectura. [Validación de la transcripción](BUILD.md#auditoría-de-slot-entre-dxe-y-linux)
+
 ### Auditoría de SLOT entre DXE y Linux
 
-**24 de diciembre de 2026, compilación y QEMU.** Se conservó el mapa físico de [SLOT](#espacio-de-la-imagen-medido-en-el-cph2205). El perfil AUDIT todavía no se ha ejecutado en el teléfono. [Informe de la simulación](../evidence/linux-ram-audit-2026-12-24.json) y [reproducción](BUILD.md#auditoría-de-slot-entre-dxe-y-linux).
+**24 de diciembre de 2026, compilación y QEMU.** Se conservó el mapa físico de [SLOT](#espacio-de-la-imagen-medido-en-el-cph2205). La primera ejecución física de [AUDIT v2](#audit-v2-en-el-cph2205) se hizo al día siguiente. [Informe de la simulación](../evidence/linux-ram-audit-2026-12-24.json) y [reproducción](BUILD.md#auditoría-de-slot-entre-dxe-y-linux).
 
 1. Antes de probar la memoria se cotejaron 64 recursos HOB, 34 asignaciones, 169 intervalos GCD iniciales y el mapa EFI. Se comprobó la traducción de lectura de 1 572 864 páginas con `AT`. La consulta no lee el contenido de las páginas. Se exigió una traducción apropiada para la RAM, el registro y el framebuffer, y un fallo de traducción para las demás exclusiones.
 2. Se repitió el cotejo de HOB, GCD y EFI después de los dos patrones sobre 730 900 KiB, tras publicar ACPI, antes de `LoadImage` y después de liberar los cinco intervalos retenidos, justo antes de `StartImage`. En el último paso se volvieron a comprobar todas las traducciones. Los 413 460 KiB retenidos pasaron de `EfiLoaderData` a memoria convencional. Los 64 MiB del medio virtual siguieron ocupados. Las cantidades convencionales de la PC dependen de ese medio.
@@ -805,7 +825,7 @@ La única repetición de una asignación de código era un bloque de 156 KiB con
 
 **Pruebas de fallo.** En la PC se inyectaron errores en los cinco pasos y en la entrega del informe. BDS y el cargador impidieron iniciar Linux y descargaron la aplicación si ya estaba cargada. El comprobador rechazó 1 124 alteraciones de la entrada sintética en cada combinación de modelo nativo o virtual y prueba local o ARM64 emulada. Con la traza de SLOT fueron 1 660 por combinación. Los fallos de orden invalidan la secuencia. La comprobación de runtime y ACPI exige coincidencia de intervalos, además de la suma de bytes.
 
-**Compilación nativa histórica v1.** El SHA-256 de AUDIT fue `a022f4279afee65bd864e6340eeec2ce903ae5c5dcb2d3c370a87a6321ccb5ac`. SEC usó como máximo estimado 13 600 de 16 384 bytes de pila. La recompilación ordinaria de SLOT mantuvo su huella original. La versión para el siguiente ensayo coordinado es [AUDIT v2](#nombre-del-firmware-durante-el-arranque-de-linux). Quedan pendientes sus doce filas de `LINUX AUDIT KIB` en el CPH2205. Esta prueba no amplía las zonas autorizadas ni demuestra aislamiento de DMA.
+**Compilación nativa histórica v1.** El SHA-256 de AUDIT fue `a022f4279afee65bd864e6340eeec2ce903ae5c5dcb2d3c370a87a6321ccb5ac`. SEC usó como máximo estimado 13 600 de 16 384 bytes de pila. La recompilación ordinaria de SLOT mantuvo su huella original. Se usó [AUDIT v2](#nombre-del-firmware-durante-el-arranque-de-linux) en la [prueba posterior del CPH2205](#audit-v2-en-el-cph2205). Esta prueba no amplía las zonas autorizadas ni demuestra aislamiento de DMA.
 
 ### Accesos de datos observados en QEMU
 
@@ -889,7 +909,7 @@ En la [comparación de dos arranques](../evidence/ram-vendor-2026-12-24.json), e
 
 Las páginas con accesos de datos después del quinto mapa varían entre arranques. En v2 se observaron escrituras en 38 420 KiB de la franja de 96 MiB y 11 584 KiB del extremo alto. No se observaron en esta fase accesos a los 36 MiB de SLOT. El alcance está limitado a las operaciones de datos que TCG notifica hasta el reinicio del invitado. La placa queda fuera de esta medición. No se ha verificado el cambio a direcciones virtuales de los servicios runtime en el teléfono.
 
-**Compilación nativa v2 sin ejecutar en el OPPO.** El SHA-256 del FD fue `3f92476a986b54d7e608ad106da15bffbde80e1d8993f9d8dfc422046167010d`. La cota estática de pila de SEC sigue en 13 600 de 16 384 bytes. El inspector rechazó el FD nativo anterior y las tres imágenes virtuales. Las pruebas del BDS rechazaron cambios en cada uno de los 200 bytes del nombre y su relleno. [Reproducción y control histórico](BUILD.md#nombre-del-firmware-en-qemu)
+**Compilación nativa v2 del 24 de diciembre, [probada en el OPPO el 25](#audit-v2-en-el-cph2205).** El SHA-256 del FD fue `3f92476a986b54d7e608ad106da15bffbde80e1d8993f9d8dfc422046167010d`. La cota estática de pila de SEC sigue en 13 600 de 16 384 bytes. El inspector rechazó el FD nativo anterior y las tres imágenes virtuales. Las pruebas del BDS rechazaron cambios en cada uno de los 200 bytes del nombre y su relleno. [Reproducción y control histórico](BUILD.md#nombre-del-firmware-en-qemu)
 
 ### Comparación del firmware en 149 arranques
 
