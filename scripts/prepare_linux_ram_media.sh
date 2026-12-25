@@ -51,10 +51,24 @@ case "${NATIVE_LINUX_AUDIT_LAB:-0}:$profile:${NATIVE_LINUX_TYPES_LAB:-0}" in
     1:SLOT:1) profile=AUDIT; accounting+=(-DHAVE_AUDIT_REPORT scripts/qemu-hardware/linux-audit.c) ;;
     *) echo "Audit requires the SLOT and TYPES checks" >&2; exit 2 ;;
 esac
+case "${NATIVE_LINUX_BANK_LAB:-0}:$profile" in
+    0:*) ;;
+    1:AUDIT)
+        # PFN accounting relies on the exact kernel's internal reserved flag.
+        [[ $(sha256sum < "$kernel" | cut -d' ' -f1) == 0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65 ]] ||
+            { echo "BANK needs the reviewed ARM64 Linux 6.12.117 image" >&2; exit 2; }
+        accounting+=(-DHAVE_BANK_REPORT -fno-pie -no-pie scripts/qemu-hardware/linux-bank.c) ;;
+    *) echo "BANK requires AUDIT v2" >&2; exit 2 ;;
+esac
 mkdir -p .build/hardware
 work=$(mktemp -d "$PWD/.build/hardware/linux-ram-media.XXXXXXXX")
 media="$work/EFI/OPPO/$profile"
 mkdir -p "$work/initrd"/{proc,sys,dev} "$media"
+if [[ ${NATIVE_LINUX_BANK_LAB:-0} == 1 ]]; then
+    # Use a stable assembler object name in the static ELF symbol table.
+    aarch64-linux-gnu-gcc -c scripts/qemu-hardware/virt-load.S -o "$work/virt-load.o"
+    accounting+=("$work/virt-load.o")
+fi
 python3 - "$kernel" <<'PY'
 from pathlib import Path
 import struct

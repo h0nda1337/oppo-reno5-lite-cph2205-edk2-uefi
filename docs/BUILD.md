@@ -773,6 +773,24 @@ python3 -B scripts/run_ram_layouts.py "$vm" "$native" "$audit" "$header" > "$lab
 
 El [ejecutor](../scripts/run_ram_machine.py) verifica la imagen nativa, el kernel, el inicio mínimo y la cabecera de plugins. Comprueba la descripción de la máquina emitida por QEMU por separado del árbol sintético de LK. Monta el ensayo en un directorio temporal privado, sin tarjeta física. Lee el framebuffer por QMP, compara los dos arranques de Linux y espera seis reinicios de control. El [segundo ejecutor](../scripts/run_ram_layouts.py) trata el formato y el inicio del volumen como dos variables independientes. Ambos usan TCG de un hilo y discos virtuales desechables. Los contadores de instrucciones pueden cambiar con la planificación del invitado. [Resultados, comparación con el OPPO y límites](HARDWARE_VALIDATION.md#el-firmware-nativo-de-audit-en-qemu)
 
+### Prueba de memoria de Linux con BANK
+
+BANK usa el FD nativo de AUDIT v2 sin modificarlo. Solo cambia `INITRD.GZ`. Se conserva la ruta `EFI/OPPO/AUDIT` y el kernel ARM64 de la prueba de referencia. El [constructor](../scripts/prepare_linux_ram_media.sh) rechaza otro kernel para este perfil. Los siguientes pasos son solo para la PC. Parten de `IMAGE`, `vm`, `native`, `header` y `lab` del [ensayo nativo en QEMU](#el-firmware-nativo-de-audit-en-qemu).
+
+```bash
+bash scripts/test_linux_bank.sh
+python3 -B -m unittest discover -s scripts -p 'test_ram_banks.py'
+bank=$(NATIVE_LINUX_TAIL_LAB=1 NATIVE_LINUX_RAM_ACCOUNTING=1 \
+  NATIVE_LINUX_HIGH_LAB=1 NATIVE_LINUX_RANK_LAB=1 NATIVE_LINUX_EDGE_LAB=1 \
+  NATIVE_LINUX_SLOT_LAB=1 NATIVE_LINUX_TYPES_LAB=1 NATIVE_LINUX_AUDIT_LAB=1 \
+  NATIVE_LINUX_BANK_LAB=1 bash scripts/prepare_linux_ram_media.sh "$IMAGE")
+python3 -B scripts/run_ram_banks.py "$vm" "$native" "$bank" "$header" > "$lab/bank.json"
+```
+
+El [ejecutor](../scripts/run_ram_banks.py) obtiene las dos etiquetas de ensamblador del ejecutable estático que va en el archivo de inicio. Comprueba los accesos del invitado en un primer arranque y repite sin plugins en el segundo. El mapa EFI aceptado se contrasta con el de AUDIT. Las pruebas en el host usan descriptores y lecturas de `proc` sintéticos. Las funciones de escritura de la prueba de host abortan si se invocan.
+
+Para validar una transcripción de las doce filas se puede ejecutar `python3 -B scripts/linux_ram_banks.py < pantalla.txt`. La salida contiene sumas y comprobaciones de consistencia. Ni el [lector](../scripts/linux_ram_banks.py) ni una foto aislada identifican el binario ejecutado. Para eso se conserva el registro de la sesión junto con las huellas de los tres archivos. [Cómo leer BANK](HARDWARE_VALIDATION.md#memoria-de-linux-bajo-carga-con-bank)
+
 ### Accesos de AUDIT en QEMU
 
 Después de construir la imagen virtual y la carpeta `"$audit"` del apartado anterior, se pueden observar las transacciones de datos de la CPU emulada. Se requieren QEMU 10.0.13 con plugins, GCC del host, `pkg-config`, los encabezados de GLib y la [cabecera original de QEMU 10.0.13](https://raw.githubusercontent.com/qemu/qemu/v10.0.13/include/qemu/qemu-plugin.h). El ejecutor comprueba su SHA-256 antes de compilar. No se incluye esa dependencia en el repositorio.

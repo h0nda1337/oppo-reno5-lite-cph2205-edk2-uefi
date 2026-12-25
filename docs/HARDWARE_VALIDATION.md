@@ -845,6 +845,36 @@ Hay un aviso de QEMU por arranque completo. Linux [consulta `GICD_TYPER2`](https
 
 **Regresión del modelo anterior.** Al compartir los observadores de patrones y tablas, se repitieron [129 arranques de control y rechazo](../evidence/ram-watch-v2-2026-12-25.json), [dos de tablas](../evidence/ram-tables-2026-12-25.json), [dos de salida EFI](../evidence/ram-exit-2026-12-25.json) y [cuatro de reutilización bajo carga](../evidence/ram-reuse-2026-12-25.json). Los mapas aceptados y las reservas coinciden con los del 24 de diciembre. El número de accesos y las páginas que elige el asignador de Linux pueden variar. Se conservan los dos juegos de resultados.
 
+### Memoria de Linux bajo carga con BANK
+
+**Qué mide BANK.** El [inicio mínimo](../scripts/qemu-hardware/linux-bank.c) se ejecuta después de AUDIT v2. Mantiene el barrido previo de 730 900 KiB, el mapa autorizado y las exclusiones de SLOT. Linux solicita una sola asignación anónima privada de 3,5 GiB. Antes de empezar exige una CPU en línea, páginas de 4 KiB, cero intercambio y al menos 256 MiB libres por encima del tamaño solicitado. La dirección virtual de 64 GiB permite seguir el bucle en TCG. Linux elige los marcos físicos.
+
+Las dos pasadas contrastan la dirección virtual de cada palabra con una máscara y su complemento. [`pagemap` y `kpageflags`](https://docs.kernel.org/6.12/admin-guide/mm/pagemap.html) comprueban que las 917 504 páginas son distintas, privadas, anónimas y estables entre las dos lecturas. Se rechazan páginas compuestas y enormes. El diagnóstico consulta metadatos de página y solo escribe patrones en la memoria privada que obtuvo del kernel. La identificación de las páginas reservadas depende del [bit interno de esta versión](https://github.com/torvalds/linux/blob/v6.12/include/linux/kernel-page-flags.h#L10) y de [cómo Linux publica las marcas](https://github.com/torvalds/linux/blob/v6.12/fs/proc/page.c#L108-L195). La suma de marcos gestionados debe coincidir con `MemTotal` y con las zonas.
+
+| Fila | Lectura |
+| --- | --- |
+| `N`, `PASS` | Descriptores y pasadas completas |
+| `M`, `U` | KiB gestionados y asignados a la carga. `L` y `H` separan direcciones por debajo de 4 GiB y a partir de ese límite |
+| `TYPES` | Nueve pares hexadecimales en orden EFI 0, 1, 2, 3, 4, 5, 6, 7 y 9. Cada par cuenta descriptores |
+| `LD`, `BS`, `F` | KiB de código y datos del cargador, de servicios de arranque y de RAM convencional en el mapa final |
+| `TAIL`, `RANK`, `SLOT`, `GAP`, `E` | En cada área, KiB gestionados y KiB que usó la carga. `RANK` abarca la ventana de 256 MiB. `E` agrupa los dos extremos, con 8 KiB de mapa ACPI fuera del total gestionable |
+| `PCP`, `FREE` | Listas libres de la CPU y `MemFree`, al inicio, bajo carga y un segundo después de liberar la asignación |
+
+**Liberación.** Tras `munmap`, se comprueba con `mincore` que la primera página ya no está mapeada y con `pagemap` que desapareció toda la asignación. Se exige que `AnonPages` y la suma de `buddyinfo` y las listas por CPU regresen a sus valores iniciales con un margen máximo de 1 MiB. `MemFree` y `buddyinfo` también se contrastan, con el mismo margen por el desfase entre lecturas. Al mostrar el resultado se puede sumar `FREE` y `PCP`. El [ajuste periódico de las listas locales](https://github.com/torvalds/linux/blob/v6.12/mm/vmstat.c#L780-L795) puede [devolver páginas de forma gradual](https://github.com/torvalds/linux/blob/v6.12/mm/page_alloc.c#L2184-L2208). Por eso una lectura aislada de `MemFree` justo después de liberar el búfer puede dar una impresión equivocada.
+
+**25 de diciembre, dos arranques en QEMU.** El [registro del ensayo](../evidence/ram-banks-2026-12-25.json) conserva ambas pantallas. Las dos dieron 1 421 288 KiB gestionados por debajo de 4 GiB y 2 602 964 KiB por encima. De los 730 900 KiB del barrido, 634 612 KiB entraron en la memoria gestionada. El mapa de 97 descriptores coincidió byte por byte con el de AUDIT v2 en el arranque instrumentado.
+
+| Medición en KiB | Con observadores TCG | Sin observadores |
+| --- | ---: | ---: |
+| Carga por debajo de 4 GiB | 1 139 340 | 1 139 592 |
+| Carga a partir de 4 GiB | 2 530 676 | 2 530 424 |
+| De la carga, en los intervalos del barrido | 609 280 | 617 472 |
+| Libres, sumando `FREE` y `PCP` antes | 4 000 620 | 4 000 588 |
+| Libres durante la carga | 323 420 | 323 388 |
+| Libres después | 4 000 620 | 4 000 588 |
+
+El [observador de los dos bucles](../scripts/qemu-hardware/ram-load-watch.c) comprobó 939 524 096 escrituras y otras tantas lecturas de 64 bits. Los totales por región coincidieron con los que comunicó Linux. La carga reutilizó 6 812 KiB de código y 3 216 KiB de datos de los servicios de arranque, además de 3 659 988 KiB de RAM convencional. Esta traza corresponde al modelo. [Reproducción](BUILD.md#prueba-de-memoria-de-linux-con-bank)
+
 ### Auditoría de SLOT entre DXE y Linux
 
 **24 de diciembre de 2026, compilación y QEMU.** Se conservó el mapa físico de [SLOT](#espacio-de-la-imagen-medido-en-el-cph2205). La primera ejecución física de [AUDIT v2](#audit-v2-en-el-cph2205) se hizo al día siguiente. [Informe de la simulación](../evidence/linux-ram-audit-2026-12-24.json) y [reproducción](BUILD.md#auditoría-de-slot-entre-dxe-y-linux).

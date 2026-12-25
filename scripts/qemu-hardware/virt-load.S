@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause
- * Synthetic QEMU PID 1. All callers pass a nonempty multiple of eight.
+ * AArch64 PID 1 allocation test. All callers pass a nonempty multiple of eight.
  * x0 = start, x1 = exclusive end, x2 = mask.
  */
 .text

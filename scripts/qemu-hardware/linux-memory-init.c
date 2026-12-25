@@ -1,5 +1,8 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
 /* PID 1 for a diskless ARM64 test guest. */
+#ifdef HAVE_BANK_REPORT
+#include "linux-bank.h"
+#endif
 #include <stdio.h>
 #include <string.h>
 #include <sys/mount.h>
@@ -154,6 +157,13 @@ int main(int argc, char **argv)
 #ifdef HAVE_AUDIT_REPORT
                 const struct linux_audit *a = &map.audit;
                 if (t->wb != zones.present || !a->map_kib) stop("FAIL AUDIT PAGES");
+#ifdef HAVE_BANK_REPORT
+                written = report_linux_banks(report, sizeof report, &map, total);
+                if (written < 0)
+                    stop("FAIL BANK PROFILE");
+                if ((size_t)written < sizeof report && !strncmp(report, "FAIL ", 5))
+                    stop(report);
+#else
                 written = snprintf(report, sizeof(report),
                          "LINUX AUDIT KIB N %llu X %02X\n"
                          "EFI L %llu H %llu\nMEM %llu PRESENT %llu\n"
@@ -167,6 +177,7 @@ int main(int argc, char **argv)
                          t->wb, cma, map.boot.swiotlb, a->before, a->final, a->resources,
                          a->allocations, a->gcd, a->probes, map.high_gap, map.edge_acpi,
                          map.boot.reserved, map.boot.initrd_freed, map.boot.init_freed);
+#endif
 #else
                 written = snprintf(report, sizeof(report),
                          "LINUX TYPES KIB N %llu X %02X\n"

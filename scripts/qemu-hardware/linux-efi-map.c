@@ -11,6 +11,9 @@
 #include "linux-efi-map.h"
 #ifdef HAVE_TYPES_REPORT
 #include "linux-map-types.h"
+#ifdef HAVE_BANK_REPORT
+#include "linux-bank.h"
+#endif
 #endif
 #include "linux-cma-geometry.h"
 
@@ -290,6 +293,10 @@ static int count_map(char *log, size_t length, struct linux_efi_kib *report)
         result.audit = report->audit;
         if (stride != 48 || compare_linux_audit(map, count, rsdp, address, size, &result))
             goto done;
+#ifdef HAVE_BANK_REPORT
+        if (prepare_linux_banks(map, count, &result))
+            goto done;
+#endif
 #endif
         *report = result;
         status = 0;
