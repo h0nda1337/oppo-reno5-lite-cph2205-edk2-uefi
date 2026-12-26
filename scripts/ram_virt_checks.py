@@ -23,12 +23,16 @@ MARKS = ('pre_sweep', 'post_sweep', 'post_acpi', 'pre_load', 'pre_start')
 
 
 class Geometry:
-    def __init__(self, mode):
+    def __init__(self, mode, *, low_windows=None):
         if mode not in ('slot', 'edge'):
             raise ValueError('Unknown replay mode')
         self.mode = mode
         self.slot = [b.SLOT] if mode == 'slot' else []
         self.system = lk.disjoint(types.SLOT + [FDT, RAMDISK])
+        if low_windows is not None:
+            from ram_virt_fixture import low_ranges
+            require(mode == 'slot', 'Only SLOT can model low windows')
+            self.system = lk.disjoint(self.system + low_ranges(low_windows))
         if not self.slot:
             self.system = lk.subtract(self.system, [b.SLOT])
         self.covered = lk.disjoint(self.system + RESERVED)
@@ -161,8 +165,8 @@ def check_efi(rows, stage, shape, first, *, virtual_disk=True):
                 runtime_data_kib=b.KIB(select(rows, 'E', ids=[6])), acpi_kib=b.KIB(acpi))
 
 
-def check_trace(lines, mode):
-    shape = Geometry(mode)
+def check_trace(lines, mode, *, low_windows=None):
+    shape = Geometry(mode, low_windows=low_windows)
     events, stages = decode(lines)
     low, high = shape.low_sweep, shape.high_sweep
     require(events == ['QEMU VIRT BDS', 1, f'SWEEP PASS {low+high} {low} {high} 0', 2, 'ACPI Success',

@@ -1,0 +1,631 @@
+{
+  "scope": "QEMU virt. 6 GiB, one online CPU. Physical MATCH is a separate reference.",
+  "limits": "Both LK buffers excluded from window cases. SSPM, ADSP and SSMR remain unresolved. No board admission or DMA claim. Consecutive windows only.",
+  "geometry": {
+    "block": {
+      "base": "0x57380000",
+      "end_exclusive": "0x76520000"
+    },
+    "first": "0x57600000",
+    "stride_mib": 16,
+    "size_mib": 10,
+    "count": 31,
+    "outside_test_kib": 192128,
+    "unclaimed_kib": 0,
+    "possible_starts": {
+      "ADSP": 7922,
+      "CONN": 0,
+      "SCP": 0,
+      "SSMR": 21,
+      "SSPM": 7440,
+      "WiFi": 0
+    }
+  },
+  "summary": {
+    "threshold_kib": 4194304,
+    "physical_match_kib": 4024256,
+    "missing_kib": 170048,
+    "direct_boots": 33,
+    "efi_linux_boots": 30,
+    "efi_refusals": 1,
+    "efi_minus_direct_kib": [
+      68,
+      72
+    ],
+    "consecutive_windows": {
+      "17": {
+        "cases": 15,
+        "added_kib": 174080,
+        "direct_margin_kib": [
+          -8672,
+          -6624
+        ],
+        "efi_margin_kib": [
+          -8600,
+          -6552
+        ],
+        "efi_cost_kib": [
+          10584,
+          12632
+        ]
+      },
+      "18": {
+        "cases": 14,
+        "added_kib": 184320,
+        "direct_margin_kib": [
+          1552,
+          3596
+        ],
+        "efi_margin_kib": [
+          1620,
+          3668
+        ],
+        "efi_cost_kib": [
+          10604,
+          12652
+        ]
+      }
+    }
+  },
+  "direct": {
+    "qemu": "QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)",
+    "image_sha256": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+    "entry_sha256": "974ecddf6a00aa9edd5b78cac6e34b152b9f3c937aefb9e54c2fc75cebde79ae",
+    "original_dtb_sha256": "1722accfab8bc36919579ce73cc6bc51f51a5696aaf2a3c2efcaf727d9675057",
+    "initrd_sha256": "e2da615247d1f91f73b09938f5f308672290794ffabddab01a21f6451b377aa6",
+    "initrd_bytes": 294326,
+    "rows": {
+      "00-at-00": {
+        "memtotal_kib": 4024184,
+        "low_kib": 1421288,
+        "cost_kib": 0,
+        "margin_kib": -170120,
+        "cache_kib": 6144,
+        "dtb_sha256": "3e49844e55f824028ad8ff29f776c541089b8eeaa26e66ccd3959e1cd6359dde"
+      },
+      "17-at-00": {
+        "memtotal_kib": 4187680,
+        "low_kib": 1595368,
+        "cost_kib": 10584,
+        "margin_kib": -6624,
+        "cache_kib": 12288,
+        "dtb_sha256": "dbf51b58fa71020d04097979b98a6dfd423e46a204903c608ddff89c656f3cde"
+      },
+      "17-at-01": {
+        "memtotal_kib": 4185632,
+        "low_kib": 1595368,
+        "cost_kib": 12632,
+        "margin_kib": -8672,
+        "cache_kib": 12288,
+        "dtb_sha256": "3a082ab26c5aaee1eb998addd4015c51a8279b547fd898c4589fb66780aeeb60"
+      },
+      "17-at-02": {
+        "memtotal_kib": 4185632,
+        "low_kib": 1595368,
+        "cost_kib": 12632,
+        "margin_kib": -8672,
+        "cache_kib": 12288,
+        "dtb_sha256": "560dea7d2c68d09951368aae68b0606482316a748220f017f22bd2ed1413302b"
+      },
+      "17-at-03": {
+        "memtotal_kib": 4185632,
+        "low_kib": 1595368,
+        "cost_kib": 12632,
+        "margin_kib": -8672,
+        "cache_kib": 12288,
+        "dtb_sha256": "dfb4efa2af99c2551353b12b3d0e76822c8faf91630ba548f38b656cb6c19ebb"
+      },
+      "17-at-04": {
+        "memtotal_kib": 4185632,
+        "low_kib": 1595368,
+        "cost_kib": 12632,
+        "margin_kib": -8672,
+        "cache_kib": 12288,
+        "dtb_sha256": "b88280999fc77e24f758ab43552b367cd000c67acfef7c6155efca65b06566cc"
+      },
+      "17-at-05": {
+        "memtotal_kib": 4185632,
+        "low_kib": 1595368,
+        "cost_kib": 12632,
+        "margin_kib": -8672,
+        "cache_kib": 12288,
+        "dtb_sha256": "da15271fcd3654a35842801594bd93ff0804e920feef75ffc8fdda34ce9bf250"
+      },
+      "17-at-06": {
+        "memtotal_kib": 4185632,
+        "low_kib": 1595368,
+        "cost_kib": 12632,
+        "margin_kib": -8672,
+        "cache_kib": 12288,
+        "dtb_sha256": "feaee8e60d3f0cf6d1e0a932ac17bd7d8c6d16c0262c63ab9de925017fc0f19e"
+      },
+      "17-at-07": {
+        "memtotal_kib": 4185632,
+        "low_kib": 1595368,
+        "cost_kib": 12632,
+        "margin_kib": -8672,
+        "cache_kib": 12288,
+        "dtb_sha256": "3825469e89886b7e8c8bbd250aa74b2ad18dcf045a636993e51e3d23b1d1f448"
+      },
+      "17-at-08": {
+        "memtotal_kib": 4185632,
+        "low_kib": 1595368,
+        "cost_kib": 12632,
+        "margin_kib": -8672,
+        "cache_kib": 12288,
+        "dtb_sha256": "296d094c2dce48edf118e8fd439649f75bbdb84e4c84c9eef6d53bea320a523f"
+      },
+      "17-at-09": {
+        "memtotal_kib": 4187680,
+        "low_kib": 1595368,
+        "cost_kib": 10584,
+        "margin_kib": -6624,
+        "cache_kib": 12288,
+        "dtb_sha256": "b2d07fe17c6ebf5eb97c2d689ffe038e5204916e029d2b079b27387742bd8ee7"
+      },
+      "17-at-10": {
+        "memtotal_kib": 4187680,
+        "low_kib": 1595368,
+        "cost_kib": 10584,
+        "margin_kib": -6624,
+        "cache_kib": 12288,
+        "dtb_sha256": "c155a1487afa0fbec58e6c04d0d7f2cc5bb1930c6fe541a58ddeb3f6af6461ba"
+      },
+      "17-at-11": {
+        "memtotal_kib": 4187680,
+        "low_kib": 1595368,
+        "cost_kib": 10584,
+        "margin_kib": -6624,
+        "cache_kib": 12288,
+        "dtb_sha256": "48d6a32e20a980f58ee5df19fc50445a11f636568056b7b22f329e2c00ebdb85"
+      },
+      "17-at-12": {
+        "memtotal_kib": 4187680,
+        "low_kib": 1595368,
+        "cost_kib": 10584,
+        "margin_kib": -6624,
+        "cache_kib": 12288,
+        "dtb_sha256": "66f8aee499dadc6b0168fdce365fd5b365e2152887d20c04e56bc1edad35c66e"
+      },
+      "17-at-13": {
+        "memtotal_kib": 4187680,
+        "low_kib": 1595368,
+        "cost_kib": 10584,
+        "margin_kib": -6624,
+        "cache_kib": 12288,
+        "dtb_sha256": "c923e95f62c5cdce6a0fa59e237822bf3528a334031aa4a0bf961cbc82131e3c"
+      },
+      "17-at-14": {
+        "memtotal_kib": 4187680,
+        "low_kib": 1595368,
+        "cost_kib": 10584,
+        "margin_kib": -6624,
+        "cache_kib": 12288,
+        "dtb_sha256": "a27df26210dc3ea49e0568f585747b211b2b9a3642e103114293871e202d0194"
+      },
+      "18-at-00": {
+        "memtotal_kib": 4195856,
+        "low_kib": 1605608,
+        "cost_kib": 12648,
+        "margin_kib": 1552,
+        "cache_kib": 12288,
+        "dtb_sha256": "b0967814e0be94f5a19e8828dc69d2d6be06e4c89172119f746a61997b10e7e7"
+      },
+      "18-at-01": {
+        "memtotal_kib": 4195856,
+        "low_kib": 1605608,
+        "cost_kib": 12648,
+        "margin_kib": 1552,
+        "cache_kib": 12288,
+        "dtb_sha256": "11718a8d4b5cacd75a44e55421d87343d39c64f0617eb54784d942848945f577"
+      },
+      "18-at-02": {
+        "memtotal_kib": 4195856,
+        "low_kib": 1605608,
+        "cost_kib": 12648,
+        "margin_kib": 1552,
+        "cache_kib": 12288,
+        "dtb_sha256": "b6129e4c891003051b8f7a659aeab72010c433696b9b76c69679b7f25a8a6ecf"
+      },
+      "18-at-03": {
+        "memtotal_kib": 4195856,
+        "low_kib": 1605608,
+        "cost_kib": 12648,
+        "margin_kib": 1552,
+        "cache_kib": 12288,
+        "dtb_sha256": "2777830787f2b2a2ac1d841f5d62ace40685c397a9800eb68b0986b6ee5b63a4"
+      },
+      "18-at-04": {
+        "memtotal_kib": 4195856,
+        "low_kib": 1605608,
+        "cost_kib": 12648,
+        "margin_kib": 1552,
+        "cache_kib": 12288,
+        "dtb_sha256": "d838a4748b1079c3bd7afb5ecef19bbf3c2fca7faf27f6b44c40897e5826153b"
+      },
+      "18-at-05": {
+        "memtotal_kib": 4195856,
+        "low_kib": 1605608,
+        "cost_kib": 12648,
+        "margin_kib": 1552,
+        "cache_kib": 12288,
+        "dtb_sha256": "e695cd2e071243d887305806b1dfb098de52c59541e559a065a42dee5015d91e"
+      },
+      "18-at-06": {
+        "memtotal_kib": 4195856,
+        "low_kib": 1605608,
+        "cost_kib": 12648,
+        "margin_kib": 1552,
+        "cache_kib": 12288,
+        "dtb_sha256": "13a24a7f798f2a35ad4a2d9043c5fbe62f4cd119b625b1c01aeda256cafa18d6"
+      },
+      "18-at-07": {
+        "memtotal_kib": 4195856,
+        "low_kib": 1605608,
+        "cost_kib": 12648,
+        "margin_kib": 1552,
+        "cache_kib": 12288,
+        "dtb_sha256": "c90c5082eb3c85d72fb79db2d1afea3a42e2395f88d6cfe946f1f9ce2e2afa36"
+      },
+      "18-at-08": {
+        "memtotal_kib": 4195856,
+        "low_kib": 1605608,
+        "cost_kib": 12648,
+        "margin_kib": 1552,
+        "cache_kib": 12288,
+        "dtb_sha256": "80631fb3d6d19cfc8951ff8ceea045cedc6fff93c1934b478c05abcf9b462d55"
+      },
+      "18-at-09": {
+        "memtotal_kib": 4197900,
+        "low_kib": 1605608,
+        "cost_kib": 10604,
+        "margin_kib": 3596,
+        "cache_kib": 12288,
+        "dtb_sha256": "9a4caf28be9629144b1c0476bd502b58c7eb09ec158674bf111153c021ff9b05"
+      },
+      "18-at-10": {
+        "memtotal_kib": 4197900,
+        "low_kib": 1605608,
+        "cost_kib": 10604,
+        "margin_kib": 3596,
+        "cache_kib": 12288,
+        "dtb_sha256": "ce35b35d4f466f6a6e15f3deda6d6f4edee0c45e16c7c8e22bbf6722c5c2a846"
+      },
+      "18-at-11": {
+        "memtotal_kib": 4197900,
+        "low_kib": 1605608,
+        "cost_kib": 10604,
+        "margin_kib": 3596,
+        "cache_kib": 12288,
+        "dtb_sha256": "37a76e94bb17aec23bd33577d47867c9cc564b0c23904fa09f996d1f05f831e4"
+      },
+      "18-at-12": {
+        "memtotal_kib": 4197900,
+        "low_kib": 1605608,
+        "cost_kib": 10604,
+        "margin_kib": 3596,
+        "cache_kib": 12288,
+        "dtb_sha256": "438e8b64615d38d1e576584f5d267938934ee3741be99206288863dc048ecc61"
+      },
+      "18-at-13": {
+        "memtotal_kib": 4197900,
+        "low_kib": 1605608,
+        "cost_kib": 10604,
+        "margin_kib": 3596,
+        "cache_kib": 12288,
+        "dtb_sha256": "cd31b6a96e1eb3d0b07955c79551d148381170ab97ef5c331de58630b14be78d"
+      },
+      "31-at-00": {
+        "memtotal_kib": 4328716,
+        "low_kib": 1738728,
+        "cost_kib": 12908,
+        "margin_kib": 134412,
+        "cache_kib": 12288,
+        "dtb_sha256": "83991a814ec90163af64db955b88a975f8de44128359d0a798f6b0eb466a50f9"
+      },
+      "buffers": {
+        "memtotal_kib": 4213936,
+        "low_kib": 1617568,
+        "cost_kib": 6528,
+        "margin_kib": 19632,
+        "cache_kib": 12288,
+        "dtb_sha256": "734b6695b26884dc2c0c8773d527e62387d625ad8d103cc2b7880a9173b81d4e"
+      },
+      "buffers_outside_radio": {
+        "memtotal_kib": 4140356,
+        "low_kib": 1543840,
+        "cost_kib": 6380,
+        "margin_kib": -53948,
+        "cache_kib": 12288,
+        "dtb_sha256": "2935ce79b6a6113e67059d4f5e615083daadb69183a0046f090d29ce28b81bd3"
+      }
+    }
+  },
+  "efi": {
+    "qemu_only_fd_sha256": "e4932a2e952a615d2bd22495d28e71753dcfb1d38e00e8270281f2377c9b173c",
+    "kernel_sha256": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+    "initrd_sha256": "5b8e037a76f4809e7b475c135d4f5e70e9ab559ba6c2a6f5cdd11175c3bf8c34",
+    "initrd_bytes": 299008,
+    "rows": {
+      "00-at-00": {
+        "memtotal_kib": 4024256,
+        "low_kib": 1421288,
+        "cost_kib": 0,
+        "margin_kib": -170048,
+        "descriptors": 102,
+        "regions_128mib": 39,
+        "dtb_sha256": "93c13662f14dbf754b19f319f114c1d21babcd68bb5a4d176a5fb002c6c8fdeb"
+      },
+      "17-at-00": {
+        "memtotal_kib": 4187752,
+        "low_kib": 1595368,
+        "cost_kib": 10584,
+        "margin_kib": -6552,
+        "descriptors": 120,
+        "regions_128mib": 41,
+        "dtb_sha256": "31b6ad8732ab1b4afb8177b92dd380199bda42780b82631e9f20d0648f8520b7"
+      },
+      "17-at-01": {
+        "memtotal_kib": 4185704,
+        "low_kib": 1595368,
+        "cost_kib": 12632,
+        "margin_kib": -8600,
+        "descriptors": 120,
+        "regions_128mib": 42,
+        "dtb_sha256": "8234459f89d899ed8d90612727ea2e49d945193081b6f5f86dc1a781ac031a37"
+      },
+      "17-at-02": {
+        "memtotal_kib": 4185704,
+        "low_kib": 1595368,
+        "cost_kib": 12632,
+        "margin_kib": -8600,
+        "descriptors": 120,
+        "regions_128mib": 42,
+        "dtb_sha256": "ab549bd2dfe202b6c03b847005f116280f0688f3b39f34ea6715b259e67d13b5"
+      },
+      "17-at-03": {
+        "memtotal_kib": 4185704,
+        "low_kib": 1595368,
+        "cost_kib": 12632,
+        "margin_kib": -8600,
+        "descriptors": 120,
+        "regions_128mib": 42,
+        "dtb_sha256": "add26ac6c0cc30c2a4f06a3b7d5d004a859ab8daef73dfd4409db9b3ae645fcb"
+      },
+      "17-at-04": {
+        "memtotal_kib": 4185704,
+        "low_kib": 1595368,
+        "cost_kib": 12632,
+        "margin_kib": -8600,
+        "descriptors": 120,
+        "regions_128mib": 42,
+        "dtb_sha256": "f9b7d5e80ba36425346b3805339d2ea951dc96047cf447c0be9c4b52632b7dd3"
+      },
+      "17-at-05": {
+        "memtotal_kib": 4185704,
+        "low_kib": 1595368,
+        "cost_kib": 12632,
+        "margin_kib": -8600,
+        "descriptors": 120,
+        "regions_128mib": 42,
+        "dtb_sha256": "2f1c44178b44f324d6c2a4ad21b653e08c8ca06f27c60e8389a4f20c31933ecf"
+      },
+      "17-at-06": {
+        "memtotal_kib": 4185704,
+        "low_kib": 1595368,
+        "cost_kib": 12632,
+        "margin_kib": -8600,
+        "descriptors": 120,
+        "regions_128mib": 42,
+        "dtb_sha256": "6fb781ccd45ce6e65944089e22010669c5fb5d687d86ed62e73999c36ba52921"
+      },
+      "17-at-07": {
+        "memtotal_kib": 4185704,
+        "low_kib": 1595368,
+        "cost_kib": 12632,
+        "margin_kib": -8600,
+        "descriptors": 120,
+        "regions_128mib": 42,
+        "dtb_sha256": "9d0517a6a8b7b9a380c0c252a084695a6ee1f3d8615b18cae30efc3f652f8309"
+      },
+      "17-at-08": {
+        "memtotal_kib": 4185704,
+        "low_kib": 1595368,
+        "cost_kib": 12632,
+        "margin_kib": -8600,
+        "descriptors": 120,
+        "regions_128mib": 42,
+        "dtb_sha256": "ba7d63ac40756ba07415bd311d5461bc8df8316e39774612cf4848abb6c8eda5"
+      },
+      "17-at-09": {
+        "memtotal_kib": 4187752,
+        "low_kib": 1595368,
+        "cost_kib": 10584,
+        "margin_kib": -6552,
+        "descriptors": 120,
+        "regions_128mib": 41,
+        "dtb_sha256": "81248bdfd2919085c88a0988eb9e0ebc69c1cd0cdb6c15ae5576d1a8baa9ba17"
+      },
+      "17-at-10": {
+        "memtotal_kib": 4187752,
+        "low_kib": 1595368,
+        "cost_kib": 10584,
+        "margin_kib": -6552,
+        "descriptors": 120,
+        "regions_128mib": 41,
+        "dtb_sha256": "8dc18a9765733667dc427af47ec595aa7e4898f38497a27b07ceea53ed96cf61"
+      },
+      "17-at-11": {
+        "memtotal_kib": 4187752,
+        "low_kib": 1595368,
+        "cost_kib": 10584,
+        "margin_kib": -6552,
+        "descriptors": 120,
+        "regions_128mib": 41,
+        "dtb_sha256": "5b6aa095a2ab2f67a54f47351bafb93e605914c565d99725ccc9f6314d02d2b6"
+      },
+      "17-at-12": {
+        "memtotal_kib": 4187752,
+        "low_kib": 1595368,
+        "cost_kib": 10584,
+        "margin_kib": -6552,
+        "descriptors": 120,
+        "regions_128mib": 41,
+        "dtb_sha256": "40691e360e8844f3db34bfae80d480834b1f25365b88c606ae9a55b52c39c56e"
+      },
+      "17-at-13": {
+        "memtotal_kib": 4187752,
+        "low_kib": 1595368,
+        "cost_kib": 10584,
+        "margin_kib": -6552,
+        "descriptors": 120,
+        "regions_128mib": 41,
+        "dtb_sha256": "5221ffd1b1c5bed58061d34d471512c85707e41d06ad2d33445412fbe0b1a0fa"
+      },
+      "17-at-14": {
+        "memtotal_kib": 4187752,
+        "low_kib": 1595368,
+        "cost_kib": 10584,
+        "margin_kib": -6552,
+        "descriptors": 120,
+        "regions_128mib": 41,
+        "dtb_sha256": "04ef65a5509202f0a5c8f11f0b8652084f0122077570577a7f4371c4e636e6fd"
+      },
+      "18-at-00": {
+        "memtotal_kib": 4195924,
+        "low_kib": 1605608,
+        "cost_kib": 12652,
+        "margin_kib": 1620,
+        "descriptors": 125,
+        "regions_128mib": 42,
+        "dtb_sha256": "bf5dd0345002bbb03fc0b6718d20a0d42858c8976f49c7f33b00117396ad4720"
+      },
+      "18-at-01": {
+        "memtotal_kib": 4195924,
+        "low_kib": 1605608,
+        "cost_kib": 12652,
+        "margin_kib": 1620,
+        "descriptors": 125,
+        "regions_128mib": 42,
+        "dtb_sha256": "3c951a276a21a4f49b9d1824aa990915b7c7fede76fc9521521e58b869ab7ca2"
+      },
+      "18-at-02": {
+        "memtotal_kib": 4195924,
+        "low_kib": 1605608,
+        "cost_kib": 12652,
+        "margin_kib": 1620,
+        "descriptors": 125,
+        "regions_128mib": 42,
+        "dtb_sha256": "4bdc3af06d9260d443bd1a902427eba247b8f110454267763cd7680f36eb9efc"
+      },
+      "18-at-03": {
+        "memtotal_kib": 4195924,
+        "low_kib": 1605608,
+        "cost_kib": 12652,
+        "margin_kib": 1620,
+        "descriptors": 125,
+        "regions_128mib": 42,
+        "dtb_sha256": "95f89ecbd626db8160158d4aa3f040ed43ac8bf8279c6d573c87bc030193b134"
+      },
+      "18-at-04": {
+        "memtotal_kib": 4195924,
+        "low_kib": 1605608,
+        "cost_kib": 12652,
+        "margin_kib": 1620,
+        "descriptors": 125,
+        "regions_128mib": 42,
+        "dtb_sha256": "f756e810a2f8d2a18b4f8bd4d1b9874a7781497a75dc553fd851da38cd786143"
+      },
+      "18-at-05": {
+        "memtotal_kib": 4195924,
+        "low_kib": 1605608,
+        "cost_kib": 12652,
+        "margin_kib": 1620,
+        "descriptors": 125,
+        "regions_128mib": 42,
+        "dtb_sha256": "c1c266a4cfbfb0f218df280aa0ce97006774a121833ccc01f4c820444ea699c3"
+      },
+      "18-at-06": {
+        "memtotal_kib": 4195924,
+        "low_kib": 1605608,
+        "cost_kib": 12652,
+        "margin_kib": 1620,
+        "descriptors": 125,
+        "regions_128mib": 42,
+        "dtb_sha256": "0b95d0e46112fb27f6a1e9583bdc42a50ae0e6feb514f908bd3a0524d683cdf9"
+      },
+      "18-at-07": {
+        "memtotal_kib": 4195924,
+        "low_kib": 1605608,
+        "cost_kib": 12652,
+        "margin_kib": 1620,
+        "descriptors": 125,
+        "regions_128mib": 42,
+        "dtb_sha256": "ed52f34f0f7a498d98b87f48bdabe7e24add2460d9ea9e4e85a1b34c02022cab"
+      },
+      "18-at-08": {
+        "memtotal_kib": 4195924,
+        "low_kib": 1605608,
+        "cost_kib": 12652,
+        "margin_kib": 1620,
+        "descriptors": 125,
+        "regions_128mib": 42,
+        "dtb_sha256": "cc0e4ec2920fedb19bdfa3f096f6e4b9f043854f7108b7422c7bf7dd88e2c23e"
+      },
+      "18-at-09": {
+        "memtotal_kib": 4197972,
+        "low_kib": 1605608,
+        "cost_kib": 10604,
+        "margin_kib": 3668,
+        "descriptors": 125,
+        "regions_128mib": 41,
+        "dtb_sha256": "d87294569c3cb17951c0caba71d678b82e714b356dca551af9d4d984f6582199"
+      },
+      "18-at-10": {
+        "memtotal_kib": 4197972,
+        "low_kib": 1605608,
+        "cost_kib": 10604,
+        "margin_kib": 3668,
+        "descriptors": 125,
+        "regions_128mib": 41,
+        "dtb_sha256": "81976deb83dbe08f6d536618584b8da2ced6d787d8ff38cf3af2c3d5f1ab7304"
+      },
+      "18-at-11": {
+        "memtotal_kib": 4197972,
+        "low_kib": 1605608,
+        "cost_kib": 10604,
+        "margin_kib": 3668,
+        "descriptors": 125,
+        "regions_128mib": 41,
+        "dtb_sha256": "142c2f11fbc8d9b4bfbe2aa3d57eebfc8c8a565fb7c1a61938dcb439afbef548"
+      },
+      "18-at-12": {
+        "memtotal_kib": 4197972,
+        "low_kib": 1605608,
+        "cost_kib": 10604,
+        "margin_kib": 3668,
+        "descriptors": 125,
+        "regions_128mib": 41,
+        "dtb_sha256": "24b0186cc9f7fab9b331e1f236ba2f6dedd698c8c41c5032cf1cd99306bf88b2"
+      },
+      "18-at-13": {
+        "memtotal_kib": 4197972,
+        "low_kib": 1605608,
+        "cost_kib": 10604,
+        "margin_kib": 3668,
+        "descriptors": 125,
+        "regions_128mib": 41,
+        "dtb_sha256": "36aae46585f20fb60206feee522f4378256f15cf1b8cd923b38d1ec6dc25065d"
+      },
+      "31-at-00": {
+        "reason": "high sweep coverage",
+        "occupied_kib": 4,
+        "efi_type": 4,
+        "address": "0xb4fff000",
+        "verified_kib": 0,
+        "linux_started": false,
+        "dtb_sha256": "edaa43fb860282137a20452863f9bb85f750d448c4924b167958871f74358a73"
+      }
+    }
+  }
+}

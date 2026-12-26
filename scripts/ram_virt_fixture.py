@@ -95,14 +95,30 @@ EXTEND = '''
 '''
 
 
-def make_handoff(work):
+def low_ranges(window):
+    """Select whole tails in the single synthetic LK block, skipping six MiB per cell."""
+    if not isinstance(window, tuple) or len(window) != 2 or not all(type(i) is int for i in window):
+        raise ValueError('Invalid virtual range selector')
+    first, count = window
+    if count not in (0, 17, 18, 31) or not 0 <= first <= 31 - count or (not count and first):
+        raise ValueError('Outside the virtual low memory matrix')
+    return [(end - (10 << 20), end) for end in range(0x58000000 + (first << 24),
+                                                    0x58000000 + ((first + count) << 24), 1 << 24)]
+
+
+def make_handoff(work, *, low_windows=None):
     ranks, blocks, nodes = handoff_sources()
     (work / 'orig_dram_info').write_bytes(ranks)
     (work / 'mblock_info').write_bytes(blocks)
     # Define SD supply links first. The LK template supplies the full infra clock names.
     sd = TEMPLATE.with_name('sd-profile.dtsi').read_text()
     source = TEMPLATE.read_text().replace('/dts-v1/;', '/dts-v1/;\n' + sd, 1)
-    (work / 'handoff.dts').write_text(source + EXTEND + nodes + '\n};\n')
+    source += EXTEND + nodes + '\n};\n'
+    if low_windows is not None:
+        low_ranges(low_windows)
+        first, count = low_windows
+        source += f'&{{/chosen}} {{ oppo-lab,virt-low-windows = [51 56 4c 01 {first:02x} {count:02x}]; }};\n'
+    (work / 'handoff.dts').write_text(source)
     subprocess.run(['dtc', '-Wno-unique_unit_address', '-Wno-unit_address_vs_reg',
                     '-Wno-unit_address_format', '-Wno-status_is_string',
                     '-S', str(FDT_BYTES), '-I', 'dts', '-O', 'dtb', 'handoff.dts', '-o', 'handoff.dtb'],

@@ -1024,6 +1024,22 @@ La comparación binaria exige el mismo entorno de compilación y la misma versi�
 
 El [generador](../scripts/ram_budget_shapes.py) construye 18 geometrías o políticas a partir de los intervalos publicados. El [verificador](../scripts/ram_budget_checks.py) compara las regiones de `memblock` con los estados de las 1 572 864 páginas, exige las reservas CMA solicitadas o el rechazo previsto y compara cada cambio entre TAIL y SLOT con las cinco transcripciones físicas. Cada ejecución debe terminar con un reinicio del invitado observado por QMP. [Resultados y límites](HARDWARE_VALIDATION.md#presupuesto-de-ram-con-linux-directo)
 
+## Umbral de 4 GiB en RAM baja
+
+El [ensayo](HARDWARE_VALIDATION.md#el-umbral-de-4-gib-en-ram-baja) usa el entorno de [Linux directo](#presupuesto-de-ram-con-linux-directo) y el de [SLOT virtual](#repetición-de-edge-y-slot-con-edk2-en-qemu), incluidos `dtc`, `mtools`, `EDK2_HEADERS` y `EDK2_SOURCE`. El primer comando solo comprueba la aritmética del registro público con Python. Las demás órdenes reproducen las pruebas en la PC.
+
+```bash
+python3 -B scripts/run_ram_low_windows.py --verify
+python3 -B -m unittest discover -s scripts -p 'test_ram_low_windows.py'
+bash scripts/test_virt_low_windows.sh
+python3 -B scripts/build_ram_virt.py slot --low-windows
+python3 -B scripts/run_ram_low_windows.py "$IMAGE" --jobs 2 > .build/ram-virt/low-windows/result.json
+```
+
+El [selector C](../scripts/qemu-hardware/RamVirtLow.h) se copia exclusivamente en una compilación desechable del perfil virtual SLOT. El FD y los archivos intermedios se mantienen separados. La entrada exige la marca de QEMU en `x1`. El árbol sintético selecciona un índice y una cantidad dentro de una tabla fija. El control sin etiqueta debe rechazarse. El firmware de esta prueba es exclusivo de la máquina virtual.
+
+El [ejecutor](../scripts/run_ram_low_windows.py) comprueba cada matriz contra su control, exige los mismos archivos de Linux en cada serie y observa el reinicio del invitado por QMP. La huella del FD puede cambiar al recompilar. Una sola huella debe cubrir los 31 intentos por EFI de la misma serie. Los mapas completos, trazas y archivos de arranque permanecen fuera de Git.
+
 ## Coste de SWIOTLB en Linux directo
 
 El [ejecutor de 30 arranques](../scripts/run_ram_swiotlb.py) utiliza las dependencias del [ensayo de presupuesto](#presupuesto-de-ram-con-linux-directo). El kernel y el archivo de inicio se cotejan con las huellas de referencia. No se prepara ningún medio para la placa.

@@ -40,6 +40,10 @@ En [MATCH, dentro de QEMU](docs/HARDWARE_VALIDATION.md#el-mapa-de-efi-y-las-pág
 
 [En el OPPO](docs/HARDWARE_VALIDATION.md#match-en-el-cph2205), los 101 descriptores EFI coincidieron con la referencia de QEMU. Linux devolvió los 344 KiB del initrd y midió **4 024 256 KiB**. La página extra respecto a PLACE quedó por encima de 4 GiB.
 
+**25 de diciembre · Dieciocho ventanas.** *Dejé la luz encendida en la diecisiete. Desde la dieciocho ya se veía tu casa.* 💌
+
+[En QEMU](docs/HARDWARE_VALIDATION.md#el-umbral-de-4-gib-en-ram-baja), las 14 combinaciones de 18 franjas consecutivas de 10 MiB superaron los **4 GiB útiles** con EDK2. Con 17 siempre faltó memoria. En el OPPO seguimos en **4 024 256 KiB**, a **166,06 MiB** de ese primer hito. Falta comprobar si los coprocesadores usan esas direcciones.
+
 **25 de diciembre · De vuelta a ti.** *Te escribí dos veces en 917 504 páginas. Linux cerró el libro y recuperó el espacio. Yo todavía me acuerdo de ti.* 💌
 
 [BANK en el OPPO](docs/HARDWARE_VALIDATION.md#bank-en-el-cph2205) verificó **3,5 GiB** de memoria sin intercambio. De ellos, **2 530 676 KiB** estaban en direcciones a partir de 4 GiB. Al sumar la memoria libre y las listas por CPU, Linux contó **4 000 440 KiB** antes y después de la carga.

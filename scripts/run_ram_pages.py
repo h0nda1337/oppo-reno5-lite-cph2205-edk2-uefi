@@ -54,7 +54,7 @@ def pack_init(init):
     return plain, aligned
 
 
-def capture(work, kernel, mode, initrd, *, verbose=False):
+def stage_media(work, kernel, mode, initrd):
     media = work / 'EFI' / 'OPPO' / mode.upper()
     media.mkdir(parents=True, exist_ok=True)
     expected = {'LINUX.EFI': virt.reference(mode)[1]['LINUX.EFI'], 'INITRD.GZ': virt.digest(initrd)}
@@ -62,9 +62,15 @@ def capture(work, kernel, mode, initrd, *, verbose=False):
         require(kernel.is_file() and 0 < kernel.stat().st_size < 64 << 20, 'Invalid Linux image')
         shutil.copyfile(kernel, media / 'LINUX.EFI')
     (media / 'INITRD.GZ').write_bytes(initrd)
-    data, uart, hashes = virt.boot_guest(work, mode, expected, observe, verbose=verbose)
+    return expected
+
+
+def capture(work, kernel, mode, initrd, *, verbose=False, low_windows=None):
+    expected = stage_media(work, kernel, mode, initrd)
+    data, uart, hashes = virt.boot_guest(work, mode, expected, observe, verbose=verbose,
+                                         low_windows=low_windows)
     if not verbose:
-        check_trace(uart, mode)
+        check_trace(uart, mode, low_windows=low_windows)
     return data, uart, hashes
 
 

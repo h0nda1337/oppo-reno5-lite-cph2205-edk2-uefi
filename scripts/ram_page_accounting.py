@@ -137,10 +137,10 @@ def category(name, iomem):
     return [(int(a, 16), int(last, 16) + 1)]
 
 
-def inspect(data, uart, mode, length):
+def inspect(data, uart, mode, length, *, low_windows=None):
     log, info, iomem, mem, rsv, pfn = split_report(data)
     pre_start = decode(uart)[1][5]
-    shape = Geometry(mode)
+    shape = Geometry(mode, low_windows=low_windows)
     general, runtime, acpi, memmap, efi = efi_map(log, shape, pre_start)
     counts = linux_counts(log, info, length)
     present, total = counts['present_kib'], counts['memtotal_kib']

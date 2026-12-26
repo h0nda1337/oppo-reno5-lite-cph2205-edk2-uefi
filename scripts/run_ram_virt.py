@@ -116,7 +116,7 @@ def wait_report(guest, local, profile):
     return wait_payload(guest, local, FRAME, PIXELS, decode)
 
 
-def wait_payload(guest, local, address, size, decode, *, timeout=180):
+def wait_payload(guest, local, address, size, decode, *, timeout=180, uart_stop=None):
     """Poll only the virtual framebuffer and require a real guest reset."""
     path, raw, uart = local / 'qmp', local / 'pixels', local / 'serial'
     if not (0x76520000 <= address < address + size <= 0x76520000 + STRIDE * 2400):
@@ -138,6 +138,9 @@ def wait_payload(guest, local, address, size, decode, *, timeout=180):
                 log = uart.read_text() if uart.exists() else ''
                 if 'BOOT RETURNED ' in log or 'FAIL ' in log:
                     raise RuntimeError('Virtual EFI replay stopped')
+                if uart_stop is not None and uart_stop in log.splitlines():
+                    decoded = None  # Observation of an expected refusal, still require a guest reset.
+                    break
                 if 'BEGIN 5 Success' in log:
                     result = qmp_command(s, 'pmemsave', val=address, size=size, filename=str(raw))
                     if 'return' not in result:
@@ -164,13 +167,17 @@ def capture(media, profile):
     return boot_guest(media, mode, reference(profile)[1], lambda g, buf: wait_report(g, buf, profile))
 
 
-def boot_guest(media, mode, expected, reader, *, verbose=False):
+def boot_guest(media, mode, expected, reader, *, verbose=False, low_windows=None):
     """Use the approved kernel for this mode and the exact archive of this experiment."""
     if mode not in ('slot', 'edge', 'audit') or ROOT not in OUT.resolve().parents:
         raise ValueError('Invalid QEMU build or profile')
     if expected['LINUX.EFI'] != reference(mode)[1]['LINUX.EFI']:
         raise ValueError('Unexpected Linux kernel')
     directory = OUT / 'traced' if verbose else OUT
+    if low_windows is not None:
+        if mode != 'slot' or verbose:
+            raise ValueError('Low windows require plain virtual SLOT')
+        directory = OUT / 'low-windows'
     if ROOT not in directory.resolve().parents:
         raise ValueError('Virtual FD outside build tree')
     image = directory / f'{mode}-qemu-only.fd'
@@ -179,7 +186,7 @@ def boot_guest(media, mode, expected, reader, *, verbose=False):
         subprocess.run([QEMU, '-machine', MACHINE + ',dumpdtb=virt.dtb', *ARGS],
                        check=True, cwd=work, timeout=30)
         check_machine(lk.parse_fdt((work / 'virt.dtb').read_bytes()))
-        fdt = make_handoff(work)
+        fdt = make_handoff(work, low_windows=low_windows)
         hashes = make_disk(work, media, mode)
         if hashes != expected:
             raise ValueError('Use the matching published kernel and initrd builds for this replay')

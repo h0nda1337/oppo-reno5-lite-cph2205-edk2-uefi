@@ -1267,6 +1267,29 @@ Las filas se solapan y cambia el coste del kernel. Por ejemplo, al habilitar en 
 
 **Control de CMA.** En tres arranques negativos, `cma=400M@0x1a6000000` superó el límite de 4 GiB observado en la máquina virtual, Linux rechazó la petición y `CmaTotal` quedó a cero. En sus tres pares positivos se solicitó una zona baja de 64 MiB y se describió otra reutilizable de 400 MiB con `shared-dma-pool`. En los tres casos se contabilizaron 475 136 KiB de CMA y se localizaron los dos intervalos exactos entre las páginas gestionadas. El par sin prefijos dio el mismo `MemTotal` con las dos políticas. En el par sobre SLOT se observaron 6 MiB de diferencia en las tablas de caché y en el par que incluye todos los prefijos se contabilizó una página adicional retenida en el extremo alto. El total de RAM por sí solo no permite reconocer el rechazo. Véanse el [límite de DMA en ARM64](https://github.com/torvalds/linux/blob/v6.12/arch/arm64/mm/init.c#L323-L325), la [validación de la región](https://github.com/torvalds/linux/blob/v6.12/mm/cma.c#L280-L290) y la [inicialización desde el árbol](https://github.com/torvalds/linux/blob/v6.12/kernel/dma/contiguous.c#L427-L466).
 
+### El umbral de 4 GiB en RAM baja
+
+**Referencia física.** [MATCH en el CPH2205](#match-en-el-cph2205) dio 4 024 256 KiB. Para alcanzar 4 194 304 KiB faltan **170 048 KiB**. En las pruebas siguientes las ampliaciones se aplican solo en una máquina virtual. [Resultados por posición](../evidence/ram-low-windows-2026-12-25.json) · [Reproducción](BUILD.md#umbral-de-4-gib-en-ram-baja)
+
+LK marca libres 509 568 KiB en `[0x57380000, 0x76520000)`. Quitamos todas las ubicaciones alineadas posibles de Wi-Fi, CONN y SCP y dejamos fuera el fragmento junto al framebuffer. Quedaron 31 franjas de 10 MiB. La primera empieza en `0x57600000` y la última en `0x75600000`, con 16 MiB entre inicios. Los dos búferes temporales de LK quedan fuera de esta selección. Las 31 franjas ya probadas desde `0xa0600000` son otras.
+
+En QEMU ejecutamos Linux 6.12.117 con una CPU activa y 6 GiB. Se conservaron 64 MiB de CMA y 64 MiB de SWIOTLB. Para cada cantidad probamos todas las selecciones de franjas consecutivas. Las columnas de margen miden la diferencia de `MemTotal` respecto a 4 GiB en cada serie, en KiB.
+
+| Franjas | Posiciones | KiB añadidos | Margen con Linux directo | Margen con EDK2 |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 1 | 0 | −170 120 | −170 048 |
+| 17 | 15 | 174 080 | −8 672 a −6 624 | −8 600 a −6 552 |
+| 18 | 14 | 184 320 | +1 552 a +3 596 | +1 620 a +3 668 |
+| 31 | 1 | 317 440 | +134 412 | Se detuvo antes del barrido |
+
+**Por qué 170 MiB quedaron cortos.** El kernel gestionó todas las páginas añadidas. En las 15 posiciones con 17 franjas retuvo entre 10 584 y 12 632 KiB más por encima de 4 GiB. Con 18 franjas, el coste con EDK2 fue de 10 604 o 12 652 KiB. Los casos de menor coste ocuparon 41 regiones de 128 MiB en total y los de mayor coste ocuparon 42. En Linux directo las tablas de caché de directorios e inodos pasaron de 6 a 12 MiB. Los dos observadores usan diferentes initrd. La diferencia entre las lecturas de las dos series fue de 68 o 72 KiB. Cada margen usa el valor medido en su propio arranque.
+
+**Contraste con los búferes de LK.** Dos controles adicionales completan los 33 arranques directos. Al simular la devolución de 196 280 KiB se alcanzaron 4 213 936 KiB. Al excluir los 73 728 KiB al alcance de Wi-Fi o CONN quedaron 4 140 356 KiB, a 53 948 KiB del umbral.
+
+**Protección en EDK2.** En 30 arranques se conservaron los 730 900 KiB del barrido anterior. Las franjas nuevas se comprobaron mediante los mapas y la clasificación de páginas de Linux. Con las 31 franjas, EFI ya tenía `[0xb4fff000, 0xb5000000)` como `EfiBootServicesData` dentro del barrido anterior. Los dos mapas y el mensaje `high sweep coverage` concuerdan en los 4 KiB ocupados y cero verificados. El invitado reinició sin iniciar Linux.
+
+**Alcance.** Al contemplar [las ubicaciones anteriores a EFI](#solicitudes-que-alcanzan-los-ocho-intervalos-bajos), las nuevas franjas admiten solapamientos con 7 440 inicios posibles de SSPM, 7 922 de ADSP y 21 de SSMR. Son posibilidades independientes. Ninguna página queda libre de las tres por este cálculo. La prueba aporta **0 KiB nuevos al mapa del OPPO**.
+
 ### Coste de SWIOTLB en Linux directo
 
 **25 de diciembre de 2026.** En [30 arranques de QEMU sin disco](../evidence/ram-swiotlb-2026-12-25.json), pasar de 64 a 16 MiB de SWIOTLB aumentó `MemTotal` en **49 728 KiB** en cada modelo. Se mantuvieron el kernel, el archivo de inicio y los intervalos de cada modelo. Los valores son KiB medidos por Linux directo, con una CPU en línea y ocho posibles.

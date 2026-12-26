@@ -1,0 +1,113 @@
+/* SPDX-License-Identifier: BSD-2-Clause */
+#include "qemu-hardware/RamVirtLow.h"
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static OPPO_FDT_VIEW view;
+static OPPO_BOOT_HANDOFF handoff;
+static OPPO_EARLY_MEMORY_PLAN early;
+
+static void denied(OPPO_ADDITIONAL_MEMORY_PLAN p)
+{
+  OPPO_ADDITIONAL_MEMORY_PLAN before = p;
+  assert(VirtLowWindows(&view, &handoff, &early, &p) == EFI_ACCESS_DENIED);
+  assert(!memcmp(&before, &p, sizeof p));
+}
+
+static void test_fixture(const char *path, int tagged)
+{
+  FILE *f = fopen(path, "rb");
+  assert(f && !fseek(f, 0, SEEK_END));
+  long bytes = ftell(f);
+  assert(bytes > 40 && bytes <= 1024 * 1024 && !fseek(f, 0, SEEK_SET));
+  UINT8 *raw = malloc((size_t)bytes);
+  assert(raw && fread(raw, 1, (size_t)bytes, f) == (size_t)bytes);
+  fclose(f);
+  assert(OppoFdtOpen(raw, (UINTN)bytes, &view));
+  assert(OppoInspectHandoff(raw, (UINTN)bytes, 0x57300000, &handoff) == EFI_SUCCESS);
+  OPPO_MEMORY_RANGE image = {0x40080000, 0x800000}, pool = {0x43000000, 0x4000000};
+  assert(OppoPlanEarlyMemory(&handoff, image, pool, TRUE, &early) == EFI_SUCCESS);
+  UINT64 header[8] = {0xd503201f14000400ULL, 0x80000, 0x2c00000, 0, 0, 0, 0, 0x644d5241};
+  OPPO_ADDITIONAL_MEMORY_PLAN base = {0}, tails, p;
+  assert(OppoPlanLkLinuxSlotMemory(&view, &handoff, &early, (const UINT8 *)header,
+                                   sizeof header, &base, &tails) == EFI_SUCCESS);
+  assert(base.Count == 43 && base.TotalBytes == 4148980ULL * 1024);
+  if (!tagged) {
+    denied(base);
+    free(raw);
+    return;
+  }
+  const VOID *data;
+  UINT32 size;
+  assert(OppoFdtProperty(&view, "/chosen", "oppo-lab,virt-low-windows", &data, &size) == EFI_SUCCESS);
+  assert(size == 6);
+  UINT8 *tag = raw + ((const UINT8 *)data - view.Data);
+  unsigned accepted = 0;
+  for (unsigned count = 0; count <= 32; ++count) {
+    for (unsigned first = 0; first <= 32; ++first) {
+      tag[4] = first;
+      tag[5] = count;
+      if (!(count == 0 && first == 0) && !(count == 17 && first <= 14) &&
+          !(count == 18 && first <= 13) && !(count == 31 && first == 0)) {
+        denied(base);
+        continue;
+      }
+      p = base;
+      assert(VirtLowWindows(&view, &handoff, &early, &p) == EFI_SUCCESS);
+      assert(p.Count == base.Count + count && p.TotalBytes == base.TotalBytes + count * 10 * SIZE_1MB);
+      assert(!memcmp(p.Free, base.Free, base.Count * sizeof *base.Free));
+      for (unsigned i = 0; i < count; ++i) {
+        OPPO_MEMORY_RANGE r = p.Free[base.Count + i];
+        assert(r.Base == 0x57600000ULL + (first + i) * SIZE_16MB && r.Length == 10 * SIZE_1MB);
+        assert(r.Base >= 0x57380000 && r.Base + r.Length <= 0x76520000);
+      }
+      ++accepted;
+    }
+  }
+  assert(accepted == 31);
+  tag[4] = 255;
+  tag[5] = 17;
+  denied(base);
+  tag[4] = 0;
+  for (unsigned i = 0; i < 4; ++i) {
+    tag[i] ^= 1;
+    denied(base);
+    tag[i] ^= 1;
+  }
+  p = base;
+  p.Count = ARRAY_SIZE(p.Free) - 16;
+  denied(p);
+  p = base;
+  p.TotalBytes = MAX_UINT64 - 4095;
+  denied(p);
+  p = base;
+  p.Free[0].Base = 0x5737f000;
+  denied(p);
+  p.Free[0].Base = MAX_UINT64 - 4095;
+  denied(p);
+  assert(OppoFdtProperty(&view, "/memory", "mblock_info", &data, &size) == EFI_SUCCESS && size == 22552);
+  UINT8 *blocks = raw + ((const UINT8 *)data - view.Data);
+  unsigned altered = 0;
+  for (unsigned i = 0; i < 14; ++i) {
+    UINT64 start;
+    memcpy(&start, blocks + 8 + i * 24, sizeof start);
+    if (start == 0x57380000) {
+      blocks[17 + i * 24] ^= 0x10;
+      ++altered;
+    }
+  }
+  assert(altered == 1);
+  denied(base);
+  free(raw);
+}
+
+int main(int argc, char **argv)
+{
+  assert(argc == 3);
+  test_fixture(argv[1], 0);
+  test_fixture(argv[2], 1);
+  puts("Virtual low memory: 31 selectors accepted. Range, tag and inventory controls passed.");
+  return 0;
+}
