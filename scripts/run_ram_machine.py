@@ -207,7 +207,7 @@ def read_console(stream, local, scenario, panel_check):
 
 
 def launch(program, local, scenario, observer, *, panel_check=audit.accounting, load_plugin=None, shifted=False,
-           intid_plugin=None):
+           intid_plugin=None, region_plugin=None):
     machine = MACHINE
     extra = []
     if observer:
@@ -225,6 +225,9 @@ def launch(program, local, scenario, observer, *, panel_check=audit.accounting, 
     if intid_plugin is not None:
         require(observer and scenario == 'ok', 'An allocation observer requires the full native trace')
         extra += ['-plugin', str(intid_plugin) + ',fixture=intids']
+    if region_plugin is not None:
+        require(not observer and scenario == 'ok', 'Observe MATCH separately from the firmware')
+        extra += ['-plugin', str(region_plugin) + ',fixture=regions']
     level = 2 if scenario == 'el2' else 1
     cmd = [program, '-machine', machine, *OPTIONS, '-kernel', 'native.fd', *entry(level), '-S',
            '-d', 'guest_errors,unimp', '-qmp', f'unix:{local}/qmp,server=on,wait=off', *extra]
@@ -244,7 +247,7 @@ def launch(program, local, scenario, observer, *, panel_check=audit.accounting, 
 
 
 def boot(work, program, sectors, scenario, observe=False, *, shifted=False, keep_ranges=False,
-         panel_check=audit.accounting, trace_check=checks.analyze, intid_plugin=None):
+         panel_check=audit.accounting, trace_check=checks.analyze, intid_plugin=None, region_plugin=None):
     """Capture only aggregate results. Neither a guest dump nor a virtual disk survives."""
     with tempfile.TemporaryDirectory(dir='/dev/shm', prefix='native-ram-') as tmp:
         local = Path(tmp)
@@ -254,13 +257,15 @@ def boot(work, program, sectors, scenario, observe=False, *, shifted=False, keep
             shutil.copyfile(work / name, local / name)
         plugin = work / 'observer.so' if observe else None
         panel, debug, reset = launch(program, local, scenario, plugin, shifted=shifted, panel_check=panel_check,
-                                     intid_plugin=intid_plugin)
+                                     intid_plugin=intid_plugin, region_plugin=region_plugin)
         metrics = media.validate((local / 'summary').read_text(), sectors, scenario)
         build.verified(local / 'linux.fat', build.sha(work / 'linux.fat'))
         result = dict(case=scenario, el=2 if scenario == 'el2' else 1, shutdown=reset, media=metrics)
         if not panel:
             return dict(**result, stopped=list(media.CLOSED[scenario]))
         result.update(screen=panel, linux=panel_check(panel))
+        if region_plugin is not None:
+            result['regions'] = (local / 'regions.tsv').read_text('ascii')
         if observe:
             reports = ((local / (name + '.tsv')).read_text() for name in ('checkpoints', 'maps', 'watch', 'exit'))
             with (work / 'linux.fat').open('rb') as disk:

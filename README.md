@@ -34,7 +34,7 @@ En [ocho arranques de QEMU](docs/HARDWARE_VALIDATION.md#por-qué-cambia-una-pág
 
 **25 de diciembre · El último cero.** *Me quedaba un solo byte al final de la carta. Te escribí un cero y me devolviste una página entera.* 💌
 
-En [MATCH, dentro de QEMU](docs/HARDWARE_VALIDATION.md#el-mapa-de-efi-y-las-páginas-de-linux-con-match), cambiar la longitud del initrd en un byte dejó idénticos los 101 descriptores de EFI. Linux pasó de 4 024 252 a **4 024 256 KiB** sin tocar las reservas de hardware.
+En [MATCH, dentro de QEMU](docs/HARDWARE_VALIDATION.md#el-mapa-de-efi-y-las-páginas-de-linux-con-match), cambiar la longitud del initrd en un byte dejó idénticos los 101 descriptores de EFI. Linux pasó de 4 024 252 a **4 024 256 KiB** sin tocar las reservas de hardware. [La única página que cambió](docs/HARDWARE_VALIDATION.md#páginas-que-coinciden-por-dirección) empieza en `0x1bffe5000`.
 
 **25 de diciembre · De vuelta a ti.** *Te escribí dos veces en 917 504 páginas. Linux cerró el libro y recuperó el espacio. Yo todavía me acuerdo de ti.* 💌
 

@@ -1021,6 +1021,36 @@ El [lector de Linux](../scripts/qemu-hardware/linux-match.h) monta `debugfs` en 
 
 Los 4 KiB adicionales proceden de una página que ya pertenecía a Linux. Se conservan las reservas de hardware y el barrido de 730 900 KiB de AUDIT v2.
 
+### Páginas que coinciden por dirección
+
+**25 de diciembre de 2026, PC.** Dos sistemas pueden presentar el mismo `MemTotal` y usar direcciones distintas. En [cuatro arranques adicionales de MATCH](../evidence/ram-regions-2026-12-25.json) un observador de TCG leyó los límites que aceptó `init` de los dos archivos de `memblock` y tres bits de estado por cada una de las 1 572 864 páginas por arranque. Los doce renglones de cada panel y los accesos al medio coincidieron con sus controles. El [verificador](../scripts/ram_region_checks.py) reconstruye las clases a partir de EFI, las reservas en bytes y el tamaño del initrd y contrasta sus huellas con las observadas. [Reproducción](BUILD.md#páginas-por-dirección-en-match)
+
+En Linux 6.12.117, [`kpageflags`](https://github.com/gregkh/linux/blob/v6.12.117/fs/proc/page.c#L224-L236) pide una página en línea para cada dirección. La [búsqueda](https://github.com/gregkh/linux/blob/v6.12.117/mm/memory_hotplug.c#L320-L343) comprueba la sección y, con [`SPARSEMEM_VMEMMAP`](https://github.com/gregkh/linux/blob/v6.12.117/include/linux/mmzone.h#L1864-L1871), la [subsección de 2 MiB](https://github.com/gregkh/linux/blob/v6.12.117/include/linux/mmzone.h#L1673-L1683). Cuando la búsqueda no devuelve una página, [Linux emite `KPF_NOPAGE`](https://github.com/gregkh/linux/blob/v6.12.117/fs/proc/page.c#L111-L116). El [código de inicialización](https://github.com/gregkh/linux/blob/v6.12.117/mm/mm_init.c#L778-L792) puede marcar páginas de huecos como reservadas.
+
+En los cuatro controles, redondear hacia fuera los intervalos presentes a 2 MiB y quitarles las páginas presentes reprodujo exactamente los **nueve bordes reservados**. Suman 10 064 KiB por debajo de 4 GiB. Fuera de esas subsecciones quedaron 1 921 024 KiB con `KPF_NOPAGE`. La marca de reserva, por sí sola, no dice qué dispositivo usa una dirección.
+
+| Comparación entre simulaciones | KiB que dejan de estar gestionados | KiB que pasan a estar gestionados | Cambio neto en KiB |
+| --- | ---: | ---: | ---: |
+| `288-16` a `288-27`, con reubicación del kernel | 45 124 | 45 124 | 0 |
+| `288-27` a `512-16`, con reubicación del RSDP | 4 | 4 | 0 |
+| `512-16` con un byte menos a `512-16` completo | 0 | 4 | +4 |
+
+El RSDP pasó de `0x19fc03000` a `0x19fd07000`. Los cuatro arranques presentaron 268 400 645 bytes reservados. Al contar una vez cada página tocada, se sumaron 6 139 bytes de redondeo. Los dos casos `512-16` conservaron **los mismos 26 intervalos reservados**, incluidos los extremos parciales. La única página que cambió de estado al completar el initrd fue `[0x1bffe5000, 0x1bffe6000)`.
+
+#### Contraste con el recovery de fábrica
+
+El cruce usa las direcciones del [recovery F.72 reconstruido en la PC](#páginas-gestionadas-por-el-recovery-de-fábrica) y de la simulación `512-16` con el initrd alineado. Las cifras son KiB gestionados en cada lado de la dirección física de 4 GiB.
+
+| Direcciones gestionadas | Por debajo de 4 GiB | Desde 4 GiB | Total |
+| --- | ---: | ---: | ---: |
+| Por ambos | 1 377 556 | 2 537 420 | 3 914 976 |
+| Solo por el recovery | 1 551 468 | 489 796 | 2 041 264 |
+| Solo por la simulación | 43 732 | 65 548 | 109 280 |
+
+La diferencia neta es de **1 931 984 KiB**. De los 2 041 264 KiB que gestiona solo el recovery, la simulación deja fuera 1 895 532 KiB. De los restantes, 145 412 KiB están retenidos en el grupo normal y 320 KiB en `NOMAP`. En sentido contrario, los 109 280 KiB que gestiona solo la simulación estaban retenidos en el recovery. La intersección entre páginas retiradas del mapa por el recovery y páginas gestionadas por la simulación es vacía.
+
+El cruce compara dos arranques diferentes. No localiza las páginas de ColorOS, no demuestra la inactividad de dispositivos y no amplía la RAM disponible en la placa.
+
 ### Auditoría de SLOT entre DXE y Linux
 
 **24 de diciembre de 2026, compilación y QEMU.** Se conservó el mapa físico de [SLOT](#espacio-de-la-imagen-medido-en-el-cph2205). La primera ejecución física de [AUDIT v2](#audit-v2-en-el-cph2205) se hizo al día siguiente. [Informe de la simulación](../evidence/linux-ram-audit-2026-12-24.json) y [reproducción](BUILD.md#auditoría-de-slot-entre-dxe-y-linux).

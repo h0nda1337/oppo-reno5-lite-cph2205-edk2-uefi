@@ -1,0 +1,581 @@
+{
+  "scope": "Four native QEMU boots of MATCH, compared with a separate archived F.72 recovery boot.",
+  "limits": "Synthetic flags and cursors, rounded recovery model. Address overlap does not identify a current hardware owner or establish permission to use a page.",
+  "recovery": "recovery-pages-2026-12-25.json",
+  "virtual": "ram-match-2026-12-25.json",
+  "observer_sha256": "88acffc9eae5c01bf81a3344d4f75e1197965bf3ab2f9c00f280765d0a1be5aa",
+  "guest_resets": 4,
+  "pfns_per_boot": 1572864,
+  "observations": {
+    "288-16": {
+      "memory_entries": 60,
+      "memory_sha256": "fa9eec4af7dba00491621916ee8a943d4958d9de792f3c4614e58ed88123dea4",
+      "flag_runs": 120,
+      "flags_sha256": "a839515edc68b2bc97682b5f64794ffcaea21617da4e4d04a0dee43530ffb9f7",
+      "reservations_sha256": "69b475c84803aab85a45ca3230383581121dd3e44bb688a3f3566653b1b43e35",
+      "reservations": [
+        [
+          "0xf8000000",
+          "0x100000000"
+        ],
+        [
+          "0x19ae00000",
+          "0x19cb30000"
+        ],
+        [
+          "0x19ce40000",
+          "0x19d300000"
+        ],
+        [
+          "0x19fbb6698",
+          "0x19fbb6a98"
+        ],
+        [
+          "0x19fc03000",
+          "0x19fc04000"
+        ],
+        [
+          "0x1a1140000",
+          "0x1a6000000"
+        ],
+        [
+          "0x1bf060000",
+          "0x1bf770000"
+        ],
+        [
+          "0x1bf772100",
+          "0x1bf775000"
+        ],
+        [
+          "0x1bf7757c0",
+          "0x1bfd902ad"
+        ],
+        [
+          "0x1bfd90380",
+          "0x1bfd90788"
+        ],
+        [
+          "0x1bfd907c0",
+          "0x1bfd90c88"
+        ],
+        [
+          "0x1bfd90cc0",
+          "0x1bfd90e48"
+        ],
+        [
+          "0x1bfd90e80",
+          "0x1bff90000"
+        ],
+        [
+          "0x1bffe6000",
+          "0x1bfffe000"
+        ],
+        [
+          "0x1bfffe040",
+          "0x1bfffe120"
+        ],
+        [
+          "0x1bfffe140",
+          "0x1bfffe208"
+        ],
+        [
+          "0x1bfffe240",
+          "0x1bfffe370"
+        ],
+        [
+          "0x1bfffe380",
+          "0x1bfffe3e0"
+        ],
+        [
+          "0x1bfffe400",
+          "0x1bfffec88"
+        ],
+        [
+          "0x1bfffec98",
+          "0x1bfffeca8"
+        ],
+        [
+          "0x1bfffecc0",
+          "0x1bfffecc8"
+        ],
+        [
+          "0x1bfffed00",
+          "0x1bfffed08"
+        ],
+        [
+          "0x1bfffed40",
+          "0x1bfffee50"
+        ],
+        [
+          "0x1bfffee80",
+          "0x1bfffef90"
+        ],
+        [
+          "0x1bfffefc0",
+          "0x1bffff000"
+        ]
+      ]
+    },
+    "288-27": {
+      "memory_entries": 60,
+      "memory_sha256": "fa9eec4af7dba00491621916ee8a943d4958d9de792f3c4614e58ed88123dea4",
+      "flag_runs": 122,
+      "flags_sha256": "f82f9b338d0e1158c088cafa4ffd45818ffc4cb41ae192213860fb493b3a2eaf",
+      "reservations_sha256": "84f542766905df674e9831715363a1bba46f16848e8d20c7d40cb5f58e3a626e",
+      "reservations": [
+        [
+          "0xf8000000",
+          "0x100000000"
+        ],
+        [
+          "0x19a800000",
+          "0x19f600000"
+        ],
+        [
+          "0x19f6fb698",
+          "0x19f6fba98"
+        ],
+        [
+          "0x19fc03000",
+          "0x19fc04000"
+        ],
+        [
+          "0x1a3a00000",
+          "0x1a5730000"
+        ],
+        [
+          "0x1a5a40000",
+          "0x1a5f00000"
+        ],
+        [
+          "0x1a5f40000",
+          "0x1a6000000"
+        ],
+        [
+          "0x1bf060000",
+          "0x1bf770000"
+        ],
+        [
+          "0x1bf772100",
+          "0x1bf775000"
+        ],
+        [
+          "0x1bf7757c0",
+          "0x1bfd902ad"
+        ],
+        [
+          "0x1bfd90380",
+          "0x1bfd90788"
+        ],
+        [
+          "0x1bfd907c0",
+          "0x1bfd90c88"
+        ],
+        [
+          "0x1bfd90cc0",
+          "0x1bfd90e48"
+        ],
+        [
+          "0x1bfd90e80",
+          "0x1bff90000"
+        ],
+        [
+          "0x1bffe6000",
+          "0x1bfffe000"
+        ],
+        [
+          "0x1bfffe040",
+          "0x1bfffe120"
+        ],
+        [
+          "0x1bfffe140",
+          "0x1bfffe208"
+        ],
+        [
+          "0x1bfffe240",
+          "0x1bfffe370"
+        ],
+        [
+          "0x1bfffe380",
+          "0x1bfffe3e0"
+        ],
+        [
+          "0x1bfffe400",
+          "0x1bfffec88"
+        ],
+        [
+          "0x1bfffec98",
+          "0x1bfffeca8"
+        ],
+        [
+          "0x1bfffecc0",
+          "0x1bfffecc8"
+        ],
+        [
+          "0x1bfffed00",
+          "0x1bfffed08"
+        ],
+        [
+          "0x1bfffed40",
+          "0x1bfffee50"
+        ],
+        [
+          "0x1bfffee80",
+          "0x1bfffef90"
+        ],
+        [
+          "0x1bfffefc0",
+          "0x1bffff000"
+        ]
+      ]
+    },
+    "512-16-short": {
+      "memory_entries": 60,
+      "memory_sha256": "fa9eec4af7dba00491621916ee8a943d4958d9de792f3c4614e58ed88123dea4",
+      "flag_runs": 122,
+      "flags_sha256": "73921c58d044074cd17dda256d6815818897ba05b08740d9bc5247d53ab9417d",
+      "reservations_sha256": "dfa8aed78cc0bc750d10ebc3e543e635d3718871bd137af74e1889a0c6500819",
+      "reservations": [
+        [
+          "0xf8000000",
+          "0x100000000"
+        ],
+        [
+          "0x19a800000",
+          "0x19f600000"
+        ],
+        [
+          "0x19f6fb698",
+          "0x19f6fba98"
+        ],
+        [
+          "0x19fd07000",
+          "0x19fd08000"
+        ],
+        [
+          "0x1a3a00000",
+          "0x1a5730000"
+        ],
+        [
+          "0x1a5a40000",
+          "0x1a5f00000"
+        ],
+        [
+          "0x1a5f40000",
+          "0x1a6000000"
+        ],
+        [
+          "0x1bf060000",
+          "0x1bf770000"
+        ],
+        [
+          "0x1bf772100",
+          "0x1bf775000"
+        ],
+        [
+          "0x1bf7757c0",
+          "0x1bfd902ad"
+        ],
+        [
+          "0x1bfd90380",
+          "0x1bfd90788"
+        ],
+        [
+          "0x1bfd907c0",
+          "0x1bfd90c88"
+        ],
+        [
+          "0x1bfd90cc0",
+          "0x1bfd90e48"
+        ],
+        [
+          "0x1bfd90e80",
+          "0x1bff90000"
+        ],
+        [
+          "0x1bffe6000",
+          "0x1bfffe000"
+        ],
+        [
+          "0x1bfffe040",
+          "0x1bfffe120"
+        ],
+        [
+          "0x1bfffe140",
+          "0x1bfffe208"
+        ],
+        [
+          "0x1bfffe240",
+          "0x1bfffe370"
+        ],
+        [
+          "0x1bfffe380",
+          "0x1bfffe3e0"
+        ],
+        [
+          "0x1bfffe400",
+          "0x1bfffec88"
+        ],
+        [
+          "0x1bfffec98",
+          "0x1bfffeca8"
+        ],
+        [
+          "0x1bfffecc0",
+          "0x1bfffecc8"
+        ],
+        [
+          "0x1bfffed00",
+          "0x1bfffed08"
+        ],
+        [
+          "0x1bfffed40",
+          "0x1bfffee50"
+        ],
+        [
+          "0x1bfffee80",
+          "0x1bfffef90"
+        ],
+        [
+          "0x1bfffefc0",
+          "0x1bffff000"
+        ]
+      ]
+    },
+    "512-16": {
+      "memory_entries": 60,
+      "memory_sha256": "fa9eec4af7dba00491621916ee8a943d4958d9de792f3c4614e58ed88123dea4",
+      "flag_runs": 122,
+      "flags_sha256": "52e7b9cf340ea1c3975be23117e24a924915f33ec5112acb4a285e7e60949945",
+      "reservations_sha256": "dfa8aed78cc0bc750d10ebc3e543e635d3718871bd137af74e1889a0c6500819",
+      "reservations": [
+        [
+          "0xf8000000",
+          "0x100000000"
+        ],
+        [
+          "0x19a800000",
+          "0x19f600000"
+        ],
+        [
+          "0x19f6fb698",
+          "0x19f6fba98"
+        ],
+        [
+          "0x19fd07000",
+          "0x19fd08000"
+        ],
+        [
+          "0x1a3a00000",
+          "0x1a5730000"
+        ],
+        [
+          "0x1a5a40000",
+          "0x1a5f00000"
+        ],
+        [
+          "0x1a5f40000",
+          "0x1a6000000"
+        ],
+        [
+          "0x1bf060000",
+          "0x1bf770000"
+        ],
+        [
+          "0x1bf772100",
+          "0x1bf775000"
+        ],
+        [
+          "0x1bf7757c0",
+          "0x1bfd902ad"
+        ],
+        [
+          "0x1bfd90380",
+          "0x1bfd90788"
+        ],
+        [
+          "0x1bfd907c0",
+          "0x1bfd90c88"
+        ],
+        [
+          "0x1bfd90cc0",
+          "0x1bfd90e48"
+        ],
+        [
+          "0x1bfd90e80",
+          "0x1bff90000"
+        ],
+        [
+          "0x1bffe6000",
+          "0x1bfffe000"
+        ],
+        [
+          "0x1bfffe040",
+          "0x1bfffe120"
+        ],
+        [
+          "0x1bfffe140",
+          "0x1bfffe208"
+        ],
+        [
+          "0x1bfffe240",
+          "0x1bfffe370"
+        ],
+        [
+          "0x1bfffe380",
+          "0x1bfffe3e0"
+        ],
+        [
+          "0x1bfffe400",
+          "0x1bfffec88"
+        ],
+        [
+          "0x1bfffec98",
+          "0x1bfffeca8"
+        ],
+        [
+          "0x1bfffecc0",
+          "0x1bfffecc8"
+        ],
+        [
+          "0x1bfffed00",
+          "0x1bfffed08"
+        ],
+        [
+          "0x1bfffed40",
+          "0x1bfffee50"
+        ],
+        [
+          "0x1bfffee80",
+          "0x1bfffef90"
+        ],
+        [
+          "0x1bfffefc0",
+          "0x1bffff000"
+        ]
+      ]
+    }
+  },
+  "reserved_bytes": 268400645,
+  "outward_rounding_bytes": 6139,
+  "full_kib": {
+    "managed": 4024256,
+    "held": 196580,
+    "nomap": 139532,
+    "fringe": 10064,
+    "nopage": 1921024
+  },
+  "reserved_outside_present": [
+    {
+      "base": "0x40000000",
+      "end_exclusive": "0x40080000"
+    },
+    {
+      "base": "0x42c80000",
+      "end_exclusive": "0x42e00000"
+    },
+    {
+      "base": "0x47c00000",
+      "end_exclusive": "0x47c80000"
+    },
+    {
+      "base": "0x47d80000",
+      "end_exclusive": "0x47e00000"
+    },
+    {
+      "base": "0x51c01000",
+      "end_exclusive": "0x51e00000"
+    },
+    {
+      "base": "0x57200000",
+      "end_exclusive": "0x57300000"
+    },
+    {
+      "base": "0x5733b000",
+      "end_exclusive": "0x57400000"
+    },
+    {
+      "base": "0x76400000",
+      "end_exclusive": "0x76520000"
+    },
+    {
+      "base": "0x7e010000",
+      "end_exclusive": "0x7e200000"
+    }
+  ],
+  "recovery_to_full_kib": {
+    "low": {
+      "removed": {
+        "managed": 0,
+        "held": 0,
+        "nomap": 136900,
+        "fringe": 0,
+        "nopage": 35392
+      },
+      "held": {
+        "managed": 43732,
+        "held": 0,
+        "nomap": 516,
+        "fringe": 164,
+        "nopage": 0
+      },
+      "managed": {
+        "managed": 1377556,
+        "held": 65536,
+        "nomap": 0,
+        "fringe": 9900,
+        "nopage": 1476032
+      }
+    },
+    "high": {
+      "removed": {
+        "managed": 0,
+        "held": 0,
+        "nomap": 4,
+        "fringe": 0,
+        "nopage": 0
+      },
+      "held": {
+        "managed": 65548,
+        "held": 51168,
+        "nomap": 1792,
+        "fringe": 0,
+        "nopage": 0
+      },
+      "managed": {
+        "managed": 2537420,
+        "held": 79876,
+        "nomap": 320,
+        "fringe": 0,
+        "nopage": 409600
+      }
+    }
+  },
+  "recovery_to_full": {
+    "shared_kib": 3914976,
+    "only_first_kib": 2041264,
+    "only_second_kib": 109280,
+    "net_second_kib": -1931984
+  },
+  "other_to_full": {
+    "288-16": {
+      "shared_kib": 3979128,
+      "only_first_kib": 45128,
+      "only_second_kib": 45128,
+      "net_second_kib": 0
+    },
+    "288-27": {
+      "shared_kib": 4024252,
+      "only_first_kib": 4,
+      "only_second_kib": 4,
+      "net_second_kib": 0
+    },
+    "512-16-short": {
+      "shared_kib": 4024252,
+      "only_first_kib": 0,
+      "only_second_kib": 4,
+      "net_second_kib": 4
+    }
+  },
+  "added_kib": 0
+}

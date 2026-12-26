@@ -882,6 +882,22 @@ python3 -B scripts/run_ram_match.py "$vm" "$vm512" "$native" "$match" "$header" 
 
 El [generador de referencia y lector de pantalla](../scripts/linux_ram_match.py) reconstruye el mapa `512-16` de PLACE. Emite la tabla con `--emit` y añade ceros al final del initrd con `--align`. El [ejecutor](../scripts/run_ram_match.py) realiza cuatro pares de arranques. El control de un byte menos solo existe en el volumen FAT16 sintético. Para comprobar las doce filas de un panel, ejecutar `python3 -B scripts/linux_ram_match.py < pantalla.txt`. El [análisis de las páginas](HARDWARE_VALIDATION.md#el-mapa-de-efi-y-las-páginas-de-linux-con-match) distingue una permutación de una coincidencia en orden.
 
+### Páginas por dirección en MATCH
+
+Usar los [dos ejecutables y el medio de MATCH](#comparación-de-efi-y-linux-página-por-página-con-match). Los cuatro arranques leen el mismo initrd y aplican el mismo control de longitud. El [observador de TCG](../scripts/qemu-hardware/ram-region-watch.c) se utiliza por separado del seguimiento de firmware. Solo inspecciona registros en tres instrucciones del programa `init` de prueba. La huella del initrd, las instrucciones, el número de página siguiente y la lectura de los dos cursores se comprueban antes de aceptar los resultados.
+
+```bash
+python3 -B scripts/run_ram_regions.py "$vm" "$vm512" "$native" "$match" "$header" > "$lab/regions.json"
+cmp "$lab/regions.json" evidence/ram-regions-2026-12-25.json
+```
+
+Para [verificar el cruce](HARDWARE_VALIDATION.md#páginas-que-coinciden-por-dirección) sin QEMU, sin archivos privados y sin conectar un teléfono, usar las dos órdenes siguientes.
+
+```bash
+python3 -B scripts/ram_region_checks.py --verify
+python3 -B -m unittest discover -s scripts -p 'test_ram_regions.py'
+```
+
 ### Accesos de AUDIT en QEMU
 
 Después de construir la imagen virtual y la carpeta `"$audit"` del apartado anterior, se pueden observar las transacciones de datos de la CPU emulada. Se requieren QEMU 10.0.13 con plugins, GCC del host, `pkg-config`, los encabezados de GLib y la [cabecera original de QEMU 10.0.13](https://raw.githubusercontent.com/qemu/qemu/v10.0.13/include/qemu/qemu-plugin.h). El ejecutor comprueba su SHA-256 antes de compilar. No se incluye esa dependencia en el repositorio.
