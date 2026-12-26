@@ -1,0 +1,395 @@
+{
+  "scope": "Two synthetic EL1 boots of native AUDIT v2 with the BANK initrd, one with TCG observers.",
+  "limits": "No physical board, timing, DMA or owner-release evidence. PFN placement can vary.",
+  "qemu": "QEMU emulator version 10.0.13",
+  "control": "ram-machine-2026-12-25.json",
+  "sha256": {
+    "LINUX.EFI": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+    "INITRD.GZ": "ad726822978b8bccce1ef6667d07e7005dcc6fed03aea6ccad4ca873231d09de",
+    "qemu_source": "6a0888e806c2ffc0c5f0733e974f9aea55491950d3c47c98669c8b236dde59ae",
+    "native_fd": "3f92476a986b54d7e608ad106da15bffbde80e1d8993f9d8dfc422046167010d",
+    "synthetic_fdt": "e53f9c68a5890b34c1c502f6ce57ff010fe3a1bb1c7364390d12e33b290e933e",
+    "entry_el1": "356a463d4e18ad52c521b8c9ca353542c5d137b486e860155ac50e537c4699c1",
+    "plugin_header": "ceca12f3ba448340b38223617b1c66d7b92e0e0d78687d1e108c42287542836e",
+    "fixture": {
+      "oppo-ram.inc": "fdf2ddb3add1f50d2640ee2398eba128ee321fc43e3126942a70498fe7db1dde",
+      "ram-devices.h": "c2d2477d59a524b99f27a7ffa36a37978e898ae80de0fe67fcbb9bab70e170bb",
+      "rails.h": "e83becaa6cfba8b09cbad9b10e4d00a456ef1fe39a9a08a228288ac871567e76",
+      "sd-reader.h": "a11d76ae718587c25c7e7f13ee412881e4298ac7a394449af9263a19ce7fcda8",
+      "board.dtsi": "c1992c98b23ebbfe60ca82a4005c5ea613e95228c8f6f10b0dd111e00a52d09e",
+      "ram-machine-watch.c": "20985fab4c07ef2cbbcc0324b72a63f9096acf57f6e9159924f63479ed1847c8",
+      "ram-exit-watch.c": "64a320fbc425d2189ee84f8371e3e77388fb1b35fd6aa6d00b4425f57a10e7aa",
+      "ram-pattern-capture.h": "8ceb6ec8dd2e7a8d90e2b7c0cbbcc80728a944c70551342fe296bcd95da520f0",
+      "ram-table-capture.h": "43fa4d117fb43ef9f1c8544a111790f256fc9161c35c364ecdb9b13fde55a3d5"
+    }
+  },
+  "load_observer_sha256": "ed08a56ea81f9660fccd47b7430732936fd701086dd03b44b6088a1d720ab8a9",
+  "symbols": {
+    "store": "0x404124",
+    "read": "0x404144"
+  },
+  "guest_resets": 2,
+  "boots": [
+    {
+      "shutdown": "guest-reset",
+      "screen": [
+        "LINUX BANK KIB N 97 PASS 2",
+        "M 4024252 L 1421288 H 2602964",
+        "TYPES 0A01020C1204052B02",
+        "LD 37952 2436 BS 8996 7156",
+        "PCP 9828 23672 50496",
+        "U 3670016 L 1139328 H 2530688",
+        "TAIL 317440 317440",
+        "RANK 262144 253952",
+        "SLOT 36864 36864 F 4164284",
+        "GAP 17664 1024 E 500 0",
+        "FREE 3990748 299704 3950080",
+        "RESET IN 60 SECONDS"
+      ],
+      "counters": {
+        "descriptors": 97,
+        "by_type": {
+          "0": 10,
+          "1": 1,
+          "2": 2,
+          "3": 12,
+          "4": 18,
+          "5": 4,
+          "6": 5,
+          "7": 43,
+          "9": 2
+        },
+        "general_by_type_kib": {
+          "1": 37952,
+          "2": 2436,
+          "3": 8996,
+          "4": 7156,
+          "7": 4164284
+        },
+        "memtotal_kib": 4024252,
+        "managed_kib": {
+          "below_4g": 1421288,
+          "above_4g": 2602964,
+          "sweep": 634612,
+          "tail": 317440,
+          "rank": 262144,
+          "slot": 36864,
+          "gap": 17664,
+          "edges": 500
+        },
+        "load_kib": {
+          "total": 3670016,
+          "below_4g": 1139328,
+          "above_4g": 2530688,
+          "sweep": 609280,
+          "tail": 317440,
+          "rank": 253952,
+          "slot": 36864,
+          "gap": 1024,
+          "edges": 0
+        },
+        "free_kib": [
+          3990748,
+          299704,
+          3950080
+        ],
+        "per_cpu_kib": [
+          9828,
+          23672,
+          50496
+        ],
+        "combined_kib": [
+          4000576,
+          323376,
+          4000576
+        ],
+        "before_minus_after_kib": 0
+      },
+      "media": {
+        "MMIO": {
+          "reads": 11320661,
+          "writes": 600190,
+          "wdt": 1,
+          "plane": 1,
+          "pads": 31,
+          "clocks": 3
+        },
+        "RAILS": {
+          "transfers": 29,
+          "updates": 5,
+          "restored": 1,
+          "vmch_good": 1,
+          "vmc_good": 1,
+          "reg5": 192,
+          "reg9": 170,
+          "reg11": 192,
+          "reg12": 64,
+          "reg15": 42
+        },
+        "MSDC": {
+          "commands": 74983,
+          "narrow": 4,
+          "wide": 74965,
+          "done": 74969,
+          "beyond": 4,
+          "words": 9596032,
+          "width": 4,
+          "cfg": 139,
+          "last": 17,
+          "crc": 0
+        },
+        "gicd_typer2_read_as_zero": 1,
+        "volume": {
+          "distinct": 74689,
+          "required": {
+            "metadata": 5,
+            "LINUX.EFI": 73696,
+            "INITRD.GZ": 683
+          },
+          "observed": {
+            "metadata": 5,
+            "LINUX.EFI": 73696,
+            "INITRD.GZ": 683
+          },
+          "other": 305
+        }
+      },
+      "observed": {
+        "distinct_dram_pages": 917504,
+        "stores": 939524096,
+        "loads": 939524096,
+        "below_4g_kib": 1139328,
+        "above_4g_kib": 2530688,
+        "pre_start_efi_kib": {
+          "loader_code": 0,
+          "loader_data": 0,
+          "boot_code": 6812,
+          "boot_data": 3220,
+          "conventional": 3659984
+        },
+        "previously_held_kib": {
+          "slot": 36864,
+          "rank": 253952,
+          "gap": 1024,
+          "edge_low": 0,
+          "edge_high": 0
+        },
+        "tail_kib": 317440,
+        "accepted_efi_kib": {
+          "loader_code": 0,
+          "loader_data": 0,
+          "boot_code": 6812,
+          "boot_data": 3220,
+          "conventional": 3659984
+        },
+        "descriptor_counts": {
+          "0": 10,
+          "1": 1,
+          "2": 2,
+          "3": 12,
+          "4": 18,
+          "5": 4,
+          "6": 5,
+          "7": 43,
+          "9": 2
+        }
+      },
+      "handoff": {
+        "el": 1,
+        "sizing_bytes": [
+          4704,
+          4800
+        ],
+        "capacities": [
+          6240,
+          6336
+        ],
+        "successful_map_bytes": [
+          4512,
+          4656
+        ],
+        "last_key_matched": true,
+        "exit_status": 0,
+        "accepted_map_sha256": "1de6449786dc637b60b073fee59d55d8cc9e82e6b8715c350c891a908108606a",
+        "stable_through_primary": true,
+        "identity_virtual_fields": 9,
+        "matched_archive_bytes": 349395,
+        "linux_fdt_bytes": 685,
+        "mat": {
+          "entries": 21,
+          "services": 14,
+          "code_kib": 256,
+          "data_xp_kib": 1600,
+          "readonly_xp_kib": 256
+        },
+        "after_primary": {
+          "descriptor_bytes_read": 2800,
+          "mat_bytes_read": 856,
+          "system_table_bytes_read": 44,
+          "descriptors_read": 97,
+          "runtime_virtual_fields_read": 9,
+          "writes_to_observed_objects": 0
+        },
+        "pe_allocation_kib": 37952,
+        "kernel_copy_kib": 0,
+        "kernel_base": "0x19ae00000",
+        "conventional_kib": [
+          4166728,
+          4166716,
+          4164284
+        ],
+        "descriptors": [
+          93,
+          94,
+          97
+        ],
+        "data_gain_kib": 2436,
+        "boot_data_gain_kib": 0,
+        "map_gain_kib": 8,
+        "final_by_type_kib": {
+          "0": 547020,
+          "1": 37952,
+          "2": 2436,
+          "3": 8996,
+          "4": 7156,
+          "5": 1152,
+          "6": 960,
+          "7": 4164284,
+          "9": 12
+        },
+        "physical_map_sha256": "e24b79384b9709f59f0a4c25c01f816b932eccfb9913dc06e29010506e8fface",
+        "linux_pc": "0x19cb240f0",
+        "linux_fdt_x0": "0x1bfd90000",
+        "stub_pc": "0x19cbb7610",
+        "firmware_pc": "0x40080000",
+        "lk_fdt_x0": "0x57300000"
+      },
+      "matched_native_map": true
+    },
+    {
+      "shutdown": "guest-reset",
+      "screen": [
+        "LINUX BANK KIB N 97 PASS 2",
+        "M 4024252 L 1421288 H 2602964",
+        "TYPES 0A01020C1204052B02",
+        "LD 37952 2436 BS 8996 7156",
+        "PCP 12232 26076 114796",
+        "U 3670016 L 1139588 H 2530428",
+        "TAIL 317440 317440",
+        "RANK 262144 262144",
+        "SLOT 36864 36864 F 4164284",
+        "GAP 17664 1024 E 500 0",
+        "FREE 3988392 297348 3885828",
+        "RESET IN 60 SECONDS"
+      ],
+      "counters": {
+        "descriptors": 97,
+        "by_type": {
+          "0": 10,
+          "1": 1,
+          "2": 2,
+          "3": 12,
+          "4": 18,
+          "5": 4,
+          "6": 5,
+          "7": 43,
+          "9": 2
+        },
+        "general_by_type_kib": {
+          "1": 37952,
+          "2": 2436,
+          "3": 8996,
+          "4": 7156,
+          "7": 4164284
+        },
+        "memtotal_kib": 4024252,
+        "managed_kib": {
+          "below_4g": 1421288,
+          "above_4g": 2602964,
+          "sweep": 634612,
+          "tail": 317440,
+          "rank": 262144,
+          "slot": 36864,
+          "gap": 17664,
+          "edges": 500
+        },
+        "load_kib": {
+          "total": 3670016,
+          "below_4g": 1139588,
+          "above_4g": 2530428,
+          "sweep": 617472,
+          "tail": 317440,
+          "rank": 262144,
+          "slot": 36864,
+          "gap": 1024,
+          "edges": 0
+        },
+        "free_kib": [
+          3988392,
+          297348,
+          3885828
+        ],
+        "per_cpu_kib": [
+          12232,
+          26076,
+          114796
+        ],
+        "combined_kib": [
+          4000624,
+          323424,
+          4000624
+        ],
+        "before_minus_after_kib": 0
+      },
+      "media": {
+        "MMIO": {
+          "reads": 11320661,
+          "writes": 600190,
+          "wdt": 1,
+          "plane": 1,
+          "pads": 31,
+          "clocks": 3
+        },
+        "RAILS": {
+          "transfers": 29,
+          "updates": 5,
+          "restored": 1,
+          "vmch_good": 1,
+          "vmc_good": 1,
+          "reg5": 192,
+          "reg9": 170,
+          "reg11": 192,
+          "reg12": 64,
+          "reg15": 42
+        },
+        "MSDC": {
+          "commands": 74983,
+          "narrow": 4,
+          "wide": 74965,
+          "done": 74969,
+          "beyond": 4,
+          "words": 9596032,
+          "width": 4,
+          "cfg": 139,
+          "last": 17,
+          "crc": 0
+        },
+        "gicd_typer2_read_as_zero": 1,
+        "volume": {
+          "distinct": 74689,
+          "required": {
+            "metadata": 5,
+            "LINUX.EFI": 73696,
+            "INITRD.GZ": 683
+          },
+          "observed": {
+            "metadata": 5,
+            "LINUX.EFI": 73696,
+            "INITRD.GZ": 683
+          },
+          "other": 305
+        }
+      }
+    }
+  ]
+}

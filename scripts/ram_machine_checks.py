@@ -243,8 +243,16 @@ def inspect_tables(report, level, code, stages):
                 normalized_leaves_sha256=digest(normalized), **decoded, **stats)
 
 
-def analyze(checkpoints, maps, transaction, exit_trace, level, linux, header):
-    return observe(checkpoints, maps, transaction, exit_trace, level, linux, header, audit.ARCHIVE, 345594)[0]
+def analyze(checkpoints, maps, transaction, exit_trace, level, linux, header, *, keep_ranges=False):
+    report, _, rows = observe(checkpoints, maps, transaction, exit_trace, level, linux, header, audit.ARCHIVE, 345594)
+    if keep_ranges:
+        report['physical_ranges'] = describe(rows)
+    return report
+
+
+def describe(rows):
+    """Synthetic EFI intervals in the original order, without virtual addresses or payload bytes."""
+    return [f'{kind} {start:x} {end:x} {attr:x}' for _, kind, (start, end), attr in rows]
 
 
 def observe(checkpoints, maps, transaction, exit_trace, level, linux, header, archive, size):

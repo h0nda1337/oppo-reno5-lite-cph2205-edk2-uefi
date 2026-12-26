@@ -901,6 +901,29 @@ El [observador de los dos bucles](../scripts/qemu-hardware/ram-load-watch.c) com
 
 **Cierre de la sesión.** Fastboot confirmó la escritura del recovery original. Se comprobó el arranque de ColorOS F.72, se retiraron ambos archivos temporales y se verificó la huella del cargador de la microSD. La partición de recovery quedó sin lectura posterior. Siguen vigentes las exclusiones de SSPM, SSMR y conectividad. La prueba no autoriza liberar reservas ni acredita estabilidad prolongada.
 
+### El orden del directorio y la posición del kernel
+
+**25 de diciembre de 2026, QEMU con el FD nativo de AUDIT v2.** El [ensayo de seis arranques](../evidence/ram-order-2026-12-25.json) aisló una diferencia que los [cuatro formatos de disco](#el-firmware-nativo-de-audit-en-qemu) habían dejado abierta. La misma imagen de FAT16 contenía `EFI` y 27 archivos vacíos con nombres cortos. Al mover la entrada `EFI` del principio al final de esa lista, solo cambiaron los sectores 511 y 512. Se conservaron los nombres, los datos, las cadenas de clústeres y la cantidad de lecturas. Los arranques de AUDIT con y sin observador coincidieron para cada orden. [Cómo repetirlo](BUILD.md#orden-del-directorio-en-fat16)
+
+| Medida en el invitado | `EFI` al principio | `EFI` al final |
+| --- | ---: | ---: |
+| KiB convencionales antes de cargar la imagen | 3 791 220 | 3 791 212 |
+| Base de la imagen PE | `0x19ae00000` | `0x19adf0000` |
+| Base del kernel que entró en ejecución | `0x19ae00000` | `0x1a3a00000` |
+| Descriptores en `StartImage`, primera lectura y salida | 93 → 94 → 97 | 94 → 95 → 101 |
+| Código del cargador al salir (KiB) | 37 952 | 75 840 |
+| Datos de servicios de arranque al salir (KiB) | 7 156 | 7 172 |
+| Memoria convencional al salir (KiB) | 4 164 284 | 4 126 380 |
+| `MemTotal` (KiB) | 4 024 252 | 4 024 252 |
+
+[El controlador FAT de EDK2](https://github.com/tianocore/edk2/blob/b03a21a63e3bd001f52c527e5a57feddb53a690b/FatPkg/EnhancedFatDxe/DirectoryManage.c#L305-L415) asigna memoria para las entradas y sus nombres mientras busca un archivo. La primera diferencia de memoria convencional entre las cinco lecturas del mapa apareció antes de `LoadImage`, con una caída de 8 KiB. La base PE se desplazó 64 KiB y dejó de estar alineada a 2 MiB. [El cargador EFI de Linux](https://github.com/gregkh/linux/blob/v6.12.117/drivers/firmware/efi/libstub/kaslr.c#L97-L145) usó una segunda región de 37 MiB. Se comprobó el salto a la nueva base a partir de la cabecera ARM64 y del contador de programa. Otros 8 KiB del primer búfer del mapa pasaron a datos de servicios de arranque. Los cinco tipos de uso general sumaron **4 220 824 KiB** en ambos casos.
+
+**Control del observador.** La [repetición de BANK con la raíz original](../evidence/ram-banks-replay-2026-12-25.json) conservó byte por byte el mapa aceptado de 97 descriptores. Con el observador actualizado, la carga instrumentada ocupó tres páginas más a partir de 4 GiB y tres menos por debajo. Se conserva el registro original para la comparación física. Los [intervalos de la simulación](../scripts/ram_order_ranges.py) reproducen las huellas del mapa anterior y posterior al cambio de los nueve campos virtuales de runtime.
+
+Con la misma versión del observador se repitieron [cuatro arranques de la variante con UART](../evidence/ram-reuse-order-2026-12-25.json) con entrada desde EL1 y EL2. En los cuatro se mantuvieron los mismos 98 descriptores, las reservas de Linux y los 679 732 KiB gestionados del barrido. La carga de 3,5 GiB ocupó entre 626 264 y 641 680 KiB del barrido. Se mantienen los informes previos porque las páginas elegidas por Linux varían entre arranques.
+
+**Comparación con el teléfono.** Con `EFI` al final, [AUDIT físico](#audit-v2-en-el-cph2205) y la simulación difirieron solo en `PRE`. La placa tenía 4 KiB convencionales menos antes del barrido, cuando todavía no se había accedido al directorio. En las dos repeticiones virtuales de [BANK](#bank-en-el-cph2205) coincidieron con la placa los recuentos por tipo, los KiB de uso general por tipo y la memoria gestionada de cada tramo. Las páginas concretas que ocupó el proceso variaron. El experimento aporta una explicación posible de las cifras. El orden del directorio físico y las direcciones de la placa no se midieron en BANK.
+
 ### Auditoría de SLOT entre DXE y Linux
 
 **24 de diciembre de 2026, compilación y QEMU.** Se conservó el mapa físico de [SLOT](#espacio-de-la-imagen-medido-en-el-cph2205). La primera ejecución física de [AUDIT v2](#audit-v2-en-el-cph2205) se hizo al día siguiente. [Informe de la simulación](../evidence/linux-ram-audit-2026-12-24.json) y [reproducción](BUILD.md#auditoría-de-slot-entre-dxe-y-linux).

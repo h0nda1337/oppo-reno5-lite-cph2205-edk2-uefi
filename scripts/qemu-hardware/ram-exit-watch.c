@@ -14,10 +14,12 @@ QEMU_PLUGIN_EXPORT int qemu_plugin_version = QEMU_PLUGIN_VERSION;
 #define LIMIT UINT64_C(0x1c0000000)
 // Checked independently against the EFI LoaderCode allocation, PE alignment,
 // entry RVA and arm64 Image branch in the pinned guest image.
-// The native and UART fixture BDS builds allocate Linux 64 KiB apart.
-static int native_fd;
-#define STUB (native_fd ? UINT64_C(0x19cbb7610) : UINT64_C(0x19cbc7610))
-#define PRIMARY (native_fd ? UINT64_C(0x19cb240f0) : UINT64_C(0x1a57240f0))
+// This fixture has three known PE placements. A separate comparison of
+// the original EFI allocation and the actual Image branch checks each PC.
+static int native_fd, shifted;
+#define STUB (shifted ? UINT64_C(0x19cba7610) : \
+              native_fd ? UINT64_C(0x19cbb7610) : UINT64_C(0x19cbc7610))
+#define PRIMARY ((native_fd && !shifted) ? UINT64_C(0x19cb240f0) : UINT64_C(0x1a57240f0))
 #define DXE_BASE (native_fd ? UINT64_C(0x46faf000) : UINT64_C(0x46fb2000))
 #define DXE_END (DXE_BASE + 0x27000)
 #define CONFIG_MAX 64
@@ -298,7 +300,7 @@ static void translate(qemu_plugin_id_t id, struct qemu_plugin_tb *tb)
         }
     }
     if (!kernel && ((pc >= DXE_BASE && pc < DXE_END) ||
-                    (pc >= 0x19ae00000 && pc < 0x19d310000) || pc == PRIMARY))
+                    (pc >= 0x19adf0000 && pc < 0x19d310000) || pc == PRIMARY))
         qemu_plugin_register_vcpu_tb_exec_cb(tb, event, QEMU_PLUGIN_CB_R_REGS, (void *)(uintptr_t)pc);
 }
 
@@ -336,7 +338,8 @@ QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t id, const qemu_info_
     if (!info->system_emulation || strcmp(info->target_name, "aarch64") || info->version.cur != QEMU_PLUGIN_VERSION ||
         info->system.smp_vcpus != 8 || argc != 1 ||
         G_BYTE_ORDER != G_LITTLE_ENDIAN) return -1;
-    native_fd = !strcmp(argv[0], "fixture=native");
+    shifted = !strcmp(argv[0], "fixture=shifted");
+    native_fd = shifted || !strcmp(argv[0], "fixture=native");
     reuse = !strcmp(argv[0], "fixture=reuse");
     if (!native_fd && !reuse && strcmp(argv[0], "fixture=exit")) return -1;
     fd = open("virt.ram", O_RDONLY | O_CLOEXEC | O_NOFOLLOW);

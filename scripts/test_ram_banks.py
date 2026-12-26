@@ -11,7 +11,8 @@ class BankReport(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.control = json.loads(replay.CONTROL.read_text())
-        record = replay.CONTROL.with_name('ram-banks-2026-12-25.json')
+        record = replay.CONTROL.with_name('ram-banks-replay-2026-12-25.json')
+        cls.original = json.loads(record.with_name('ram-banks-2026-12-25.json').read_text())
         cls.record = json.loads(record.read_text())
         cls.traced, cls.plain = cls.record['boots']
         cls.screen = cls.traced['screen']
@@ -65,6 +66,22 @@ class BankReport(unittest.TestCase):
         self.assertEqual(self.traced['media'], self.plain['media'])
         self.assertNotIn('observed', self.plain)
 
+    def test_original_comparison(self):
+        # Keep the actual baseline cited by the phone record. Only the
+        # observer changed among the inputs. PFN placement can vary.
+        old = self.original
+        expected = self.record['sha256'].copy()
+        expected['fixture'] = expected['fixture'] | {
+            'ram-exit-watch.c': '645f6ed277e53bfc5a712dec5fb9e92f9c7f228a1f2afa2a0658ec7e5f2b99fc'}
+        self.assertEqual(old['sha256'], expected)
+        self.assertEqual(old['boots'][0]['handoff'], self.traced['handoff'])
+        self.assertEqual(old['load_observer_sha256'], self.record['load_observer_sha256'])
+        for before, after in zip(old['boots'], self.record['boots'], strict=True):
+            self.assertEqual(before['counters'], bank.accounting(before['screen']))
+            self.assertEqual(before['media'], after['media'])
+            for key in ('descriptors', 'by_type', 'general_by_type_kib', 'managed_kib', 'memtotal_kib'):
+                self.assertEqual(before['counters'][key], after['counters'][key])
+
     def test_physical_bank(self):
         report = replay.CONTROL.with_name('linux-banks-cph2205-2026-12-25.json')
         doc = json.loads(report.read_text())
@@ -87,7 +104,7 @@ class BankReport(unittest.TestCase):
         self.assertEqual(actual['load_kib']['sweep'], 631460)
         comparison = doc['comparison']
         self.assertEqual(comparison['control'], 'ram-banks-2026-12-25.json')
-        trace = self.traced['counters']
+        trace = self.original['boots'][0]['counters']
         delta = {k: value - trace['general_by_type_kib'][k]
                  for k, value in actual['general_by_type_kib'].items()}
         self.assertEqual(comparison['physical_minus_traced_efi_kib'], delta)

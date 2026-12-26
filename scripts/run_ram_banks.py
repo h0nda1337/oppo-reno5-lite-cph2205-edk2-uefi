@@ -64,7 +64,7 @@ def compare_pages(measured, start, final, transactions, handoff):
     return dict(**cpu, accepted_efi_kib=by_type, descriptor_counts=counts)
 
 
-def replay(work, program, sectors, baseline, observed):
+def replay(work, program, sectors, baseline, observed, *, shifted=False):
     with tempfile.TemporaryDirectory(dir='/dev/shm', prefix='native-bank-') as tmp:
         local = Path(tmp)
         require(shutil.disk_usage(local).free > (tables.RAM if observed else 0) + (128 << 20),
@@ -74,7 +74,8 @@ def replay(work, program, sectors, baseline, observed):
         plugin = work / 'native.so' if observed else None
         loops = work / 'load.so' if observed else None
         panel, debug, shutdown = machine.launch(program, local, 'ok', plugin,
-                                                 panel_check=bank.accounting, load_plugin=loops)
+                                                 panel_check=bank.accounting, load_plugin=loops,
+                                                 shifted=shifted)
         io = media.validate((local / 'summary').read_text(), sectors, 'ok')
         build.verified(local / 'linux.fat', build.sha(work / 'linux.fat'))
         measured = bank.accounting(panel)

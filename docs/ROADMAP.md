@@ -26,6 +26,8 @@
 
 **Carga física del 25 de diciembre.** [BANK en el CPH2205](HARDWARE_VALIDATION.md#bank-en-el-cph2205) verificó 3,5 GiB con dos patrones, incluidos 2 530 676 KiB en direcciones desde 4 GiB. El saldo de memoria libre, incluidas las listas por CPU, volvió al valor inicial. Falta explicar la colocación del kernel y documentar la titularidad de la RAM aún excluida. Para alcanzar los 5 746 096 KiB de ColorOS faltan 1 721 844 KiB útiles.
 
+**Colocación del kernel, 25 de diciembre.** En [seis arranques virtuales](HARDWARE_VALIDATION.md#el-orden-del-directorio-y-la-posición-del-kernel) cambió el orden de búsqueda de `EFI`. La reubicación de Linux reprodujo el reparto de los 101 descriptores y los 62 784 KiB gestionados en `GAP` del OPPO. Queda contrastar las direcciones con la placa y resolver los 4 KiB de diferencia antes del barrido.
+
 **Alcance de SLOT.** Los [registros históricos del módem](HARDWARE_VALIDATION.md#memoria-del-módem-en-dos-modos-de-arranque) revelan una superposición de 77 376 KiB entre las franjas de recovery y la parte de MD1 sin devolución registrada en dos inicios de Android. Se conserva el requisito de modo recovery y cabeceras vacías. El aislamiento de conectividad sigue pendiente.
 
 **Simulación de la entrega de memoria.** Las [tablas de EL1 y EL2](HARDWARE_VALIDATION.md#tablas-de-traducción-en-el1-y-el2) coincidieron en 7 042 traducciones con AUDIT v2. Por separado, el [ensayo bajo carga](HARDWARE_VALIDATION.md#migración-de-memoria-bajo-carga-en-qemu) permitió que Linux trasladara datos de un proceso y entregara 400 MiB a un consumidor virtual. Validar la propiedad de la memoria en el OPPO sigue pendiente.

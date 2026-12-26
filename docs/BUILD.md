@@ -797,6 +797,17 @@ La [medición física](HARDWARE_VALIDATION.md#bank-en-el-cph2205) se puede compr
 python3 -B scripts/linux_ram_banks.py < evidence/linux-banks-cph2205-2026-12-25.txt
 ```
 
+### Orden del directorio en FAT16
+
+Preparar `vm`, `native`, `audit`, `bank`, `header` y `lab` siguiendo los dos apartados anteriores. El [ejecutor](../scripts/run_ram_order.py) construye cada disco en una carpeta temporal, verifica las dos copias de la FAT y vuelve a leer los archivos con `mtype`. Las dos variantes comparten los mismos archivos vacíos. El único cambio entre ellas es la posición de la entrada `EFI`. El ejecutor comprueba cuatro arranques de AUDIT y dos de BANK, todos en la PC y sin usar una tarjeta física.
+
+```bash
+python3 -B -m unittest discover -s scripts -p 'test_ram_order.py'
+python3 -B scripts/run_ram_order.py "$vm" "$native" "$audit" "$bank" "$header" > "$lab/order.json"
+```
+
+El observador reconoce tres posiciones concretas de la imagen EFI en los ensayos de UART y del FD nativo. El [análisis independiente](../scripts/ram_exit_efi.py) compara la reserva de código, la alineación de la cabecera PE, el destino de la primera instrucción de salto de la imagen ARM64 y el contador de programa observado. [Resultados y comparación con el OPPO](HARDWARE_VALIDATION.md#el-orden-del-directorio-y-la-posición-del-kernel)
+
 ### Accesos de AUDIT en QEMU
 
 Después de construir la imagen virtual y la carpeta `"$audit"` del apartado anterior, se pueden observar las transacciones de datos de la CPU emulada. Se requieren QEMU 10.0.13 con plugins, GCC del host, `pkg-config`, los encabezados de GLib y la [cabecera original de QEMU 10.0.13](https://raw.githubusercontent.com/qemu/qemu/v10.0.13/include/qemu/qemu-plugin.h). El ejecutor comprueba su SHA-256 antes de compilar. No se incluye esa dependencia en el repositorio.

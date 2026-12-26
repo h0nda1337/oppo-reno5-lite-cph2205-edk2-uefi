@@ -161,6 +161,14 @@ def normalized(data, *, native=False):
     return bytes(expected)
 
 
+def placement(start):
+    original = select(start, 'E', ids=[1])
+    require(len(original) == 1, 'Unexpected loader images')
+    a, z = original[0]
+    base = (a + 65535) & -65536
+    return base, a, z
+
+
 def check_image(header, start, rows, stub, primary, *, native=False):
     pe = struct.unpack_from('<I', header, 60)[0]
     require(pe == 64 and header[pe:pe+6] == b'PE\0\0\x64\xaa' and header[56:60] == b'ARM\x64', 'Bad guest header')
@@ -168,18 +176,16 @@ def check_image(header, start, rows, stub, primary, *, native=False):
     size = u64(header, 16)
     require(align == 65536 and image == size and entry < size, 'Unexpected ARM64 image size or alignment')
     original = select(start, 'E', ids=[1])
-    require(len(original) == 1, 'Unexpected loader images')
-    a, z = original[0]
-    base = (a + align - 1) & -align
+    base, a, z = placement(start)
     require(z - a == size + align and base + size <= z and base + entry == stub, 'EFI entry mismatch')
     copies = subtract(select(rows, 'E', ids=[1]), original)
     branch = struct.unpack_from('<I', header, 4)[0]
-    if native:
-        # The native BDS places the PE image on a 2 MiB boundary.
-        require(not copies and base % (2 << 20) == 0, 'Unexpected native image relocation')
+    if native and base % (2 << 20) == 0:
+        require(not copies, 'Unexpected native image relocation')
         target = base
     else:
-        require(len(copies) == 1 and copies[0][1] - copies[0][0] == size, 'Unexpected Linux relocation')
+        require(len(copies) == 1 and copies[0][1] - copies[0][0] == size and
+                copies[0][0] % (2 << 20) == 0, 'Unexpected Linux relocation')
         target = copies[0][0]
     require(branch >> 25 == 10 and target + 4 + 4 * (branch & 0x3ffffff) == primary < target + size,
             'Linux Image entry mismatch')
@@ -200,7 +206,12 @@ def chosen(fdt, st, address, length):
 def reconcile(start, first, final, block, cfg, fdt, initrd, linux, *, native=False):
     rows = physical(final, start)
     interim = physical(first, start)
-    if native:
+    if native and placement(start)[0] % (2 << 20):
+        # The shifted native PE needs an aligned kernel copy. The first
+        # map buffer contributes two pages to BootServicesData.
+        second = {(7, 1): 37888, (7, 2): 2432, (7, 9): 8, (2, 4): 8}
+        net = {(7, 1): 37888, (7, 2): 2436, (7, 9): 8, (7, 4): 8}
+    elif native:
         # Two pages from the first loader buffer become the accepted map.
         second = {(7, 2): 2432, (2, 9): 8}
         net = {(7, 2): 2436, (7, 9): 8}

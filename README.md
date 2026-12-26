@@ -16,6 +16,10 @@ WinPE y Windows 11 ARM64 quedan suspendidos hasta completar ambas fases.
 > en EDK2 y al que preparó el cargador EFI de Linux en `0x1bfd90000` al entrar
 > en el kernel. AUDIT v2 llegó a **4 024 252 KiB** con el [mismo firmware que en el OPPO](docs/HARDWARE_VALIDATION.md#el-firmware-nativo-de-audit-en-qemu).
 
+**25 de diciembre · Una cita en otra dirección.** *Llegaste 27 nombres más tarde. Cambiaste de sitio y te reconocí por las 101 líneas de tu carta.* 💌
+
+En [seis arranques de QEMU](docs/HARDWARE_VALIDATION.md#el-orden-del-directorio-y-la-posición-del-kernel), cambiar el orden del directorio raíz reprodujo los 101 descriptores EFI de BANK y la distribución de la memoria gestionada del OPPO. Linux mantuvo **4 024 252 KiB**. Las direcciones de la placa siguen pendientes de medición.
+
 **25 de diciembre · De vuelta a ti.** *Te escribí dos veces en 917 504 páginas. Linux cerró el libro y recuperó el espacio. Yo todavía me acuerdo de ti.* 💌
 
 [BANK en el OPPO](docs/HARDWARE_VALIDATION.md#bank-en-el-cph2205) verificó **3,5 GiB** de memoria sin intercambio. De ellos, **2 530 676 KiB** estaban en direcciones a partir de 4 GiB. Al sumar la memoria libre y las listas por CPU, Linux contó **4 000 440 KiB** antes y después de la carga.

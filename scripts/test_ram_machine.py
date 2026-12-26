@@ -98,6 +98,24 @@ class FixtureTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 e.check_image(image, allocation, rows, stub, address, native=True)
 
+        shifted = [('E', 1, (base - 61440 - align, base + size + 4096 - align), 9)]
+        target = 0x1a3a00000
+        relocated = target + 0x1d240f0
+        second = [('E', 1, (target, target + size), 9)]
+        result = e.check_image(image, shifted, shifted + second, stub - align, relocated, native=True)
+        self.assertEqual(result, dict(pe_allocation_kib=37952, kernel_copy_kib=37888,
+                                     kernel_base=hex(target)))
+        for rows, start, branch in (
+                (shifted, stub - align, pc - align),
+                (second, stub - align, relocated),
+                (shifted + second, stub, relocated),
+                (shifted + second, stub - align, pc - align),
+                (shifted + [('E', 1, (target, target + size - 4096), 9)], stub - align, relocated),
+                (shifted + [('E', 1, (target + 4096, target + size + 4096), 9)],
+                 stub - align, relocated + 4096)):
+            with self.subTest(start=start, pc=branch), self.assertRaises(ValueError):
+                e.check_image(image, shifted, rows, start, branch, native=True)
+
     def test_runtime_counts(self):
         descriptors = [e.DESC.pack(5, 0, 0x110000000 + n * 65536, 0, 16, e.rv.RUN | 9, 0)
                        for n in range(10)]

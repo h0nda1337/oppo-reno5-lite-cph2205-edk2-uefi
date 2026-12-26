@@ -16,7 +16,7 @@
       "sd-reader.h": "a11d76ae718587c25c7e7f13ee412881e4298ac7a394449af9263a19ce7fcda8",
       "board.dtsi": "c1992c98b23ebbfe60ca82a4005c5ea613e95228c8f6f10b0dd111e00a52d09e",
       "ram-machine-watch.c": "20985fab4c07ef2cbbcc0324b72a63f9096acf57f6e9159924f63479ed1847c8",
-      "ram-exit-watch.c": "645f6ed277e53bfc5a712dec5fb9e92f9c7f228a1f2afa2a0658ec7e5f2b99fc",
+      "ram-exit-watch.c": "64a320fbc425d2189ee84f8371e3e77388fb1b35fd6aa6d00b4425f57a10e7aa",
       "ram-pattern-capture.h": "8ceb6ec8dd2e7a8d90e2b7c0cbbcc80728a944c70551342fe296bcd95da520f0",
       "ram-table-capture.h": "43fa4d117fb43ef9f1c8544a111790f256fc9161c35c364ecdb9b13fde55a3d5"
     }

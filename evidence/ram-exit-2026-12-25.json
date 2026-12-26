@@ -9,7 +9,7 @@
     "qemu_only_fd": "4421afda75cf733d9921b9025dda4f04b2d4f42309e36bcb1ea5675aafc62084"
   },
   "plugin_header_sha256": "ceca12f3ba448340b38223617b1c66d7b92e0e0d78687d1e108c42287542836e",
-  "source_sha256": "645f6ed277e53bfc5a712dec5fb9e92f9c7f228a1f2afa2a0658ec7e5f2b99fc",
+  "source_sha256": "64a320fbc425d2189ee84f8371e3e77388fb1b35fd6aa6d00b4425f57a10e7aa",
   "entry_el1_sha256": "356a463d4e18ad52c521b8c9ca353542c5d137b486e860155ac50e537c4699c1",
   "uart_sha256": "f5359d7c4bf16c75aca3265716dd84aa6b36821d8bbd8ce6c1b93c71536dd947",
   "exception_levels": [

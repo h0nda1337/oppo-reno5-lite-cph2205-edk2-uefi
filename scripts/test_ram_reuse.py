@@ -100,19 +100,24 @@ class ReuseTests(unittest.TestCase):
                 c.profile(spans, managed, used, data)
 
     def test_aggregate(self):
-        prior = json.loads(r.PFN_REF.with_name('ram-reuse-2026-12-24.json').read_text())
-        result = json.loads(r.PFN_REF.with_name('ram-reuse-2026-12-25.json').read_text())
+        result = json.loads(r.PFN_REF.with_name('ram-reuse-order-2026-12-25.json').read_text())
         # PFN choice and per-boot access counts can vary. Preserve the complete
         # accepted map, reservations, managed totals, input and observer contracts.
-        self.assertEqual(result, prior | {'plugins': result['plugins'], 'boots': result['boots']})
-        self.assertEqual(result['plugins'].keys(), prior['plugins'].keys())
+        for date in ('2026-12-24', '2026-12-25'):
+            prior = json.loads(r.PFN_REF.with_name(f'ram-reuse-{date}.json').read_text())
+            self.assertEqual(result, prior | {'plugins': result['plugins'], 'boots': result['boots']})
+            self.assertEqual(result['plugins'].keys(), prior['plugins'].keys())
+            self.check_boots(prior)
+        self.check_boots(result)
+        for p in (r.machine.SOURCE, r.runner.SOURCE, r.exit_run.SOURCE):
+            self.assertEqual(result['plugins'][p.name], r.v.digest(p.read_bytes()))
+
+    def check_boots(self, result):
         accepted = json.loads(r.EXIT_REF.read_text())['handoff']
         common = result['common']
         self.assertEqual(common['accepted_map_sha256'], accepted['accepted_map_sha256'])
         self.assertEqual(result['inputs'], r.inputs(False)['inputs'])
         self.assertEqual(result['traced_fd_sha256'], r.pfns.TRACE)
-        for p in (r.machine.SOURCE, r.runner.SOURCE, r.exit_run.SOURCE):
-            self.assertEqual(result['plugins'][p.name], r.v.digest(p.read_bytes()))
         pairs = [(boot['el'], boot['traced']) for boot in result['boots']]
         self.assertEqual(pairs, [(1, False), (1, True), (2, False), (2, True)])
         self.assertEqual(common['table_pages'], 25)

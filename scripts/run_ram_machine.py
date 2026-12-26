@@ -206,7 +206,7 @@ def read_console(stream, local, scenario, panel_check):
     raise RuntimeError('Missing terminal screen')
 
 
-def launch(program, local, scenario, observer, *, panel_check=audit.accounting, load_plugin=None):
+def launch(program, local, scenario, observer, *, panel_check=audit.accounting, load_plugin=None, shifted=False):
     machine = MACHINE
     extra = []
     if observer:
@@ -217,7 +217,7 @@ def launch(program, local, scenario, observer, *, panel_check=audit.accounting, 
         machine += ',memory-backend=ram'
         extra = ['-object', 'memory-backend-file,id=ram,size=6144M,mem-path=virt.ram,share=on',
                  '-plugin', str(observer) + ',fixture=native',
-                 '-plugin', str(observer.with_name('exit.so')) + ',fixture=native']
+                 '-plugin', str(observer.with_name('exit.so')) + (',fixture=shifted' if shifted else ',fixture=native')]
     if load_plugin is not None:
         require(observer and scenario == 'ok', 'A load observer requires the full native trace')
         extra += ['-plugin', str(load_plugin) + ',fixture=load']
@@ -239,7 +239,8 @@ def launch(program, local, scenario, observer, *, panel_check=audit.accounting, 
     return panel, debug, reset
 
 
-def boot(work, program, sectors, scenario, observe=False):
+def boot(work, program, sectors, scenario, observe=False, *, shifted=False, keep_ranges=False,
+         panel_check=audit.accounting, trace_check=checks.analyze):
     """Capture only aggregate results. Neither a guest dump nor a virtual disk survives."""
     with tempfile.TemporaryDirectory(dir='/dev/shm', prefix='native-ram-') as tmp:
         local = Path(tmp)
@@ -248,19 +249,19 @@ def boot(work, program, sectors, scenario, observe=False):
         for name in ('linux.fat', 'board-lk.dtb', 'native.fd', 'el1.bin'):
             shutil.copyfile(work / name, local / name)
         plugin = work / 'observer.so' if observe else None
-        panel, debug, reset = launch(program, local, scenario, plugin)
+        panel, debug, reset = launch(program, local, scenario, plugin, shifted=shifted, panel_check=panel_check)
         metrics = media.validate((local / 'summary').read_text(), sectors, scenario)
         build.verified(local / 'linux.fat', build.sha(work / 'linux.fat'))
         result = dict(case=scenario, el=2 if scenario == 'el2' else 1, shutdown=reset, media=metrics)
         if not panel:
             return dict(**result, stopped=list(media.CLOSED[scenario]))
-        result.update(screen=panel, linux=audit.accounting(panel))
+        result.update(screen=panel, linux=panel_check(panel))
         if observe:
             reports = ((local / (name + '.tsv')).read_text() for name in ('checkpoints', 'maps', 'watch', 'exit'))
             with (work / 'linux.fat').open('rb') as disk:
                 disk.seek(min(sectors['LINUX.EFI']) * 512)
                 header = disk.read(4096)
-            proof = checks.analyze(*reports, 1, result['linux'], header)
+            proof = trace_check(*reports, 1, result['linux'], header, keep_ranges=keep_ranges)
             pointer = proof['trace']['acpi']['rsdp']
             require('OS ACPI INSTALLED=1 RSDP=' + pointer[2:].upper() + ' PAGES=1 BYTES=1528' in debug,
                     'ACPI readback mismatch')
