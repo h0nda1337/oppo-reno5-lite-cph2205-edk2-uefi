@@ -923,6 +923,19 @@ La comparación binaria exige el mismo entorno de compilación y la misma versi�
 
 El [generador](../scripts/ram_budget_shapes.py) construye 18 geometrías o políticas a partir de los intervalos publicados. El [verificador](../scripts/ram_budget_checks.py) compara las regiones de `memblock` con los estados de las 1 572 864 páginas, exige las reservas CMA solicitadas o el rechazo previsto y compara cada cambio entre TAIL y SLOT con las cinco transcripciones físicas. Cada ejecución debe terminar con un reinicio del invitado observado por QMP. [Resultados y límites](HARDWARE_VALIDATION.md#presupuesto-de-ram-con-linux-directo)
 
+## Coste de SWIOTLB en Linux directo
+
+El [ejecutor de 30 arranques](../scripts/run_ram_swiotlb.py) utiliza las dependencias del [ensayo de presupuesto](#presupuesto-de-ram-con-linux-directo). El kernel y el archivo de inicio se cotejan con las huellas de referencia. No se prepara ningún medio para la placa.
+
+```bash
+mkdir -p .build/ram-virt
+python3 -B scripts/run_ram_swiotlb.py "$IMAGE" --jobs 2 > .build/ram-virt/swiotlb.json
+python3 -B -m unittest discover -s scripts -p 'test_ram_swiotlb.py'
+cmp .build/ram-virt/swiotlb.json evidence/ram-swiotlb-2026-12-25.json
+```
+
+Para cada geometría se compara el control automático con nueve cantidades explícitas. El verificador exige la línea de arranque exacta, las ocho áreas, el redondeo previsto, el intervalo bajo completo y la concordancia entre `memblock`, los estados de página y los contadores. Exige también que los casos de control de SLOT y del conjunto amplio reproduzcan la serie anterior. [Resultados y límites](HARDWARE_VALIDATION.md#coste-de-swiotlb-en-linux-directo)
+
 ## Migración de memoria bajo carga en QEMU
 
 El ensayo usa el kernel de SLOT y el arranque directo de la sección anterior. Se necesitan también el encabezado de complementos de QEMU 10.0.13, GLib, `pkg-config`, `make`, `pahole` y un árbol de cabeceras de `6.12.117+deb13-arm64` preparado para compilar módulos desde el host. `HEADERS` señala el directorio que contiene el `Makefile` de Kbuild y `Module.symvers`. La ejecución de referencia empleó el compilador cruzado de GNU y `pahole` 1.30.

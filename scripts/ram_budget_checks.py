@@ -64,14 +64,43 @@ def page_state(shape, mem, rsv, pfn, counts, pools, length):
     return managed, held
 
 
-def analyze(serial, shape, length, digest):
+def pool_profile(request_mib):
+    """Linux 6.12.117 on this eight-possible-CPU guest. None keeps the command line unchanged."""
+    if request_mib is None:
+        return b'', 64
+    require(type(request_mib) is int and 1 <= request_mib <= 64, 'Invalid SWIOTLB size')
+    # The parameter is a count of 2 KiB slots. Each of the eight areas needs
+    # 128 slots. This kernel then rounds the count to a power of two.
+    slots = request_mib * 512
+    actual_slots = 1 << (max(8 * 128, slots) - 1).bit_length()
+    return f' swiotlb={slots}'.encode('ascii'), actual_slots // 512
+
+
+def check_pool(first, log, request_mib):
+    _, size = pool_profile(request_mib)
+    messages = re.findall(r'software IO TLB: (.+)$', first, re.M)
+    expected = ['area num 8.']
+    if request_mib is not None and size != request_mib:
+        expected.append(f'SWIOTLB bounce buffer size roundup to {size}MB')
+    mapping = p.once(r'software IO TLB: (mapped .+)$', log)
+    require(messages == expected + [mapping], 'Unexpected SWIOTLB allocation or adjustment')
+    match = re.fullmatch(r'mapped \[mem (0x[\da-f]+)-(0x[\da-f]+)\] \((\d+)MB\)', mapping)
+    require(match and int(match[3]) == size, 'Unexpected SWIOTLB report')
+    start, end = int(match[1], 16), int(match[2], 16)
+    require(end - start == size * b.MIB and not start % p.PAGE and
+            not subtract([(start, end)], [b.LOW]), 'Bad SWIOTLB span')
+    return [(start, end)]
+
+
+def analyze(serial, shape, length, digest, *, request_mib=None):
+    extra, _ = pool_profile(request_mib)
     require(serial.count('VIRT BUDGET\n') == serial.count('END ') == serial.count('END 0\n') == 1,
             'Missing or duplicate direct report')
     first, report = serial.split('VIRT BUDGET\n')
     body, after = report.split('END 0\n')
     require('reboot: Restarting system' in after and 'efi: UEFI not found.' in first and
             'Machine model: linux,dummy-virt' in first and 'SMP: Total of 1 processors activated.' in first and
-            p.once(r'Kernel command line: (.+)$', first) == bootargs(shape)[:-1].decode('ascii'),
+            p.once(r'Kernel command line: (.+)$', first) == (bootargs(shape)[:-1] + extra).decode('ascii'),
             'Unexpected machine or command line')
     pools = cma_log(first, shape)
     log, info, iomem, mem, rsv, pfn = p.split_report(body + 'END 0\n')
@@ -80,10 +109,8 @@ def analyze(serial, shape, length, digest):
     managed, held = page_state(shape, mem, rsv, pfn, counts, pools, length)
     code, data = p.category('code', iomem), p.category('data', iomem)
     require(code[0][0] == IMAGE and data[0][1] == IMAGE + IMAGE_BYTES, 'Kernel placement')
-    start, end = p.once(r'software IO TLB: mapped \[mem (0x[\da-f]+)-(0x[\da-f]+)\] \(64MB\)', log)
-    sw = [(int(start, 16), int(end, 16))]
-    require(b.KIB(sw) == 65536 and not subtract(sw, [b.LOW]) and
-            not subtract(disjoint(sw + code + data), held), 'Kernel or SWIOTLB frames')
+    sw = check_pool(first, log, request_mib)
+    require(not subtract(disjoint(sw + code + data), held), 'Kernel or SWIOTLB frames')
     return dict(**counts, policy=shape.policy, negative_control=shape.policy == 'rejected',
                 dtb_sha256=digest, vfs_hash_kib=cache_sizes(first),
                 upper_edge_held_kib=b.KIB(intersect(held, b.BOUNDARIES[1:])),

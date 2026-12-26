@@ -1097,6 +1097,25 @@ Las filas se solapan y cambia el coste del kernel. Por ejemplo, al habilitar en 
 
 **Control de CMA.** En tres arranques negativos, `cma=400M@0x1a6000000` superó el límite de 4 GiB observado en la máquina virtual, Linux rechazó la petición y `CmaTotal` quedó a cero. En sus tres pares positivos se solicitó una zona baja de 64 MiB y se describió otra reutilizable de 400 MiB con `shared-dma-pool`. En los tres casos se contabilizaron 475 136 KiB de CMA y se localizaron los dos intervalos exactos entre las páginas gestionadas. El par sin prefijos dio el mismo `MemTotal` con las dos políticas. En el par sobre SLOT se observaron 6 MiB de diferencia en las tablas de caché y en el par que incluye todos los prefijos se contabilizó una página adicional retenida en el extremo alto. El total de RAM por sí solo no permite reconocer el rechazo. Véanse el [límite de DMA en ARM64](https://github.com/torvalds/linux/blob/v6.12/arch/arm64/mm/init.c#L323-L325), la [validación de la región](https://github.com/torvalds/linux/blob/v6.12/mm/cma.c#L280-L290) y la [inicialización desde el árbol](https://github.com/torvalds/linux/blob/v6.12/kernel/dma/contiguous.c#L427-L466).
 
+### Coste de SWIOTLB en Linux directo
+
+**25 de diciembre de 2026.** En [30 arranques de QEMU sin disco](../evidence/ram-swiotlb-2026-12-25.json), pasar de 64 a 16 MiB de SWIOTLB aumentó `MemTotal` en **49 728 KiB** en cada modelo. Se mantuvieron el kernel, el archivo de inicio y los intervalos de cada modelo. Los valores son KiB medidos por Linux directo, con una CPU en línea y ocho posibles.
+
+| Capacidad efectiva | SLOT | SLOT con parte de dos búferes de LK | Ampliación sin los 30 prefijos, con dos áreas CMA |
+| --- | ---: | ---: | ---: |
+| 64 MiB | 4 024 184 | 4 140 356 | 5 705 600 |
+| 32 MiB | 4 057 336 | 4 173 508 | 5 738 752 |
+| 16 MiB | 4 073 912 | 4 190 084 | 5 755 328 |
+| 8 MiB | 4 082 200 | 4 198 372 | 5 763 616 |
+| 4 MiB | 4 086 344 | 4 202 516 | 5 767 760 |
+| 2 MiB | 4 088 416 | 4 204 588 | 5 769 832 |
+
+**Distribución.** Los 48 MiB de diferencia aportaron 49 152 KiB por debajo de 4 GiB. La ganancia adicional de 576 KiB en la zona alta coincide con el coste de 24 576 entradas de 24 bytes en ARM64. La [unidad del parámetro](https://github.com/gregkh/linux/blob/v6.12.117/Documentation/admin-guide/kernel-parameters.txt#L6103-L6111) es un [bloque de 2 KiB](https://github.com/gregkh/linux/blob/v6.12.117/include/linux/swiotlb.h#L24-L33). El kernel [redondea el número de bloques](https://github.com/gregkh/linux/blob/v6.12.117/kernel/dma/swiotlb.c#L112-L152) y reserva por separado los [metadatos](https://github.com/gregkh/linux/blob/v6.12.117/kernel/dma/swiotlb.c#L368-L383) de [cada bloque](https://github.com/gregkh/linux/blob/v6.12.117/kernel/dma/swiotlb.c#L62-L75). Con ocho áreas, las solicitudes equivalentes a 1, 9 y 17 MiB produjeron 2, 16 y 32 MiB. Se verificó el intervalo asignado en el registro y su pertenencia a las páginas retenidas. El control sin parámetro coincidió con el de 64 MiB explícitos.
+
+**Qué queda condicionado.** La columna intermedia añade los [122 552 KiB de dos búferes de LK fuera del alcance calculado de Wi-Fi y CONN](#dos-búferes-devueltos-por-lk). A 8 MiB supera los 4 GiB por solo 4 068 KiB. SSPM y ADSP aún podrían ocupar esas páginas. La última columna supone disponibles las demás zonas bajas y los 400 MiB de SSMR como CMA reutilizable. A 16 MiB supera la referencia de ColorOS en 9 232 KiB. Ninguna de las dos ampliaciones está autorizada en el OPPO.
+
+**Alcance.** SWIOTLB permite [transferencias DMA que necesitan un búfer intermedio](https://docs.kernel.org/6.12/core-api/swiotlb.html). Reducirlo puede dejar peticiones simultáneas sin espacio. Los 30 arranques miden capacidad de RAM sin tráfico de dispositivos. El firmware y el perfil físico mantienen el valor original. [Reproducción](BUILD.md#coste-de-swiotlb-en-linux-directo)
+
 ### Migración de memoria bajo carga en QEMU
 
 **24 de diciembre de 2026, dos series de cinco arranques virtuales.** Se probó si el Linux de laboratorio puede usar una región alta para un proceso y entregarla después a un controlador. Se usó el modelo SLOT con una zona CMA baja de 64 MiB y una zona CMA alta de 400 MiB a partir de `0x1a6000000`. El total de Linux se mantuvo en 4 428 888 KiB. Cada fila muestra un arranque de la [serie publicada](../evidence/ram-cma-migration-2026-12-24.json). [Reproducción](BUILD.md#migración-de-memoria-bajo-carga-en-qemu)
