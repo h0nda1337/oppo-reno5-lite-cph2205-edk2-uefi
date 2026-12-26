@@ -1163,6 +1163,25 @@ Las filas se solapan y cambia el coste del kernel. Por ejemplo, al habilitar en 
 
 **Alcance.** SWIOTLB permite [transferencias DMA que necesitan un búfer intermedio](https://docs.kernel.org/6.12/core-api/swiotlb.html). Reducirlo puede dejar peticiones simultáneas sin espacio. Los 30 arranques miden capacidad de RAM sin tráfico de dispositivos. El firmware y el perfil físico mantienen el valor original. [Reproducción](BUILD.md#coste-de-swiotlb-en-linux-directo)
 
+### Saturación y fragmentación de SWIOTLB en QEMU
+
+**25 de diciembre de 2026.** Linux aceptó 512 asignaciones simultáneas de 128 KiB con 64 MiB de SWIOTLB y 128 con 16 MiB. En ambos tamaños falló una solicitud de 256 KiB cuando la mitad de la reserva seguía disponible en huecos de 128 KiB. Al liberar el bloque vecino del primer hueco, Linux aceptó los 256 KiB precisamente allí. El resultado se repitió en los seis tamaños efectivos del [ensayo de 27 arranques](../evidence/ram-dma-2026-12-25.json). [Cómo repetirlo](BUILD.md#saturación-y-fragmentación-de-swiotlb-en-qemu)
+
+| Reserva efectiva (MiB) | Solicitudes simultáneas de 128 KiB | KiB libres al fallar la de 256 KiB | Mapeos correctos (igual número de liberaciones) | `MemTotal` del invitado (KiB) |
+| ---: | ---: | ---: | ---: | ---: |
+| 64 | 512 | 32 768 | 1 026 | 4 024 180 |
+| 32 | 256 | 16 384 | 514 | 4 057 332 |
+| 16 | 128 | 8 192 | 258 | 4 073 908 |
+| 8 | 64 | 4 096 | 130 | 4 082 196 |
+| 4 | 32 | 2 048 | 66 | 4 086 340 |
+| 2 | 16 | 1 024 | 34 | 4 088 412 |
+
+**Método.** El [módulo del invitado](../scripts/qemu-hardware/swiotlb-consumer/lab_dma.c) asignó páginas propias por encima de 4 GiB. Comprobó un mapeo directo con una máscara de 64 bits y pasó a una de 32 bits para activar la [ruta de SWIOTLB](https://github.com/gregkh/linux/blob/v6.12.117/kernel/dma/direct.h#L76-L99). Cada ronda llenó la reserva con identificadores DMA distintos. El primer llenado incluyó el ensayo de fragmentación. En el segundo se liberaron los bloques en orden inverso. Al liberar cada bloque se verificaron su índice y todos sus bytes de relleno. Los tres rechazos esperados fueron uno en cada llenado completo y otro por [falta de espacio contiguo](https://github.com/gregkh/linux/blob/v6.12.117/kernel/dma/swiotlb.c#L1323-L1332).
+
+**Controles.** Para cada cantidad solicitada se arrancó con el árbol original de la prueba de presupuesto, con una propiedad inerte y con otra del mismo tamaño que activaba el ensayo. Las dos primeras variantes rechazaron el módulo con `ENODEV`. En la tercera, el [máximo registrado por Linux](https://github.com/gregkh/linux/blob/v6.12.117/kernel/dma/swiotlb.c#L1618-L1623) alcanzó el total de ranuras y el uso final volvió a cero. Añadir cualquiera de las dos propiedades coincidió con 4 KiB menos de memoria alta gestionada **antes** de cargar el módulo. Los 4 KiB se observaron en Linux directo, sin relación demostrada con `PRE` de DXE.
+
+La simulación mide lo que admite la API de Linux con estos tamaños y esta alineación. Ningún periférico transfirió datos. Falta conocer las solicitudes simultáneas de los controladores reales y sus necesidades de alineación. El OPPO conserva los 64 MiB.
+
 ### Migración de memoria bajo carga en QEMU
 
 **24 de diciembre de 2026, dos series de cinco arranques virtuales.** Se probó si el Linux de laboratorio puede usar una región alta para un proceso y entregarla después a un controlador. Se usó el modelo SLOT con una zona CMA baja de 64 MiB y una zona CMA alta de 400 MiB a partir de `0x1a6000000`. El total de Linux se mantuvo en 4 428 888 KiB. Cada fila muestra un arranque de la [serie publicada](../evidence/ram-cma-migration-2026-12-24.json). [Reproducción](BUILD.md#migración-de-memoria-bajo-carga-en-qemu)

@@ -1,0 +1,803 @@
+{
+  "scope": "Diskless QEMU virt. DMA API on allocated RAM with a synthetic platform device.",
+  "limits": "Software maps only. No device transactions, hardware DMA, IOMMU, EFI or phone.",
+  "reference": "ram-swiotlb-2026-12-25.json",
+  "qemu": "QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)",
+  "image_sha256": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+  "entry_sha256": "974ecddf6a00aa9edd5b78cac6e34b152b9f3c937aefb9e54c2fc75cebde79ae",
+  "original_dtb_sha256": "1722accfab8bc36919579ce73cc6bc51f51a5696aaf2a3c2efcaf727d9675057",
+  "initrd_sha256": "edf30db84b2cd6c039b0edfbca4d2db94548751d63d04f988ac0dea0859dc369",
+  "initrd_bytes": 449929,
+  "guest_files_sha256": {
+    "init": "844312d77ac71729db117aad21cef3ea6c1f1797aef72852f3cc9febfb5af7b4",
+    "lab_dma.ko": "b06c1f7420d7f0edd411cfe1893dbb241ef32f078a9fd86c58fb2f6837ef342b"
+  },
+  "guest_resets": 27,
+  "summary": {
+    "auto": {
+      "effective_mib": 64,
+      "managed_kib": 4024180,
+      "free_when_fragmented_kib": 32768,
+      "concurrent_128k": 512,
+      "peak_slots": 32768,
+      "maps_and_unmaps_each": 1026,
+      "rejected": 3,
+      "allocated_high_kib": 65920,
+      "plain_minus_active_kib": 4
+    },
+    "64": {
+      "effective_mib": 64,
+      "managed_kib": 4024180,
+      "free_when_fragmented_kib": 32768,
+      "concurrent_128k": 512,
+      "peak_slots": 32768,
+      "maps_and_unmaps_each": 1026,
+      "rejected": 3,
+      "allocated_high_kib": 65920,
+      "plain_minus_active_kib": 4
+    },
+    "32": {
+      "effective_mib": 32,
+      "managed_kib": 4057332,
+      "free_when_fragmented_kib": 16384,
+      "concurrent_128k": 256,
+      "peak_slots": 16384,
+      "maps_and_unmaps_each": 514,
+      "rejected": 3,
+      "allocated_high_kib": 33152,
+      "plain_minus_active_kib": 4
+    },
+    "16": {
+      "effective_mib": 16,
+      "managed_kib": 4073908,
+      "free_when_fragmented_kib": 8192,
+      "concurrent_128k": 128,
+      "peak_slots": 8192,
+      "maps_and_unmaps_each": 258,
+      "rejected": 3,
+      "allocated_high_kib": 16768,
+      "plain_minus_active_kib": 4
+    },
+    "9": {
+      "effective_mib": 16,
+      "managed_kib": 4073908,
+      "free_when_fragmented_kib": 8192,
+      "concurrent_128k": 128,
+      "peak_slots": 8192,
+      "maps_and_unmaps_each": 258,
+      "rejected": 3,
+      "allocated_high_kib": 16768,
+      "plain_minus_active_kib": 4
+    },
+    "8": {
+      "effective_mib": 8,
+      "managed_kib": 4082196,
+      "free_when_fragmented_kib": 4096,
+      "concurrent_128k": 64,
+      "peak_slots": 4096,
+      "maps_and_unmaps_each": 130,
+      "rejected": 3,
+      "allocated_high_kib": 8576,
+      "plain_minus_active_kib": 4
+    },
+    "4": {
+      "effective_mib": 4,
+      "managed_kib": 4086340,
+      "free_when_fragmented_kib": 2048,
+      "concurrent_128k": 32,
+      "peak_slots": 2048,
+      "maps_and_unmaps_each": 66,
+      "rejected": 3,
+      "allocated_high_kib": 4480,
+      "plain_minus_active_kib": 4
+    },
+    "2": {
+      "effective_mib": 2,
+      "managed_kib": 4088412,
+      "free_when_fragmented_kib": 1024,
+      "concurrent_128k": 16,
+      "peak_slots": 1024,
+      "maps_and_unmaps_each": 34,
+      "rejected": 3,
+      "allocated_high_kib": 2432,
+      "plain_minus_active_kib": 4
+    },
+    "1": {
+      "effective_mib": 2,
+      "managed_kib": 4088412,
+      "free_when_fragmented_kib": 1024,
+      "concurrent_128k": 16,
+      "peak_slots": 1024,
+      "maps_and_unmaps_each": 34,
+      "rejected": 3,
+      "allocated_high_kib": 2432,
+      "plain_minus_active_kib": 4
+    }
+  },
+  "boots": {
+    "auto": {
+      "plain": {
+        "budget": {
+          "present_kib": 4360368,
+          "boot_reserved_kib": 339756,
+          "cma_kib": 65536,
+          "initrd_freed_kib": 436,
+          "init_freed_kib": 3136,
+          "memtotal_kib": 4024184,
+          "policy": "low",
+          "negative_control": false,
+          "dtb_sha256": "d24deea8319f041cabc8dc167f5523c1f1738720dc7fda0a6a5b7e9f0878f90c",
+          "vfs_hash_kib": 6144,
+          "upper_edge_held_kib": 15696,
+          "low_managed_kib": 1421288,
+          "high_managed_kib": 2602896
+        },
+        "pressure": [
+          "POOL 32768 0 0",
+          "INIT 19",
+          "POOL 32768 0 0"
+        ],
+        "shutdown": "guest-reset"
+      },
+      "idle": {
+        "budget": {
+          "present_kib": 4360368,
+          "boot_reserved_kib": 339760,
+          "cma_kib": 65536,
+          "initrd_freed_kib": 436,
+          "init_freed_kib": 3136,
+          "memtotal_kib": 4024180,
+          "policy": "low",
+          "negative_control": false,
+          "dtb_sha256": "1368bee4f2ace31233963e9c16924b0efdac37bce8a44c41f3246e0141ca2b0e",
+          "vfs_hash_kib": 6144,
+          "upper_edge_held_kib": 15700,
+          "low_managed_kib": 1421288,
+          "high_managed_kib": 2602892
+        },
+        "pressure": [
+          "POOL 32768 0 0",
+          "INIT 19",
+          "POOL 32768 0 0"
+        ],
+        "shutdown": "guest-reset"
+      },
+      "test": {
+        "budget": {
+          "present_kib": 4360368,
+          "boot_reserved_kib": 339760,
+          "cma_kib": 65536,
+          "initrd_freed_kib": 436,
+          "init_freed_kib": 3136,
+          "memtotal_kib": 4024180,
+          "policy": "low",
+          "negative_control": false,
+          "dtb_sha256": "71cb7f51b64fffe127c0d4b74e19ee3dbbdf5c05a4526835de719f2a48273d6a",
+          "vfs_hash_kib": 6144,
+          "upper_edge_held_kib": 15700,
+          "low_managed_kib": 1421288,
+          "high_managed_kib": 2602892
+        },
+        "pressure": [
+          "POOL 32768 0 0",
+          "RAMLAB full 512 rejected 1",
+          "RAMLAB gaps 256 rejected 2",
+          "RAMLAB pair 257 mapped 514",
+          "RAMLAB maps 1026 unmaps 1026 rejected 3",
+          "RAMLAB result 0 chunks 512",
+          "INIT 0",
+          "POOL 32768 0 32768"
+        ],
+        "shutdown": "guest-reset"
+      }
+    },
+    "64": {
+      "plain": {
+        "budget": {
+          "present_kib": 4360368,
+          "boot_reserved_kib": 339756,
+          "cma_kib": 65536,
+          "initrd_freed_kib": 436,
+          "init_freed_kib": 3136,
+          "memtotal_kib": 4024184,
+          "policy": "low",
+          "negative_control": false,
+          "dtb_sha256": "b7c52b1d3df301b57a8431b0e54032e45ef40aaeef0e3abb7eea6003969c4d21",
+          "vfs_hash_kib": 6144,
+          "upper_edge_held_kib": 15696,
+          "low_managed_kib": 1421288,
+          "high_managed_kib": 2602896
+        },
+        "pressure": [
+          "POOL 32768 0 0",
+          "INIT 19",
+          "POOL 32768 0 0"
+        ],
+        "shutdown": "guest-reset"
+      },
+      "idle": {
+        "budget": {
+          "present_kib": 4360368,
+          "boot_reserved_kib": 339760,
+          "cma_kib": 65536,
+          "initrd_freed_kib": 436,
+          "init_freed_kib": 3136,
+          "memtotal_kib": 4024180,
+          "policy": "low",
+          "negative_control": false,
+          "dtb_sha256": "abecb49f1994568556785f25e4040be9d9a17ec9fc104a852ccda184a501c117",
+          "vfs_hash_kib": 6144,
+          "upper_edge_held_kib": 15700,
+          "low_managed_kib": 1421288,
+          "high_managed_kib": 2602892
+        },
+        "pressure": [
+          "POOL 32768 0 0",
+          "INIT 19",
+          "POOL 32768 0 0"
+        ],
+        "shutdown": "guest-reset"
+      },
+      "test": {
+        "budget": {
+          "present_kib": 4360368,
+          "boot_reserved_kib": 339760,
+          "cma_kib": 65536,
+          "initrd_freed_kib": 436,
+          "init_freed_kib": 3136,
+          "memtotal_kib": 4024180,
+          "policy": "low",
+          "negative_control": false,
+          "dtb_sha256": "1a466de3bd1a27fca33b2d2d7219093f22ce76fe648b187ffba0512cd9acce80",
+          "vfs_hash_kib": 6144,
+          "upper_edge_held_kib": 15700,
+          "low_managed_kib": 1421288,
+          "high_managed_kib": 2602892
+        },
+        "pressure": [
+          "POOL 32768 0 0",
+          "RAMLAB full 512 rejected 1",
+          "RAMLAB gaps 256 rejected 2",
+          "RAMLAB pair 257 mapped 514",
+          "RAMLAB maps 1026 unmaps 1026 rejected 3",
+          "RAMLAB result 0 chunks 512",
+          "INIT 0",
+          "POOL 32768 0 32768"
+        ],
+        "shutdown": "guest-reset"
+      }
+    },
+    "32": {
+      "plain": {
+        "budget": {
+          "present_kib": 4360368,
+          "boot_reserved_kib": 306604,
+          "cma_kib": 65536,
+          "initrd_freed_kib": 436,
+          "init_freed_kib": 3136,
+          "memtotal_kib": 4057336,
+          "policy": "low",
+          "negative_control": false,
+          "dtb_sha256": "ba8ece9c19bfcd784da4b8d724be33a005fe5ce6a51fba4021087a1c4c919f1b",
+          "vfs_hash_kib": 6144,
+          "upper_edge_held_kib": 16080,
+          "low_managed_kib": 1454056,
+          "high_managed_kib": 2603280
+        },
+        "pressure": [
+          "POOL 16384 0 0",
+          "INIT 19",
+          "POOL 16384 0 0"
+        ],
+        "shutdown": "guest-reset"
+      },
+      "idle": {
+        "budget": {
+          "present_kib": 4360368,
+          "boot_reserved_kib": 306608,
+          "cma_kib": 65536,
+          "initrd_freed_kib": 436,
+          "init_freed_kib": 3136,
+          "memtotal_kib": 4057332,
+          "policy": "low",
+          "negative_control": false,
+          "dtb_sha256": "30c6dcb402e9ac3a6742455b92627dcde4e217e947f11aff911272448651a3b0",
+          "vfs_hash_kib": 6144,
+          "upper_edge_held_kib": 16084,
+          "low_managed_kib": 1454056,
+          "high_managed_kib": 2603276
+        },
+        "pressure": [
+          "POOL 16384 0 0",
+          "INIT 19",
+          "POOL 16384 0 0"
+        ],
+        "shutdown": "guest-reset"
+      },
+      "test": {
+        "budget": {
+          "present_kib": 4360368,
+          "boot_reserved_kib": 306608,
+          "cma_kib": 65536,
+          "initrd_freed_kib": 436,
+          "init_freed_kib": 3136,
+          "memtotal_kib": 4057332,
+          "policy": "low",
+          "negative_control": false,
+          "dtb_sha256": "e96af4c3bf65fac121d44c0b687608b8bee9489a7058b641698ad8e7fa696a26",
+          "vfs_hash_kib": 6144,
+          "upper_edge_held_kib": 16084,
+          "low_managed_kib": 1454056,
+          "high_managed_kib": 2603276
+        },
+        "pressure": [
+          "POOL 16384 0 0",
+          "RAMLAB full 256 rejected 1",
+          "RAMLAB gaps 128 rejected 2",
+          "RAMLAB pair 129 mapped 258",
+          "RAMLAB maps 514 unmaps 514 rejected 3",
+          "RAMLAB result 0 chunks 256",
+          "INIT 0",
+          "POOL 16384 0 16384"
+        ],
+        "shutdown": "guest-reset"
+      }
+    },
+    "16": {
+      "plain": {
+        "budget": {
+          "present_kib": 4360368,
+          "boot_reserved_kib": 290028,
+          "cma_kib": 65536,
+          "initrd_freed_kib": 436,
+          "init_freed_kib": 3136,
+          "memtotal_kib": 4073912,
+          "policy": "low",
+          "negative_control": false,
+          "dtb_sha256": "a0bfdb751b9e7560d970838f5c25f60d22c187a5abf4fa3a62fb4f59779e77e8",
+          "vfs_hash_kib": 6144,
+          "upper_edge_held_kib": 15888,
+          "low_managed_kib": 1470440,
+          "high_managed_kib": 2603472
+        },
+        "pressure": [
+          "POOL 8192 0 0",
+          "INIT 19",
+          "POOL 8192 0 0"
+        ],
+        "shutdown": "guest-reset"
+      },
+      "idle": {
+        "budget": {
+          "present_kib": 4360368,
+          "boot_reserved_kib": 290032,
+          "cma_kib": 65536,
+          "initrd_freed_kib": 436,
+          "init_freed_kib": 3136,
+          "memtotal_kib": 4073908,
+          "policy": "low",
+          "negative_control": false,
+          "dtb_sha256": "3732e50494da859dcdea7ea4bacf3ab578ebd302a12a450a6d004f88f7fcfca2",
+          "vfs_hash_kib": 6144,
+          "upper_edge_held_kib": 15892,
+          "low_managed_kib": 1470440,
+          "high_managed_kib": 2603468
+        },
+        "pressure": [
+          "POOL 8192 0 0",
+          "INIT 19",
+          "POOL 8192 0 0"
+        ],
+        "shutdown": "guest-reset"
+      },
+      "test": {
+        "budget": {
+          "present_kib": 4360368,
+          "boot_reserved_kib": 290032,
+          "cma_kib": 65536,
+          "initrd_freed_kib": 436,
+          "init_freed_kib": 3136,
+          "memtotal_kib": 4073908,
+          "policy": "low",
+          "negative_control": false,
+          "dtb_sha256": "567f9800ddb0478441b8f1157bcf9f5d30bf10f8d752d7542b23262686f6316e",
+          "vfs_hash_kib": 6144,
+          "upper_edge_held_kib": 15892,
+          "low_managed_kib": 1470440,
+          "high_managed_kib": 2603468
+        },
+        "pressure": [
+          "POOL 8192 0 0",
+          "RAMLAB full 128 rejected 1",
+          "RAMLAB gaps 64 rejected 2",
+          "RAMLAB pair 65 mapped 130",
+          "RAMLAB maps 258 unmaps 258 rejected 3",
+          "RAMLAB result 0 chunks 128",
+          "INIT 0",
+          "POOL 8192 0 8192"
+        ],
+        "shutdown": "guest-reset"
+      }
+    },
+    "9": {
+      "plain": {
+        "budget": {
+          "present_kib": 4360368,
+          "boot_reserved_kib": 290028,
+          "cma_kib": 65536,
+          "initrd_freed_kib": 436,
+          "init_freed_kib": 3136,
+          "memtotal_kib": 4073912,
+          "policy": "low",
+          "negative_control": false,
+          "dtb_sha256": "eb27174e3072ce7ed47697de84476c16764fb0c06af5c3e20d5ee9b8a09f4d53",
+          "vfs_hash_kib": 6144,
+          "upper_edge_held_kib": 15888,
+          "low_managed_kib": 1470440,
+          "high_managed_kib": 2603472
+        },
+        "pressure": [
+          "POOL 8192 0 0",
+          "INIT 19",
+          "POOL 8192 0 0"
+        ],
+        "shutdown": "guest-reset"
+      },
+      "idle": {
+        "budget": {
+          "present_kib": 4360368,
+          "boot_reserved_kib": 290032,
+          "cma_kib": 65536,
+          "initrd_freed_kib": 436,
+          "init_freed_kib": 3136,
+          "memtotal_kib": 4073908,
+          "policy": "low",
+          "negative_control": false,
+          "dtb_sha256": "883e0e290cc286cbbd894d8d86b10263eaa4ad1c37dbcf47ce1bcb2160a4fc04",
+          "vfs_hash_kib": 6144,
+          "upper_edge_held_kib": 15892,
+          "low_managed_kib": 1470440,
+          "high_managed_kib": 2603468
+        },
+        "pressure": [
+          "POOL 8192 0 0",
+          "INIT 19",
+          "POOL 8192 0 0"
+        ],
+        "shutdown": "guest-reset"
+      },
+      "test": {
+        "budget": {
+          "present_kib": 4360368,
+          "boot_reserved_kib": 290032,
+          "cma_kib": 65536,
+          "initrd_freed_kib": 436,
+          "init_freed_kib": 3136,
+          "memtotal_kib": 4073908,
+          "policy": "low",
+          "negative_control": false,
+          "dtb_sha256": "5ed8d1ab4dcbce4b92cd2fa82da3e46da5fa9375a38d79ed1cf0d2eeb208fd91",
+          "vfs_hash_kib": 6144,
+          "upper_edge_held_kib": 15892,
+          "low_managed_kib": 1470440,
+          "high_managed_kib": 2603468
+        },
+        "pressure": [
+          "POOL 8192 0 0",
+          "RAMLAB full 128 rejected 1",
+          "RAMLAB gaps 64 rejected 2",
+          "RAMLAB pair 65 mapped 130",
+          "RAMLAB maps 258 unmaps 258 rejected 3",
+          "RAMLAB result 0 chunks 128",
+          "INIT 0",
+          "POOL 8192 0 8192"
+        ],
+        "shutdown": "guest-reset"
+      }
+    },
+    "8": {
+      "plain": {
+        "budget": {
+          "present_kib": 4360368,
+          "boot_reserved_kib": 281740,
+          "cma_kib": 65536,
+          "initrd_freed_kib": 436,
+          "init_freed_kib": 3136,
+          "memtotal_kib": 4082200,
+          "policy": "low",
+          "negative_control": false,
+          "dtb_sha256": "4fccf85e8e13d8fd5283b8267f4d598614b32bf84f476bb1a870f2758f9c86bb",
+          "vfs_hash_kib": 6144,
+          "upper_edge_held_kib": 15792,
+          "low_managed_kib": 1478632,
+          "high_managed_kib": 2603568
+        },
+        "pressure": [
+          "POOL 4096 0 0",
+          "INIT 19",
+          "POOL 4096 0 0"
+        ],
+        "shutdown": "guest-reset"
+      },
+      "idle": {
+        "budget": {
+          "present_kib": 4360368,
+          "boot_reserved_kib": 281744,
+          "cma_kib": 65536,
+          "initrd_freed_kib": 436,
+          "init_freed_kib": 3136,
+          "memtotal_kib": 4082196,
+          "policy": "low",
+          "negative_control": false,
+          "dtb_sha256": "22ce3c61ef02e2ef458203b004229e4b6017a7cb60d61bc8bd1888f08d0845b4",
+          "vfs_hash_kib": 6144,
+          "upper_edge_held_kib": 15796,
+          "low_managed_kib": 1478632,
+          "high_managed_kib": 2603564
+        },
+        "pressure": [
+          "POOL 4096 0 0",
+          "INIT 19",
+          "POOL 4096 0 0"
+        ],
+        "shutdown": "guest-reset"
+      },
+      "test": {
+        "budget": {
+          "present_kib": 4360368,
+          "boot_reserved_kib": 281744,
+          "cma_kib": 65536,
+          "initrd_freed_kib": 436,
+          "init_freed_kib": 3136,
+          "memtotal_kib": 4082196,
+          "policy": "low",
+          "negative_control": false,
+          "dtb_sha256": "796e085ec6224f7228a12803e659dfa6fdb1e4cb890cd924ece6a467c329e83e",
+          "vfs_hash_kib": 6144,
+          "upper_edge_held_kib": 15796,
+          "low_managed_kib": 1478632,
+          "high_managed_kib": 2603564
+        },
+        "pressure": [
+          "POOL 4096 0 0",
+          "RAMLAB full 64 rejected 1",
+          "RAMLAB gaps 32 rejected 2",
+          "RAMLAB pair 33 mapped 66",
+          "RAMLAB maps 130 unmaps 130 rejected 3",
+          "RAMLAB result 0 chunks 64",
+          "INIT 0",
+          "POOL 4096 0 4096"
+        ],
+        "shutdown": "guest-reset"
+      }
+    },
+    "4": {
+      "plain": {
+        "budget": {
+          "present_kib": 4360368,
+          "boot_reserved_kib": 277596,
+          "cma_kib": 65536,
+          "initrd_freed_kib": 436,
+          "init_freed_kib": 3136,
+          "memtotal_kib": 4086344,
+          "policy": "low",
+          "negative_control": false,
+          "dtb_sha256": "26ba9847434870a2822ea52d00cbcca36c24ae0a99b808e5c4106dd80fd29d1b",
+          "vfs_hash_kib": 6144,
+          "upper_edge_held_kib": 15744,
+          "low_managed_kib": 1482728,
+          "high_managed_kib": 2603616
+        },
+        "pressure": [
+          "POOL 2048 0 0",
+          "INIT 19",
+          "POOL 2048 0 0"
+        ],
+        "shutdown": "guest-reset"
+      },
+      "idle": {
+        "budget": {
+          "present_kib": 4360368,
+          "boot_reserved_kib": 277600,
+          "cma_kib": 65536,
+          "initrd_freed_kib": 436,
+          "init_freed_kib": 3136,
+          "memtotal_kib": 4086340,
+          "policy": "low",
+          "negative_control": false,
+          "dtb_sha256": "1c9dbd7098031ba091c2fab386596f29deab062a9cfc62576459c088afc86f3a",
+          "vfs_hash_kib": 6144,
+          "upper_edge_held_kib": 15748,
+          "low_managed_kib": 1482728,
+          "high_managed_kib": 2603612
+        },
+        "pressure": [
+          "POOL 2048 0 0",
+          "INIT 19",
+          "POOL 2048 0 0"
+        ],
+        "shutdown": "guest-reset"
+      },
+      "test": {
+        "budget": {
+          "present_kib": 4360368,
+          "boot_reserved_kib": 277600,
+          "cma_kib": 65536,
+          "initrd_freed_kib": 436,
+          "init_freed_kib": 3136,
+          "memtotal_kib": 4086340,
+          "policy": "low",
+          "negative_control": false,
+          "dtb_sha256": "cf811f2b8eb1e7b763ab33b92efb16f27b13580ed553355220ba065075c69ba8",
+          "vfs_hash_kib": 6144,
+          "upper_edge_held_kib": 15748,
+          "low_managed_kib": 1482728,
+          "high_managed_kib": 2603612
+        },
+        "pressure": [
+          "POOL 2048 0 0",
+          "RAMLAB full 32 rejected 1",
+          "RAMLAB gaps 16 rejected 2",
+          "RAMLAB pair 17 mapped 34",
+          "RAMLAB maps 66 unmaps 66 rejected 3",
+          "RAMLAB result 0 chunks 32",
+          "INIT 0",
+          "POOL 2048 0 2048"
+        ],
+        "shutdown": "guest-reset"
+      }
+    },
+    "2": {
+      "plain": {
+        "budget": {
+          "present_kib": 4360368,
+          "boot_reserved_kib": 275524,
+          "cma_kib": 65536,
+          "initrd_freed_kib": 436,
+          "init_freed_kib": 3136,
+          "memtotal_kib": 4088416,
+          "policy": "low",
+          "negative_control": false,
+          "dtb_sha256": "65525eef95cdd2dd5c94583904af1c9a7f1ac15513d2081f0eb6de57f584ca6d",
+          "vfs_hash_kib": 6144,
+          "upper_edge_held_kib": 15720,
+          "low_managed_kib": 1484776,
+          "high_managed_kib": 2603640
+        },
+        "pressure": [
+          "POOL 1024 0 0",
+          "INIT 19",
+          "POOL 1024 0 0"
+        ],
+        "shutdown": "guest-reset"
+      },
+      "idle": {
+        "budget": {
+          "present_kib": 4360368,
+          "boot_reserved_kib": 275528,
+          "cma_kib": 65536,
+          "initrd_freed_kib": 436,
+          "init_freed_kib": 3136,
+          "memtotal_kib": 4088412,
+          "policy": "low",
+          "negative_control": false,
+          "dtb_sha256": "ffde0131db910a93e3b360900a90de4261dae44c957ddcb659867acde4ec0585",
+          "vfs_hash_kib": 6144,
+          "upper_edge_held_kib": 15724,
+          "low_managed_kib": 1484776,
+          "high_managed_kib": 2603636
+        },
+        "pressure": [
+          "POOL 1024 0 0",
+          "INIT 19",
+          "POOL 1024 0 0"
+        ],
+        "shutdown": "guest-reset"
+      },
+      "test": {
+        "budget": {
+          "present_kib": 4360368,
+          "boot_reserved_kib": 275528,
+          "cma_kib": 65536,
+          "initrd_freed_kib": 436,
+          "init_freed_kib": 3136,
+          "memtotal_kib": 4088412,
+          "policy": "low",
+          "negative_control": false,
+          "dtb_sha256": "b4ee748e2eb6b070a30a52fd75c745a56b99856e5fbdd1a89d78a0177534baf6",
+          "vfs_hash_kib": 6144,
+          "upper_edge_held_kib": 15724,
+          "low_managed_kib": 1484776,
+          "high_managed_kib": 2603636
+        },
+        "pressure": [
+          "POOL 1024 0 0",
+          "RAMLAB full 16 rejected 1",
+          "RAMLAB gaps 8 rejected 2",
+          "RAMLAB pair 9 mapped 18",
+          "RAMLAB maps 34 unmaps 34 rejected 3",
+          "RAMLAB result 0 chunks 16",
+          "INIT 0",
+          "POOL 1024 0 1024"
+        ],
+        "shutdown": "guest-reset"
+      }
+    },
+    "1": {
+      "plain": {
+        "budget": {
+          "present_kib": 4360368,
+          "boot_reserved_kib": 275524,
+          "cma_kib": 65536,
+          "initrd_freed_kib": 436,
+          "init_freed_kib": 3136,
+          "memtotal_kib": 4088416,
+          "policy": "low",
+          "negative_control": false,
+          "dtb_sha256": "5f5f5ac5a183485f2c8f60123340d208409726a977ca7c7778b74490d0a543c1",
+          "vfs_hash_kib": 6144,
+          "upper_edge_held_kib": 15720,
+          "low_managed_kib": 1484776,
+          "high_managed_kib": 2603640
+        },
+        "pressure": [
+          "POOL 1024 0 0",
+          "INIT 19",
+          "POOL 1024 0 0"
+        ],
+        "shutdown": "guest-reset"
+      },
+      "idle": {
+        "budget": {
+          "present_kib": 4360368,
+          "boot_reserved_kib": 275528,
+          "cma_kib": 65536,
+          "initrd_freed_kib": 436,
+          "init_freed_kib": 3136,
+          "memtotal_kib": 4088412,
+          "policy": "low",
+          "negative_control": false,
+          "dtb_sha256": "3946f1330acd7c6676b31f12663e25e4a5edd6ff9f18353bad04bb8e20d514c0",
+          "vfs_hash_kib": 6144,
+          "upper_edge_held_kib": 15724,
+          "low_managed_kib": 1484776,
+          "high_managed_kib": 2603636
+        },
+        "pressure": [
+          "POOL 1024 0 0",
+          "INIT 19",
+          "POOL 1024 0 0"
+        ],
+        "shutdown": "guest-reset"
+      },
+      "test": {
+        "budget": {
+          "present_kib": 4360368,
+          "boot_reserved_kib": 275528,
+          "cma_kib": 65536,
+          "initrd_freed_kib": 436,
+          "init_freed_kib": 3136,
+          "memtotal_kib": 4088412,
+          "policy": "low",
+          "negative_control": false,
+          "dtb_sha256": "ad405b4d1ccee59c92fa3808828edf30a488db467582a75c9f96c695b0737c1b",
+          "vfs_hash_kib": 6144,
+          "upper_edge_held_kib": 15724,
+          "low_managed_kib": 1484776,
+          "high_managed_kib": 2603636
+        },
+        "pressure": [
+          "POOL 1024 0 0",
+          "RAMLAB full 16 rejected 1",
+          "RAMLAB gaps 8 rejected 2",
+          "RAMLAB pair 9 mapped 18",
+          "RAMLAB maps 34 unmaps 34 rejected 3",
+          "RAMLAB result 0 chunks 16",
+          "INIT 0",
+          "POOL 1024 0 1024"
+        ],
+        "shutdown": "guest-reset"
+      }
+    }
+  }
+}

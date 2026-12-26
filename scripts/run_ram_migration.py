@@ -6,8 +6,6 @@ from functools import partial
 from io import StringIO
 import json
 from pathlib import Path
-import gzip
-import shutil
 import struct
 import subprocess
 import tempfile
@@ -16,7 +14,7 @@ import ram_budget_shapes as model
 import ram_migration_checks as checks
 import ram_virt_direct as d
 from ram_virt_checks import require
-from recovery_image import Entry, pack_newc
+import ram_virt_modules as guest
 import run_ram_load as load
 import run_ram_watch as watch
 
@@ -41,41 +39,14 @@ def binding(shape, length, mode):
 
 
 def modules(work, headers):
-    mod = work / 'modules'
-    mod.mkdir()
     consumer = d.SOURCE / 'cma-consumer'
     observer = d.SOURCE.parent / 'linux-ram-observer'
-    for name, path in zip(MODULES, (consumer, observer, consumer), strict=True):
-        shutil.copyfile(path / (name + '.c'), mod / (name + '.c'))
-    (mod / 'Kbuild').write_text('obj-m += lab_cma_cycle.o ram_owner_observer.o lab_pool_pages.o\n')
-    subprocess.run(['make', '-s', '-j2', '-C', headers.resolve(), 'ARCH=arm64',
-                    'CROSS_COMPILE=aarch64-linux-gnu-', 'M=' + str(mod.resolve()),
-                    'KCFLAGS=-ffile-prefix-map=' + str(mod.resolve()) + '=virt-module', 'modules'],
-                   stdout=subprocess.DEVNULL, check=True, timeout=240)
-    files = {}
-    for name in MODULES:
-        data = (mod / (name + '.ko')).read_bytes()
-        require(data[:6] == b'\x7fELF\x02\x01' and data[16:20] == b'\x01\x00\xb7\x00' and
-                b'vermagic=6.12.117+deb13-arm64 ' in data, 'Unexpected guest module target')
-        require(bytes(str(mod.resolve()), 'utf8') not in data, 'Non-reproducible local build path')
-        files[name + '.ko'] = data
-    return files
+    return guest.modules(work, headers, dict(zip(MODULES, (consumer, observer, consumer), strict=True)))
 
 
 def archive(work, headers):
     load.build_word_test(work, d.SOURCE / 'virt-migrate.c')
-    files = {'init': (work / 'init').read_bytes(), **modules(work, headers)}
-    entries = []
-    for i, name in enumerate([*files, 'proc', 'sys', 'dev'], 1):
-        mode = 0o040755 if name not in files else 0o100755 if name == 'init' else 0o100644
-        attrs = (i, mode, 0, 0, 2 if name not in files else 1, 0, 0, 0, 0, 0, 0, 0, 0)
-        entries.append(Entry(name, attrs, files.get(name, b'')))
-    raw = pack_newc(entries)
-    data = subprocess.check_output(['gzip', '-n'], input=raw)
-    require(gzip.decompress(data) == raw, 'Corrupt virtual archive')
-    rd = work / 'initrd'
-    rd.write_bytes(data)
-    return rd, {name: d.v.digest(blob) for name, blob in files.items()}
+    return guest.pack(work, modules(work, headers))
 
 
 def run(kernel, headers, header):

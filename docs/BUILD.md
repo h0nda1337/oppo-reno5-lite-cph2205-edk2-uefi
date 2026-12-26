@@ -963,9 +963,22 @@ cmp .build/ram-virt/swiotlb.json evidence/ram-swiotlb-2026-12-25.json
 
 Para cada geometría se compara el control automático con nueve cantidades explícitas. El verificador exige la línea de arranque exacta, las ocho áreas, el redondeo previsto, el intervalo bajo completo y la concordancia entre `memblock`, los estados de página y los contadores. Exige también que los casos de control de SLOT y del conjunto amplio reproduzcan la serie anterior. [Resultados y límites](HARDWARE_VALIDATION.md#coste-de-swiotlb-en-linux-directo)
 
+## Saturación y fragmentación de SWIOTLB en QEMU
+
+Se necesitan el kernel de SLOT, las herramientas del [presupuesto de RAM](#presupuesto-de-ram-con-linux-directo), `make`, `pahole` y las cabeceras `HEADERS` de la [prueba de migración](#migración-de-memoria-bajo-carga-en-qemu). El [ejecutor](../scripts/run_ram_dma.py) compila un módulo ARM64 y un inicio de laboratorio para el Linux virtual desechable. El módulo no se instala en el equipo anfitrión ni se incorpora al medio de EDK2.
+
+```bash
+mkdir -p .build/ram-virt
+python3 -B scripts/run_ram_dma.py "$IMAGE" "$HEADERS" > .build/ram-virt/dma.json
+python3 -B -m unittest discover -s scripts -p 'test_ram_dma.py'
+cmp .build/ram-virt/dma.json evidence/ram-dma-2026-12-25.json
+```
+
+El control automático y ocho tamaños explícitos se cruzan con tres árboles. El programa exige los avisos esperados del kernel por el módulo externo sin firma, los contadores de `debugfs`, la conservación de los datos y el reinicio de cada invitado. El informe compara la memoria previa a la carga con los [30 controles de presupuesto](#coste-de-swiotlb-en-linux-directo). El tamaño y las huellas del archivo de inicio dependen del compilador y de las cabeceras. [Resultados y límites](HARDWARE_VALIDATION.md#saturación-y-fragmentación-de-swiotlb-en-qemu)
+
 ## Migración de memoria bajo carga en QEMU
 
-El ensayo usa el kernel de SLOT y el arranque directo de la sección anterior. Se necesitan también el encabezado de complementos de QEMU 10.0.13, GLib, `pkg-config`, `make`, `pahole` y un árbol de cabeceras de `6.12.117+deb13-arm64` preparado para compilar módulos desde el host. `HEADERS` señala el directorio que contiene el `Makefile` de Kbuild y `Module.symvers`. La ejecución de referencia empleó el compilador cruzado de GNU y `pahole` 1.30.
+El ensayo usa el kernel de SLOT y el [arranque directo](#presupuesto-de-ram-con-linux-directo). Se necesitan también el encabezado de complementos de QEMU 10.0.13, GLib, `pkg-config`, `make`, `pahole` y un árbol de cabeceras de `6.12.117+deb13-arm64` preparado para compilar módulos desde el host. `HEADERS` señala el directorio que contiene el `Makefile` de Kbuild y `Module.symvers`. La ejecución de referencia empleó el compilador cruzado de GNU y `pahole` 1.30.
 
 ```bash
 python3 -B scripts/run_ram_migration.py "$IMAGE" "$HEADERS" .build/ram-virt/qemu-plugin.h \
