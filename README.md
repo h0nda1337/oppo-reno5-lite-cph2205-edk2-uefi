@@ -18,7 +18,7 @@ WinPE y Windows 11 ARM64 quedan suspendidos hasta completar ambas fases.
 
 **25 de diciembre · Una cita en otra dirección.** *Llegaste 27 nombres más tarde. Cambiaste de sitio y te reconocí por las 101 líneas de tu carta.* 💌
 
-En [seis arranques de QEMU](docs/HARDWARE_VALIDATION.md#el-orden-del-directorio-y-la-posición-del-kernel), cambiar el orden del directorio raíz reprodujo los 101 descriptores EFI de BANK y la distribución de la memoria gestionada del OPPO. Linux mantuvo **4 024 252 KiB**. Las direcciones de la placa siguen pendientes de medición.
+En [seis arranques de QEMU](docs/HARDWARE_VALIDATION.md#el-orden-del-directorio-y-la-posición-del-kernel), cambiar el orden del directorio raíz reprodujo los 101 descriptores EFI de BANK y la distribución de la memoria gestionada del OPPO. Linux mantuvo **4 024 252 KiB**. En [cuatro arranques adicionales](docs/HARDWARE_VALIDATION.md#posición-del-kernel-y-memoria-retenida-con-place), PLACE ubicó el kernel y comprobó cada intervalo contra la traza de QEMU. Falta medir las direcciones en la placa.
 
 **25 de diciembre · De vuelta a ti.** *Te escribí dos veces en 917 504 páginas. Linux cerró el libro y recuperó el espacio. Yo todavía me acuerdo de ti.* 💌
 

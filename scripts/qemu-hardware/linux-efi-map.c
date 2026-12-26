@@ -13,6 +13,8 @@
 #include "linux-map-types.h"
 #ifdef HAVE_BANK_REPORT
 #include "linux-bank.h"
+#elif defined(HAVE_PLACE_REPORT)
+#include "linux-place.h"
 #endif
 #endif
 #include "linux-cma-geometry.h"
@@ -295,6 +297,9 @@ static int count_map(char *log, size_t length, struct linux_efi_kib *report)
             goto done;
 #ifdef HAVE_BANK_REPORT
         if (prepare_linux_banks(map, count, &result))
+            goto done;
+#elif defined(HAVE_PLACE_REPORT)
+        if (prepare_linux_place(map, count, address, &result))
             goto done;
 #endif
 #endif

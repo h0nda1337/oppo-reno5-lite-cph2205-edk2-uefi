@@ -2,6 +2,8 @@
 /* PID 1 for a diskless ARM64 test guest. */
 #ifdef HAVE_BANK_REPORT
 #include "linux-bank.h"
+#elif defined(HAVE_PLACE_REPORT)
+#include "linux-place.h"
 #endif
 #include <stdio.h>
 #include <string.h>
@@ -157,7 +159,15 @@ int main(int argc, char **argv)
 #ifdef HAVE_AUDIT_REPORT
                 const struct linux_audit *a = &map.audit;
                 if (t->wb != zones.present || !a->map_kib) stop("FAIL AUDIT PAGES");
-#ifdef HAVE_BANK_REPORT
+#ifdef HAVE_PLACE_REPORT
+                if (strcmp(kernel.release, "6.12.117+deb13-arm64"))
+                    stop("FAIL PLACE KERNEL");
+                written = report_linux_place(report, sizeof report, &map, total);
+                if (written < 0)
+                    stop("FAIL PLACE PROFILE");
+                if ((size_t)written < sizeof report && !strncmp(report, "FAIL ", 5))
+                    stop(report);
+#elif defined(HAVE_BANK_REPORT)
                 written = report_linux_banks(report, sizeof report, &map, total);
                 if (written < 0)
                     stop("FAIL BANK PROFILE");

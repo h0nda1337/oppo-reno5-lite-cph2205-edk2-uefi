@@ -28,6 +28,8 @@
 
 **Colocación del kernel, 25 de diciembre.** En [seis arranques virtuales](HARDWARE_VALIDATION.md#el-orden-del-directorio-y-la-posición-del-kernel) cambió el orden de búsqueda de `EFI`. La reubicación de Linux reprodujo el reparto de los 101 descriptores y los 62 784 KiB gestionados en `GAP` del OPPO. Queda contrastar las direcciones con la placa y resolver los 4 KiB de diferencia antes del barrido.
 
+**Contraste de direcciones en QEMU, 25 de diciembre.** [PLACE](HARDWARE_VALIDATION.md#posición-del-kernel-y-memoria-retenida-con-place) comprobó las dos ubicaciones de Linux y cada uno de los 97 y 101 descriptores en cuatro arranques virtuales. Las dos configuraciones retuvieron 196 572 KiB entre EFI general y `MemTotal`.
+
 **Alcance de SLOT.** Los [registros históricos del módem](HARDWARE_VALIDATION.md#memoria-del-módem-en-dos-modos-de-arranque) revelan una superposición de 77 376 KiB entre las franjas de recovery y la parte de MD1 sin devolución registrada en dos inicios de Android. Se conserva el requisito de modo recovery y cabeceras vacías. El aislamiento de conectividad sigue pendiente.
 
 **Simulación de la entrega de memoria.** Las [tablas de EL1 y EL2](HARDWARE_VALIDATION.md#tablas-de-traducción-en-el1-y-el2) coincidieron en 7 042 traducciones con AUDIT v2. Por separado, el [ensayo bajo carga](HARDWARE_VALIDATION.md#migración-de-memoria-bajo-carga-en-qemu) permitió que Linux trasladara datos de un proceso y entregara 400 MiB a un consumidor virtual. Validar la propiedad de la memoria en el OPPO sigue pendiente.

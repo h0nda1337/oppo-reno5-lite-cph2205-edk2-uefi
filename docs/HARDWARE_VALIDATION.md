@@ -924,6 +924,30 @@ Con la misma versión del observador se repitieron [cuatro arranques de la varia
 
 **Comparación con el teléfono.** Con `EFI` al final, [AUDIT físico](#audit-v2-en-el-cph2205) y la simulación difirieron solo en `PRE`. La placa tenía 4 KiB convencionales menos antes del barrido, cuando todavía no se había accedido al directorio. En las dos repeticiones virtuales de [BANK](#bank-en-el-cph2205) coincidieron con la placa los recuentos por tipo, los KiB de uso general por tipo y la memoria gestionada de cada tramo. Las páginas concretas que ocupó el proceso variaron. El experimento aporta una explicación posible de las cifras. El orden del directorio físico y las direcciones de la placa no se midieron en BANK.
 
+### Posición del kernel y memoria retenida con PLACE
+
+**25 de diciembre de 2026, QEMU.** [Cuatro arranques de PLACE](../evidence/ram-place-2026-12-25.json) mantuvieron el FD nativo de AUDIT v2, el kernel de BANK y las dos raíces FAT16 de [ORDER](#el-orden-del-directorio-y-la-posición-del-kernel). Se cambió el programa de inicio de Linux. Cada panel coincidió con el de su repetición sin observador. En los arranques instrumentados se comprobaron las direcciones de ejecución en TCG y el mapa aceptado durante `ExitBootServices()`. [Reproducción en la PC](BUILD.md#posición-del-kernel-y-memoria-retenida-con-place)
+
+| Campo del panel | Una imagen | Dos imágenes |
+| --- | ---: | ---: |
+| Reserva PE sin alinear | `0x19adf1000` | `0x19adef000` |
+| Base PE inferida a 64 KiB | `0x19ae00000` | `0x19adf0000` |
+| Código de Linux según `iomem` | `0x19ae00000` | `0x1a3a00000` |
+| Primer descriptor del mapa | `0x1bfffc040` | `0x1bfffa040` |
+| Descriptores iguales a la primera y segunda referencia | 97 y 88 | 88 y 101 |
+| KiB retenidos de los tipos EFI 1, 2, 3, 4 y 7 | 34 752 / 2 096 / 0 / 4 / 159 720 | 72 704 / 2 096 / 0 / 12 / 121 760 |
+| KiB gestionados en la reserva PE original | 3 200 | 0 |
+| KiB gestionados dentro de `GAP` | 17 664 | 62 784 |
+
+En ambos casos Linux gestionó **4 024 252 KiB** y retuvo **196 572 KiB** del total EFI de uso general. Con dos imágenes aumentó en 37 952 KiB la parte retenida del código del cargador y en 8 KiB la de los datos de arranque. La parte retenida de memoria convencional cayó en 37 960 KiB. El desplazamiento cambió qué páginas se podían usar y dejó igual su cantidad. La reserva PE original quedó enteramente fuera del conjunto gestionado en ese arranque.
+
+**Cómo leer las doce filas.** El [programa de inicio](../scripts/qemu-hardware/linux-place.c) contrasta los [descriptores registrados por Linux](https://github.com/gregkh/linux/blob/v6.12.117/drivers/firmware/efi/efi-init.c#L163-L173) con los [límites de código y datos en ARM64](https://github.com/gregkh/linux/blob/v6.12.117/arch/arm64/kernel/setup.c#L206-L209). Las direcciones y las máscaras están en hexadecimal.
+
+- `N` cuenta descriptores y `R` reservas de código del cargador. `PE` en la segunda fila es el inicio de la asignación. `A` se calcula por alineación. `K` y `D` corresponden a los recursos de código y datos de Linux. `COPY` indica la segunda región de 37 MiB si existe. `MAP` apunta al primer descriptor.
+- `EQ` cuenta coincidencias de tipo, intervalo físico y atributos con cada una de las dos tablas. `ORD` exige además la misma posición en la tabla seleccionada según `R`. `MASK` reúne los tipos que faltan o sobran. `DIFF` identifica desde 1 el primer descriptor sin pareja, `T` su tipo y `FROM` y `TO` sus extremos con fin exclusivo. Cero en `DIFF` indica que todos tienen pareja. `CRC` se calcula sobre descriptores reconstruidos con relleno y dirección virtual a cero. Sirve para detectar errores al transcribir. La igualdad se comprueba entrada por entrada.
+- `PRE` y `END` son los KiB convencionales antes del barrido y antes de iniciar la imagen. `MEM`, `L` y `Z` dan el total gestionado, la parte inferior a 4 GiB y el tamaño de SWIOTLB. `H` desglosa por tipo los KiB retenidos. El segundo `PE` y `GAP` cuentan KiB gestionados en sus respectivos intervalos. `INIT` son los 3 136 KiB liberados por Linux dentro de la imagen activa.
+- El recuento lee los indicadores de 1 572 864 páginas con la interpretación de [BANK](#memoria-de-linux-bajo-carga-con-bank). No lee su contenido. Se mantiene el barrido previo de 730 900 KiB y se omite la carga de 3,5 GiB. La comparación del panel no recupera los campos virtuales de EFI, el relleno original ni la secuencia de instrucciones ejecutada en la placa.
+
 ### Auditoría de SLOT entre DXE y Linux
 
 **24 de diciembre de 2026, compilación y QEMU.** Se conservó el mapa físico de [SLOT](#espacio-de-la-imagen-medido-en-el-cph2205). La primera ejecución física de [AUDIT v2](#audit-v2-en-el-cph2205) se hizo al día siguiente. [Informe de la simulación](../evidence/linux-ram-audit-2026-12-24.json) y [reproducción](BUILD.md#auditoría-de-slot-entre-dxe-y-linux).

@@ -808,6 +808,22 @@ python3 -B scripts/run_ram_order.py "$vm" "$native" "$audit" "$bank" "$header" >
 
 El observador reconoce tres posiciones concretas de la imagen EFI en los ensayos de UART y del FD nativo. El [análisis independiente](../scripts/ram_exit_efi.py) compara la reserva de código, la alineación de la cabecera PE, el destino de la primera instrucción de salto de la imagen ARM64 y el contador de programa observado. [Resultados y comparación con el OPPO](HARDWARE_VALIDATION.md#el-orden-del-directorio-y-la-posición-del-kernel)
 
+### Posición del kernel y memoria retenida con PLACE
+
+Para QEMU, preparar las mismas variables que en [BANK](#prueba-de-memoria-de-linux-con-bank). PLACE mantiene el FD y el kernel de AUDIT v2. El constructor genera dos tablas de referencia con los intervalos de [ORDER](../evidence/ram-order-2026-12-25.json). Primero vuelve a calcular las dos huellas de cada mapa sintético. El perfil requiere AUDIT y rechaza la carga de BANK en el mismo inicio.
+
+```bash
+bash scripts/test_linux_place.sh
+python3 -B -m unittest discover -s scripts -p 'test_linux_place.py'
+place=$(NATIVE_LINUX_TAIL_LAB=1 NATIVE_LINUX_RAM_ACCOUNTING=1 \
+  NATIVE_LINUX_HIGH_LAB=1 NATIVE_LINUX_RANK_LAB=1 NATIVE_LINUX_EDGE_LAB=1 \
+  NATIVE_LINUX_SLOT_LAB=1 NATIVE_LINUX_TYPES_LAB=1 NATIVE_LINUX_AUDIT_LAB=1 \
+  NATIVE_LINUX_PLACE_LAB=1 bash scripts/prepare_linux_ram_media.sh "$IMAGE")
+python3 -B scripts/run_ram_place.py "$vm" "$native" "$place" "$header" > "$lab/place.json"
+```
+
+El [ejecutor de PC](../scripts/run_ram_place.py) contrasta el panel de Linux con la traza de TCG y repite ambos órdenes de la raíz sin observador. Exige la misma posición física de cada descriptor y la misma transferencia de control que en ORDER para ese orden del directorio. El [lector de pantalla](../scripts/linux_ram_place.py) acepta doce filas mediante `python3 -B scripts/linux_ram_place.py < pantalla.txt`. Informa por separado de una coincidencia completa, una permutación o una coincidencia parcial. Conservar las doce filas y los comprobantes de la sesión para distinguir la medición y los archivos ejecutados. [Interpretación del panel y resultados](HARDWARE_VALIDATION.md#posición-del-kernel-y-memoria-retenida-con-place)
+
 ### Accesos de AUDIT en QEMU
 
 Después de construir la imagen virtual y la carpeta `"$audit"` del apartado anterior, se pueden observar las transacciones de datos de la CPU emulada. Se requieren QEMU 10.0.13 con plugins, GCC del host, `pkg-config`, los encabezados de GLib y la [cabecera original de QEMU 10.0.13](https://raw.githubusercontent.com/qemu/qemu/v10.0.13/include/qemu/qemu-plugin.h). El ejecutor comprueba su SHA-256 antes de compilar. No se incluye esa dependencia en el repositorio.
