@@ -149,6 +149,69 @@ class MatchRecord(unittest.TestCase):
         with self.assertRaises(ValueError):
             run.pair(self.trim, changed)
 
+    def test_physical_panel(self):
+        path = match.REFERENCE.with_name('linux-match-cph2205-2026-12-25.json')
+        board = json.loads(path.read_text())
+        rows = path.with_suffix('.txt')
+        self.assertEqual(rows.name, board['transcription'])
+        lines = rows.read_text().splitlines()
+        actual = match.accounting(lines)
+        self.assertEqual(board['counters'], actual)
+        self.assertTrue(board['linux_started'] and actual['exact_in_order'])
+        self.assertEqual(actual['same_position'], 101)
+        self.assertEqual(actual['reconstructed_crc32'], 'e37cbaa8')
+        hashes = self.data['sha256']
+        self.assertEqual(board['fd_sha256'], hashes['native_fd'])
+        self.assertEqual(board['media_sha256'], {k: hashes[k] for k in ('LINUX.EFI', 'INITRD.GZ')})
+        comparison = board['comparison']
+        self.assertEqual(comparison['control'], 'ram-match-2026-12-25.json')
+        matching = [key for key, case in self.cases.items() if case['screen'] == lines]
+        self.assertEqual(comparison['matching_screens'], matching)
+        self.assertEqual(matching, [match.PROFILE])
+        self.assertEqual(actual['initrd_freed_kib'] * 1024, self.full['size'])
+        self.assertEqual(actual['held_outside_reservations_kib'], 0)
+        self.assertEqual(actual['memtotal_kib'], 4024256)
+        self.assertEqual(comparison['previous_phone'], 'linux-place-cph2205-2026-12-25.json')
+        prior = json.loads(path.with_name(comparison['previous_phone']).read_text())
+        self.assertEqual(board['fd_sha256'], prior['fd_sha256'])
+        self.assertEqual(board['media_sha256']['LINUX.EFI'], prior['media_sha256']['LINUX.EFI'])
+        self.assertNotEqual(board['media_sha256']['INITRD.GZ'], prior['media_sha256']['INITRD.GZ'])
+        self.assertEqual(actual['reconstructed_crc32'], prior['counters']['reconstructed_crc32'])
+        delta = {key: actual[key+'_kib'] - prior['counters'][key+'_kib']
+                 for key in ('before', 'final', 'low', 'high', 'memtotal')}
+        self.assertEqual(comparison['physical_minus_place_kib'], delta)
+        self.assertEqual(delta, dict(before=0, final=0, low=0, high=4, memtotal=4))
+        self.assertEqual(comparison['coloros_target_kib'], 5746096)
+        self.assertEqual(comparison['remaining_kib'], 5746096 - actual['memtotal_kib'])
+        self.assertEqual(board['restore'], dict(stock_recovery_write_acknowledged=True,
+                                               partition_readback=False, android_boot_completed=True,
+                                               temporary_files_removed=2, sd_bootloader_digest_unchanged=True))
+
+    def test_accepted_map_from_physical_match(self):
+        path = match.REFERENCE.with_name('linux-match-cph2205-2026-12-25.json')
+        report = json.loads(path.read_text())
+        self.assertTrue(match.accounting(path.with_suffix('.txt').read_text().splitlines())['exact_in_order'])
+        reconstructed = report['reconstructed_map']
+        self.assertEqual(reconstructed['reference'], match.REFERENCE.name)
+        self.assertEqual(reconstructed['case'], match.PROFILE)
+        self.assertEqual(reconstructed['columns'], ['descriptors', 'below_4g_kib', 'above_4g_kib'])
+        by_type = {}
+        for _, kind, (start, limit), _ in self.ref:
+            row = by_type.setdefault(str(kind), [0, 0, 0])
+            split = min(max(start, 1 << 32), limit)
+            row[0] += 1
+            row[1] += (split - start) // 1024
+            row[2] += (limit - split) // 1024
+        self.assertEqual(by_type, reconstructed['by_type'])
+        bank = json.loads(path.with_name('linux-banks-cph2205-2026-12-25.json').read_text())['counters']
+        self.assertEqual({k: v[0] for k, v in by_type.items()}, bank['by_type'])
+        sizes = {k: sum(by_type[k][1:]) for k in ('1', '2', '3', '4', '7')}
+        self.assertEqual(sizes, bank['general_by_type_kib'])
+        self.assertEqual(reconstructed['conventional_kib'], sizes['7'])
+        self.assertEqual(reconstructed['general_kib'], sum(sizes.values()))
+        self.assertEqual(reconstructed['general_kib'], match.place.EFI)
+        self.assertEqual(report['counters']['final_kib'] - sizes['7'], 40340)
+
     def test_mistranscriptions(self):
         lines = self.full['screen']
         with patch.object(match, 'reference', return_value=self.ref):

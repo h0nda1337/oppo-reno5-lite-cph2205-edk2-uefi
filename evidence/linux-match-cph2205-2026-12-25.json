@@ -1,0 +1,86 @@
+{
+  "scope": "Physical CPH2205 MATCH with AUDIT v2. Panel transcription and separate host receipts.",
+  "source_commit": "57cda80a5ee21941680f77802af0af89e19906fa",
+  "fd_sha256": "3f92476a986b54d7e608ad106da15bffbde80e1d8993f9d8dfc422046167010d",
+  "media_sha256": {
+    "LINUX.EFI": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+    "INITRD.GZ": "9cc7eb5b300e8e1d4a14efe2903089d8eaefaf21c3090b03119879c4d55d63f8"
+  },
+  "linux_started": true,
+  "transcription": "linux-match-cph2205-2026-12-25.txt",
+  "counters": {
+    "descriptors": 101,
+    "loader_images": 2,
+    "matching": 101,
+    "same_position": 101,
+    "exact_in_order": true,
+    "reconstructed_crc32": "e37cbaa8",
+    "different_types": [],
+    "first_difference": null,
+    "before_kib": 3791312,
+    "final_kib": 4166720,
+    "memtotal_kib": 4024256,
+    "low_kib": 1421288,
+    "high_kib": 2602968,
+    "normal_kib": 4220836,
+    "nomap_kib": 139532,
+    "rounded_reservations_kib": 262116,
+    "cma_managed_kib": 65536,
+    "acpi_held_kib": 12,
+    "cma_base": "0xfc000000",
+    "swiotlb_base": "0xf8000000",
+    "swiotlb_kib": 65536,
+    "reserved_outside_present_kib": 10064,
+    "nopage_kib": 1921024,
+    "initrd_freed_kib": 344,
+    "held_outside_reservations_kib": 0,
+    "boot_reserved_kib": 339592,
+    "efi_minus_memtotal_kib": 196568
+  },
+  "reconstructed_map": {
+    "reference": "ram-intids-2026-12-25.json",
+    "case": "512-16",
+    "by_type": {
+      "0": [10, 137416, 409604],
+      "1": [2, 0, 75840],
+      "2": [2, 0, 2436],
+      "3": [12, 8348, 648],
+      "4": [20, 428, 6744],
+      "5": [4, 0, 1152],
+      "6": [5, 0, 960],
+      "7": [44, 1478048, 2648332],
+      "9": [2, 0, 12]
+    },
+    "columns": [
+      "descriptors",
+      "below_4g_kib",
+      "above_4g_kib"
+    ],
+    "conventional_kib": 4126380,
+    "general_kib": 4220824
+  },
+  "comparison": {
+    "control": "ram-match-2026-12-25.json",
+    "matching_screens": [
+      "512-16"
+    ],
+    "previous_phone": "linux-place-cph2205-2026-12-25.json",
+    "physical_minus_place_kib": {
+      "before": 0,
+      "final": 0,
+      "low": 0,
+      "high": 4,
+      "memtotal": 4
+    },
+    "coloros_target_kib": 5746096,
+    "remaining_kib": 1721840
+  },
+  "limits": "The phone compared type, physical range and attributes in order. No virtual field, raw map, per-page trace or shortened archive control was captured on the phone.",
+  "restore": {
+    "stock_recovery_write_acknowledged": true,
+    "partition_readback": false,
+    "android_boot_completed": true,
+    "temporary_files_removed": 2,
+    "sd_bootloader_digest_unchanged": true
+  }
+}

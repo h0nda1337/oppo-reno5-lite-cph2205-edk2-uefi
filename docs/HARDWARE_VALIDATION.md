@@ -1051,6 +1051,26 @@ La diferencia neta es de **1 931 984 KiB**. De los 2 041 264 KiB que gestiona so
 
 El cruce compara dos arranques diferentes. No localiza las páginas de ColorOS, no demuestra la inactividad de dispositivos y no amplía la RAM disponible en la placa.
 
+### MATCH en el CPH2205
+
+**25 de diciembre de 2026, teléfono.** Los [doce renglones fotografiados](../evidence/linux-match-cph2205-2026-12-25.txt) coinciden con uno de los cuatro controles de MATCH, `512-16` con el initrd de 352 256 bytes. En el OPPO, el comparador verificó el tipo, el intervalo físico y los atributos de cada uno de los **101 descriptores de EFI en su posición original**. Marcó `EQ 101 ORD 101`, `DIFF 0`, `MASK 000` y `CRC E37CBAA8`. El CRC resume los campos físicos reconstruidos. La comparación se hizo entrada por entrada y excluyó las direcciones virtuales.
+
+| Medida en KiB | [PLACE](#place-en-el-cph2205) | [MATCH](../evidence/linux-match-cph2205-2026-12-25.json) | Cambio |
+| --- | ---: | ---: | ---: |
+| Convencional antes del barrido DXE | 3 791 312 | 3 791 312 | 0 |
+| Convencional antes de `StartImage` | 4 166 720 | 4 166 720 | 0 |
+| Gestionada por debajo de 4 GiB | 1 421 288 | 1 421 288 | 0 |
+| Gestionada desde 4 GiB | 2 602 964 | 2 602 968 | +4 |
+| `MemTotal` | 4 024 252 | **4 024 256** | **+4** |
+
+Con las 101 coincidencias se puede reconstruir la suma por tipo del mapa aceptado por Linux. Los 44 descriptores de tipo 7 contienen **4 126 380 KiB** convencionales, 40 340 KiB menos que en `END`. Los tipos 1 a 4 añaden 94 444 KiB de código y datos del cargador y los servicios de arranque. Las cantidades por tipo coinciden con las de [BANK](#bank-en-el-cph2205).
+
+Linux devolvió los 344 KiB del initrd y marcó `MISS 0`. La cuenta del teléfono cierra en `4 220 836 − 262 116 + 65 536 − 0 = 4 024 256 KiB`. Faltan **1 721 840 KiB** para la referencia de ColorOS. De ellos, 1 525 272 KiB separan la referencia de los 4 220 824 KiB de EFI general y 196 568 KiB separan EFI general de `MemTotal`.
+
+Las dos pruebas físicas usaron el mismo firmware y kernel con initrd distintos. Solo [la pareja simulada](#el-mapa-de-efi-y-las-páginas-de-linux-con-match) aisló el efecto de un byte. La foto acredita la comparación y los contadores. El orden del directorio de la tarjeta y la dirección exacta de la página recuperada en el teléfono quedan sin medir. Se mantuvieron las exclusiones de SSPM, SSMR y conectividad.
+
+Fastboot confirmó la escritura del recovery original F.72. Se verificó el arranque de Android, se retiraron los dos archivos temporales y se comprobó la huella del cargador de la microSD. No se leyó de vuelta la partición.
+
 ### Auditoría de SLOT entre DXE y Linux
 
 **24 de diciembre de 2026, compilación y QEMU.** Se conservó el mapa físico de [SLOT](#espacio-de-la-imagen-medido-en-el-cph2205). La primera ejecución física de [AUDIT v2](#audit-v2-en-el-cph2205) se hizo al día siguiente. [Informe de la simulación](../evidence/linux-ram-audit-2026-12-24.json) y [reproducción](BUILD.md#auditoría-de-slot-entre-dxe-y-linux).
