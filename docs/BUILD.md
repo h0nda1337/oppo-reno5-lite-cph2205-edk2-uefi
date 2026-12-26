@@ -865,6 +865,23 @@ python3 -B -m unittest discover -s scripts -p 'test_ram_intids.py'
 
 El [ejecutor](../scripts/run_ram_intids.py) arranca cuatro combinaciones con y sin observadores. En las cuatro, los mismos 27 archivos vacíos rodean a `EFI`. Cambia su posición dentro del segundo sector del directorio. El [observador de registros](../scripts/qemu-hardware/ram-intid-watch.c) comprueba las instrucciones en el FD de AUDIT v2. Lee en TCG la consulta del distribuidor y la reserva de la tabla de manejadores. No escribe en la VM. Los desplazamientos y las instrucciones dependen de este FD. El [verificador](../scripts/ram_intid_checks.py) reconstruye las filas desde el control `last` de ORDER, aplica los cambios y conserva tantas entradas como indique el mapa final. Comprueba ambas huellas antes de comparar los paneles con la placa. [Mediciones y alcance](HARDWARE_VALIDATION.md#por-qué-cambia-una-página-antes-del-barrido)
 
+### Comparación de EFI y Linux página por página con MATCH
+
+Preparar los dos ejecutables de [PLACE con 288 y 512 identificadores](#comparación-de-place-con-288-y-512-identificadores). MATCH requiere ese mismo FD de AUDIT v2 y el kernel de PLACE con `debugfs` y las regiones de `memblock` disponibles. La opción del constructor solo afecta al initrd de este perfil.
+
+```bash
+bash scripts/test_linux_match.sh
+python3 -B -m unittest discover -s scripts -p 'test_linux_match.py'
+match=$(NATIVE_LINUX_TAIL_LAB=1 NATIVE_LINUX_RAM_ACCOUNTING=1 \
+  NATIVE_LINUX_HIGH_LAB=1 NATIVE_LINUX_RANK_LAB=1 NATIVE_LINUX_EDGE_LAB=1 \
+  NATIVE_LINUX_SLOT_LAB=1 NATIVE_LINUX_TYPES_LAB=1 NATIVE_LINUX_AUDIT_LAB=1 \
+  NATIVE_LINUX_PLACE_LAB=1 NATIVE_LINUX_MATCH_LAB=1 \
+  bash scripts/prepare_linux_ram_media.sh "$IMAGE")
+python3 -B scripts/run_ram_match.py "$vm" "$vm512" "$native" "$match" "$header" > "$lab/match.json"
+```
+
+El [generador de referencia y lector de pantalla](../scripts/linux_ram_match.py) reconstruye el mapa `512-16` de PLACE. Emite la tabla con `--emit` y añade ceros al final del initrd con `--align`. El [ejecutor](../scripts/run_ram_match.py) realiza cuatro pares de arranques. El control de un byte menos solo existe en el volumen FAT16 sintético. Para comprobar las doce filas de un panel, ejecutar `python3 -B scripts/linux_ram_match.py < pantalla.txt`. El [análisis de las páginas](HARDWARE_VALIDATION.md#el-mapa-de-efi-y-las-páginas-de-linux-con-match) distingue una permutación de una coincidencia en orden.
+
 ### Accesos de AUDIT en QEMU
 
 Después de construir la imagen virtual y la carpeta `"$audit"` del apartado anterior, se pueden observar las transacciones de datos de la CPU emulada. Se requieren QEMU 10.0.13 con plugins, GCC del host, `pkg-config`, los encabezados de GLib y la [cabecera original de QEMU 10.0.13](https://raw.githubusercontent.com/qemu/qemu/v10.0.13/include/qemu/qemu-plugin.h). El ejecutor comprueba su SHA-256 antes de compilar. No se incluye esa dependencia en el repositorio.

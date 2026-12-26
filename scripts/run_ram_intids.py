@@ -108,7 +108,7 @@ def run(standard, expanded, native, root, header):
                 control=ranges.RECORD.name, base=check.REFERENCE, panel=check.PHONE.name, gic=check.GIC.name,
                 qemu=version, sha256=dict(hashes, intid_observer=build.sha(PLUGIN)), guest_resets=2*len(cases),
                 changed_sectors=[512], media={k: stats[k] for k in ('MSDC', 'volume', 'RAILS')},
-                mmu=mmu, comparison=check.reconcile(cases, control), cases=cases)
+                comparison=check.reconcile(cases, control), cases=cases, mmu=mmu)
 
 
 if __name__ == '__main__':

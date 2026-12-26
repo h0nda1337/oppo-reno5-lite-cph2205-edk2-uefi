@@ -34,8 +34,14 @@ struct placement {
     unsigned count, first, last, ordered, mask, different, checksum;
     addr_t pe, aligned, copy, kernel, map_address;
 };
+#ifdef HAVE_MATCH_REPORT
+#include "linux-match.h"
+#endif
 struct totals {
     unsigned low, high, held[10], gap, pe, init;
+#ifdef HAVE_MATCH_REPORT
+    struct match_ledger ledger;
+#endif
 };
 
 /* PID 1 parses one map, then reads the Linux files. */
@@ -79,12 +85,22 @@ static unsigned checksum(const struct placement *p)
 
 static void compare(struct placement *p)
 {
+#ifdef HAVE_MATCH_REPORT
+    const struct place_region *ref = ref_match;
+    unsigned size = ARRAY_SIZE(ref_match);
+#else
     const struct place_region *ref = p->copy ? ref_last : ref_first;
     unsigned size = p->copy ? ARRAY_SIZE(ref_last) : ARRAY_SIZE(ref_first);
+#endif
     for (unsigned i = 0; i < p->count; ++i) {
         const struct place_region *r = p->rows + i;
+#ifdef HAVE_MATCH_REPORT
+        int first = contains(ref, size, r);
+        int last = first;
+#else
         int first = contains(ref_first, ARRAY_SIZE(ref_first), r);
         int last = contains(ref_last, ARRAY_SIZE(ref_last), r);
+#endif
         p->first += first;
         p->last += last;
         if (i < size && equal(ref + i, r))
@@ -242,6 +258,11 @@ static int scan(int fd, const struct placement *p, struct totals *t)
             unsigned type = j < p->count && sorted[j].start <= addr ? sorted[j].type : 0;
             if (page(t, p, addr, batch[i], type))
                 return -1;
+#ifdef HAVE_MATCH_REPORT
+            const struct place_region *r = j < p->count && sorted[j].start <= addr ? &sorted[j] : NULL;
+            if (match_page(&t->ledger, addr, batch[i], r))
+                return -1;
+#endif
         }
     }
     return 0;
@@ -257,6 +278,31 @@ static int format_panel(char *report, size_t length, const struct placement *p, 
         return -1;
     const struct place_region zero = {0};
     const struct place_region *d = p->different ? &p->rows[p->different - 1] : &zero;
+#ifdef HAVE_MATCH_REPORT
+    const struct match_ledger *m = &t->ledger;
+    const struct linux_boot_kib *boot = &kib->boot;
+    if (m->normal != kib->low + kib->high + m->acpi || m->nomap + m->normal != boot->present ||
+        m->normal + m->managed_cma != total + m->rounded + m->partial ||
+        boot->present + boot->init_freed + boot->initrd_freed != total + boot->reserved)
+        return -1;
+    return snprintf(report, length,
+           "LINUX MATCH KIB N %u R %u\n"
+           "EQ %u ORD %u CRC %08X\n"
+           "DIFF %u T %u MASK %03X\n"
+           "FROM %09llX TO %09llX\n"
+           "PRE %u END %u\n"
+           "MEM %llu L %u\n"
+           "NORMAL %u NOMAP %u\n"
+           "RSV %u CMA %u A %u\n"
+           "C %08llX Z %08llX\n"
+           "OUT %u ABSENT %u\n"
+           "RD %llu MISS %u BOOT %llu\n"
+           "RESET IN 60 SECONDS",
+           p->count, 1u + !!p->copy, p->first, p->ordered, p->checksum,
+           p->different, d->type, p->mask, d->start, d->limit, kib->audit.before, kib->audit.final,
+           total, t->low, m->normal, m->nomap, m->rounded, m->managed_cma, m->acpi,
+           m->cma, m->sw, m->outside, m->absent, boot->initrd_freed, m->partial, boot->reserved);
+#else
     return snprintf(report, length,
            "LINUX PLACE KIB N %u R %u\n"
            "PE %09llX A %09llX\n"
@@ -274,6 +320,7 @@ static int format_panel(char *report, size_t length, const struct placement *p, 
            p->copy, p->map_address, p->first, p->last, p->ordered, p->mask, kib->audit.before,
            kib->audit.final, total, t->low, kib->boot.swiotlb, h[1], h[2], h[3], h[4], h[7],
            t->gap, t->pe, t->init, p->different, d->type, p->checksum, d->start, d->limit);
+#endif
 }
 
 int report_linux_place(char *report, size_t length, const struct linux_efi_kib *kib, addr_t total)
@@ -291,9 +338,29 @@ int report_linux_place(char *report, size_t length, const struct linux_efi_kib *
     if (fd < 0)
         return -1;
     struct totals t = {0};
+#ifdef HAVE_MATCH_REPORT
+    struct match_ledger *m = &t.ledger;
+    int flags = MS_RDONLY | MS_NOSUID | MS_NODEV | MS_NOEXEC;
+    if (mount("debugfs", "/sys/kernel/debug", "debugfs", flags, NULL)) {
+        close(fd);
+        return snprintf(report, length, "FAIL MATCH DEBUGFS");
+    }
+    m->memory.file = fopen("/sys/kernel/debug/memblock/memory", "r");
+    m->reserved.file = fopen("/sys/kernel/debug/memblock/reserved", "r");
+    bad = !m->memory.file || !m->reserved.file || match_start(m, &kib->boot) ||
+          scan(fd, &snapshot, &t) || match_end(m);
+    if (m->memory.file) fclose(m->memory.file);
+    if (m->reserved.file) fclose(m->reserved.file);
+    if (umount("/sys/kernel/debug"))
+        bad = 1;
+    close(fd);
+    if (bad)
+        return snprintf(report, length, "FAIL MATCH LEDGER");
+#else
     bad = scan(fd, &snapshot, &t);
     close(fd);
     if (bad)
         return snprintf(report, length, "FAIL PLACE FLAGS");
+#endif
     return format_panel(report, length, &snapshot, &t, kib, total);
 }

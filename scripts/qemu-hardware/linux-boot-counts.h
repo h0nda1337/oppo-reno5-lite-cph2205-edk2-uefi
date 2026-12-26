@@ -6,6 +6,9 @@
 
 struct linux_boot_kib {
     unsigned long long present, reserved, cma, initrd_freed, init_freed, swiotlb;
+#ifdef HAVE_MATCH_REPORT
+    unsigned long long cma_base, swiotlb_base;
+#endif
 };
 
 /* Parse a complete, unmodified klogctl snapshot before decoding its EFI map.

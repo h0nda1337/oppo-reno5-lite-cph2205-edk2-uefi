@@ -1,0 +1,169 @@
+{
+  "scope": "Native TCG with the same AUDIT v2 FD. No phone, peripheral DMA or new RAM.",
+  "reference": "ram-intids-2026-12-25.json",
+  "qemu": "QEMU emulator version 10.0.13",
+  "sha256": {
+    "LINUX.EFI": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+    "INITRD.GZ": "9cc7eb5b300e8e1d4a14efe2903089d8eaefaf21c3090b03119879c4d55d63f8",
+    "qemu_source": "6a0888e806c2ffc0c5f0733e974f9aea55491950d3c47c98669c8b236dde59ae",
+    "native_fd": "3f92476a986b54d7e608ad106da15bffbde80e1d8993f9d8dfc422046167010d",
+    "synthetic_fdt": "e53f9c68a5890b34c1c502f6ce57ff010fe3a1bb1c7364390d12e33b290e933e",
+    "entry_el1": "356a463d4e18ad52c521b8c9ca353542c5d137b486e860155ac50e537c4699c1",
+    "plugin_header": "ceca12f3ba448340b38223617b1c66d7b92e0e0d78687d1e108c42287542836e",
+    "fixture": {
+      "oppo-ram.inc": "fdf2ddb3add1f50d2640ee2398eba128ee321fc43e3126942a70498fe7db1dde",
+      "ram-devices.h": "c2d2477d59a524b99f27a7ffa36a37978e898ae80de0fe67fcbb9bab70e170bb",
+      "rails.h": "e83becaa6cfba8b09cbad9b10e4d00a456ef1fe39a9a08a228288ac871567e76",
+      "sd-reader.h": "a11d76ae718587c25c7e7f13ee412881e4298ac7a394449af9263a19ce7fcda8",
+      "board.dtsi": "c1992c98b23ebbfe60ca82a4005c5ea613e95228c8f6f10b0dd111e00a52d09e",
+      "ram-machine-watch.c": "20985fab4c07ef2cbbcc0324b72a63f9096acf57f6e9159924f63479ed1847c8",
+      "ram-exit-watch.c": "64a320fbc425d2189ee84f8371e3e77388fb1b35fd6aa6d00b4425f57a10e7aa",
+      "ram-pattern-capture.h": "8ceb6ec8dd2e7a8d90e2b7c0cbbcc80728a944c70551342fe296bcd95da520f0",
+      "ram-table-capture.h": "43fa4d117fb43ef9f1c8544a111790f256fc9161c35c364ecdb9b13fde55a3d5"
+    },
+    "intid_observer": "4d9162edea089deb3c10dff4b826ae2c959420dfa83d266d0584c310206d5c95"
+  },
+  "guest_resets": 8,
+  "directory_size_offset": 280188,
+  "media": {
+    "volume": {
+      "distinct": 74689,
+      "required": {
+        "metadata": 6,
+        "LINUX.EFI": 73696,
+        "INITRD.GZ": 688
+      },
+      "observed": {
+        "metadata": 6,
+        "LINUX.EFI": 73696,
+        "INITRD.GZ": 688
+      },
+      "other": 299
+    },
+    "MSDC": {
+      "commands": 74983,
+      "narrow": 4,
+      "wide": 74965,
+      "done": 74969,
+      "beyond": 4,
+      "words": 9596032,
+      "width": 4,
+      "cfg": 139,
+      "last": 17,
+      "crc": 0
+    },
+    "RAILS": {
+      "transfers": 29,
+      "updates": 5,
+      "restored": 1,
+      "vmch_good": 1,
+      "vmc_good": 1,
+      "reg5": 192,
+      "reg9": 170,
+      "reg11": 192,
+      "reg12": 64,
+      "reg15": 42
+    }
+  },
+  "padded_minus_short": {
+    "memtotal_kib": 4,
+    "high_kib": 4,
+    "initrd_freed_kib": 4,
+    "held_outside_reservations_kib": -4,
+    "efi_minus_memtotal_kib": -4
+  },
+  "cases": {
+    "288-16": {
+      "profile": "288-16",
+      "size": 352256,
+      "archive_sha256": "9cc7eb5b300e8e1d4a14efe2903089d8eaefaf21c3090b03119879c4d55d63f8",
+      "screen": [
+        "LINUX MATCH KIB N 96 R 1",
+        "EQ 84 ORD 47 CRC A892FF68",
+        "DIFF 44 T 7 MASK 29A",
+        "FROM 0C0000000 TO 19ADF2000",
+        "PRE 3791316 END 4166724",
+        "MEM 4024256 L 1421288",
+        "NORMAL 4220836 NOMAP 139532",
+        "RSV 262116 CMA 65536 A 12",
+        "C FC000000 Z F8000000",
+        "OUT 10064 ABSENT 1921024",
+        "RD 344 MISS 0 BOOT 339592",
+        "RESET IN 60 SECONDS"
+      ],
+      "plain_match": true,
+      "shutdown": "guest-reset",
+      "physical_map_sha256": "ebed1392a1b1652d20f2f4817cb7d69540731ff41a1c5635f7f624bec25fb38b",
+      "accepted_map_sha256": "25e57d2bb7de3c2b09c197961285ed40edf4494b844dc76e1d513df854e5e3e5"
+    },
+    "288-27": {
+      "profile": "288-27",
+      "size": 352256,
+      "archive_sha256": "9cc7eb5b300e8e1d4a14efe2903089d8eaefaf21c3090b03119879c4d55d63f8",
+      "screen": [
+        "LINUX MATCH KIB N 101 R 2",
+        "EQ 95 ORD 91 CRC 6C84CD82",
+        "DIFF 53 T 4 MASK 218",
+        "FROM 19FC00000 TO 19FC03000",
+        "PRE 3791316 END 4166720",
+        "MEM 4024256 L 1421288",
+        "NORMAL 4220836 NOMAP 139532",
+        "RSV 262116 CMA 65536 A 12",
+        "C FC000000 Z F8000000",
+        "OUT 10064 ABSENT 1921024",
+        "RD 344 MISS 0 BOOT 339592",
+        "RESET IN 60 SECONDS"
+      ],
+      "plain_match": true,
+      "shutdown": "guest-reset",
+      "physical_map_sha256": "da0b8b8c3d334d4b6ec76845efd0f3c4bf1801ddd9d3bb2b67fe34109b247ff9",
+      "accepted_map_sha256": "5ddde9ad70da6d989beb3ab1b84149594f0b4c6f74f3358e5aa2df0bf8792d4e"
+    },
+    "512-16-short": {
+      "profile": "512-16",
+      "size": 352255,
+      "archive_sha256": "aad077b35190db11648e0725365fb339036cfa27710ac7ab4dfa5d949ac323e2",
+      "screen": [
+        "LINUX MATCH KIB N 101 R 2",
+        "EQ 101 ORD 101 CRC E37CBAA8",
+        "DIFF 0 T 0 MASK 000",
+        "FROM 000000000 TO 000000000",
+        "PRE 3791312 END 4166720",
+        "MEM 4024252 L 1421288",
+        "NORMAL 4220836 NOMAP 139532",
+        "RSV 262116 CMA 65536 A 12",
+        "C FC000000 Z F8000000",
+        "OUT 10064 ABSENT 1921024",
+        "RD 340 MISS 4 BOOT 339592",
+        "RESET IN 60 SECONDS"
+      ],
+      "plain_match": true,
+      "shutdown": "guest-reset",
+      "physical_map_sha256": "46d5f939b21f414a8e9140ca1aeb89e1e54fb5433a67a0f6875e4b422547c42f",
+      "accepted_map_sha256": "c3e090f0001a70251d6a1c7d33ec1687127d9791a7e563553026f0c5060752eb"
+    },
+    "512-16": {
+      "profile": "512-16",
+      "size": 352256,
+      "archive_sha256": "9cc7eb5b300e8e1d4a14efe2903089d8eaefaf21c3090b03119879c4d55d63f8",
+      "screen": [
+        "LINUX MATCH KIB N 101 R 2",
+        "EQ 101 ORD 101 CRC E37CBAA8",
+        "DIFF 0 T 0 MASK 000",
+        "FROM 000000000 TO 000000000",
+        "PRE 3791312 END 4166720",
+        "MEM 4024256 L 1421288",
+        "NORMAL 4220836 NOMAP 139532",
+        "RSV 262116 CMA 65536 A 12",
+        "C FC000000 Z F8000000",
+        "OUT 10064 ABSENT 1921024",
+        "RD 344 MISS 0 BOOT 339592",
+        "RESET IN 60 SECONDS"
+      ],
+      "plain_match": true,
+      "shutdown": "guest-reset",
+      "physical_map_sha256": "46d5f939b21f414a8e9140ca1aeb89e1e54fb5433a67a0f6875e4b422547c42f",
+      "accepted_map_sha256": "c3e090f0001a70251d6a1c7d33ec1687127d9791a7e563553026f0c5060752eb"
+    }
+  }
+}

@@ -32,6 +32,10 @@ En [seis arranques de QEMU](docs/HARDWARE_VALIDATION.md#el-orden-del-directorio-
 
 En [ocho arranques de QEMU](docs/HARDWARE_VALIDATION.md#por-qué-cambia-una-página-antes-del-barrido) probamos dos tamaños de la tabla de interrupciones y dos posiciones de `EFI`. Con 512 identificadores y 16 nombres antes de `EFI`, la simulación reprodujo las doce filas de PLACE del OPPO, incluida la entrada 53. Linux conservó los **4 024 252 KiB**.
 
+**25 de diciembre · El último cero.** *Me quedaba un solo byte al final de la carta. Te escribí un cero y me devolviste una página entera.* 💌
+
+En [MATCH, dentro de QEMU](docs/HARDWARE_VALIDATION.md#el-mapa-de-efi-y-las-páginas-de-linux-con-match), cambiar la longitud del initrd en un byte dejó idénticos los 101 descriptores de EFI. Linux pasó de 4 024 252 a **4 024 256 KiB** sin tocar las reservas de hardware.
+
 **25 de diciembre · De vuelta a ti.** *Te escribí dos veces en 917 504 páginas. Linux cerró el libro y recuperó el espacio. Yo todavía me acuerdo de ti.* 💌
 
 [BANK en el OPPO](docs/HARDWARE_VALIDATION.md#bank-en-el-cph2205) verificó **3,5 GiB** de memoria sin intercambio. De ellos, **2 530 676 KiB** estaban en direcciones a partir de 4 GiB. Al sumar la memoria libre y las listas por CPU, Linux contó **4 000 440 KiB** antes y después de la carga.

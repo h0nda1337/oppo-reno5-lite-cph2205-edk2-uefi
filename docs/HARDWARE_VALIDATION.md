@@ -1000,6 +1000,27 @@ Los 7 111 intervalos terminales de las tablas de traducción de DXE conservan l�
 
 **Límite de la comparación.** La [foto física](#place-en-el-cph2205) solo identifica la fila 53 de las seis. El simulador obtuvo sus intervalos de la traza de EFI antes de cotejar el CRC. La coincidencia del panel no identifica el orden real de la microSD ni demuestra por sí sola la igualdad de cada descriptor de la placa.
 
+### El mapa de EFI y las páginas de Linux con MATCH
+
+**25 de diciembre de 2026, QEMU.** En [ocho arranques](../evidence/ram-match-2026-12-25.json), el initrd comparó los descriptores de EFI con la simulación [`512-16` de PLACE](#por-qué-cambia-una-página-antes-del-barrido). Para cada entrada comprobó tipo, inicio físico, fin exclusivo y atributos. `EQ` cuenta coincidencias en cualquier posición y `ORD` las que mantienen el orden. El CRC corresponde a las filas físicas reconstruidas, con campos virtuales a cero. En cada par, las doce líneas coincidieron con y sin observador. TCG verificó los intervalos del arranque instrumentado. [Reproducción](BUILD.md#comparación-de-efi-y-linux-página-por-página-con-match)
+
+| Identificadores y nombres anteriores a EFI | Bytes del initrd | Entradas | EQ | ORD | CRC | KiB de initrd devueltos | KiB retenidos fuera de las reservas | MemTotal en KiB |
+| --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |
+| 288 y 16 | 352 256 | 96 | 84 | 47 | `A892FF68` | 344 | 0 | 4 024 256 |
+| 288 y 27 | 352 256 | 101 | 95 | 91 | `6C84CD82` | 344 | 0 | 4 024 256 |
+| 512 y 16 | 352 255 | 101 | 101 | 101 | `E37CBAA8` | 340 | 4 | 4 024 252 |
+| 512 y 16 | 352 256 | 101 | 101 | 101 | `E37CBAA8` | 344 | 0 | 4 024 256 |
+
+En las dos últimas filas solo cambia la longitud de `INITRD.GZ` en su entrada de directorio. Los sectores de datos, las dos FAT y el archivo descomprimido se conservan. EFI reserva 384 KiB para el initrd en ambos casos. [Linux 6.12.117](https://github.com/gregkh/linux/blob/v6.12.117/init/initramfs.c#L606-L617) quita de `memblock` la reserva redondeada hacia fuera y después [devuelve al asignador las páginas completas](https://github.com/gregkh/linux/blob/v6.12.117/mm/page_alloc.c#L5551-L5578). Incluir el último cero permite devolver una página más por encima de 4 GiB. Los dos arranques conservan los 1 421 288 KiB gestionados por debajo de 4 GiB.
+
+El [lector de Linux](../scripts/qemu-hardware/linux-match.h) monta `debugfs` en modo de solo lectura. Compara los [intervalos de memoria y reservas](https://github.com/gregkh/linux/blob/v6.12.117/mm/memblock.c#L2251-L2298), cuyos extremos son inclusivos, con `kpageflags` y EFI para **1 572 864 números de página**. Solo consulta metadatos. Dos reservas parciales que tocan la misma página cuentan una vez.
+
+- `NORMAL` suma 4 220 836 KiB, incluidos 12 KiB de ACPI retenidos. `NOMAP` suma 139 532 KiB, de los que 137 420 son fijos y 2 112 corresponden a servicios de ejecución.
+- Fuera de ambos grupos quedan 10 064 KiB marcados como reservados y 1 921 024 KiB con `KPF_NOPAGE`. Los cuatro grupos suman 6 GiB. Una página sin representación en Linux puede pertenecer a otro dispositivo.
+- `RSV` cubre 262 116 KiB dentro de `NORMAL`. Incluye los 65 536 KiB de [CMA](https://github.com/gregkh/linux/blob/v6.12.117/mm/cma.c#L345) en `0xfc000000`, que Linux gestiona, y los 65 536 KiB de [SWIOTLB](https://github.com/gregkh/linux/blob/v6.12.117/kernel/dma/swiotlb.c#L221) en `0xf8000000`, que siguen retenidos. Se cumple `MemTotal = NORMAL - RSV + CMA - MISS`. El initrd alineado deja `MISS` a cero.
+
+Los 4 KiB adicionales proceden de una página que ya pertenecía a Linux. Se conservan las reservas de hardware y el barrido de 730 900 KiB de AUDIT v2.
+
 ### Auditoría de SLOT entre DXE y Linux
 
 **24 de diciembre de 2026, compilación y QEMU.** Se conservó el mapa físico de [SLOT](#espacio-de-la-imagen-medido-en-el-cph2205). La primera ejecución física de [AUDIT v2](#audit-v2-en-el-cph2205) se hizo al día siguiente. [Informe de la simulación](../evidence/linux-ram-audit-2026-12-24.json) y [reproducción](BUILD.md#auditoría-de-slot-entre-dxe-y-linux).

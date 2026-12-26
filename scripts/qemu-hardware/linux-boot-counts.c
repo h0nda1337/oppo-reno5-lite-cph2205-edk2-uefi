@@ -104,6 +104,9 @@ static int pool(struct line *line, struct linux_boot_kib *result)
         return -1;
     // Linux prints the exclusive end here and truncates the size to MiB.
     result->swiotlb = (end - start) >> 10;
+#ifdef HAVE_MATCH_REPORT
+    result->swiotlb_base = start;
+#endif
     return 0;
 }
 
@@ -124,6 +127,16 @@ int parse_linux_boot_kib(const char *log, size_t length, struct linux_boot_kib *
         if (line.end != line.p && line.end[-1] == '\r')
             --line.end;
         prefix(&line);
+#ifdef HAVE_MATCH_REPORT
+        if (take(&line, "cma: Reserved ")) {
+            // Only the single low CMA pool of this kernel is in scope.
+            if (result.cma_base || !take(&line, "64 MiB at 0x") || !number(&line, 16, &result.cma_base) ||
+                !result.cma_base || !(take(&line, " on node -1") || take(&line, " on node 0")) ||
+                line.p != line.end)
+                return -1;
+            continue;
+        }
+#endif
         if (take(&line, "software IO TLB: mapped")) {
             if (next != 0 || pool(&line, &result))
                 return -1;
@@ -148,6 +161,10 @@ int parse_linux_boot_kib(const char *log, size_t length, struct linux_boot_kib *
         result.swiotlb > result.reserved || result.init_freed > result.reserved - result.swiotlb ||
         result.initrd_freed > result.reserved - result.swiotlb - result.init_freed)
         return -1;
+#ifdef HAVE_MATCH_REPORT
+    if (result.cma != 65536 || result.swiotlb != 65536 || !result.cma_base || !result.swiotlb_base)
+        return -1;
+#endif
     *out = result;
     return 0;
 }

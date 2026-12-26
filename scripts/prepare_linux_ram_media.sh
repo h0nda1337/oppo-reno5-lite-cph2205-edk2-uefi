@@ -68,11 +68,18 @@ case "${NATIVE_LINUX_PLACE_LAB:-0}:$profile:${NATIVE_LINUX_BANK_LAB:-0}" in
         accounting+=(-DHAVE_PLACE_REPORT scripts/qemu-hardware/linux-place.c) ;;
     *) echo "PLACE requires AUDIT v2 without BANK" >&2; exit 2 ;;
 esac
+case "${NATIVE_LINUX_MATCH_LAB:-0}:${NATIVE_LINUX_PLACE_LAB:-0}" in
+    0:*) ;;
+    1:1) accounting+=(-DHAVE_MATCH_REPORT) ;;
+    *) echo "MATCH requires PLACE" >&2; exit 2 ;;
+esac
 mkdir -p .build/hardware
 work=$(mktemp -d "$PWD/.build/hardware/linux-ram-media.XXXXXXXX")
 media="$work/EFI/OPPO/$profile"
 mkdir -p "$work/initrd"/{proc,sys,dev} "$media"
-if [[ ${NATIVE_LINUX_PLACE_LAB:-0} == 1 ]]; then
+if [[ ${NATIVE_LINUX_MATCH_LAB:-0} == 1 ]]; then
+    python3 -B scripts/linux_ram_match.py --emit > "$work/place-reference.inc"
+elif [[ ${NATIVE_LINUX_PLACE_LAB:-0} == 1 ]]; then
     python3 -B scripts/ram_order_ranges.py > "$work/place-reference.inc"
 fi
 if [[ ${NATIVE_LINUX_BANK_LAB:-0} == 1 ]]; then
@@ -126,6 +133,10 @@ PY
 else
     (cd "$work/initrd" && printf '%s\n' init proc sys dev | cpio --quiet -o -H newc) \
         | gzip -n > "$media/INITRD.GZ"
+fi
+if [[ ${NATIVE_LINUX_MATCH_LAB:-0} == 1 ]]; then
+    # The lab compares this archive with a PC-only control one byte shorter.
+    python3 -B scripts/linux_ram_match.py --align "$media/INITRD.GZ"
 fi
 cp "$kernel" "$media/LINUX.EFI"
 printf '%s\n' "$work"
