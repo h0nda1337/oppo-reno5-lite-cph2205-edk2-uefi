@@ -824,6 +824,13 @@ python3 -B scripts/run_ram_place.py "$vm" "$native" "$place" "$header" > "$lab/p
 
 El [ejecutor de PC](../scripts/run_ram_place.py) contrasta el panel de Linux con la traza de TCG y repite ambos órdenes de la raíz sin observador. Exige la misma posición física de cada descriptor y la misma transferencia de control que en ORDER para ese orden del directorio. El [lector de pantalla](../scripts/linux_ram_place.py) acepta doce filas mediante `python3 -B scripts/linux_ram_place.py < pantalla.txt`. Informa por separado de una coincidencia completa, una permutación o una coincidencia parcial. Conservar las doce filas y los comprobantes de la sesión para distinguir la medición y los archivos ejecutados. [Interpretación del panel y resultados](HARDWARE_VALIDATION.md#posición-del-kernel-y-memoria-retenida-con-place)
 
+Para revisar la [medición física de PLACE](HARDWARE_VALIDATION.md#place-en-el-cph2205) desde la raíz del repositorio, basta con el registro de texto y las referencias de ORDER. El segundo comando contrasta el resultado con los informes de PLACE, AUDIT y BANK.
+
+```sh
+python3 -B scripts/linux_ram_place.py < evidence/linux-place-cph2205-2026-12-25.txt
+python3 -B -m unittest discover -s scripts -p test_linux_place.py
+```
+
 ### Accesos de AUDIT en QEMU
 
 Después de construir la imagen virtual y la carpeta `"$audit"` del apartado anterior, se pueden observar las transacciones de datos de la CPU emulada. Se requieren QEMU 10.0.13 con plugins, GCC del host, `pkg-config`, los encabezados de GLib y la [cabecera original de QEMU 10.0.13](https://raw.githubusercontent.com/qemu/qemu/v10.0.13/include/qemu/qemu-plugin.h). El ejecutor comprueba su SHA-256 antes de compilar. No se incluye esa dependencia en el repositorio.

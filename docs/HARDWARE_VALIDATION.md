@@ -948,6 +948,27 @@ En ambos casos Linux gestionó **4 024 252 KiB** y retuvo **196 572 KiB** del to
 - `PRE` y `END` son los KiB convencionales antes del barrido y antes de iniciar la imagen. `MEM`, `L` y `Z` dan el total gestionado, la parte inferior a 4 GiB y el tamaño de SWIOTLB. `H` desglosa por tipo los KiB retenidos. El segundo `PE` y `GAP` cuentan KiB gestionados en sus respectivos intervalos. `INIT` son los 3 136 KiB liberados por Linux dentro de la imagen activa.
 - El recuento lee los indicadores de 1 572 864 páginas con la interpretación de [BANK](#memoria-de-linux-bajo-carga-con-bank). No lee su contenido. Se mantiene el barrido previo de 730 900 KiB y se omite la carga de 3,5 GiB. La comparación del panel no recupera los campos virtuales de EFI, el relleno original ni la secuencia de instrucciones ejecutada en la placa.
 
+### PLACE en el CPH2205
+
+**25 de diciembre de 2026, placa física.** El OPPO ejecutó [PLACE](#posición-del-kernel-y-memoria-retenida-con-place) con el firmware de AUDIT v2. La [transcripción](../evidence/linux-place-cph2205-2026-12-25.txt) se conserva junto al [informe y las huellas de los archivos](../evidence/linux-place-cph2205-2026-12-25.json). Se compara con el caso `last` de [QEMU](../evidence/ram-place-2026-12-25.json) porque ambos presentaron dos reservas de código del cargador. La prueba física no registró el orden del directorio de la tarjeta.
+
+| Medición | OPPO | QEMU, `last` |
+| --- | ---: | ---: |
+| Inicio de la reserva PE | `0x19adef000` | `0x19adef000` |
+| Base PE calculada por alineación | `0x19adf0000` | `0x19adf0000` |
+| Código de Linux y segunda reserva | `0x1a3a00000` | `0x1a3a00000` |
+| Datos de Linux | `0x1a5a40000` | `0x1a5a40000` |
+| Primer descriptor | `0x1bfffa040` | `0x1bfffa040` |
+| KiB convencionales antes del barrido | 3 791 312 | 3 791 316 |
+| KiB convencionales antes de iniciar la imagen | 4 166 720 | 4 166 720 |
+| KiB gestionados por Linux | **4 024 252** | **4 024 252** |
+
+El código que Linux identifica en `/proc/iomem` empieza en la segunda reserva. El OPPO gestionó 1 421 288 KiB por debajo de 4 GiB y 2 602 964 KiB por encima. Coinciden con [BANK](#memoria-de-linux-bajo-carga-con-bank) los 62 784 KiB gestionados en `GAP` y con la simulación los 0 KiB gestionados en la primera reserva PE, los 3 136 KiB de `INIT` y el reparto de los 196 572 KiB retenidos. La diferencia de una página en `PRE` ya no se ve en `END`. No se habilitó RAM adicional.
+
+De 101 descriptores, 82 coinciden con la primera referencia y 95 con la segunda. Frente a esta última, 91 ocupan la misma posición, cuatro cambian de posición y seis por lado quedan sin pareja. La máscara `0x218` limita las diferencias a código y datos de servicios de arranque (3 y 4) y memoria ACPI recuperable (9). La primera entrada sin pareja, la 53, es de tipo 4 y comienza en `0x19fc00000`. Ocupa 4 KiB en el OPPO y 12 KiB en QEMU. La pantalla no da los límites de las otras cinco. Los CRC de los campos reconstruidos son `E37CBAA8` y `6C84CD82` respectivamente.
+
+Se mantuvieron las reservas y el barrido de 730 900 KiB. Fastboot confirmó la escritura del recovery original F.72. Se comprobó el arranque de ColorOS con un 98 % de batería, la retirada de los dos archivos de prueba y la misma huella del cargador de la microSD. No hubo lectura independiente de la partición restaurada.
+
 ### Auditoría de SLOT entre DXE y Linux
 
 **24 de diciembre de 2026, compilación y QEMU.** Se conservó el mapa físico de [SLOT](#espacio-de-la-imagen-medido-en-el-cph2205). La primera ejecución física de [AUDIT v2](#audit-v2-en-el-cph2205) se hizo al día siguiente. [Informe de la simulación](../evidence/linux-ram-audit-2026-12-24.json) y [reproducción](BUILD.md#auditoría-de-slot-entre-dxe-y-linux).

@@ -93,6 +93,46 @@ class Panel(unittest.TestCase):
 
 
 class Replay(unittest.TestCase):
+    def test_physical(self):
+        report = p.ranges.RECORD.with_name('linux-place-cph2205-2026-12-25.json')
+        board = json.loads(report.read_text())
+        rows = report.with_suffix('.txt')
+        self.assertEqual(rows.name, board['transcription'])
+        actual = p.accounting(rows.read_text().splitlines())
+        self.assertEqual(board['counters'], actual)
+        comparison = board['comparison']
+        self.assertEqual(comparison['control'], 'ram-place-2026-12-25.json')
+        doc = json.loads(report.with_name(comparison['control']).read_text())
+        digests = doc['sha256']
+        self.assertEqual(board['fd_sha256'], digests['native_fd'])
+        self.assertEqual(board['media_sha256'], {k: digests[k] for k in ('LINUX.EFI', 'INITRD.GZ')})
+        self.assertEqual(actual['reference'], comparison['case'])
+        self.assertEqual(actual['reference'], 'last')
+        self.assertFalse(actual['exact_physical_fields'] or actual['same_order'])
+        self.assertEqual(actual['matched'], [82, 95])
+        self.assertEqual(actual['same_position'], 91)
+        self.assertEqual(actual['different_types'], [3, 4, 9])
+        self.assertEqual(actual['reconstructed_crc32'], 'e37cbaa8')
+        self.assertEqual(actual['first_difference'], dict(index=53, type=4,
+                                                          start='0x19fc00000', end='0x19fc01000'))
+        traced = doc['cases']['last']['linux']
+        self.assertEqual(comparison['differing_fields'], [k for k in actual if actual[k] != traced[k]])
+        self.assertEqual(set(comparison['differing_fields']),
+                         {'matched', 'same_position', 'exact_physical_fields', 'same_order', 'different_types',
+                          'first_difference', 'reconstructed_crc32', 'before_kib'})
+        self.assertEqual(actual['before_kib'] - traced['before_kib'], -4)
+        self.assertEqual(comparison['physical_minus_simulated_before_kib'], -4)
+        self.assertEqual(comparison['unmatched_descriptors'], actual['descriptors'] - actual['matched'][1])
+        self.assertEqual(comparison['matching_descriptors_at_other_indices'], actual['matched'][1] - actual['same_position'])
+        audit = json.loads(report.with_name('linux-audit-cph2205-2026-12-25.json').read_text())['counters']
+        bank = json.loads(report.with_name('linux-banks-cph2205-2026-12-25.json').read_text())['counters']
+        for field in ('descriptors', 'before_kib', 'final_kib', 'memtotal_kib', 'swiotlb_kib'):
+            self.assertEqual(actual[field], audit[field])
+        for field, name in (('low_kib', 'below_4g'), ('high_kib', 'above_4g'), ('managed_gap_kib', 'gap')):
+            self.assertEqual(actual[field], bank['managed_kib'][name])
+        self.assertEqual(sum(actual['held_by_type_kib'].values()), audit['efi_minus_memtotal_kib'])
+        self.assertEqual(actual['memtotal_kib'] + actual['held_kib'], sum(bank['general_by_type_kib'].values()))
+
     def test_cross_checks(self):
         control = json.loads(p.ranges.RECORD.read_text())
         doc = json.loads(p.ranges.RECORD.with_name('ram-place-2026-12-25.json').read_text())

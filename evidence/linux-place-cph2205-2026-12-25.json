@@ -1,0 +1,85 @@
+{
+  "scope": "Physical CPH2205 PLACE with AUDIT v2. Panel transcription and separate host receipts. No instruction trace on the phone.",
+  "source_commit": "7823a1f6201affb7cff44608ce071e6f5dd357a2",
+  "fd_sha256": "3f92476a986b54d7e608ad106da15bffbde80e1d8993f9d8dfc422046167010d",
+  "media_sha256": {
+    "LINUX.EFI": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+    "INITRD.GZ": "e3fe49118e0030b84ddb1b1a91850f4d498dae9dbc7eb642789dbc6728721b6a"
+  },
+  "linux_started": true,
+  "transcription": "linux-place-cph2205-2026-12-25.txt",
+  "counters": {
+    "descriptors": 101,
+    "loader_images": 2,
+    "addresses": {
+      "pe": "0x19adef000",
+      "aligned": "0x19adf0000",
+      "code": "0x1a3a00000",
+      "data": "0x1a5a40000",
+      "copy": "0x1a3a00000",
+      "address": "0x1bfffa040"
+    },
+    "reference": "last",
+    "matched": [
+      82,
+      95
+    ],
+    "same_position": 91,
+    "exact_physical_fields": false,
+    "same_order": false,
+    "different_types": [
+      3,
+      4,
+      9
+    ],
+    "first_difference": {
+      "index": 53,
+      "type": 4,
+      "start": "0x19fc00000",
+      "end": "0x19fc01000"
+    },
+    "reconstructed_crc32": "e37cbaa8",
+    "before_kib": 3791312,
+    "final_kib": 4166720,
+    "memtotal_kib": 4024252,
+    "low_kib": 1421288,
+    "high_kib": 2602964,
+    "held_by_type_kib": {
+      "1": 72704,
+      "2": 2096,
+      "3": 0,
+      "4": 12,
+      "7": 121760
+    },
+    "held_kib": 196572,
+    "swiotlb_kib": 65536,
+    "managed_gap_kib": 62784,
+    "managed_pe_kib": 0,
+    "freed_init_kib": 3136
+  },
+  "comparison": {
+    "control": "ram-place-2026-12-25.json",
+    "case": "last",
+    "differing_fields": [
+      "matched",
+      "same_position",
+      "exact_physical_fields",
+      "same_order",
+      "different_types",
+      "first_difference",
+      "reconstructed_crc32",
+      "before_kib"
+    ],
+    "physical_minus_simulated_before_kib": -4,
+    "unmatched_descriptors": 6,
+    "matching_descriptors_at_other_indices": 4
+  },
+  "limits": "First unmatched descriptor only. The other changed ranges and the physical card directory order were not recorded.",
+  "restore": {
+    "stock_recovery_write_acknowledged": true,
+    "partition_readback": false,
+    "android_boot_completed": true,
+    "temporary_files_removed": 2,
+    "sd_bootloader_digest_unchanged": true
+  }
+}

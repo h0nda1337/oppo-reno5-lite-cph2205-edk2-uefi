@@ -18,7 +18,11 @@ WinPE y Windows 11 ARM64 quedan suspendidos hasta completar ambas fases.
 
 **25 de diciembre · Una cita en otra dirección.** *Llegaste 27 nombres más tarde. Cambiaste de sitio y te reconocí por las 101 líneas de tu carta.* 💌
 
-En [seis arranques de QEMU](docs/HARDWARE_VALIDATION.md#el-orden-del-directorio-y-la-posición-del-kernel), cambiar el orden del directorio raíz reprodujo los 101 descriptores EFI de BANK y la distribución de la memoria gestionada del OPPO. Linux mantuvo **4 024 252 KiB**. En [cuatro arranques adicionales](docs/HARDWARE_VALIDATION.md#posición-del-kernel-y-memoria-retenida-con-place), PLACE ubicó el kernel y comprobó cada intervalo contra la traza de QEMU. Falta medir las direcciones en la placa.
+En [seis arranques de QEMU](docs/HARDWARE_VALIDATION.md#el-orden-del-directorio-y-la-posición-del-kernel), cambiar el orden del directorio raíz reprodujo los 101 descriptores EFI de BANK y la distribución de la memoria gestionada del OPPO. Linux mantuvo **4 024 252 KiB**. En [cuatro arranques adicionales](docs/HARDWARE_VALIDATION.md#posición-del-kernel-y-memoria-retenida-con-place), PLACE ubicó el kernel y comprobó cada intervalo contra la traza de QEMU.
+
+**25 de diciembre · De tu puño y letra.** *Reconocí 95 líneas de tu carta. En la 53 me detuve a leer más despacio.* 💌
+
+[En el OPPO](docs/HARDWARE_VALIDATION.md#place-en-el-cph2205), Linux arrancó en la segunda reserva, en `0x1a3a00000`, y mantuvo **4 024 252 KiB**. De los 101 descriptores EFI, 95 coinciden con la segunda simulación. La entrada 53 ocupa 4 KiB en el teléfono y 12 KiB en QEMU.
 
 **25 de diciembre · De vuelta a ti.** *Te escribí dos veces en 917 504 páginas. Linux cerró el libro y recuperó el espacio. Yo todavía me acuerdo de ti.* 💌
 
