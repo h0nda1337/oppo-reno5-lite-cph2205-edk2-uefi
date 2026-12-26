@@ -18,7 +18,7 @@ WinPE y Windows 11 ARM64 quedan suspendidos hasta completar ambas fases.
 
 **25 de diciembre · Antes de la primera línea.** *Cuando empecé a escribir, ya te había guardado un lugar.* 💌
 
-El kernel de fábrica reservó 59 páginas para el árbol de dispositivos antes de encender la traza. En la PC [reconstruimos los 5 956 240 KiB del recovery](docs/HARDWARE_VALIDATION.md#páginas-gestionadas-por-el-recovery-de-fábrica) y separamos la diferencia con ColorOS a ambos lados de 4 GiB. El mapa de EDK2 sigue igual.
+El kernel de fábrica reservó 59 páginas para el árbol de dispositivos antes de encender la traza. En la PC [reconstruimos los 5 956 240 KiB del recovery](docs/HARDWARE_VALIDATION.md#páginas-gestionadas-por-el-recovery-de-fábrica) y separamos la diferencia con ColorOS a ambos lados de 4 GiB. También encontramos [104 direcciones de SSPM](docs/HARDWARE_VALIDATION.md#alcance-de-los-bloques-de-sspm) que podrían cruzar alguno de los tres tramos de RAM baja estudiados. El recovery eligió otra. El mapa de EDK2 sigue igual.
 
 **25 de diciembre · Una cita en otra dirección.** *Llegaste 27 nombres más tarde. Cambiaste de sitio y te reconocí por las 101 líneas de tu carta.* 💌
 

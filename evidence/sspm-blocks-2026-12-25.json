@@ -1,0 +1,138 @@
+{
+  "scope": "Host calculation. One contiguous MT6779 request with fixed no-map exclusions.",
+  "limits": "Hypothetical placements only. Driver configuration, marker absence and unused table padding cannot establish the state of a coprocessor, DMA ownership or a prior message.",
+  "layout": "sspm-layout-2026-12-15.json",
+  "focus": "low-owners-2026-12-24.json",
+  "factory": {
+    "config": {
+      "MACH_MT6779": "y",
+      "MACH_MT6833": null,
+      "MACH_MT6877": null,
+      "MACH_MT6781": null,
+      "MTK_SMI_VARIANT": null,
+      "MTK_SMI": "y",
+      "MTK_SMI_EXT": "y",
+      "MTK_MET": null,
+      "MTK_MET_CORE": null,
+      "MTK_SWPM": null
+    },
+    "present_marker_count": 5,
+    "absent_marker_count": 2,
+    "lk_addr_mb": {
+      "base": "0x48000000",
+      "end_exclusive": "0x48400000"
+    },
+    "resources": {
+      "static_window_bytes": 163840,
+      "mailbox_pairs": 5,
+      "mailbox_data_bytes": 256,
+      "mailbox_control_bytes": 8
+    }
+  },
+  "candidates_kib": 4608,
+  "possible_starts": 104,
+  "conditional_lk_overlap": {
+    "touching_lk": 88,
+    "touching_first_two": 40,
+    "minimum_lk_overlap_for_first_two_kib": 2624,
+    "avoiding_lk": 16,
+    "first_base_avoiding_lk": "0x48400000",
+    "last_base_avoiding_lk": "0x484f0000"
+  },
+  "maximum_single_request_kib": 4096,
+  "maximum_single_named_kib": 4088,
+  "intervals": [
+    {
+      "base": "0x47d80000",
+      "end_exclusive": "0x47dd0000",
+      "kib": 320,
+      "starts": 5,
+      "blocks": {
+        "SSPM": {
+          "starts": 5,
+          "union_kib": 320,
+          "largest_single_contact_bytes": 327680
+        }
+      },
+      "outside_named_blocks": [],
+      "outside_named_blocks_kib": 0
+    },
+    {
+      "base": "0x47fd0000",
+      "end_exclusive": "0x48000000",
+      "kib": 192,
+      "starts": 40,
+      "blocks": {
+        "SSPM": {
+          "starts": 19,
+          "union_kib": 192,
+          "largest_single_contact_bytes": 196608
+        },
+        "PWRAP": {
+          "starts": 3,
+          "union_kib": 12,
+          "largest_single_contact_bytes": 768
+        },
+        "PMIC": {
+          "starts": 3,
+          "union_kib": 12,
+          "largest_single_contact_bytes": 3072
+        },
+        "UPD": {
+          "starts": 3,
+          "union_kib": 24,
+          "largest_single_contact_bytes": 6144
+        },
+        "QOS": {
+          "starts": 3,
+          "union_kib": 24,
+          "largest_single_contact_bytes": 4096
+        },
+        "SWPM": {
+          "starts": 3,
+          "union_kib": 24,
+          "largest_single_contact_bytes": 6144
+        },
+        "MET": {
+          "starts": 24,
+          "union_kib": 192,
+          "largest_single_contact_bytes": 196608
+        }
+      },
+      "outside_named_blocks": [],
+      "outside_named_blocks_kib": 0
+    },
+    {
+      "base": "0x48600000",
+      "end_exclusive": "0x48a00000",
+      "kib": 4096,
+      "starts": 64,
+      "blocks": {
+        "MET": {
+          "starts": 64,
+          "union_kib": 4052,
+          "largest_single_contact_bytes": 4149248
+        },
+        "SMI": {
+          "starts": 64,
+          "union_kib": 2304,
+          "largest_single_contact_bytes": 36864
+        },
+        "padding": {
+          "starts": 64,
+          "union_kib": 512,
+          "largest_single_contact_bytes": 8192
+        }
+      },
+      "outside_named_blocks": [
+        {
+          "base": "0x489fe000",
+          "end_exclusive": "0x48a00000"
+        }
+      ],
+      "outside_named_blocks_kib": 8
+    }
+  ],
+  "observed_recovery_overlap_kib": 0,
+  "added_kib": 0
+}

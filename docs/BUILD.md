@@ -421,6 +421,15 @@ python3 -B scripts/inspect_recovery_pages.py --capture "$CAPTURE" | \
 python3 -B -m unittest discover -s scripts -p 'test_recovery_pages.py'
 ```
 
+### Alcance de los bloques de SSPM
+
+```bash
+python3 -B scripts/inspect_sspm_blocks.py --verify
+python3 -B -m unittest discover -s scripts -p 'test_sspm_blocks.py'
+```
+
+La primera orden usa las mediciones públicas de la [tabla](../evidence/sspm-layout-2026-12-15.json) y las [barreras](../evidence/low-owners-2026-12-24.json). Recalcula cada solapamiento de los [tres tramos](HARDWARE_VALIDATION.md#alcance-de-los-bloques-de-sspm) y coteja el resultado guardado. Las pruebas lo contrastan por páginas. Para volver a comprobar la configuración, los recursos del árbol y la imagen de fábrica en privado, usar `--capture "$CAPTURE" --backups "$BACKUPS"` en lugar de `--verify`. Las entradas son las mismas de los análisis de propietarios y de la tabla. Ambos modos trabajan en la PC.
+
 ### Verificación de las muestras de CMA
 
 ```bash
