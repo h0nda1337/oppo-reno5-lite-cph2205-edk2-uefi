@@ -65,6 +65,38 @@ class BankReport(unittest.TestCase):
         self.assertEqual(self.traced['media'], self.plain['media'])
         self.assertNotIn('observed', self.plain)
 
+    def test_physical_bank(self):
+        report = replay.CONTROL.with_name('linux-banks-cph2205-2026-12-25.json')
+        doc = json.loads(report.read_text())
+        rows = report.with_suffix('.txt')
+        self.assertEqual(rows.name, doc['transcription'])
+        actual = bank.accounting(rows.read_text().splitlines())
+        self.assertEqual(doc['counters'], actual)
+        digests = self.record['sha256']
+        self.assertEqual(doc['fd_sha256'], digests['native_fd'])
+        self.assertEqual(doc['media_sha256'], {k: digests[k] for k in ('LINUX.EFI', 'INITRD.GZ')})
+        audit = json.loads(report.with_name('linux-audit-cph2205-2026-12-25.json').read_text())
+        self.assertEqual(doc['fd_sha256'], audit['fd_sha256'])
+        for field in ('descriptors', 'memtotal_kib'):
+            self.assertEqual(actual[field], audit['counters'][field])
+        self.assertEqual(sum(actual['general_by_type_kib'].values()), audit['counters']['efi_total_kib'])
+        self.assertEqual(actual['combined_kib'], [4000440, 323240, 4000440])
+        self.assertEqual(actual['load_kib']['total']//4, 917504)
+        self.assertEqual(actual['load_kib']['above_4g'], 2530676)
+        self.assertEqual(actual['managed_kib']['sweep'], 679732)
+        self.assertEqual(actual['load_kib']['sweep'], 631460)
+        comparison = doc['comparison']
+        self.assertEqual(comparison['control'], 'ram-banks-2026-12-25.json')
+        trace = self.traced['counters']
+        delta = {k: value - trace['general_by_type_kib'][k]
+                 for k, value in actual['general_by_type_kib'].items()}
+        self.assertEqual(comparison['physical_minus_traced_efi_kib'], delta)
+        self.assertEqual(sum(delta.values()), 0)
+        for section, label in (('managed_kib', 'managed'), ('load_kib', 'used')):
+            diff = actual[section]['sweep'] - trace[section]['sweep']
+            self.assertEqual(comparison[f'physical_minus_traced_sweep_{label}_kib'], diff)
+            self.assertEqual(diff, actual[section]['gap'] - trace[section]['gap'])
+
     def test_trace(self):
         handoff = self.traced['handoff']
         reference = self.control['accepted']['observer']['exit_boot_services']

@@ -875,6 +875,32 @@ Las dos pasadas contrastan la dirección virtual de cada palabra con una máscar
 
 El [observador de los dos bucles](../scripts/qemu-hardware/ram-load-watch.c) comprobó 939 524 096 escrituras y otras tantas lecturas de 64 bits. Los totales por región coincidieron con los que comunicó Linux. La carga reutilizó 6 812 KiB de código y 3 216 KiB de datos de los servicios de arranque, además de 3 659 988 KiB de RAM convencional. Esta traza corresponde al modelo. [Reproducción](BUILD.md#prueba-de-memoria-de-linux-con-bank)
 
+### BANK en el CPH2205
+
+**25 de diciembre de 2026.** El OPPO completó las dos pasadas de BANK sobre 917 504 páginas distintas de 4 KiB sin intercambio. El [registro de la placa](../evidence/linux-banks-cph2205-2026-12-25.json) vincula la [transcripción de las doce filas](../evidence/linux-banks-cph2205-2026-12-25.txt) con las huellas del firmware, el kernel y el archivo de inicio. El FD y el kernel coinciden con los de [AUDIT v2](#audit-v2-en-el-cph2205). La prueba conservó sus 101 descriptores y los 4 024 252 KiB de `MemTotal`.
+
+| Región | Gestionados (KiB) | En la carga (KiB) |
+| --- | ---: | ---: |
+| Por debajo de 4 GiB | 1 421 288 | 1 139 340 |
+| Desde 4 GiB | 2 602 964 | 2 530 676 |
+| **Total** | **4 024 252** | **3 670 016** |
+
+**Dentro de esas cifras**, Linux gestionó 679 732 de los 730 900 KiB comprobados antes por el firmware. La carga usó 631 460 KiB de ese subconjunto. Quedaron fuera de la gestión de Linux 51 168 KiB del barrido. Las cifras pertenecen a un arranque con una CPU en línea.
+
+| Parte del barrido | Gestionados (KiB) | En la carga (KiB) |
+| --- | ---: | ---: |
+| `TAIL` | 317 440 | 317 440 |
+| `RANK` | 262 144 | 253 952 |
+| `SLOT` | 36 864 | 36 864 |
+| `GAP` | 62 784 | 23 204 |
+| Extremos `E` | 500 | 0 |
+
+**Al liberar la memoria.** `FREE` bajó en 91 952 KiB entre las lecturas inicial y final. Las listas por CPU crecieron en esos mismos 91 952 KiB. Las sumas fueron 4 000 440 KiB antes de la carga, 323 240 durante la prueba y 4 000 440 al terminar. La asignación desapareció de `pagemap`. El saldo es agregado y los contadores se tomaron en instantes sucesivos.
+
+**Los cuatro descriptores adicionales.** Frente al [arranque instrumentado con el mismo FD](../evidence/ram-banks-2026-12-25.json), la placa mostró un descriptor más de código del cargador (+37 888 KiB), dos más de datos de servicios de arranque (+16 KiB) y uno más de memoria convencional (−37 904 KiB). Los cinco tipos de uso general siguieron sumando 4 220 824 KiB. La diferencia de código coincide con el tamaño de la segunda copia observada en la simulación con UART. La pantalla física no contiene las direcciones que permitirían confirmar una reubicación. De los intervalos del barrido, solo `GAP` cambió su cantidad gestionada (+45 120 KiB). El total gestionado a cada lado de 4 GiB se mantuvo.
+
+**Cierre de la sesión.** Fastboot confirmó la escritura del recovery original. Se comprobó el arranque de ColorOS F.72, se retiraron ambos archivos temporales y se verificó la huella del cargador de la microSD. La partición de recovery quedó sin lectura posterior. Siguen vigentes las exclusiones de SSPM, SSMR y conectividad. La prueba no autoriza liberar reservas ni acredita estabilidad prolongada.
+
 ### Auditoría de SLOT entre DXE y Linux
 
 **24 de diciembre de 2026, compilación y QEMU.** Se conservó el mapa físico de [SLOT](#espacio-de-la-imagen-medido-en-el-cph2205). La primera ejecución física de [AUDIT v2](#audit-v2-en-el-cph2205) se hizo al día siguiente. [Informe de la simulación](../evidence/linux-ram-audit-2026-12-24.json) y [reproducción](BUILD.md#auditoría-de-slot-entre-dxe-y-linux).

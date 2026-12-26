@@ -791,6 +791,12 @@ El [ejecutor](../scripts/run_ram_banks.py) obtiene las dos etiquetas de ensambla
 
 Para validar una transcripción de las doce filas se puede ejecutar `python3 -B scripts/linux_ram_banks.py < pantalla.txt`. La salida contiene sumas y comprobaciones de consistencia. Ni el [lector](../scripts/linux_ram_banks.py) ni una foto aislada identifican el binario ejecutado. Para eso se conserva el registro de la sesión junto con las huellas de los tres archivos. [Cómo leer BANK](HARDWARE_VALIDATION.md#memoria-de-linux-bajo-carga-con-bank)
 
+La [medición física](HARDWARE_VALIDATION.md#bank-en-el-cph2205) se puede comprobar en la PC sin conectar el teléfono. La prueba `test_physical_bank` también contrasta el resultado con el de AUDIT y con el ensayo instrumentado de QEMU.
+
+```bash
+python3 -B scripts/linux_ram_banks.py < evidence/linux-banks-cph2205-2026-12-25.txt
+```
+
 ### Accesos de AUDIT en QEMU
 
 Después de construir la imagen virtual y la carpeta `"$audit"` del apartado anterior, se pueden observar las transacciones de datos de la CPU emulada. Se requieren QEMU 10.0.13 con plugins, GCC del host, `pkg-config`, los encabezados de GLib y la [cabecera original de QEMU 10.0.13](https://raw.githubusercontent.com/qemu/qemu/v10.0.13/include/qemu/qemu-plugin.h). El ejecutor comprueba su SHA-256 antes de compilar. No se incluye esa dependencia en el repositorio.

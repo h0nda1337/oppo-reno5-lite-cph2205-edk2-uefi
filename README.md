@@ -16,11 +16,15 @@ WinPE y Windows 11 ARM64 quedan suspendidos hasta completar ambas fases.
 > en EDK2 y al que preparó el cargador EFI de Linux en `0x1bfd90000` al entrar
 > en el kernel. AUDIT v2 llegó a **4 024 252 KiB** con el [mismo firmware que en el OPPO](docs/HARDWARE_VALIDATION.md#el-firmware-nativo-de-audit-en-qemu).
 
+**25 de diciembre · De vuelta a ti.** *Te escribí dos veces en 917 504 páginas. Linux cerró el libro y recuperó el espacio. Yo todavía me acuerdo de ti.* 💌
+
+[BANK en el OPPO](docs/HARDWARE_VALIDATION.md#bank-en-el-cph2205) verificó **3,5 GiB** de memoria sin intercambio. De ellos, **2 530 676 KiB** estaban en direcciones a partir de 4 GiB. Al sumar la memoria libre y las listas por CPU, Linux contó **4 000 440 KiB** antes y después de la carga.
+
 **25 de diciembre · La respuesta del OPPO.** *Me aprendí de memoria tus doce líneas.* 💌 En la [prueba física de AUDIT v2](docs/HARDWARE_VALIDATION.md#audit-v2-en-el-cph2205), Linux conservó los **3,838 GiB útiles** de SLOT. Sus 101 descriptores explican los 139 544 KiB de diferencia entre la RAM presente y la de uso general de EFI. Fastboot confirmó la restauración del recovery y el OPPO volvió a ColorOS F.72.
 
 **3,838 GiB utilizables en el OPPO, 24 de diciembre de 2026.** [Linux ARM64 arrancado por EDK2 midió 4 024 252 KiB](docs/HARDWARE_VALIDATION.md#espacio-de-la-imagen-medido-en-el-cph2205), el **70,03 %** de la referencia de ColorOS. El tramo de 36 MiB dentro del espacio del kernel aportó **35,93 MiB útiles**. Se mantuvieron las reservas de DRAMC, SSMR, SSPM y conectividad. Se restauró el recovery original y se verificó el regreso a ColorOS F.72.
 
-**Tabla UEFI, solo PC.** En dos arranques de QEMU, el cambio de [AUDIT v1 a v2](docs/HARDWARE_VALIDATION.md#nombre-del-firmware-durante-el-arranque-de-linux) eliminó una lectura de Linux en la dirección física cero al consultar el nombre del firmware y conservó la misma RAM utilizable. En [tres pruebas de carga](docs/HARDWARE_VALIDATION.md#asignación-de-35-gib-tras-el-arranque), Linux asignó y verificó **3,5 GiB** sin intercambio y devolvió las páginas. En el OPPO quedan por comprobar los accesos a la dirección cero y la carga de 3,5 GiB.
+**Tabla UEFI, solo PC.** En dos arranques de QEMU, el cambio de [AUDIT v1 a v2](docs/HARDWARE_VALIDATION.md#nombre-del-firmware-durante-el-arranque-de-linux) eliminó una lectura de Linux en la dirección física cero al consultar el nombre del firmware y conservó la misma RAM utilizable. En [tres pruebas de carga](docs/HARDWARE_VALIDATION.md#asignación-de-35-gib-tras-el-arranque), Linux asignó y verificó **3,5 GiB** sin intercambio y devolvió las páginas. En el OPPO queda por comprobar el acceso a la dirección cero.
 
 **Prueba reproducible en PC.** El [ensayo de EDK2 en QEMU](docs/HARDWARE_VALIDATION.md#repetición-de-edge-y-slot-con-edk2-en-qemu) igualó las 24 filas de las dos mediciones de Linux, incluida la ganancia de 35,93 MiB. Funciona con una descripción de memoria sintética. [Cómo repetirlo](docs/BUILD.md#repetición-de-edge-y-slot-con-edk2-en-qemu)
 
