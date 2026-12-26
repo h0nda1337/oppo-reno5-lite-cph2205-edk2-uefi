@@ -1,0 +1,638 @@
+{
+  "scope": "Eight native TCG boots of PLACE. One synthetic FAT sector and two standard GIC ID counts.",
+  "limits": "Simulated ranges only. Panel equality does not identify the physical directory or every range.",
+  "control": "ram-order-2026-12-25.json",
+  "base": "last",
+  "panel": "linux-place-cph2205-2026-12-25.txt",
+  "gic": "acpi-gic-profile-lab-28-validation.json",
+  "qemu": "QEMU emulator version 10.0.13",
+  "sha256": {
+    "LINUX.EFI": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+    "INITRD.GZ": "e3fe49118e0030b84ddb1b1a91850f4d498dae9dbc7eb642789dbc6728721b6a",
+    "qemu_source": "6a0888e806c2ffc0c5f0733e974f9aea55491950d3c47c98669c8b236dde59ae",
+    "native_fd": "3f92476a986b54d7e608ad106da15bffbde80e1d8993f9d8dfc422046167010d",
+    "synthetic_fdt": "e53f9c68a5890b34c1c502f6ce57ff010fe3a1bb1c7364390d12e33b290e933e",
+    "entry_el1": "356a463d4e18ad52c521b8c9ca353542c5d137b486e860155ac50e537c4699c1",
+    "plugin_header": "ceca12f3ba448340b38223617b1c66d7b92e0e0d78687d1e108c42287542836e",
+    "fixture": {
+      "oppo-ram.inc": "fdf2ddb3add1f50d2640ee2398eba128ee321fc43e3126942a70498fe7db1dde",
+      "ram-devices.h": "c2d2477d59a524b99f27a7ffa36a37978e898ae80de0fe67fcbb9bab70e170bb",
+      "rails.h": "e83becaa6cfba8b09cbad9b10e4d00a456ef1fe39a9a08a228288ac871567e76",
+      "sd-reader.h": "a11d76ae718587c25c7e7f13ee412881e4298ac7a394449af9263a19ce7fcda8",
+      "board.dtsi": "c1992c98b23ebbfe60ca82a4005c5ea613e95228c8f6f10b0dd111e00a52d09e",
+      "ram-machine-watch.c": "20985fab4c07ef2cbbcc0324b72a63f9096acf57f6e9159924f63479ed1847c8",
+      "ram-exit-watch.c": "64a320fbc425d2189ee84f8371e3e77388fb1b35fd6aa6d00b4425f57a10e7aa",
+      "ram-pattern-capture.h": "8ceb6ec8dd2e7a8d90e2b7c0cbbcc80728a944c70551342fe296bcd95da520f0",
+      "ram-table-capture.h": "43fa4d117fb43ef9f1c8544a111790f256fc9161c35c364ecdb9b13fde55a3d5"
+    },
+    "intid_observer": "4d9162edea089deb3c10dff4b826ae2c959420dfa83d266d0584c310206d5c95"
+  },
+  "guest_resets": 8,
+  "changed_sectors": [
+    512
+  ],
+  "media": {
+    "MSDC": {
+      "commands": 74983,
+      "narrow": 4,
+      "wide": 74965,
+      "done": 74969,
+      "beyond": 4,
+      "words": 9596032,
+      "width": 4,
+      "cfg": 139,
+      "last": 17,
+      "crc": 0
+    },
+    "volume": {
+      "distinct": 74689,
+      "required": {
+        "metadata": 6,
+        "LINUX.EFI": 73696,
+        "INITRD.GZ": 683
+      },
+      "observed": {
+        "metadata": 6,
+        "LINUX.EFI": 73696,
+        "INITRD.GZ": 683
+      },
+      "other": 304
+    },
+    "RAILS": {
+      "transfers": 29,
+      "updates": 5,
+      "restored": 1,
+      "vmch_good": 1,
+      "vmc_good": 1,
+      "reg5": 192,
+      "reg9": 170,
+      "reg11": 192,
+      "reg12": 64,
+      "reg15": 42
+    }
+  },
+  "comparison": {
+    "panel_reproduced": "512-16",
+    "panel_lines": 12,
+    "memtotal_kib": 4024252,
+    "gic_before_delta_kib": -4,
+    "later_directory_final_delta_kib": -4
+  },
+  "cases": {
+    "288-16": {
+      "files_before_efi": 16,
+      "plain_match": true,
+      "shutdown": "guest-reset",
+      "screen": [
+        "LINUX PLACE KIB N 96 R 1",
+        "PE 19ADF2000 A 19AE00000",
+        "K 19AE00000 D 19CE40000",
+        "COPY 000000000 MAP 1BFFFC040",
+        "EQ 91 90 ORD 44 MASK 092",
+        "PRE 3791316 END 4166724",
+        "MEM 4024252 L 1421288 Z 65536",
+        "H 34752 2096 0 4 159720",
+        "GAP 17664 PE 3200 INIT 3136",
+        "DIFF 44 T 7 CRC A892FF68",
+        "FROM 0C0000000 TO 19ADF2000",
+        "RESET IN 60 SECONDS"
+      ],
+      "allocation": {
+        "typer": "0x037a0008",
+        "intids": 288,
+        "table_bytes": 2304,
+        "pool_base": "0x19fe5d000",
+        "handler_pointer": "0x19fe5d018",
+        "pages": 1
+      },
+      "stages": {
+        "pre_sweep": 3791316,
+        "post_sweep": 3791316,
+        "post_acpi": 3791312,
+        "pre_load": 3791216,
+        "pre_start": 4166724
+      },
+      "mmu": {
+        "snapshots": 10,
+        "cpu_table_stores": 0,
+        "normalized_leaves_sha256": "a753aee8688a0203217fb45e6c293bc8f38beabc0313ee48a126a8a3e33ab1cc"
+      },
+      "rsdp": "0x19fc03000",
+      "changed_rows": {
+        "44": "7 c0000000 19adf2000 9",
+        "45": "1 19adf2000 19d302000 9",
+        "46": "7 19d302000 19f6fe000 9",
+        "47": "4 19f6fe000 19fbad000 9",
+        "48": "3 19fbad000 19fbb6000 9",
+        "49": "4 19fbb6000 19fbc0000 9",
+        "50": "5 19fbc0000 19fc00000 8000000000000009",
+        "51": "4 19fc00000 19fc03000 9",
+        "52": "9 19fc03000 19fc04000 9",
+        "53": "4 19fc04000 19fc05000 9",
+        "54": "3 19fc05000 19fc50000 9",
+        "55": "6 19fc50000 19fca0000 8000000000000009",
+        "56": "5 19fca0000 19fcf0000 8000000000000009",
+        "57": "4 19fcf0000 19fcf8000 9",
+        "58": "3 19fcf8000 19fd06000 9",
+        "59": "4 19fd06000 19fd0b000 9",
+        "60": "3 19fd0b000 19fd1b000 9",
+        "61": "4 19fd1b000 19fd20000 9",
+        "62": "6 19fd20000 19fd40000 8000000000000009",
+        "63": "5 19fd40000 19fd80000 8000000000000009",
+        "64": "6 19fd80000 19fdd0000 8000000000000009",
+        "65": "5 19fdd0000 19fe20000 8000000000000009",
+        "66": "3 19fe20000 19fe30000 9",
+        "67": "6 19fe30000 19fe50000 8000000000000009",
+        "68": "3 19fe50000 19fe55000 9",
+        "69": "4 19fe55000 19fe56000 9",
+        "70": "3 19fe56000 19fe5a000 9",
+        "71": "4 19fe5a000 19fe5f000 9",
+        "72": "3 19fe5f000 19fe6c000 9",
+        "73": "4 19fe6c000 19fe6d000 9",
+        "74": "3 19fe6d000 19fe71000 9",
+        "75": "4 19fe71000 19fe76000 9",
+        "76": "3 19fe76000 19fe7c000 9",
+        "77": "4 19fe7c000 1a0000000 9",
+        "78": "7 1a0000000 1a6000000 9",
+        "79": "4 1bf000000 1bf030000 9",
+        "80": "6 1bf030000 1bf040000 8000000000000009",
+        "81": "4 1bf040000 1bf044000 9",
+        "82": "7 1bf044000 1bfd90000 9",
+        "83": "2 1bfd90000 1bfff0000 9",
+        "84": "7 1bfff0000 1bfffc000 9",
+        "85": "9 1bfffc000 1bfffe000 9",
+        "86": "2 1bfffe000 1bffff000 9",
+        "87": "0 47c80000 47d80000 9",
+        "88": "0 48a00000 48c00000 9",
+        "89": "0 76520000 7e010000 9",
+        "90": "0 7f800000 7fa41000 9",
+        "91": "0 7fac0000 80000000 9",
+        "92": "0 bff00000 bff40000 9",
+        "93": "0 bff70000 bfff0000 9",
+        "94": "0 bffff000 c0000000 9",
+        "95": "0 1a6000000 1bf000000 0",
+        "96": "0 1bffff000 1c0000000 9"
+      },
+      "handoff": {
+        "el": 1,
+        "sizing_bytes": [
+          4656,
+          4752
+        ],
+        "capacities": [
+          6192,
+          6288
+        ],
+        "successful_map_bytes": [
+          4464,
+          4608
+        ],
+        "last_key_matched": true,
+        "exit_status": 0,
+        "accepted_map_sha256": "25e57d2bb7de3c2b09c197961285ed40edf4494b844dc76e1d513df854e5e3e5",
+        "stable_through_primary": true,
+        "identity_virtual_fields": 9,
+        "matched_archive_bytes": 349186,
+        "linux_fdt_bytes": 685,
+        "mat": {
+          "entries": 21,
+          "services": 14,
+          "code_kib": 256,
+          "data_xp_kib": 1600,
+          "readonly_xp_kib": 256
+        },
+        "after_primary": {
+          "descriptor_bytes_read": 2772,
+          "mat_bytes_read": 856,
+          "system_table_bytes_read": 44,
+          "descriptors_read": 96,
+          "runtime_virtual_fields_read": 9,
+          "writes_to_observed_objects": 0
+        },
+        "pe_allocation_kib": 37952,
+        "kernel_copy_kib": 0,
+        "kernel_base": "0x19ae00000",
+        "conventional_kib": [
+          4166724,
+          4166712,
+          4164280
+        ],
+        "descriptors": [
+          92,
+          93,
+          96
+        ],
+        "data_gain_kib": 2436,
+        "boot_data_gain_kib": 0,
+        "map_gain_kib": 8,
+        "final_by_type_kib": {
+          "0": 547020,
+          "1": 37952,
+          "2": 2436,
+          "3": 8996,
+          "4": 7160,
+          "5": 1152,
+          "6": 960,
+          "7": 4164280,
+          "9": 12
+        },
+        "physical_map_sha256": "ebed1392a1b1652d20f2f4817cb7d69540731ff41a1c5635f7f624bec25fb38b",
+        "linux_pc": "0x19cb240f0",
+        "linux_fdt_x0": "0x1bfd90000",
+        "stub_pc": "0x19cbb7610",
+        "firmware_pc": "0x40080000",
+        "lk_fdt_x0": "0x57300000"
+      }
+    },
+    "288-27": {
+      "files_before_efi": 27,
+      "plain_match": true,
+      "shutdown": "guest-reset",
+      "screen": [
+        "LINUX PLACE KIB N 101 R 2",
+        "PE 19ADEF000 A 19ADF0000",
+        "K 1A3A00000 D 1A5A40000",
+        "COPY 1A3A00000 MAP 1BFFFA040",
+        "EQ 88 101 ORD 101 MASK 000",
+        "PRE 3791316 END 4166720",
+        "MEM 4024252 L 1421288 Z 65536",
+        "H 72704 2096 0 12 121760",
+        "GAP 62784 PE 0 INIT 3136",
+        "DIFF 0 T 0 CRC 6C84CD82",
+        "FROM 000000000 TO 000000000",
+        "RESET IN 60 SECONDS"
+      ],
+      "allocation": {
+        "typer": "0x037a0008",
+        "intids": 288,
+        "table_bytes": 2304,
+        "pool_base": "0x19fe5d000",
+        "handler_pointer": "0x19fe5d018",
+        "pages": 1
+      },
+      "stages": {
+        "pre_sweep": 3791316,
+        "post_sweep": 3791316,
+        "post_acpi": 3791312,
+        "pre_load": 3791212,
+        "pre_start": 4166720
+      },
+      "mmu": {
+        "snapshots": 10,
+        "cpu_table_stores": 0,
+        "normalized_leaves_sha256": "a753aee8688a0203217fb45e6c293bc8f38beabc0313ee48a126a8a3e33ab1cc"
+      },
+      "rsdp": "0x19fc03000",
+      "changed_rows": {},
+      "handoff": {
+        "el": 1,
+        "sizing_bytes": [
+          4752,
+          4992
+        ],
+        "capacities": [
+          6288,
+          6528
+        ],
+        "successful_map_bytes": [
+          4560,
+          4848
+        ],
+        "last_key_matched": true,
+        "exit_status": 0,
+        "accepted_map_sha256": "5ddde9ad70da6d989beb3ab1b84149594f0b4c6f74f3358e5aa2df0bf8792d4e",
+        "stable_through_primary": true,
+        "identity_virtual_fields": 9,
+        "matched_archive_bytes": 349186,
+        "linux_fdt_bytes": 685,
+        "mat": {
+          "entries": 21,
+          "services": 14,
+          "code_kib": 256,
+          "data_xp_kib": 1600,
+          "readonly_xp_kib": 256
+        },
+        "after_primary": {
+          "descriptor_bytes_read": 2912,
+          "mat_bytes_read": 856,
+          "system_table_bytes_read": 44,
+          "descriptors_read": 101,
+          "runtime_virtual_fields_read": 9,
+          "writes_to_observed_objects": 0
+        },
+        "pe_allocation_kib": 37952,
+        "kernel_copy_kib": 37888,
+        "kernel_base": "0x1a3a00000",
+        "conventional_kib": [
+          4166720,
+          4166708,
+          4126380
+        ],
+        "descriptors": [
+          94,
+          95,
+          101
+        ],
+        "data_gain_kib": 2436,
+        "boot_data_gain_kib": 8,
+        "map_gain_kib": 8,
+        "final_by_type_kib": {
+          "0": 547020,
+          "1": 75840,
+          "2": 2436,
+          "3": 8996,
+          "4": 7172,
+          "5": 1152,
+          "6": 960,
+          "7": 4126380,
+          "9": 12
+        },
+        "physical_map_sha256": "da0b8b8c3d334d4b6ec76845efd0f3c4bf1801ddd9d3bb2b67fe34109b247ff9",
+        "linux_pc": "0x1a57240f0",
+        "linux_fdt_x0": "0x1bfd90000",
+        "stub_pc": "0x19cba7610",
+        "firmware_pc": "0x40080000",
+        "lk_fdt_x0": "0x57300000"
+      }
+    },
+    "512-16": {
+      "files_before_efi": 16,
+      "plain_match": true,
+      "shutdown": "guest-reset",
+      "screen": [
+        "LINUX PLACE KIB N 101 R 2",
+        "PE 19ADEF000 A 19ADF0000",
+        "K 1A3A00000 D 1A5A40000",
+        "COPY 1A3A00000 MAP 1BFFFA040",
+        "EQ 82 95 ORD 91 MASK 218",
+        "PRE 3791312 END 4166720",
+        "MEM 4024252 L 1421288 Z 65536",
+        "H 72704 2096 0 12 121760",
+        "GAP 62784 PE 0 INIT 3136",
+        "DIFF 53 T 4 CRC E37CBAA8",
+        "FROM 19FC00000 TO 19FC01000",
+        "RESET IN 60 SECONDS"
+      ],
+      "allocation": {
+        "typer": "0x037a000f",
+        "intids": 512,
+        "table_bytes": 4096,
+        "pool_base": "0x19fe5c000",
+        "handler_pointer": "0x19fe5c018",
+        "pages": 2
+      },
+      "stages": {
+        "pre_sweep": 3791312,
+        "post_sweep": 3791312,
+        "post_acpi": 3791308,
+        "pre_load": 3791212,
+        "pre_start": 4166720
+      },
+      "mmu": {
+        "snapshots": 10,
+        "cpu_table_stores": 0,
+        "normalized_leaves_sha256": "37cd4ee1367b9a720250d30844ccd072b75f31e2dfd56659bfc83028a7b621e9"
+      },
+      "rsdp": "0x19fd07000",
+      "changed_rows": {
+        "53": "4 19fc00000 19fc01000 9",
+        "54": "3 19fc01000 19fc50000 9",
+        "55": "6 19fc50000 19fca0000 8000000000000009",
+        "56": "5 19fca0000 19fcf0000 8000000000000009",
+        "57": "4 19fcf0000 19fcf8000 9",
+        "58": "3 19fcf8000 19fd06000 9",
+        "59": "4 19fd06000 19fd07000 9",
+        "60": "9 19fd07000 19fd08000 9",
+        "61": "4 19fd08000 19fd0f000 9",
+        "62": "3 19fd0f000 19fd1b000 9"
+      },
+      "handoff": {
+        "el": 1,
+        "sizing_bytes": [
+          4752,
+          4992
+        ],
+        "capacities": [
+          6288,
+          6528
+        ],
+        "successful_map_bytes": [
+          4560,
+          4848
+        ],
+        "last_key_matched": true,
+        "exit_status": 0,
+        "accepted_map_sha256": "c3e090f0001a70251d6a1c7d33ec1687127d9791a7e563553026f0c5060752eb",
+        "stable_through_primary": true,
+        "identity_virtual_fields": 9,
+        "matched_archive_bytes": 349186,
+        "linux_fdt_bytes": 685,
+        "mat": {
+          "entries": 21,
+          "services": 14,
+          "code_kib": 256,
+          "data_xp_kib": 1600,
+          "readonly_xp_kib": 256
+        },
+        "after_primary": {
+          "descriptor_bytes_read": 2912,
+          "mat_bytes_read": 856,
+          "system_table_bytes_read": 44,
+          "descriptors_read": 101,
+          "runtime_virtual_fields_read": 9,
+          "writes_to_observed_objects": 0
+        },
+        "pe_allocation_kib": 37952,
+        "kernel_copy_kib": 37888,
+        "kernel_base": "0x1a3a00000",
+        "conventional_kib": [
+          4166720,
+          4166708,
+          4126380
+        ],
+        "descriptors": [
+          94,
+          95,
+          101
+        ],
+        "data_gain_kib": 2436,
+        "boot_data_gain_kib": 8,
+        "map_gain_kib": 8,
+        "final_by_type_kib": {
+          "0": 547020,
+          "1": 75840,
+          "2": 2436,
+          "3": 8996,
+          "4": 7172,
+          "5": 1152,
+          "6": 960,
+          "7": 4126380,
+          "9": 12
+        },
+        "physical_map_sha256": "46d5f939b21f414a8e9140ca1aeb89e1e54fb5433a67a0f6875e4b422547c42f",
+        "linux_pc": "0x1a57240f0",
+        "linux_fdt_x0": "0x1bfd90000",
+        "stub_pc": "0x19cba7610",
+        "firmware_pc": "0x40080000",
+        "lk_fdt_x0": "0x57300000"
+      }
+    },
+    "512-27": {
+      "files_before_efi": 27,
+      "plain_match": true,
+      "shutdown": "guest-reset",
+      "screen": [
+        "LINUX PLACE KIB N 101 R 2",
+        "PE 19ADEE000 A 19ADF0000",
+        "K 1A3A00000 D 1A5A40000",
+        "COPY 1A3A00000 MAP 1BFFFA040",
+        "EQ 83 89 ORD 85 MASK 29A",
+        "PRE 3791312 END 4166716",
+        "MEM 4024252 L 1421288 Z 65536",
+        "H 72704 2096 0 12 121760",
+        "GAP 62784 PE 0 INIT 3136",
+        "DIFF 44 T 7 CRC 1B03A438",
+        "FROM 0C0000000 TO 19ADEE000",
+        "RESET IN 60 SECONDS"
+      ],
+      "allocation": {
+        "typer": "0x037a000f",
+        "intids": 512,
+        "table_bytes": 4096,
+        "pool_base": "0x19fe5c000",
+        "handler_pointer": "0x19fe5c018",
+        "pages": 2
+      },
+      "stages": {
+        "pre_sweep": 3791312,
+        "post_sweep": 3791312,
+        "post_acpi": 3791308,
+        "pre_load": 3791208,
+        "pre_start": 4166716
+      },
+      "mmu": {
+        "snapshots": 10,
+        "cpu_table_stores": 0,
+        "normalized_leaves_sha256": "37cd4ee1367b9a720250d30844ccd072b75f31e2dfd56659bfc83028a7b621e9"
+      },
+      "rsdp": "0x19fd07000",
+      "changed_rows": {
+        "44": "7 c0000000 19adee000 9",
+        "45": "1 19adee000 19d2fe000 9",
+        "46": "7 19d2fe000 19f6fa000 9",
+        "47": "4 19f6fa000 19f6fb000 9",
+        "48": "7 19f6fb000 19f6fd000 9",
+        "49": "4 19f6fd000 19fbad000 9",
+        "53": "4 19fc00000 19fc01000 9",
+        "54": "3 19fc01000 19fc50000 9",
+        "55": "6 19fc50000 19fca0000 8000000000000009",
+        "56": "5 19fca0000 19fcf0000 8000000000000009",
+        "57": "4 19fcf0000 19fcf8000 9",
+        "58": "3 19fcf8000 19fd06000 9",
+        "59": "4 19fd06000 19fd07000 9",
+        "60": "9 19fd07000 19fd08000 9",
+        "61": "4 19fd08000 19fd0f000 9",
+        "62": "3 19fd0f000 19fd1b000 9"
+      },
+      "handoff": {
+        "el": 1,
+        "sizing_bytes": [
+          4752,
+          4992
+        ],
+        "capacities": [
+          6288,
+          6528
+        ],
+        "successful_map_bytes": [
+          4560,
+          4848
+        ],
+        "last_key_matched": true,
+        "exit_status": 0,
+        "accepted_map_sha256": "c7380b0fd63037a32108cdef1f53c62e37478fbdee04ddcbc721ca0be99e784d",
+        "stable_through_primary": true,
+        "identity_virtual_fields": 9,
+        "matched_archive_bytes": 349186,
+        "linux_fdt_bytes": 685,
+        "mat": {
+          "entries": 21,
+          "services": 14,
+          "code_kib": 256,
+          "data_xp_kib": 1600,
+          "readonly_xp_kib": 256
+        },
+        "after_primary": {
+          "descriptor_bytes_read": 2912,
+          "mat_bytes_read": 856,
+          "system_table_bytes_read": 44,
+          "descriptors_read": 101,
+          "runtime_virtual_fields_read": 9,
+          "writes_to_observed_objects": 0
+        },
+        "pe_allocation_kib": 37952,
+        "kernel_copy_kib": 37888,
+        "kernel_base": "0x1a3a00000",
+        "conventional_kib": [
+          4166716,
+          4166704,
+          4126376
+        ],
+        "descriptors": [
+          94,
+          95,
+          101
+        ],
+        "data_gain_kib": 2436,
+        "boot_data_gain_kib": 8,
+        "map_gain_kib": 8,
+        "final_by_type_kib": {
+          "0": 547020,
+          "1": 75840,
+          "2": 2436,
+          "3": 8996,
+          "4": 7176,
+          "5": 1152,
+          "6": 960,
+          "7": 4126376,
+          "9": 12
+        },
+        "physical_map_sha256": "b720a44366681b483bb5921cee469e46babc52e960047a1fcf728273ae6e6c8e",
+        "linux_pc": "0x1a57240f0",
+        "linux_fdt_x0": "0x1bfd90000",
+        "stub_pc": "0x19cba7610",
+        "firmware_pc": "0x40080000",
+        "lk_fdt_x0": "0x57300000"
+      }
+    }
+  },
+  "mmu": {
+    "leaves": 7111,
+    "layout_sha256": "f6da30a974cd5574dbbb00739caf5f3b938762484bd6dfe0b892261aa8ffd829",
+    "baseline_sha256": "a753aee8688a0203217fb45e6c293bc8f38beabc0313ee48a126a8a3e33ab1cc",
+    "expanded_sha256": "37cd4ee1367b9a720250d30844ccd072b75f31e2dfd56659bfc83028a7b621e9",
+    "changed_pages": 20,
+    "spans": [
+      [
+        "0x19fc01000",
+        "0x19fc09000"
+      ],
+      [
+        "0x19fc0a000",
+        "0x19fc0b000"
+      ],
+      [
+        "0x19fc0d000",
+        "0x19fc0e000"
+      ],
+      [
+        "0x19fc0f000",
+        "0x19fc15000"
+      ],
+      [
+        "0x19fd0b000",
+        "0x19fd0f000"
+      ]
+    ]
+  }
+}

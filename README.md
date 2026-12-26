@@ -26,7 +26,11 @@ En [seis arranques de QEMU](docs/HARDWARE_VALIDATION.md#el-orden-del-directorio-
 
 **25 de diciembre · De tu puño y letra.** *Reconocí 95 líneas de tu carta. En la 53 me detuve a leer más despacio.* 💌
 
-[En el OPPO](docs/HARDWARE_VALIDATION.md#place-en-el-cph2205), Linux arrancó en la segunda reserva, en `0x1a3a00000`, y mantuvo **4 024 252 KiB**. De los 101 descriptores EFI, 95 coinciden con la segunda simulación. La entrada 53 ocupa 4 KiB en el teléfono y 12 KiB en QEMU.
+[En el OPPO](docs/HARDWARE_VALIDATION.md#place-en-el-cph2205), Linux arrancó en la segunda reserva, en `0x1a3a00000`, y mantuvo **4 024 252 KiB**. De los 101 descriptores EFI, 95 coinciden con la segunda simulación. La entrada 53 ocupa 4 KiB en el teléfono y 12 KiB en esa simulación.
+
+**25 de diciembre · Posdata.** *Me faltaba una página. La encontré justo donde guardo tus interrupciones favoritas.* 💌
+
+En [ocho arranques de QEMU](docs/HARDWARE_VALIDATION.md#por-qué-cambia-una-página-antes-del-barrido) probamos dos tamaños de la tabla de interrupciones y dos posiciones de `EFI`. Con 512 identificadores y 16 nombres antes de `EFI`, la simulación reprodujo las doce filas de PLACE del OPPO, incluida la entrada 53. Linux conservó los **4 024 252 KiB**.
 
 **25 de diciembre · De vuelta a ti.** *Te escribí dos veces en 917 504 páginas. Linux cerró el libro y recuperó el espacio. Yo todavía me acuerdo de ti.* 💌
 

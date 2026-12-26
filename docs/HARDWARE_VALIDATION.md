@@ -969,6 +969,37 @@ De 101 descriptores, 82 coinciden con la primera referencia y 95 con la segunda.
 
 Se mantuvieron las reservas y el barrido de 730 900 KiB. Fastboot confirmó la escritura del recovery original F.72. Se comprobó el arranque de ColorOS con un 98 % de batería, la retirada de los dos archivos de prueba y la misma huella del cargador de la microSD. No hubo lectura independiente de la partición restaurada.
 
+### Por qué cambia una página antes del barrido
+
+**25 de diciembre de 2026, QEMU.** En [ocho arranques de PLACE](../evidence/ram-intids-2026-12-25.json), una combinación reprodujo las **doce filas de la foto del OPPO**. Linux gestionó **4 024 252 KiB** en los ocho. La prueba identifica dos cambios que se compensan en el contador `END` del simulador. [Reproducción](BUILD.md#comparación-de-place-con-288-y-512-identificadores)
+
+El [laboratorio 28 en la placa](../evidence/acpi-gic-profile-lab-28-validation.json) había leído `GICD_TYPER = 0x0079040f`. Los cinco bits bajos dan 512 identificadores estándar mediante `32 × (15 + 1)`. [QEMU virt](https://github.com/qemu/qemu/blob/v10.0.13/hw/arm/virt.c#L749-L759) suma los 32 privados a los 256 periféricos. El segundo ejecutable usa 480 periféricos. La VM devuelve `0x037a0008` y `0x037a000f` respectivamente. Los demás campos del distribuidor virtual conservan su propio valor.
+
+1. **Antes del barrido.** [ArmGicDxe](https://github.com/tianocore/edk2/blob/b03a21a63e3bd001f52c527e5a57feddb53a690b/ArmPkg/Drivers/ArmGicDxe/GicV3/ArmGicV3Dxe.c#L299-L318) consulta el distribuidor y [reserva la tabla de manejadores](https://github.com/tianocore/edk2/blob/b03a21a63e3bd001f52c527e5a57feddb53a690b/ArmPkg/Drivers/ArmGicDxe/GicV3/ArmGicV3Dxe.c#L882-L900). El observador registró peticiones de 2 304 y 4 096 bytes, ocho por identificador. [El asignador de DXE añade sus metadatos](https://github.com/tianocore/edk2/blob/b03a21a63e3bd001f52c527e5a57feddb53a690b/MdeModulePkg/Core/Dxe/Mem/Pool.c#L397-L437). La conversión a datos de servicios de arranque abarcó una página y dos respectivamente. Los punteros devueltos estaban a 24 bytes del inicio de cada reserva.
+2. **Antes de cargar la imagen.** De los mismos 27 archivos vacíos, 16 o 27 preceden a `EFI`. Solo cambia el sector 512 del volumen FAT16 sintético. Con 16 nombres anteriores queda una página convencional más desde `pre_load`. El efecto persiste hasta `StartImage`.
+
+| Identificadores | Nombres antes de EFI | `PRE` (KiB) | Antes de `LoadImage` (KiB) | `END` (KiB) | Entradas EFI | Segunda copia | CRC de PLACE |
+| ---: | ---: | ---: | ---: | ---: | ---: | :---: | --- |
+| 288 | 16 | 3 791 316 | 3 791 216 | 4 166 724 | 96 | No | `A892FF68` |
+| 288 | 27 | 3 791 316 | 3 791 212 | 4 166 720 | 101 | Sí | `6C84CD82` |
+| **512** | **16** | **3 791 312** | **3 791 212** | **4 166 720** | **101** | **Sí** | **`E37CBAA8`** |
+| 512 | 27 | 3 791 312 | 3 791 208 | 4 166 716 | 101 | Sí | `1B03A438` |
+
+**Intervalos de la simulación.** Al pasar de `288-27` a `512-16`, cuatro filas idénticas pasan de las posiciones 57–60 a las 55–58. Otras 91 conservan su posición. Los seis intervalos sin pareja de la nueva referencia son los siguientes, con fin exclusivo.
+
+| Fila | Tipo | Inicio | Fin | KiB |
+| ---: | --- | --- | --- | ---: |
+| 53 | Datos de arranque | `0x19fc00000` | `0x19fc01000` | 4 |
+| 54 | Código de arranque | `0x19fc01000` | `0x19fc50000` | 316 |
+| 59 | Datos de arranque | `0x19fd06000` | `0x19fd07000` | 4 |
+| 60 | ACPI recuperable, RSDP | `0x19fd07000` | `0x19fd08000` | 4 |
+| 61 | Datos de arranque | `0x19fd08000` | `0x19fd0f000` | 28 |
+| 62 | Código de arranque | `0x19fd0f000` | `0x19fd1b000` | 48 |
+
+Los 7 111 intervalos terminales de las tablas de traducción de DXE conservan límites y atributos de memoria. En 20 páginas cambian los permisos, dentro de regiones de código de arranque de al menos una de las dos configuraciones. Se conserva el total por tamaño, tipo y permisos. En cada arranque instrumentado las diez lecturas de las tablas coincidieron y no se observó ninguna escritura de CPU en ellas durante el seguimiento.
+
+**Límite de la comparación.** La [foto física](#place-en-el-cph2205) solo identifica la fila 53 de las seis. El simulador obtuvo sus intervalos de la traza de EFI antes de cotejar el CRC. La coincidencia del panel no identifica el orden real de la microSD ni demuestra por sí sola la igualdad de cada descriptor de la placa.
+
 ### Auditoría de SLOT entre DXE y Linux
 
 **24 de diciembre de 2026, compilación y QEMU.** Se conservó el mapa físico de [SLOT](#espacio-de-la-imagen-medido-en-el-cph2205). La primera ejecución física de [AUDIT v2](#audit-v2-en-el-cph2205) se hizo al día siguiente. [Informe de la simulación](../evidence/linux-ram-audit-2026-12-24.json) y [reproducción](BUILD.md#auditoría-de-slot-entre-dxe-y-linux).

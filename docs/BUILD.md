@@ -851,6 +851,20 @@ python3 -B scripts/linux_ram_place.py < evidence/linux-place-cph2205-2026-12-25.
 python3 -B -m unittest discover -s scripts -p test_linux_place.py
 ```
 
+### Comparación de PLACE con 288 y 512 identificadores
+
+Partir del [entorno nativo de QEMU](#el-firmware-nativo-de-audit-en-qemu) y de los dos archivos de [PLACE](#posición-del-kernel-y-memoria-retenida-con-place). Conservar el ejecutable de 288 identificadores. La opción `--phone-intids` del constructor genera en otra carpeta la variante con 480 interrupciones periféricas y 32 privadas. Solo cambia el número de identificadores estándar. Las dos compilaciones usan el mismo archivo fuente y la misma cabecera de plugins.
+
+```bash
+ids="$TOOLS/qemu-intids"
+python3 -B scripts/build_ram_machine.py "$TOOLS/qemu_10.0.13+ds.orig.tar.xz" "$ids" --phone-intids -j 6
+vm512="$ids/build/qemu-system-aarch64"
+python3 -B scripts/run_ram_intids.py "$vm" "$vm512" "$native" "$place" "$header" > "$lab/intids.json"
+python3 -B -m unittest discover -s scripts -p 'test_ram_intids.py'
+```
+
+El [ejecutor](../scripts/run_ram_intids.py) arranca cuatro combinaciones con y sin observadores. En las cuatro, los mismos 27 archivos vacíos rodean a `EFI`. Cambia su posición dentro del segundo sector del directorio. El [observador de registros](../scripts/qemu-hardware/ram-intid-watch.c) comprueba las instrucciones en el FD de AUDIT v2. Lee en TCG la consulta del distribuidor y la reserva de la tabla de manejadores. No escribe en la VM. Los desplazamientos y las instrucciones dependen de este FD. El [verificador](../scripts/ram_intid_checks.py) reconstruye las filas desde el control `last` de ORDER, aplica los cambios y conserva tantas entradas como indique el mapa final. Comprueba ambas huellas antes de comparar los paneles con la placa. [Mediciones y alcance](HARDWARE_VALIDATION.md#por-qué-cambia-una-página-antes-del-barrido)
+
 ### Accesos de AUDIT en QEMU
 
 Después de construir la imagen virtual y la carpeta `"$audit"` del apartado anterior, se pueden observar las transacciones de datos de la CPU emulada. Se requieren QEMU 10.0.13 con plugins, GCC del host, `pkg-config`, los encabezados de GLib y la [cabecera original de QEMU 10.0.13](https://raw.githubusercontent.com/qemu/qemu/v10.0.13/include/qemu/qemu-plugin.h). El ejecutor comprueba su SHA-256 antes de compilar. No se incluye esa dependencia en el repositorio.
