@@ -1243,6 +1243,27 @@ La zona Movable estaba vacía. El límite de 4 GiB divide el espacio de direccio
 * Frente a SLOT, ColorOS presenta **1 664 392 KiB más** y retiene **57 456 KiB menos** dentro de lo presente. Otra comprobación parte del mapa EFI general de SLOT. Los totales gestionados por ColorOS lo superan en 1 227 988 KiB bajos y 297 288 KiB altos. Al sumar los 196 572 KiB entre EFI y Linux se obtiene en ambos cálculos la diferencia de **1 721 848 KiB**. La distancia a la referencia histórica sigue en 1 721 844 KiB.
 * **Límite condicionado.** Conservar los 400 MiB altos de SSMR y la última página de DRAMC deja como máximo 2 736 124 KiB altos. Incluso sumando los 2 879 036 KiB bajos presentes en ColorOS y suponiendo coste cero del sistema, se alcanzarían 5 615 160 KiB. Faltarían 130 936 KiB para la referencia. Esta cuenta supone el mismo total bajo presente de Android. No localiza páginas recuperables ni cambia el mapa de SLOT.
 
+### Páginas gestionadas por el recovery de fábrica
+
+**25 de diciembre de 2026.** El [recuento por dirección](../evidence/recovery-pages-2026-12-25.json) reconstruye los **5 956 240 KiB** de un arranque de diagnóstico con el kernel F.72 de recovery. El [analizador](../scripts/inspect_recovery_pages.py) cruza 287 operaciones de `memblock`, el árbol de dispositivos, los recursos de `/proc/iomem` y los contadores del mismo arranque. Las lecturas de ColorOS y de PLACE proceden de otros arranques. [Cómo reproducir la cuenta](BUILD.md#recuento-del-recovery-por-dirección)
+
+| Direcciones físicas | Presentes en recovery (KiB) | Retenidos (KiB) | Gestionados en recovery (KiB) | Gestionados en ColorOS (KiB) | Recovery menos ColorOS (KiB) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Desde 1 hasta 4 GiB | 2 973 436 | 44 412 | 2 929 024 | 2 714 812 | +214 212 |
+| Desde 4 hasta 7 GiB | 3 145 724 | 118 508 | 3 027 216 | 3 031 288 | −4 072 |
+| Total | 6 119 160 | 162 920 | **5 956 240** | **5 746 100** | **+210 140** |
+
+**Qué faltaba en la traza.** Al aplicar cada liberación en bytes y redondear una sola vez la unión de reservas, quedan dos diferencias con los recursos del kernel.
+
+* El FDT ocupa 241 386 bytes desde `0x57300000`, equivalentes a 236 KiB en páginas. En la referencia de OPPO, [la reserva del árbol](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/arch/arm64/kernel/setup.c#L183-L203) ocurre [antes de procesar los parámetros tempranos](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/arch/arm64/kernel/setup.c#L293-L303), incluido [el que habilita los mensajes de `memblock`](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/mm/memblock.c#L1729-L1739). El recurso reservado coincide con esas 59 páginas.
+* `Kernel data` sigue cubriendo dos páginas que `paging_init` liberó en el evento 263. La comparación excluye esos 8 KiB del saldo retenido.
+
+Se incluyen los 409 600 KiB de [CMA activada por Linux](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/mm/cma.c#L107-L136) entre las páginas gestionadas. Al saldo reservado al arrancar, 164 844 KiB, se le descuentan los [1 600 KiB de inicialización](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/arch/arm64/mm/init.c#L596-L601) y los [324 KiB completos del ramdisk](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/arch/arm64/mm/init.c#L612-L617). Su última página parcial queda fuera de la [liberación de páginas completas](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/mm/page_alloc.c#L6927-L6934). La suma concuerda con `MemTotal`. Las ubicaciones se reconstruyeron a partir de reservas y liberaciones. No hubo lectura directa del estado de cada página en ese recovery.
+
+**Qué explica la diferencia.** Abajo hay 94 400 KiB más presentes y 119 812 KiB menos retenidos en recovery. Arriba hay la misma cantidad presente y 4 072 KiB más retenidos. La petición `setup_log_buf` de 4 MiB del diagnóstico toca 4 100 KiB altos. Comparte sus dos páginas extremas con otras reservas, lo que deja 4 092 KiB exclusivos en esa distribución. Quedan 20 KiB entre esa cifra y la diferencia alta. Para establecer una relación causal falta la distribución de reservas del arranque normal.
+
+**Comparación con PLACE.** Al superponer los [intervalos del modelo de SLOT](../scripts/ram_budget_shapes.py), 4 060 708 KiB gestionados por recovery caen dentro y 1 895 532 KiB fuera. Dentro quedan 21 804 KiB más en la zona baja y 14 652 KiB más en la alta que los totales de [PLACE en el OPPO](#place-en-el-cph2205). El saldo completo es `1 895 532 + 36 456 = 5 956 240 − 4 024 252` KiB. Los dos kernels tienen costes y dispositivos distintos. La superposición no localiza los huecos de ColorOS ni demuestra que EDK2 pueda reutilizar las páginas externas sin coordinación.
+
 ### Páginas libres de CMA y límites por zona
 
 **24 de diciembre de 2026, ColorOS F.72 en el CPH2205.** En tres lecturas nuevas, la distribución estable de las zonas coincidió con la de la tabla anterior. Se leyeron los dos contadores de `nr_free_cma` entre dos consultas de `CmaFree`. Cada página vale 4 KiB. Las [tres mediciones](../evidence/coloros-cma-cph2205-2026-12-24.json) pertenecen a una sesión de Android. No hubo reinicios ni lecturas del contenido de esas páginas.

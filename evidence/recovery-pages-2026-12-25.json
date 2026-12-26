@@ -1,0 +1,202 @@
+{
+  "scope": "Host reconstruction of one archived F.72 recovery trace, separate ColorOS and PLACE boots.",
+  "limits": "Rounded reservations and release accounting, not direct PFN reads. SLOT intervals are a model. No DMA ownership, location of ColorOS holes or permission to release memory inferred.",
+  "reference": "linux-recovery-ram-cph2205-2026-12-15.json",
+  "android": "coloros-zones-cph2205-2026-12-24.json",
+  "place": "linux-place-cph2205-2026-12-25.txt",
+  "observations": {
+    "operations": {
+      "add": 1,
+      "free": 5,
+      "remove": 22,
+      "reserve": 259
+    },
+    "tree_bytes": 241386,
+    "tree_kib": 236,
+    "resource_only_kib": 244,
+    "log": {
+      "request_seq": 373,
+      "allocation_seq": 374,
+      "bytes": 4194304,
+      "touched_kib": 4100,
+      "shared_kib": 8,
+      "exclusive_kib": 4092
+    },
+    "held": [
+      {
+        "base": "0x40080000",
+        "end_exclusive": "0x42100000"
+      },
+      {
+        "base": "0x42290000",
+        "end_exclusive": "0x42ca8000"
+      },
+      {
+        "base": "0x51c51000",
+        "end_exclusive": "0x51c52000"
+      },
+      {
+        "base": "0x57300000",
+        "end_exclusive": "0x5733b000"
+      },
+      {
+        "base": "0x7fa00000",
+        "end_exclusive": "0x7fa41000"
+      },
+      {
+        "base": "0x7fbc0000",
+        "end_exclusive": "0x7fc00000"
+      },
+      {
+        "base": "0xffff6000",
+        "end_exclusive": "0x100000000"
+      },
+      {
+        "base": "0x19fc00000",
+        "end_exclusive": "0x1a6000000"
+      },
+      {
+        "base": "0x1bf044000",
+        "end_exclusive": "0x1bffff000"
+      }
+    ],
+    "removed": [
+      {
+        "base": "0x47c80000",
+        "end_exclusive": "0x47d80000"
+      },
+      {
+        "base": "0x48a00000",
+        "end_exclusive": "0x48c00000"
+      },
+      {
+        "base": "0x76520000",
+        "end_exclusive": "0x7e010000"
+      },
+      {
+        "base": "0x7e800000",
+        "end_exclusive": "0x7fa00000"
+      },
+      {
+        "base": "0x7fac0000",
+        "end_exclusive": "0x7fbc0000"
+      },
+      {
+        "base": "0x7fc00000",
+        "end_exclusive": "0x80000000"
+      },
+      {
+        "base": "0x8f000000",
+        "end_exclusive": "0x8f380000"
+      },
+      {
+        "base": "0x9faf0000",
+        "end_exclusive": "0xa0000000"
+      },
+      {
+        "base": "0xbe000000",
+        "end_exclusive": "0xbe400000"
+      },
+      {
+        "base": "0xbf000000",
+        "end_exclusive": "0xbf600000"
+      },
+      {
+        "base": "0xbff00000",
+        "end_exclusive": "0xbff40000"
+      },
+      {
+        "base": "0xbff70000",
+        "end_exclusive": "0xbfff0000"
+      },
+      {
+        "base": "0xbffff000",
+        "end_exclusive": "0xc0000000"
+      },
+      {
+        "base": "0x1bffff000",
+        "end_exclusive": "0x1c0000000"
+      }
+    ]
+  },
+  "recovery_by_group_kib": {
+    "system": {
+      "removed": 0,
+      "held": 162240,
+      "managed": 4060708
+    },
+    "fixed": {
+      "removed": 136904,
+      "held": 516,
+      "managed": 0
+    },
+    "removed": {
+      "removed": 35392,
+      "held": 0,
+      "managed": 2048
+    },
+    "high": {
+      "removed": 0,
+      "held": 0,
+      "managed": 409600
+    },
+    "low": {
+      "removed": 0,
+      "held": 0,
+      "managed": 564800
+    },
+    "band": {
+      "removed": 0,
+      "held": 0,
+      "managed": 515520
+    },
+    "prefixes": {
+      "removed": 0,
+      "held": 0,
+      "managed": 184320
+    },
+    "temporary": {
+      "removed": 0,
+      "held": 164,
+      "managed": 219244
+    }
+  },
+  "by_address_kib": {
+    "low": {
+      "recovery": {
+        "removed": 172292,
+        "held": 44412,
+        "managed": 2929024
+      },
+      "coloros_managed": 2714812,
+      "place_managed": 1421288,
+      "recovery_minus_coloros_present": 94400,
+      "coloros_minus_recovery_held": 119812,
+      "recovery_minus_coloros_managed": 214212,
+      "recovery_managed_inside_model": 1443092,
+      "recovery_managed_outside_model": 1485932,
+      "inside_model_minus_place": 21804
+    },
+    "high": {
+      "recovery": {
+        "removed": 4,
+        "held": 118508,
+        "managed": 3027216
+      },
+      "coloros_managed": 3031288,
+      "place_managed": 2602964,
+      "recovery_minus_coloros_present": 0,
+      "coloros_minus_recovery_held": -4072,
+      "recovery_minus_coloros_managed": -4072,
+      "recovery_managed_inside_model": 2617616,
+      "recovery_managed_outside_model": 409600,
+      "inside_model_minus_place": 14652
+    }
+  },
+  "deltas_kib": {
+    "recovery_managed_outside_model": 1895532,
+    "inside_model_minus_place": 36456,
+    "recovery_minus_coloros_managed": 210140
+  },
+  "added_kib": 0
+}

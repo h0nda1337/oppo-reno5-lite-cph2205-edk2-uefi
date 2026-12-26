@@ -410,6 +410,17 @@ python3 -B -m unittest discover -s scripts -p 'test_coloros_zones.py'
 
 Se utilizan `coloros-memory-01.json` a `coloros-memory-03.json`. Cada objeto privado contiene `time` en ISO 8601, comprobaciones de `battery` con `percent` y `usb_powered`, y las líneas filtradas en `meminfo` y `zoneinfo`. La tercera lectura confirma `normal` y `page_bytes`. Se exigen límites de zona, contadores de páginas y totales estables. Se omiten las marcas de tiempo, la batería, el intercambio y los contadores libres en el [informe público](HARDWARE_VALIDATION.md#zonas-de-coloros-en-el-cph2205).
 
+### Recuento del recovery por dirección
+
+El [recuento de páginas gestionadas](HARDWARE_VALIDATION.md#páginas-gestionadas-por-el-recovery-de-fábrica) usa el mismo directorio privado `CAPTURE` del análisis de los extremos del segundo banco. La primera orden comprueba con datos públicos los intervalos y la aritmética. La segunda vuelve a procesar la captura privada completa. Ambas trabajan en la PC.
+
+```bash
+python3 -B scripts/inspect_recovery_pages.py --verify
+python3 -B scripts/inspect_recovery_pages.py --capture "$CAPTURE" | \
+  diff -u evidence/recovery-pages-2026-12-25.json -
+python3 -B -m unittest discover -s scripts -p 'test_recovery_pages.py'
+```
+
 ### Verificación de las muestras de CMA
 
 ```bash
