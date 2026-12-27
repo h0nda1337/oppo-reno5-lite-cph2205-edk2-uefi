@@ -7,6 +7,10 @@ y la latencia de lectura de la microSD**. La RAM queda en pausa tras superar
 la validación de la plataforma y de MSDC1.
 [Roadmap y criterios de aceptación](docs/ROADMAP.md)
 
+**26 de diciembre · High Speed a 48 MHz en la microSD**
+
+El [OPPO con PACE](docs/MICROSD.md#pace-en-el-oppo-a-48-mhz) leyó los primeros 16 MiB a **15,63 MiB/s**, el 82 % de la referencia de ColorOS. En 512 lecturas aleatorias de 4 KiB la mediana fue **0,789 ms** y el p95 fue **0,876 ms**. Coincidieron las seis huellas y se verificó el retorno a 13 MHz. Falta repetir las cuatro cargas de ColorOS en cinco pasadas.
+
 **26 de diciembre · Lectura multibloque y cambio de reloj desde UEFI**
 
 Con [RATE a 22,75 MHz](docs/MICROSD.md#rate-en-el-oppo-a-2275-mhz), el OPPO alcanzó **10,11 MiB/s** secuenciales y **1,238 ms** de mediana en 4 KiB aleatorios. La microSD anunció High Speed. Las dos frecuencias dieron las mismas huellas que ColorOS y se verificó el retorno a 13 MHz.
@@ -282,8 +286,8 @@ propios con el núcleo DXE y la Shell de EDK2. Las pruebas QEMU de la entrada
 continúan usando una rutina C de prueba; no ejecutan ese firmware completo.
 Las imágenes permanecen privadas; siete candidatos integrados ya se probaron
 mediante la partición recovery y después se restauró su original. Aún no hay
-controladores de teclado o USB nativo validados. El lector microSD propio está
-en su primera prueba física: véase [docs/MICROSD.md](docs/MICROSD.md).
+controladores de teclado o USB nativo validados. Los resultados del lector microSD propio se
+detallan en [docs/MICROSD.md](docs/MICROSD.md).
 El séptimo llegó al prompt y volvió solo a
 Android. El retorno automático está observado; su plazo nativo y la ruta exacta
 de reset todavía no están identificados.

@@ -46,8 +46,11 @@ def sources(edk2):
     return result
 
 
-def stage(edk2, base):
+def stage(edk2, base, *, seek=False):
     files = sources(edk2)
+    if seek:
+        from stage_sd_seek import indexed
+        files = indexed(files)
     base.mkdir(parents=True, exist_ok=True)
     target = base / MODULE
     if not target.exists():
@@ -68,5 +71,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('edk2', type=Path)
     parser.add_argument('base', type=Path)
+    parser.add_argument('--seek', action='store_true', help='index verified FAT32 links per open file')
     args = parser.parse_args()
-    stage(args.edk2, args.base)
+    stage(args.edk2, args.base, seek=args.seek)

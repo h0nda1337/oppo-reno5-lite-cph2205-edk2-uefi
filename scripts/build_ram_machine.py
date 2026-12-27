@@ -67,7 +67,7 @@ def skip_blobs(source):
     rules.write_text('unpack_edk2_blobs = false\n' + rules.read_text())
 
 
-def stage(source, model=TEMPLATE, *, phone_intids=False, spm=False, stream=False, rate=False):
+def stage(source, model=TEMPLATE, *, phone_intids=False, spm=False, stream=False, rate=False, pace=False):
     board = source / 'hw/arm/virt.c'
     devices = source / 'configs/devices/aarch64-softmmu/default.mak'
     verified(board, VIRT)
@@ -82,10 +82,12 @@ def stage(source, model=TEMPLATE, *, phone_intids=False, spm=False, stream=False
         if src.is_symlink() or not src.is_file() or dst.is_symlink() or dst.exists():
             raise ValueError(f'Unexpected model path: {name}')
         shutil.copyfile(src, dst)
-    if stream or rate:
+    if stream or rate or pace:
         stage_stream(board.parent, model)
-    if rate:
+    if rate or pace:
         stage_rate(board.parent, model)
+    if pace:
+        stage_pace(board.parent, model)
 
 
 def stage_stream(out, model=TEMPLATE):
@@ -118,8 +120,23 @@ def stage_rate(out, model=TEMPLATE):
     verified(sd, '281adda83c6161d56392c24a4a9fbb8b5346792407f4fe5119c7786696e1a449')
 
 
-def build(archive, out, jobs, *, phone_intids=False, spm=False, stream=False, rate=False):
-    if (stream and rate) or ((stream or rate) and (spm or phone_intids)):
+def stage_pace(out, model=TEMPLATE):
+    """Check PACE exclusively against the pinned RATE fixture."""
+    inc, top, sd = (out / name for name in ('oppo-ram.inc', 'ram-devices.h', 'sd-reader.h'))
+    patch = model / 'sd-pace.patch'
+    verified(inc, 'f8d460469a431beeba8f1fd1d394336df8ed98bf36cb683cf0393ec5ab08f8ba')
+    verified(top, '8fbc443dec5a51416304e108e99204a8647d606b77ba73a39d3754bb57f5078c')
+    verified(sd, '281adda83c6161d56392c24a4a9fbb8b5346792407f4fe5119c7786696e1a449')
+    verified(patch, 'f28e7d3d45d59a58c65f40d8fb64907a0d0c07ca542f7687812c4c285d1e1674')
+    subprocess.run(['patch', '-p1', '--batch', '--forward', '--fuzz=0'],
+                   input=patch.read_bytes(), cwd=out, check=True, stdout=subprocess.PIPE)
+    verified(inc, 'c532c163189b5446adb606bdd0fd8088d78d33607f178350f80c7c56489f30ae')
+    verified(top, '8b5d4d49c4c4df3a9ec9e1c1602f8ae6d284cd259b54796cf57cabe5dfc054d9')
+    verified(sd, 'eed8aed49e921bec533dfe7e993a312ab733dd8e2875722beffde1cca39a5144')
+
+
+def build(archive, out, jobs, *, phone_intids=False, spm=False, stream=False, rate=False, pace=False):
+    if sum((stream, rate, pace)) > 1 or ((stream or rate or pace) and (spm or phone_intids)):
         raise ValueError('Use a separate MSDC1 fixture')
     if phone_intids and spm:
         raise ValueError('The status fixture has no INTID variant')
@@ -133,7 +150,7 @@ def build(archive, out, jobs, *, phone_intids=False, spm=False, stream=False, ra
     source = out / 'qemu-10.0.13'
     target = out / 'build'
     target.mkdir()
-    stage(source, phone_intids=phone_intids, spm=spm, stream=stream, rate=rate)
+    stage(source, phone_intids=phone_intids, spm=spm, stream=stream, rate=rate, pace=pace)
     subprocess.run([source / 'configure', *OPTIONS], cwd=target, check=True)
     subprocess.run(['ninja', '-j', str(jobs), 'qemu-system-aarch64'], cwd=target, check=True)
     program = target / 'qemu-system-aarch64'
@@ -151,6 +168,7 @@ if __name__ == '__main__':
     variants.add_argument('--spm', action='store_true', help='Use the isolated SEC status fixture without SD')
     variants.add_argument('--stream', action='store_true', help='Model read-only multiblock SD with a 384 MiB FAT image')
     variants.add_argument('--rate', action='store_true', help='Add the default-speed MSDC1 clock and query fixture')
+    variants.add_argument('--pace', action='store_true', help='Model the RATE inputs and volatile SD High Speed')
     args = parser.parse_args()
     build(args.archive.absolute(), args.out.absolute(), args.j, phone_intids=args.phone_intids,
-          spm=args.spm, stream=args.stream, rate=args.rate)
+          spm=args.spm, stream=args.stream, rate=args.rate, pace=args.pace)

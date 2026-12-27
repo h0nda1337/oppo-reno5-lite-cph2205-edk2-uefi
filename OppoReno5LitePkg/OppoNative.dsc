@@ -42,6 +42,7 @@
   DEFINE OPPO_SD_STREAM_LAB = FALSE
   DEFINE OPPO_SD_SMALL_FAT = FALSE
   DEFINE OPPO_SD_RATE_LAB = FALSE
+  DEFINE OPPO_SD_PACE_LAB = FALSE
   DEFINE OPPO_ACPI_PROFILE_LAB = FALSE
   DEFINE OPPO_ACPI_INSTALL_LAB = FALSE
   DEFINE OPPO_CPU_PROFILE_LAB = FALSE
@@ -50,6 +51,9 @@
 !include MdePkg/MdeLibs.dsc.inc
 
 [BuildOptions]
+!if $(OPPO_SD_PACE_LAB) == TRUE && $(OPPO_SD_RATE_LAB) != TRUE
+  !error MSDC1 High Speed comparison requires the reversible clock lab
+!endif
 !if $(OPPO_SD_RATE_LAB) == TRUE && $(OPPO_SD_SMALL_FAT) != TRUE
   !error MSDC1 rate comparison requires the isolated read-only FAT profile
 !endif
@@ -82,7 +86,9 @@
   !if $(OPPO_ENTRY_PROBE) == TRUE || $(OPPO_MMU_PROBE) == TRUE || $(OPPO_DISPLAY_PROBE) == TRUE || $(OPPO_LK_MEMORY_PROBE) == TRUE || $(OPPO_ISOLATION_PROBE) == TRUE
     !error SD stream cannot run with a SEC probe
   !endif
-  !if $(OPPO_SD_RATE_LAB) == TRUE
+  !if $(OPPO_SD_PACE_LAB) == TRUE
+    GCC:*_*_*_CC_FLAGS = -fno-jump-tables -DOPPO_SD_STREAM_LAB -DOPPO_SD_RATE_LAB -DOPPO_SD_PACE_LAB
+  !elseif $(OPPO_SD_RATE_LAB) == TRUE
     GCC:*_*_*_CC_FLAGS = -fno-jump-tables -DOPPO_SD_STREAM_LAB -DOPPO_SD_RATE_LAB
   !else
     GCC:*_*_*_CC_FLAGS = -fno-jump-tables -DOPPO_SD_STREAM_LAB

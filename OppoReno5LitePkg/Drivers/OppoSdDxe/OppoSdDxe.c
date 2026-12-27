@@ -232,6 +232,20 @@ STATIC EFI_STATUS EFIAPI Reset (EFI_BLOCK_IO_PROTOCOL *This, BOOLEAN Extended)
 
 #ifdef OPPO_SD_STREAM_LAB
 #ifdef OPPO_SD_RATE_LAB
+#ifdef OPPO_SD_PACE_LAB
+STATIC EFI_STATUS EFIAPI SelectHigh (VOID)
+{
+  STATIC CONST volatile CHAR8 PaceId[] = "OPPO_MSDC_PACE_V1";
+  if (PaceId[0] != 'O' || mStatus.Publish != EFI_SUCCESS || !mStatus.Streaming ||
+      !mStatus.FastSamplesVerified || !mStatus.Rate.Verified) return EFI_UNSUPPORTED;
+  EFI_TPL Old = gBS->RaiseTPL (TPL_CALLBACK);
+  EFI_STATUS Status = OppoMsdcHighSpeed (&mCard, &mTop, &mStatus.Rate);
+  RecordCard ();
+  gBS->RestoreTPL (Old);
+  return Status;
+}
+#endif
+
 STATIC EFI_STATUS EFIAPI SelectRate (VOID)
 {
   STATIC CONST volatile CHAR8 RateId[] = "OPPO_MSDC_RATE_V1";
@@ -272,7 +286,13 @@ STATIC EFI_STATUS EFIAPI ReadBlocks (EFI_BLOCK_IO_PROTOCOL *This, UINT32 MediaId
   else if (Bytes % 512) Status = EFI_BAD_BUFFER_SIZE;
   else {
     Old = gBS->RaiseTPL (TPL_CALLBACK);
+#ifdef OPPO_SD_PACE_LAB
+    UINT64 Start = GetPerformanceCounter ();
+#endif
     Status = OppoMsdcRead (&mCard, Lba, Bytes / 512, Buffer);
+#ifdef OPPO_SD_PACE_LAB
+    mCard.Counts.IoTicks += GetPerformanceCounter () - Start;
+#endif
     RecordCard ();
     gBS->RestoreTPL (Old);
   }
@@ -301,6 +321,9 @@ EFI_STATUS EFIAPI OppoSdEntry (EFI_HANDLE Image, EFI_SYSTEM_TABLE *System)
   mStatus.Profile = EFI_UNSUPPORTED;
 #ifdef OPPO_SD_RATE_LAB
   mStatus.Rate.Query = mStatus.Rate.Restore = EFI_NOT_STARTED;
+#ifdef OPPO_SD_PACE_LAB
+  mStatus.Rate.Switch = EFI_NOT_STARTED;
+#endif
 #endif
   mStatus.Board = mStatus.Initialize = mStatus.Publish = EFI_NOT_STARTED;
   mStatus.Cmd8FirstStatus = mStatus.PadRestoreStatus = EFI_NOT_STARTED;
@@ -354,6 +377,9 @@ EFI_STATUS EFIAPI OppoSdEntry (EFI_HANDLE Image, EFI_SYSTEM_TABLE *System)
   if (mStatus.Publish == EFI_SUCCESS) mStatus.SelectStream = SelectStream;
 #ifdef OPPO_SD_RATE_LAB
   if (mStatus.Publish == EFI_SUCCESS) mStatus.SelectRate = SelectRate;
+#ifdef OPPO_SD_PACE_LAB
+  if (mStatus.Publish == EFI_SUCCESS) mStatus.SelectHigh = SelectHigh;
+#endif
 #endif
 #endif
   return EFI_SUCCESS;

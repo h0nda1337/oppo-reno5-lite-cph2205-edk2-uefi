@@ -58,7 +58,8 @@ STATIC EFI_STATUS EmptyFifo (OPPO_MSDC *C)
 STATIC EFI_STATUS Clock (OPPO_MSDC *C, UINT32 Divisor)
 {
   // Legacy SDR: zero divides input by2; nonzero divides by4*divisor.
-  // The board source remains26MHz: 17 ->382352Hz, 1 ->6.5MHz, 0 ->13MHz.
+  // Rates below use the startup 26 MHz source. Labs with a different
+  // parent replace ClockHz after validating both controller and mux.
   UINT32 Value = Rd (C, CFG);
   Value &= ~((0x7fffU << 8) | CFG_RST);
   Value |= (Divisor << 8) | 0x0bU; // SD mode, continuous clock, PIO.
@@ -87,7 +88,13 @@ STATIC EFI_STATUS SendCommand (OPPO_MSDC *C, UINT32 Opcode, UINT32 Argument,
 #endif
   Wr (C, CMD, Opcode | (ResponseType << 7) | Stop |
       (DataBytes ? (Type << 11) | (DataBytes << 16) : 0));
-  for (UINT32 Time = 0; Time < 100000; Time += 10) {
+  UINT32 Step = 10;
+#ifdef OPPO_SD_PACE_LAB
+  // At 48 MHz x4 the FIFO can fill in about 5 us. Poll promptly for
+  // responses while using either accelerated clock, with the same timeout.
+  if (C->Stream && C->ClockHz > 13000000) Step = 1;
+#endif
+  for (UINT32 Time = 0; Time < 100000; Time += Step) {
     UINT32 Events = Rd (C, INT) & CMD_EVENTS;
     C->LastInterrupt = Events;
     if (Events) {
@@ -101,7 +108,7 @@ STATIC EFI_STATUS SendCommand (OPPO_MSDC *C, UINT32 Opcode, UINT32 Argument,
         return WaitBits (C, PS, 1U << 16, 1U << 16, 500000);
       return EFI_SUCCESS;
     }
-    Delay (C, 10);
+    Delay (C, Step);
   }
   return EFI_TIMEOUT;
 }
@@ -148,7 +155,11 @@ STATIC EFI_STATUS ReadData (OPPO_MSDC *C, UINT8 *Destination, UINT32 Bytes)
     if (C->Stream) {
       // A 128-byte FIFO holds under 20 us of payload at 13 MHz x4.
       // Recheck promptly after progress. Even a stalled FIFO has a hard poll cap.
+#ifdef OPPO_SD_PACE_LAB
+      if (!Progress) Delay (C, C->ClockHz > 13000000 ? 1 : 2);
+#else
       if (!Progress) Delay (C, 2);
+#endif
       continue;
     }
 #endif
@@ -438,26 +449,50 @@ EFI_STATUS OppoMsdcEnableStream (OPPO_MSDC *C)
 #endif
 
 #ifdef OPPO_SD_RATE_LAB
-// CMD6 mode 0 only. Group 1 requests the current default function, leaving
-// the five other groups unchanged. This command has a 64-byte data phase.
-STATIC EFI_STATUS QueryFunctions (OPPO_MSDC *C, OPPO_SD_RATE *R)
+// CMD6 always returns 64 bytes. Leave groups 2-6 unchanged and query
+// function 0 in group 1. Only PACE can select High Speed (function 1).
+STATIC EFI_STATUS Functions (OPPO_MSDC *C, OPPO_SD_RATE *R, BOOLEAN High)
 {
+  UINT32 Argument = 0x00fffff0U;
+#ifdef OPPO_SD_PACE_LAB
+  if (High) Argument = 0x80fffff1U;
+#else
+  if (High) return EFI_UNSUPPORTED;
+#endif
   UINT8 Data[64];
   UINT32 Response[4];
   EFI_STATUS Status = EmptyFifo (C);
   if (EFI_ERROR (Status)) return Status;
   Wr (C, INT, DATA_EVENTS);
   Wr (C, BLK_NUM, 1);
-  Status = SendCommand (C, 6, 0x00fffff0U, 1, sizeof (Data), Response);
+  Status = SendCommand (C, 6, Argument, 1, sizeof (Data), Response);
   if (EFI_ERROR (Status)) return Status;
   if (Response[0] & R1_ERRORS) return EFI_DEVICE_ERROR;
   Status = ReadData (C, Data, sizeof (Data));
   if (EFI_ERROR (Status)) return Status;
+#ifdef OPPO_SD_PACE_LAB
+  if (High) {
+    R->Selected = Data[16] & 15U;
+    if (Data[13] != R->Functions || Data[17] != R->Version) return EFI_COMPROMISED_DATA;
+    if (R->Selected != 1 || (Data[17] == 1 && (Data[29] & 2U))) return EFI_UNSUPPORTED;
+    return EFI_SUCCESS;
+  }
+#endif
   R->Functions = Data[13];
   R->Selection = Data[16] & 15U;
   R->Version = Data[17];
   R->Busy = Data[29];
   if (!(R->Functions & 1U) || R->Selection || R->Version > 1) return EFI_COMPROMISED_DATA;
+  return EFI_SUCCESS;
+}
+
+STATIC EFI_STATUS IdleForClock (OPPO_MSDC *C)
+{
+  EFI_STATUS Status = WaitBits (C, STS, 3, 0, 100000);
+  if (EFI_ERROR (Status)) return Status;
+  Status = WaitBits (C, PS, 1U << 16, 1U << 16, 100000);
+  if (EFI_ERROR (Status)) return Status;
+  if ((Rd (C, FIFO) & 0xffU) || (Rd (C, INT) & (DATA_CRC | DATA_TIMEOUT))) return EFI_DEVICE_ERROR;
   return EFI_SUCCESS;
 }
 
@@ -469,20 +504,17 @@ EFI_STATUS OppoMsdcDefaultSpeed (OPPO_MSDC *C, CONST OPPO_MSDC_IO *Top, OPPO_SD_
       C->BusWidth != 4 || C->MaximumClockHz < 25000000 || !C->BlockAddressed)
     return EFI_UNSUPPORTED;
   *R = (OPPO_SD_RATE){.Restore = EFI_NOT_STARTED, .Query = EFI_UNSUPPORTED};
+#ifdef OPPO_SD_PACE_LAB
+  R->Switch = EFI_NOT_STARTED;
+#endif
   EFI_STATUS Status = OppoMsdcRead (C, 0, 4, Before);
   if (EFI_ERROR (Status)) return Status;
   if (C->CanQuery) {
-    R->Query = QueryFunctions (C, R);
+    R->Query = Functions (C, R, FALSE);
     if (EFI_ERROR (R->Query)) { Status = R->Query; goto Failed; }
   }
-  Status = WaitBits (C, STS, 3, 0, 100000);
+  Status = IdleForClock (C);
   if (EFI_ERROR (Status)) goto Failed;
-  Status = WaitBits (C, PS, 1U << 16, 1U << 16, 100000);
-  if (EFI_ERROR (Status)) goto Failed;
-  if ((Rd (C, FIFO) & 0xffU) || (Rd (C, INT) & (DATA_CRC | DATA_TIMEOUT))) {
-    Status = EFI_DEVICE_ERROR;
-    goto Failed;
-  }
   // Program /8 *before* changing parent (3.25 MHz at 26 MHz). Never expose
   // the card to the incoming parent with the 13 MHz profile's /2 divisor.
   Status = Clock (C, 2);
@@ -508,4 +540,51 @@ Failed:
   C->Stream = C->Ready = FALSE;
   return Status; // The caller always restores the parent before reinitializing.
 }
+
+#ifdef OPPO_SD_PACE_LAB
+EFI_STATUS OppoMsdcHighSpeed (OPPO_MSDC *C, CONST OPPO_MSDC_IO *Top, OPPO_SD_RATE *R)
+{
+  UINT8 Before[2048], After[2048];
+  if (!C || !R || !Top) return EFI_INVALID_PARAMETER;
+  if (R->Switch != EFI_NOT_STARTED || R->HighVerified || R->HighHz) return EFI_ALREADY_STARTED;
+  if (!C->Ready || !C->Stream || !C->FastSamplesVerified || !C->BlockAddressed ||
+      !C->CanQuery || C->BusWidth != 4 || C->MaximumClockHz < 25000000 ||
+      !R->Pending || !R->Verified || R->Query != EFI_SUCCESS || (R->Functions & 3U) != 3U ||
+      R->Selection || R->Version > 1 || (R->Version == 1 && (R->Busy & 2U)) ||
+      C->ClockHz != R->ActiveHz || R->ActiveHz != R->ParentHz / 8)
+    return EFI_UNSUPPORTED;
+
+  EFI_STATUS Status = EFI_DEVICE_ERROR;
+  if (!OppoSdStableParent (Top, R) || (Rd (C, CFG) & 0x7fff8fU) != 0x28bU) goto Failed;
+  Status = OppoMsdcRead (C, 0, 4, Before);
+  if (EFI_ERROR (Status)) return Status;
+  Status = IdleForClock (C);
+  if (EFI_ERROR (Status)) goto Failed;
+  R->Switch = Functions (C, R, TRUE);
+  if (EFI_ERROR (R->Switch)) { Status = R->Switch; goto Failed; }
+  // The card stays on the same supply. Leave continuous default-speed
+  // clocks after the 64-byte response, then check the idle bus again.
+  Delay (C, 100);
+  Status = IdleForClock (C);
+  if (EFI_ERROR (Status)) goto Failed;
+  Status = EFI_DEVICE_ERROR;
+  if (!OppoSdStableParent (Top, R) || (Rd (C, CFG) & 0x7fff8fU) != 0x28bU) goto Failed;
+  Status = Clock (C, 1); // /4 in SDR mode. No change to the parent or I/O voltage.
+  if (EFI_ERROR (Status)) goto Failed;
+  Status = EFI_DEVICE_ERROR;
+  if ((Rd (C, CFG) & 0x7fff8fU) != 0x18bU || !OppoSdStableParent (Top, R)) goto Failed;
+  C->ClockHz = R->HighHz = R->ParentHz / 4;
+  Status = OppoMsdcRead (C, 0, 4, After);
+  if (EFI_ERROR (Status)) return Status;
+  for (UINTN I = 0; I < sizeof (After); I++)
+    if (Before[I] != After[I]) { Status = EFI_COMPROMISED_DATA; goto Failed; }
+  R->HighVerified = TRUE;
+  return EFI_SUCCESS;
+Failed:
+  C->Counts.FailedCommand = C->LastCommand;
+  C->Counts.FailedInterrupt = C->LastInterrupt;
+  C->Stream = C->Ready = FALSE;
+  return Status;
+}
+#endif
 #endif

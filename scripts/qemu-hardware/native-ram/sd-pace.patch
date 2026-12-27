@@ -1,0 +1,90 @@
+--- a/oppo-ram.inc
++++ b/oppo-ram.inc
+@@ -28,0 +29,2 @@
++    fprintf(stderr, "RX-PACE %u %u %u %u\n", s->switches, s->raised,
++            s->hs_batches, s->high_mode);
+@@ -117,0 +120,10 @@
++        } else if (!strcmp(fault, "no-hs")) {
++            m->sd.no_hs = true;
++        } else if (!strcmp(fault, "hs-refused")) {
++            m->sd.refused = true;
++        } else if (!strcmp(fault, "hs-corrupt")) {
++            m->sd.hs_corrupt = true;
++        } else if (!strcmp(fault, "hs-crc")) {
++            m->sd.hs_crc = true;
++        } else if (!strcmp(fault, "msdc400")) {
++            m->sd.nominal400 = true;
+--- a/ram-devices.h
++++ b/ram-devices.h
+@@ -78 +78 @@
+-/* Only the two nominal, powered inputs and MSDC1's own mux may be used.
++/* Model the CPH2205 RATE register tuple and two other qualified parents.
+@@ -85,6 +85,6 @@
+-        case 0x1000c260: *v = !s->no_msdc; break;
+-        case 0x1000c264: *v = 0x020f6276; break;
+-        case 0x1000c26c: *v = s->no_msdc ? 2 : 1; break;
+-        case 0x1000c230: *v = s->no_main ? 0 : 0x01000001; break;
+-        case 0x1000c234: *v = 0x01150000; break;
+-        case 0x1000c23c: *v = s->no_main ? 2 : 1; break;
++        case 0x1000c260: *v = s->no_msdc ? 0 : 0x181; break;
++        case 0x1000c264: *v = s->nominal400 ? 0x020f6276 : 0x031d89d8; break;
++        case 0x1000c26c: *v = s->no_msdc ? 2 : 0x80000001; break;
++        case 0x1000c230: *v = s->no_main ? 0 : 0xb1000181; break;
++        case 0x1000c234: *v = 0x81150000; break;
++        case 0x1000c23c: *v = s->no_main ? 2 : 0x80000001; break;
+@@ -95 +95,2 @@
+-    if (s->cfg != 0x28b || s->width != 4 || s->pending || s->offset != s->length ||
++    if (s->cfg != (s->high_mode && s->raised ? 0x18b : 0x28b) ||
++        s->width != 4 || s->pending || s->offset != s->length ||
+--- a/sd-reader.h
++++ b/sd-reader.h
+@@ -25,0 +26,2 @@
++    uint32_t switches, raised, hs_batches;
++    bool no_hs, refused, hs_corrupt, hs_crc, nominal400, high_mode;
+@@ -42 +44 @@
+-    if (s->armed || (s->mux && op != 12 && op != 13 && op != 17 && op != 18) ||
++    if (s->armed || (s->mux && !query && op != 12 && op != 13 && op != 17 && op != 18) ||
+@@ -61,0 +64 @@
++        s->high_mode = false;
+@@ -92,0 +96,10 @@
++        if (query && s->mux) {
++            if (s->no_hs || arg != 0x80fffff1 || !s->selected || div != 2 ||
++                s->width != 4 || prev != 13 || s->queries != 1 || s->switches ||
++                s->latches != 1 || s->high_batches < 2 || s->checks != s->batches) {
++                return false;
++            }
++            s->switches++;
++            s->high_mode = !s->refused;
++            return true;
++        }
+@@ -124 +137,2 @@
+-            div != (s->mux ? 2 : (s->width == 1))) {
++            (s->mux && s->switches && (!s->high_mode || !s->raised)) ||
++            div != (s->mux ? (s->high_mode ? 1 : 2) : (s->width == 1))) {
+@@ -129,0 +144 @@
++            s->hs_batches += s->high_mode;
+@@ -157 +172 @@
+-        /* Support default and high speed. Only the query is accepted. */
++        /* Version zero, group 1 only, unchanged until the switch. */
+@@ -159 +174 @@
+-            v = 3u << 8;
++            v = (s->no_hs ? 1u : 3u) << 8;
+@@ -161 +176 @@
+-            v = (1u << 8) | s->query_invalid;
++            v = s->switches ? (s->refused ? 15 : 1) : s->query_invalid;
+@@ -178 +193,6 @@
+-            if ((s->corrupt_batch && s->batches == 1) || (s->mux && s->rate_corrupt)) {
++            if (s->hs_crc && s->hs_batches == 2 && !s->crc_fault) {
++                s->crc_fault = true;
++                s->irq |= 1u << 15;
++            }
++            if ((s->high_mode && s->hs_corrupt) ||
++                (s->corrupt_batch && s->batches == 1) || (s->mux && s->rate_corrupt)) {
+@@ -224,0 +245,7 @@
++        if (s->mux && !s->armed && !s->pending && !s->raised && s->high_mode &&
++            s->cfg == 0x28b && *v == 0x18b && s->last == 6 && s->offset == 64 &&
++            s->length == 64 && s->width == 4 && !s->irq) {
++            s->cfg = *v;
++            s->raised++;
++            return true;
++        }

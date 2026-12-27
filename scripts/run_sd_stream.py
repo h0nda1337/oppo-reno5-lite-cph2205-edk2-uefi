@@ -22,6 +22,9 @@ IMAGE = 384 << 20
 CASES = ('ok', 'stream-crc', 'bad-sample', 'stop-crc', 'one-bit')
 END = 'SD STREAM END'
 RATE_END = 'SD RATE END'
+PACE_END = 'SD PACE END'
+PACE_CASES = ('ok', 'alt', 'msdc400', 'no-hs', 'hs-refused', 'hs-corrupt', 'hs-crc', 'restore-stuck',
+              'one-bit', 'pll-off', 'query-invalid', 'rate-corrupt')
 RATE_CASES = ('ok', 'alt', 'pll-off', 'query-invalid', 'rate-corrupt', 'restore-stuck', 'one-bit')
 
 
@@ -121,7 +124,7 @@ def boot(program, work, case):
                     deadline = time.monotonic() + 110
                     while time.monotonic() < deadline:
                         rows = machine.log_text(machine.capture(stream, here), glyphs)
-                        if END in rows or RATE_END in rows or any('BDS IRQ=' in r for r in rows):
+                        if END in rows or RATE_END in rows or PACE_END in rows or any('BDS IRQ=' in r for r in rows):
                             break
                         time.sleep(.45)
                     reason = machine.await_reset(stream, sock)
@@ -176,12 +179,80 @@ def check_rate(rows, case, report):
     return (13000, khz) if valid else (13000,)
 
 
-def check(rows, reason, log, case, expected, small, rate_lab=False):
+def check_pace(rows, case, report):
+    """Require ordered transitions, a bounded data check and an independent return to CMD17."""
+    clock, pace, reads, bus = (report[key] for key in ('RATE', 'PACE', 'STREAM', 'MSDC'))
+    if case == 'one-bit':
+        require(not any(clock.values()) and not any(pace.values()), 'One-bit media must stay slow')
+        return ()
+    stuck = case == 'restore-stuck'
+    selected = case not in ('pll-off', 'query-invalid')
+    normal = selected and case != 'rate-corrupt'
+    attempted = normal and case != 'no-hs'
+    raised = attempted and case != 'hs-refused'
+    verified = raised and case != 'hs-corrupt'
+    done = verified and case != 'hs-crc'
+    selector = 2 if case == 'alt' else 4 if selected else 0
+    khz = 22750 if selector == 2 else 25000 if case == 'msdc400' else 24000 if selector else 0
+    restore = 'DEVICE ERROR' if stuck else 'SUCCESS' if selected else 'NOT STARTED'
+    back = 'DEVICE ERROR' if stuck else 'SUCCESS'
+    outcome = {'pll-off': 'UNSUPPORTED', 'query-invalid': 'COMPROMISED DATA',
+               'rate-corrupt': 'COMPROMISED DATA', 'no-hs': 'UNSUPPORTED', 'hs-refused': 'UNSUPPORTED',
+               'hs-crc': 'CRC ERROR', 'hs-corrupt': 'COMPROMISED DATA',
+               'restore-stuck': 'DEVICE ERROR'}.get(case, 'SUCCESS')
+    stage = 8 if done else 7 if verified else 6 if normal else 3
+    require(f'SD PACE {outcome} STAGE {stage} BACK {back} HZ 13000000' in rows,
+            'Wrong transition or recovery result')
+    require(clock['queries'] == 1 and clock['latches'] == 2 * selected and clock['peak'] == selector
+            and clock['mux'] == (selector if stuck else 0), 'Unexpected mux state')
+    require(f'MUX {selector} INPUT {khz*8000} SD {khz*1000} VERIFY {int(normal)} RESTORE {restore}' in rows,
+            'Guest disagrees about the default clock')
+    query = 'COMPROMISED DATA' if case == 'query-invalid' else 'SUCCESS'
+    modes = '01' if case == 'no-hs' else '03'
+    require(f'QUERY {query} MODES {modes} SEL {int(case == "query-invalid")} VER 0 BUSY 00' in rows,
+            'Invalid support or function query')
+    switch = 'SUCCESS' if raised else 'UNSUPPORTED' if attempted else 'NOT STARTED'
+    result = 1 if raised else 15 if attempted else 0
+    require(f'HIGH {switch} SEL {result} HZ {khz*2000 if raised else 0} VERIFY {int(verified)}' in rows,
+            'Unexpected High Speed negotiation')
+    hs = 769 if done else 2 if verified else int(raised)
+    require(pace == dict(switches=int(attempted), raised=int(raised), hs_batches=hs, high_mode=int(stuck)),
+            'Unexpected High Speed model state')
+    batches = (769 if normal else int(selected)) + int(attempted) + hs
+    require(clock['high_batches'] == batches and reads['checks'] == reads['batches'] >= 770 + batches,
+            'Unexpected accelerated reads')
+    if stuck:
+        require(bus['cfg'] == 0x18b and bus['last'] == 13, 'Command after failed rollback')
+    else:
+        require(bus['cfg'] == 0x8b and bus['last'] == 17, 'Missing return to original SD mode')
+    lines = [r for r in rows if re.match(r'^[SR]\d+ ', r)]
+    require(len(lines) == 6 and [r.split()[0] for r in lines] ==
+            [op + str(freq) for freq in (13000, khz, khz * 2 if raised else 0) for op in 'SR'],
+            'Wrong number or order of PACE rows')
+    use = 3 if done else 2 if normal else 1
+    require(all(r.split()[1:] == ['0'] * 8 for r in lines[2 * use:]), 'Read after failed check')
+    files = [r.split()[2:] for r in rows if r.startswith('FILE US ')]
+    require(len(files) == 1 and len(files[0]) == 6 and all(x.isdecimal() for x in files[0]) and
+            all(x == '0' for x in files[0][2 * use:]), 'Invalid filesystem counters')
+    # The diagnostic freezes the last command and its raw interrupt, even
+    # for a host-side refusal after a successful mode-0 CMD6 data phase.
+    last = ('18 INT 00008000' if case == 'hs-crc' else
+            '6 INT 00001000' if case in ('hs-refused', 'pll-off', 'query-invalid') else
+            '13 INT 00000100' if case in ('rate-corrupt', 'hs-corrupt') else '0 INT 00000000')
+    require(f'FAULT CMD {last}' in rows and bus['crc'] == int(case == 'hs-crc'),
+            'Unexpected controller status at exit')
+    return (13000, khz, khz * 2)[:use]
+
+
+def check(rows, reason, log, case, expected, small, rate_lab=False, pace_lab=False):
     require(reason == 'guest-reset', 'Missing guest reset')
     require(not any('STARTIMAGE' in r or 'READYTOBOOT' in r for r in rows), 'Unexpected OS launch')
     report = {}
     columns = dict(machine.media.COLUMNS, STREAM='batches stops checks largest pending')
-    end = RATE_END if rate_lab else END
+    end = PACE_END if pace_lab else RATE_END if rate_lab else END
+    if pace_lab:
+        require(rate_lab and small, 'Unqualified High Speed profile')
+        columns['PACE'] = 'switches raised hs_batches high_mode'
     if rate_lab:
         columns['RATE'] = 'queries latches peak mux high_batches'
     coverage = None
@@ -202,7 +273,8 @@ def check(rows, reason, log, case, expected, small, rate_lab=False):
     s = report['STREAM']
     require(not s['pending'] and s['batches'] == s['stops'] and s['largest'] <= 128,
             'Unterminated or oversized transfer')
-    labels = check_rate(rows, case, report) if rate_lab else (17, 18)
+    labels = (check_pace(rows, case, report) if pace_lab else
+              check_rate(rows, case, report) if rate_lab else (17, 18))
     if case == 'one-bit':
         require(not s['batches'] and not s['checks'] and end not in rows and
                 report['MSDC']['width'] == 1 and report['MSDC']['last'] == 51 and
@@ -215,12 +287,14 @@ def check(rows, reason, log, case, expected, small, rate_lab=False):
             if not rate_lab:
                 require('SD STREAM SUCCESS STAGE 5 BACK SUCCESS HZ 13000000' in rows,
                         'Stream did not complete')
-            if not rate_lab or len(labels) == 2:
+            if not pace_lab and (not rate_lab or len(labels) == 2):
                 require('FAULT CMD 0 INT 00000000' in rows, 'Unexpected data failure')
             report['reads'] = {}
             for kind, value in zip('SR', expected, strict=True):
-                second = value if len(labels) == 2 else '0' * 16
-                require(f'FNV {kind} {value} {second}' in rows, f'Unexpected {kind} data')
+                values = [value] * len(labels) + ['0' * 16] * ((3 if pace_lab else 2) - len(labels))
+                if case == 'hs-crc' and kind == 'S':
+                    values[-1] = 'CBF29CE484222325'  # Initial hash, no complete high-speed read.
+                require(f'FNV {kind} ' + ' '.join(values) in rows, f'Unexpected {kind} data')
                 for op in labels:
                     matches = [r.split()[1:] for r in rows if r.startswith(f'{kind}{op} ')]
                     require(len(matches) == 1 and len(matches[0]) == 8, 'Invalid measurement')
@@ -253,7 +327,8 @@ def run(program, native, cases=None, jobs=1):
     require(report['sd_stream_read_only_lab'], 'Expected the isolated stream variant')
     small = report['sd_stream_small_fat']
     rate_lab = report['sd_rate_lab']
-    allowed = RATE_CASES if rate_lab else CASES
+    pace_lab = report['sd_pace_lab']
+    allowed = PACE_CASES if pace_lab else RATE_CASES if rate_lab else CASES
     cases = allowed if cases is None else tuple(cases)
     require(cases and set(cases) <= set(allowed) and len(cases) == len(set(cases)),
             'Wrong fault scenario for this firmware')
@@ -271,19 +346,19 @@ def run(program, native, cases=None, jobs=1):
 
         def one(case):
             rows, reason, log = boot(program, work, case)
-            return check(rows, reason, log, case, expected, small, rate_lab)
+            return check(rows, reason, log, case, expected, small, rate_lab, pace_lab)
 
         with ThreadPoolExecutor(max_workers=jobs) as pool:
             results = list(pool.map(one, cases))
         return dict(version=version, fd_sha256=report['fd_sha256'], small_fat=small,
-                    expected_fnv=expected, runs=results, rate_lab=rate_lab)
+                    expected_fnv=expected, runs=results, rate_lab=rate_lab, pace_lab=pace_lab)
 
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('qemu', type=Path)
     p.add_argument('fd', type=Path)
-    p.add_argument('--case', action='append', choices=sorted(set(CASES + RATE_CASES)))
+    p.add_argument('--case', action='append', choices=sorted(set(CASES + RATE_CASES + PACE_CASES)))
     p.add_argument('--jobs', type=int, default=1, choices=range(1, 8))
     args = p.parse_args()
     print(json.dumps(run(args.qemu.resolve(), args.fd.resolve(), args.case, args.jobs), indent=2))

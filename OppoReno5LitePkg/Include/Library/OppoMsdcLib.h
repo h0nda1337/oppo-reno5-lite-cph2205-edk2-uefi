@@ -8,6 +8,9 @@
 typedef struct {
   UINT32 Single, Multiple, Stops, StatusChecks, Sectors;
   UINT32 FifoDrains, FifoEmpty;
+#ifdef OPPO_SD_PACE_LAB
+  UINT64 IoTicks;
+#endif
   UINT32 FailedCommand, FailedInterrupt;
   EFI_STATUS StopStatus;
 } OPPO_SD_COUNTS;
@@ -29,6 +32,12 @@ typedef struct {
   BOOLEAN Pending, Verified;
   EFI_STATUS Restore, Query;
   UINT8 Functions, Selection, Version, Busy;
+#ifdef OPPO_SD_PACE_LAB
+  EFI_STATUS Switch;
+  UINT32 HighHz;
+  UINT8 Selected;
+  BOOLEAN HighVerified;
+#endif
 } OPPO_SD_RATE;
 #endif
 typedef struct {
@@ -66,6 +75,10 @@ EFI_STATUS OppoMsdcEnableStream (OPPO_MSDC *Card);
 // Only the MSDC1 multiplexer changes. The PLL interface is read-only.
 EFI_STATUS OppoSdChooseParent (CONST OPPO_MSDC_IO *Top, OPPO_SD_RATE *Rate);
 EFI_STATUS OppoSdRestoreParent (CONST OPPO_MSDC_IO *Top, OPPO_SD_RATE *Rate);
+#ifdef OPPO_SD_PACE_LAB
+BOOLEAN OppoSdStableParent (CONST OPPO_MSDC_IO *Top, CONST OPPO_SD_RATE *Rate);
+EFI_STATUS OppoMsdcHighSpeed (OPPO_MSDC *Card, CONST OPPO_MSDC_IO *Top, OPPO_SD_RATE *Rate);
+#endif
 EFI_STATUS OppoMsdcDefaultSpeed (OPPO_MSDC *Card, CONST OPPO_MSDC_IO *Top, OPPO_SD_RATE *Rate);
 #endif
 #endif

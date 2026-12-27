@@ -29,6 +29,9 @@ typedef struct {
 #ifdef OPPO_SD_RATE_LAB
   OPPO_SD_RATE Rate;
   EFI_STATUS (EFIAPI *SelectRate)(VOID);
+#ifdef OPPO_SD_PACE_LAB
+  EFI_STATUS (EFIAPI *SelectHigh)(VOID);
+#endif
 #endif
 #endif
 } OPPO_SD_STATUS;

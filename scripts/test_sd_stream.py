@@ -10,6 +10,7 @@ from unittest.mock import patch
 from prepare_native_lab import require_lab_manifest
 import run_sd_stream as stream
 import stage_sd_fat as fat
+import stage_sd_seek as seek
 
 
 class StreamPolicyTest(unittest.TestCase):
@@ -34,6 +35,32 @@ class StreamPolicyTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 fat.stage(root, root)
             self.assertEqual(path.read_bytes(), b'unreviewed')
+
+    def test_pace_private_fat_scope(self):
+        # Tiny fixture containing only reviewed insertion points.
+        files = {'Fat.inf': b'  FileSpace.c\n',
+                 'Fat.h': b'  UINTN         FileLastCluster;',
+                 'DirectoryManage.c': b'AllocateZeroPool (sizeof (FAT_OFILE))',
+                 'DiskCache.c': b'OPPO_RO_FAT_CLUSTER_V1',
+                 'FileSpace.c': (b'#include "Fat.h"\n    while (StartPos + ClusterSize <= Position) {\n'
+                                 b'      Cluster = FatGetFatEntry (Volume, Cluster);\n    }\n\n    if ((Cluster < FAT_MIN_CLUSTER)')}
+        base = files.copy()
+        result = seek.indexed(files)
+        self.assertEqual(files, base)
+        self.assertIn(b'OPPO_RO_FAT_SEEK_V1', result['SdSeek.h'])
+        self.assertIn(b'SdIndex[256]', result['Fat.h'])
+        self.assertEqual(result['FileSpace.c'].count(b'SdRemember ('), 1)
+        with self.assertRaises(ValueError):
+            seek.indexed(result)
+        for name in base:
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                seek.indexed(base | {name: b'drift'})
+        with tempfile.TemporaryDirectory() as d, patch.object(fat, 'sources', return_value=base):
+            root = Path(d)
+            fat.stage(root, root, seek=True)
+            fat.stage(root, root, seek=True)
+            with self.assertRaises(ValueError):
+                fat.stage(root, root)
 
     def test_lab_identity(self):
         manifest = dict(sd_stream_small_fat=True, sd_stream_read_only_lab=True,
@@ -76,7 +103,8 @@ class StreamPolicyTest(unittest.TestCase):
     def test_derived_clock_model_is_fail_closed(self):
         build = stream.machine.build
         for modes in ({'rate': True, 'stream': True}, {'rate': True, 'spm': True},
-                      {'rate': True, 'phone_intids': True}):
+                      {'rate': True, 'phone_intids': True}, {'pace': True, 'spm': True},
+                      {'pace': True, 'rate': True}, {'pace': True, 'stream': True}):
             with self.assertRaises(ValueError):
                 build.build(None, None, 1, **modes)
         with tempfile.TemporaryDirectory() as tmp:
@@ -92,7 +120,13 @@ class StreamPolicyTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 build.stage_rate(w)
             b.write_bytes(initial)
+            with self.assertRaises(ValueError):
+                build.stage_pace(w)
             build.stage_rate(w)
+            build.stage_pace(w)
+            self.assertIn(b'0x80fffff1', (w / 'sd-reader.h').read_bytes())
+            with self.assertRaises(ValueError):
+                build.stage_pace(w)
             self.assertIn(b'0x1000c260', b.read_bytes())
             with self.assertRaises(ValueError):
                 build.stage_rate(w)
@@ -102,6 +136,11 @@ class StreamPolicyTest(unittest.TestCase):
                      reset_request_after_seconds=90, purpose='native-dxe-shell-lab',
                      probe_only=False, kernel_transport='gzip', bootshim_used=False)
         require_lab_manifest(valid, True, True)
+        pace = valid | dict(sd_pace_lab=True)
+        require_lab_manifest(pace, True, True)
+        for bad in (dict(sd_rate_lab=False), dict(sd_pace_lab=1), dict(sd_acpi_boot_lab=True)):
+            with self.assertRaises(ValueError):
+                require_lab_manifest(pace | bad, True, True)
         for changed in (dict(sd_stream_small_fat=False), dict(sd_stream_read_only_lab=False),
                         dict(sd_rate_lab=1), dict(sd_linux_grain_lab=True)):
             with self.subTest(changed=changed), self.assertRaises(ValueError):
@@ -143,6 +182,47 @@ class StreamPolicyTest(unittest.TestCase):
         self.assertEqual(counts['cmd18'], counts['stop'])
         self.assertEqual(counts['cmd18'], counts['check'])
         self.assertGreaterEqual(counts['cmd18'], 3 + sum(r['calls'] for r in test['readings']))
+
+    def test_physical_pace_data_and_clock(self):
+        base = Path(__file__).resolve().parents[1] / 'evidence'
+        test = json.loads((base / 'msdc1-pace-2026-12-26.json').read_bytes())
+        rate = json.loads((base / 'msdc1-rate-2026-12-26.json').read_bytes())
+        ref = json.loads((base / test['coloros_reference']).read_bytes())
+        for key in ('test_file', 'bytes', 'sha256'):
+            self.assertEqual(test[key], ref[key])
+        self.assertTrue(test['sha256_equal_before_after'] and all(test['recovery'].values()))
+        self.assertEqual(test['stage'], 8)
+        self.assertEqual(test['fault'], dict(command=0, interrupt=0))
+        clock = test['selector']
+        cmd = test['cmd6']
+        for status in (test['outcome'], test['back'], clock['restore'], cmd['query'], cmd['switch']):
+            self.assertEqual(status, 'SUCCESS')
+        self.assertEqual(clock['msdc'], rate['selector']['msdc'])
+        self.assertEqual((cmd['selection'], cmd['high_selection'], cmd['functions'] & 3), (0, 1, 3))
+        self.assertTrue(clock['verified'] and cmd['high_verified'])
+        word = int(clock['msdc'][1], 16)
+        nominal = 26000000 * (word & 0x3fffff) / (1 << (14 + ((word >> 24) & 7)))
+        self.assertEqual(clock['source'], 4)
+        self.assertLess(abs(nominal / 2 - clock['input_hz']), 100)
+        self.assertEqual(clock['default_hz'], clock['input_hz'] // clock['default_divisor'])
+        self.assertLessEqual(clock['default_hz'], test['csd_max_hz'])
+        self.assertEqual(test['clock_hz'], clock['input_hz'] // clock['high_divisor'])
+        self.assertEqual(test['clock_hz'], 48000000)
+        self.assertEqual(len(test['readings']), 6)
+        for i, row in enumerate(test['readings']):
+            hz = (test['baseline_clock_hz'], clock['default_hz'], test['clock_hz'])[i//2]
+            self.assertEqual(row['label'], 'SR'[i % 2] + str(hz // 1000))
+            oracle = ref['direct_qd1']['random' if i % 2 else 'prefix']
+            self.assertEqual(row['fnv64'], oracle['fnv64'])
+            self.assertEqual(row['calls'], oracle['count'])
+            self.assertGreaterEqual(row['sectors'], row['calls'] * oracle['block_kib'] * 2)
+            self.assertTrue(0 < row['p50_us'] <= row['p95_us'] <= row['p99_us'] <= row['max_us'])
+            self.assertTrue(0 < row['with_fnv_kib_s'] <= row['read_kib_s'] < hz * test['bus_width']/8192)
+            self.assertLessEqual(row['outside_reader_mean_us'], oracle['block_kib'] * 1000000 / row['read_kib_s'])
+        counts = test['command_counts']
+        self.assertEqual(counts['cmd18'], counts['stop'])
+        self.assertEqual(counts['cmd18'], counts['check'])
+        self.assertGreaterEqual(counts['cmd18'], 5 + sum(r['calls'] for r in test['readings']))
 
     def test_pattern(self):
         p = stream.positions()
@@ -212,3 +292,32 @@ class StreamReportTest(unittest.TestCase):
             for field in ('RATE 1 2', ' 0 769', ' 139 17 0', '1539 1539 1539'):
                 with self.subTest(field=field), self.assertRaises(ValueError):
                     check(rows, log.replace(field, '0 0 0'))
+
+    def test_pace_report_requires_independent_proof_for_each_transition(self):
+        rows = [
+            self.rows[0], 'SD PACE SUCCESS STAGE 8 BACK SUCCESS HZ 13000000',
+            'MUX 4 INPUT 192000000 SD 24000000 VERIFY 1 RESTORE SUCCESS',
+            'QUERY SUCCESS MODES 03 SEL 0 VER 0 BUSY 00',
+            'HIGH SUCCESS SEL 1 HZ 48000000 VERIFY 1',
+            'FILE US 1 2 3 4 5 6',
+            'FNV S 1234 1234 1234', 'FNV R 5678 5678 5678',
+            'CMD17 189 CMD18 2322 STOP 2322 CHECK 2322',
+            'FAULT CMD 0 INT 00000000', stream.PACE_END,
+        ] + [f'{kind}{op} 4200 4100 100 150 180 300 {sectors} {calls}'
+             for op in (13000, 24000, 48000) for kind, sectors, calls in [('S', 32768, 256), ('R', 4096, 512)]]
+        log = (self.log.replace('769 769 769', '2322 2322 2322').replace('9552000', '15000000')
+               + '\nRX-RATE 1 2 4 0 1539\nRX-PACE 1 1 769 0')
+
+        def check(lines, events):
+            return stream.check(lines, 'guest-reset', events, 'ok', ['1234', '5678'], True, True, True)
+
+        self.assertEqual(check(rows, log)['PACE']['hs_batches'], 769)
+        for field in ('HIGH SUCCESS', 'SEL 1', 'VERIFY 1', 'MODES 03', 'FILE US 1',
+                      'R48000 ', 'S24000 ', 'S13000 ', 'SD PACE END', '1234 1234 1234'):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                check([r.replace(field, 'invalid') for r in rows], log)
+        for field in ('RX-PACE 1 1', ' 769 0', ' 4 0 1539', ' 139 17 0', '2322 2322 2322'):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                check(rows, log.replace(field, '0 0 0'))
+        with self.assertRaises(ValueError):
+            check(rows + rows[-1:], log)

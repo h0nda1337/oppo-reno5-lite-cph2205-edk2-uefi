@@ -19,6 +19,8 @@ typedef struct {
   BOOLEAN HostWidthIgnored, FastClockIgnored, FastClockStuck, FastDataCrc, Mismatch, FinalCrc;
   BOOLEAN CustomSpeed, Query, BadQuery, QueryCrc;
   UINT8 SpeedCode;
+  UINT32 Pace;
+  BOOLEAN Switched;
 } MODEL;
 STATIC MODEL M;
 STATIC UINT8 Pattern(UINT64 Sector, UINT32 Offset)
@@ -29,7 +31,7 @@ STATIC UINT32 Read(VOID *Context, UINT32 Offset)
   switch(Offset) {
     case 0x00:return M.Cfg;
     case 0x04:return M.Iocon;
-    case 0x08:return M.Opcode==12 && M.Fault==7 ? 0 : M.Ps|(1U<<16);
+    case 0x08:return (M.Opcode==12 && M.Fault==7) || (M.Switched && M.Pace==11) ? 0 : M.Ps|(1U<<16);
     case 0x0c:
       if(M.Opcode==6 && M.Query && M.Position==64)M.Interrupt|=M.QueryCrc ? 1U<<15 : 1U<<12;
       if(M.Opcode==18) {
@@ -61,7 +63,12 @@ STATIC UINT32 Read(VOID *Context, UINT32 Offset)
         UINT32 P=M.Position+I;
         UINT8 V=M.Opcode==18 ? Pattern(M.Sector+P/512,P%512) :
           M.Opcode==17 ? Pattern(M.Sector,P) : P==0 ? (M.ScrMalformed ? 0x12 : 0x02) : P==1 ? (M.ScrOneBit ? 1 : 5) : 0;
-        if(M.Opcode==6) V=P==13 ? (M.BadQuery?0:3) : P==17 ? 1 : 0;
+        if(M.Opcode==6) {
+          if(P==13) V=M.BadQuery ? 0 : M.Pace==3 || (M.Switched && M.Pace==6) ? 1 : 3;
+          if(P==16) V=M.Switched ? (M.Pace==7 ? 15 : 1) : 0;
+          if(P==17) V=M.Pace && M.Pace!=19 && !(M.Pace==5 && M.Switched);
+          if(P==29) V=(M.Pace==4 || M.Pace==19 || (M.Switched && M.Pace==8)) ? 2 : 0;
+        }
         if(M.Opcode==18 && M.Fault==14 && P==2047)V^=1;
         if(M.Opcode==17 && M.Mismatch && M.CardWidth==4)V^=1;
         Value|=(UINT32)V<<(I*8);
@@ -79,6 +86,13 @@ STATIC VOID Write(VOID *Context, UINT32 Offset, UINT32 Value)
   assert(Context==&M);M.Writes++;
   switch(Offset) {
     case 0x00:
+      if(M.Switched) {
+        assert(((Value>>8)&0x7fff)==1 && M.Position==64 && !M.CardBusy && M.Opcode==6);
+        if(M.Pace==12)return;
+        if(M.Pace==13)M.Fault=14;
+        if(M.Pace==14)M.Fault=3;
+        if(M.Pace==17)M.NoClock=TRUE;
+      }
       if(M.FastClockIgnored && M.CardWidth==4 && !(Value&(0x7fffU<<8)))return;
       M.Cfg=Value & ~(1U<<7);
       if(!M.StuckReset)M.Cfg&=~(1U<<2);
@@ -177,7 +191,19 @@ STATIC VOID Write(VOID *Context, UINT32 Offset, UINT32 Value)
       M.Length=8;M.Position=0;return;
     case 6:
       if(M.Previous!=55) {
-        assert(M.AllowStream && M.CardWidth==4 && M.Count==1 && M.Argument==0x00fffff0U);
+        assert(M.AllowStream && M.CardWidth==4 && M.Count==1);
+        if(M.Query) {
+#ifdef OPPO_SD_PACE_LAB
+          assert(!M.Switched && M.Argument==0x80fffff1U && M.Previous==13 && !M.CardBusy);
+          assert((M.Cfg&0x7fff8fU)==0x28bU && M.Pace!=3 && M.Pace!=4);
+          M.Switched=TRUE;
+          if(M.Pace==9) M.Interrupt|=1U<<10;
+          if(M.Pace==10) M.QueryCrc=TRUE;
+          if(M.Pace==18) M.Response[0]=1U<<22;
+#else
+          assert(!"unexpected switch");
+#endif
+        } else assert(M.Argument==0x00fffff0U);
         assert(Value==(6U|(1U<<7)|(1U<<11)|(64U<<16)));
         M.Query=TRUE;M.Length=64;M.Position=0;return;
       }
@@ -257,11 +283,14 @@ STATIC UINT32 TopRead(VOID *Ctx, UINT32 Reg)
   assert(Ctx==&M);
   switch (Reg) {
     case 0x80: return T.Mux;
-    case 0xc260: return T.Scenario==1 || T.Scenario==2 ? 0 : 1;
+    case 0xc260:
+      if(T.Scenario==17)return (M.Pace==15 && M.Switched) ? 0 : 0x181;
+      return T.Scenario==1 || T.Scenario==2 ? 0 : 1;
     case 0xc264:
       T.Samples++;
+      if(T.Scenario==17)return 0x031d89d8U;
       return T.Scenario==3 ? 0x020f6100U : T.Scenario==4 && T.Samples>=2 ? 0 : 0x020f6276U;
-    case 0xc26c: return T.Scenario==5 ? 3U : 1U;
+    case 0xc26c: return T.Scenario==17 ? 0x80000001U : T.Scenario==5 ? 3U : 1U;
     case 0xc230: return T.Scenario==1 || T.Scenario==2 ? 0x01000001U : 0;
     case 0xc234: return T.Scenario==2 ? 0x01151000U : 0x01150000U;
     case 0xc23c: return 1;
@@ -337,8 +366,56 @@ STATIC VOID RateScenarios(VOID)
 }
 #endif
 
+#ifdef OPPO_SD_PACE_LAB
+STATIC VOID PaceScenarios(VOID)
+{
+  OPPO_MSDC_IO Top={&M,TopRead,TopWrite,Delay};
+  OPPO_MSDC C;
+  STATIC CONST EFI_STATUS Results[]={
+    EFI_SUCCESS,EFI_SUCCESS,EFI_SUCCESS,EFI_UNSUPPORTED,EFI_UNSUPPORTED,
+    EFI_COMPROMISED_DATA,EFI_COMPROMISED_DATA,EFI_UNSUPPORTED,EFI_UNSUPPORTED,
+    EFI_CRC_ERROR,EFI_CRC_ERROR,EFI_TIMEOUT,EFI_DEVICE_ERROR,EFI_COMPROMISED_DATA,
+    EFI_CRC_ERROR,EFI_DEVICE_ERROR,EFI_DEVICE_ERROR,EFI_TIMEOUT,EFI_DEVICE_ERROR,
+    EFI_SUCCESS,EFI_UNSUPPORTED,EFI_DEVICE_ERROR
+  };
+  for (UINT32 S=0;S<ARRAY_SIZE(Results);S++) {
+    OPPO_SD_RATE R={0};
+    memset(&T,0,sizeof(T)); T.Scenario=S==1 ? 1 : S==2 ? 0 : 17; T.Mux=0x03020100U;
+    assert(Init(&C,FALSE)==EFI_SUCCESS && OppoMsdcEnableFastRead(&C)==EFI_SUCCESS);
+    M.AllowStream=TRUE; M.Pace=S;
+    assert(OppoMsdcEnableStream(&C)==EFI_SUCCESS);
+    assert(OppoMsdcHighSpeed(NULL,&Top,&R)==EFI_INVALID_PARAMETER);
+    assert(OppoMsdcDefaultSpeed(&C,&Top,&R)==EFI_SUCCESS && R.Verified && R.Pending);
+    assert(R.ActiveHz==(S==1 ? 22750000U : S==2 ? 25000000U : 24000000U));
+    assert(OppoSdStableParent(&Top,&R) && R.Switch==EFI_NOT_STARTED);
+    if (S==16) R.Msdc.Rate^=1;
+    if (S==20) R.Verified=FALSE;
+    if (S==21) M.Cfg^=1U<<9;
+    UINT32 Before=M.Batches;
+    assert(OppoMsdcHighSpeed(&C,&Top,&R)==Results[S]);
+    assert(M.Switched==(S!=3 && S!=4 && S!=16 && S!=20 && S!=21));
+    if (!EFI_ERROR(Results[S])) {
+      assert(C.Ready && C.Stream && R.HighVerified && R.Selected==1 && R.Switch==EFI_SUCCESS);
+      assert(C.ClockHz==R.HighHz && R.HighHz==R.ActiveHz*2 && M.Batches==Before+2);
+      assert(OppoMsdcHighSpeed(&C,&Top,&R)==EFI_ALREADY_STARTED);
+    } else {
+      assert(!R.HighVerified && (C.Ready==(S==3 || S==4 || S==20)));
+      assert(M.Batches==Before+M.Switched+(S==13 || S==14));
+      assert(!R.HighHz || S==13 || S==14);
+      if (!C.Ready) assert(OppoMsdcRead(&C,0,1,NULL)==EFI_NOT_READY);
+    }
+    assert(T.Writes==2 && OppoSdRestoreParent(&Top,&R)==EFI_SUCCESS);
+    assert(!R.Pending && T.Mux==0x03020100U && T.Writes==4 && !OppoSdStableParent(&Top,&R));
+  }
+  puts("High Speed: 22 cases with 3 clocks, CMD6 response, idle, PLL, CFG and payload guards.");
+}
+#endif
+
 int main(void)
 {
+#ifdef OPPO_SD_PACE_LAB
+  PaceScenarios();
+#endif
 #ifdef OPPO_SD_RATE_LAB
   RateScenarios();
 #endif

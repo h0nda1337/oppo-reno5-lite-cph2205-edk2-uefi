@@ -1,10 +1,10 @@
 # microSD nativa: lectura física y arranque EFI experimental
 
 El lector propio de MSDC1 ya abrió aplicaciones EFI desde la microSD en el OPPO.
-El [diagnóstico RATE](#rate-en-el-oppo-a-2275-mhz) alcanzó 10,11 MiB/s
-en la placa con lecturas multibloque a 22,75 MHz. La prioridad es acercar
-la velocidad y la latencia a ColorOS. Los intentos de Windows siguen
-en pausa durante esta fase.
+El [diagnóstico PACE](#pace-en-el-oppo-a-48-mhz) alcanzó 15,63 MiB/s
+en la placa con lecturas multibloque a 48 MHz y una mediana de 0,789 ms
+en lecturas aleatorias de 4 KiB. La prioridad es igualar la velocidad y
+la latencia de ColorOS. Los intentos de Windows siguen en pausa.
 [Secuencia, modos y plan de benchmarks](ROADMAP.md#fase-2-optimización-de-msdc1)
 
 El plan de optimización parte de las implementaciones de PIO, `ReadBlocks` y el perfil de pads revisado.
@@ -263,15 +263,149 @@ python3 scripts/run_sd_stream.py "$MODELO_RATE/build/qemu-system-aarch64" \
   .build/native/sd-rate-lab/OPPONATIVE.fd --jobs 2
 ```
 
+## PACE en el OPPO a 48 MHz
+
+El 26 de diciembre el CPH2205 completó las seis mediciones de PACE.
+La tarjeta aceptó High Speed y la lectura alcanzó **15,635 MiB/s** en
+los primeros 16 MiB. En las 512 lecturas de 4 KiB, la mediana bajó
+a **0,789 ms** y el 95 % terminó en 0,876 ms o menos.
+El [registro físico de PACE](../evidence/msdc1-pace-2026-12-26.json)
+recoge un arranque y una pasada por combinación de reloj y carga.
+
+| Reloj nominal | Petición | KiB/s | KiB/s con FNV | p50 (µs) | p95 (µs) | p99 (µs) | Máximo (µs) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 13 MHz | 64 KiB secuencial | 6 005 | 5 734 | 10 631 | 10 648 | 10 650 | 16 280 |
+| 13 MHz | 4 KiB aleatorio | 3 354 | 3 268 | 1 194 | 1 291 | 1 311 | 7 106 |
+| 24 MHz | 64 KiB secuencial | 10 922 | 10 060 | 5 855 | 5 872 | 5 873 | 5 932 |
+| 24 MHz | 4 KiB aleatorio | 4 726 | 4 557 | 829 | 1 007 | 1 026 | 1 222 |
+| 48 MHz | 64 KiB secuencial | 16 010 | 14 223 | 3 993 | 4 010 | 4 011 | 4 079 |
+| 48 MHz | 4 KiB aleatorio | 5 148 | 4 948 | 789 | 876 | 896 | 1 090 |
+
+Con el mismo archivo y las mismas posiciones, a 48 MHz se alcanzó el
+**82,0 %** del caudal secuencial corto de ColorOS y el **85,4 %** del
+aleatorio. Faltan unos 116 µs en p50 y 107 µs en p95 para igualar los
+tiempos de referencia de 4 KiB. El cálculo usa las medidas de ColorOS en
+nanosegundos. La comparación pendiente es de cinco pasadas por carga,
+incluidas las ventanas de 64 y 256 MiB con peticiones de 1 MiB.
+
+A 13 MHz, la mediana de 4 KiB pasó de 1 522 µs en RATE a 1 194 µs en
+PACE. A cada frecuencia se midieron 6 µs por petición secuencial y 12 µs
+por petición aleatoria fuera del lector. Duplicar el reloj de 24 a 48 MHz
+aumentó el caudal secuencial un 46,6 % y redujo la mediana aleatoria
+40 µs. La siguiente prueba debe separar el coste de extraer datos del
+FIFO del tiempo de espera de la tarjeta y del coste de los comandos.
+
+Las seis huellas FNV-1a coincidieron con las de ColorOS. El primer par
+incluyó 64 sectores adicionales por carga. Las demás filas leyeron
+exactamente los sectores de datos esperados. Las 2 312 operaciones CMD18
+tuvieron su parada y su consulta de estado. El controlador terminó sin
+fallos y verificó el retorno a 13 MHz. El teléfono se reinició por
+temporizador. Fastboot confirmó la escritura del recovery de fábrica
+F.72 y se verificó el arranque de ColorOS. Los SHA-256 de `BOOTAA64.EFI`
+y `boot.wim` seguían intactos. El diagnóstico de solo lectura no arrancó
+otro sistema ni cambió el perfil de arranque habitual.
+
+### Coste de buscar una posición en FAT32
+
+`FatOFilePosition` recorre la cadena de clústeres al avanzar y puede
+volver a la cabecera al retroceder. Una consulta a la tabla FAT puede
+resolverse en caché y aun así consumir tiempo de CPU. Para separar ese
+coste de la transferencia de datos, medimos el número de consultas en
+la función original de EDK2 y en una copia con un [índice de
+posiciones](../scripts/sd_seek.h). La [prueba en PC](../scripts/test_sd_seek.c)
+usa las mismas 512 posiciones aleatorias y un archivo de 333 251 549 bytes.
+Verifica dirección de disco, clúster y longitud en cadenas contiguas
+y fragmentadas, con tamaños de clúster de 2 a 64 KiB.
+
+| Clúster | Cadena | Consultas originales | Con índice |
+|---|---|---:|---:|
+| 2 KiB | contigua | 21 888 110 | 366 548 |
+| 2 KiB | fragmentada | 21 888 370 | 367 055 |
+| 4 KiB | ambas | 10 944 055 | 183 274 |
+| 32 KiB | ambas | 1 368 334 | 23 125 |
+| 64 KiB | ambas | 684 355 | 11 691 |
+
+Cada archivo abierto reserva 1 040 bytes para 256 entradas y cuatro
+campos de control. Solo se registran clústeres ya alcanzados por el
+recorrido habitual. El índice se limita a archivos en un FAT32 de solo
+lectura con sectores de 512 bytes. Se descarta al cerrar el archivo o
+al perder las condiciones de uso. Las cifras de esta tabla cuentan accesos
+a la FAT, incluidos aciertos de caché. No equivalen a comandos SD ni a
+una multiplicación de la velocidad del dispositivo.
+
+### Cómo prueba PACE el modo High Speed
+
+PACE usa el mismo lector multibloque para las tres parejas de lecturas.
+La [selección del reloj](../OppoReno5LitePkg/Library/OppoMsdcLib/SdClock.c)
+acepta además la combinación de control, frecuencia y alimentación de
+MSDCPLL que vimos en RATE. En el [árbol de reloj de MT6779](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/clk/mediatek/clk-mt6779.c#L340-L346),
+la entrada [4 de MSDC1](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/clk/mediatek/clk-mt6779.c#L642-L648)
+divide ese reloj entre dos. De los 384 MHz nominales se obtienen 192 MHz.
+Con esa entrada, el divisor inicial entre ocho da 24 MHz y el divisor entre
+cuatro da 48 MHz. El diagnóstico conserva las alternativas de 200 MHz
+(25 y 50 MHz) y 182 MHz (22,75 y 45,5 MHz). No reprograma los PLL.
+
+El [controlador](../OppoReno5LitePkg/Library/OppoMsdcLib/OppoMsdcLib.c)
+comprueba la clase de comandos, el SCR y la respuesta de 64 bytes de CMD6
+en modo de consulta. Tras el segundo par de mediciones, si la tarjeta
+anuncia High Speed y el bus está libre, solicita la función 1 del grupo 1
+con una selección volátil. El parámetro y la confirmación de la función
+siguen la [codificación de CMD6](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/mmc/core/sd_ops.c#L274-L305)
+y la [lectura del estado](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/mmc/core/sd.c#L312-L385)
+del kernel publicado por OPPO. Se conserva el voltaje de la prueba
+anterior. Se excluyen UHS-I, CMD11, DMA y las escrituras en la tarjeta.
+
+Se comprueban de nuevo el selector, el PLL y el divisor. Cada subida
+requiere comparar byte a byte cuatro sectores antes y después. Solo tras
+aceptar High Speed se usa el segundo divisor y se permite superar la tasa
+de transferencia del CSD en modo predeterminado. Se mantiene el límite
+del [bus High Speed](https://www.sdcard.org/developers/sd-standard-overview/bus-speed-default-speed-high-speed-uhs-sd-express/)
+de 25 MB/s decimales a 50 MHz y cuatro bits. En las dos frecuencias
+aceleradas se reduce a 1 µs la espera entre consultas de respuesta y
+cuando el FIFO está vacío. Un fallo corta la medición. Antes de enviar
+comandos de reinicialización se comprueba la vuelta al reloj de origen.
+
+`FILE US` indica en cada fila el promedio de microsegundos por petición
+que transcurren fuera de `OppoMsdcRead`. Se resta la suma de los tiempos
+del lector de bloques del tiempo de posicionamiento y lectura. Incluye el
+trabajo en FAT32, las capas de EDK2 y la instrumentación. Excluye apertura,
+cierre y huella. Comparar la fila de 13 MHz con RATE ayuda a estimar el
+efecto del índice, aunque son arranques distintos y PACE añade contadores.
+La tasa sin huella es la referencia para comparar con ColorOS.
+
+### Reproducción de PACE en PC
+
+El [modelo PACE](../scripts/qemu-hardware/native-ram/sd-pace.patch) se
+aplica sobre una copia exacta del modelo RATE. Las comprobaciones de host
+usan las cabeceras de la dependencia EDK2 fijada. El modelo simula los
+registros de RATE, las otras dos frecuencias, el rechazo de High Speed,
+la falta de soporte, errores de CRC y de datos, el fallo de restauración
+del selector, la ausencia de PLL válidos, una respuesta incoherente
+y una tarjeta limitada a un bit. Los tiempos del emulador no sirven
+como medidas del teléfono.
+
+```sh
+export EDK2_HEADERS="$EDK2_SOURCE"
+bash scripts/test_sd_seek.sh
+bash scripts/test_msdc.sh
+bash scripts/test_sd_benchmark.sh
+python3 scripts/build_ram_machine.py "$ARCHIVO_QEMU" "$MODELO_PACE" --pace
+NATIVE_SD_POWER_LAB=1 NATIVE_SD_FAST_READ_LAB=1 NATIVE_SD_STREAM_LAB=4 \
+  bash scripts/build_native_firmware.sh
+python3 scripts/run_sd_stream.py "$MODELO_PACE/build/qemu-system-aarch64" \
+  .build/native/sd-pace-lab/OPPONATIVE.fd --jobs 2
+```
+
 ## Evidencia y límites actuales
 
 - Android montó la tarjeta como vfat y permitió leer la cabecera de
   `EFI/BOOT/BOOTAA64.EFI`: PE ARM64 (`0xaa64`), aplicación UEFI (`10`). Esa lectura
   se hizo desde Android; no es una validación del lector EDK2.
 - El perfil base de `OppoMsdcLib` enumera SDHC/SDSC a unos 382 kHz y lee
-  con CMD17 en un bit a 6,5 MHz. Los perfiles de cuatro bits usan CMD17 a
-  13 MHz y STREAM puede activar CMD18. Todos utilizan PIO y carecen de
-  comandos de escritura o borrado.
+  con CMD17 en un bit a 6,5 MHz. La referencia de cuatro bits usa CMD17 a
+  13 MHz. STREAM, RATE y PACE pueden activar CMD18 y PACE probó High
+  Speed a 48 MHz. Todos utilizan PIO y carecen de comandos de escritura
+  o borrado.
 - `OppoSdDxe` comprueba el HOB de perfil y conserva el pinmux existente. Selecciona
   el reloj de MSDC1, prepara sus entradas en IOCFG_RM y publica Block I/O de solo lectura si la tarjeta
   responde. Los fallos se exponen mediante un protocolo de diagnóstico propio.

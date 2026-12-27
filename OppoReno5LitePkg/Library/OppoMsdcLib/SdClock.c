@@ -66,6 +66,12 @@ EFI_STATUS OppoSdChooseParent (CONST OPPO_MSDC_IO *Top, OPPO_SD_RATE *R)
   Top->DelayUs (Top->Context, 100);
   if (Running (R->Msdc, 400000000, 1U) && Same (R->Msdc, Observe (Top, MSDC_PLL))) {
     R->Source = 4; R->ParentHz = 200000000; // msdcpll_d2
+#ifdef OPPO_SD_PACE_LAB
+  } else if (R->Msdc.Control == 0x181U && R->Msdc.Power == 0x80000001U &&
+             R->Msdc.Rate == 0x031d89d8U && Running (R->Msdc, 384000000, 1U) &&
+             Same (R->Msdc, Observe (Top, MSDC_PLL))) {
+    R->Source = 4; R->ParentHz = 192000000; // CPH2205 RATE observation, msdcpll_d2
+#endif
   } else if (Running (R->Main, 1092000000, (1U << 24) | 1U) &&
              Same (R->Main, Observe (Top, MAIN_PLL))) {
     R->Source = 2; R->ParentHz = 182000000; // mainpll_d3_d2
@@ -80,6 +86,18 @@ EFI_STATUS OppoSdChooseParent (CONST OPPO_MSDC_IO *Top, OPPO_SD_RATE *R)
                        !Same (R->Main, Observe (Top, MAIN_PLL))) return EFI_DEVICE_ERROR;
   return EFI_SUCCESS;
 }
+
+#ifdef OPPO_SD_PACE_LAB
+BOOLEAN OppoSdStableParent (CONST OPPO_MSDC_IO *Top, CONST OPPO_SD_RATE *R)
+{
+  if (!Valid (Top) || !R || !R->Pending || (R->Original & 0x87U) ||
+      Top->Read32 (Top->Context, MUX) != (R->Original | R->Source)) return FALSE;
+  if (R->Source == 2 && R->ParentHz == 182000000)
+    return Running (R->Main, 1092000000, (1U << 24) | 1U) && Same (R->Main, Observe (Top, MAIN_PLL));
+  if (R->Source != 4 || (R->ParentHz != 192000000 && R->ParentHz != 200000000)) return FALSE;
+  return Running (R->Msdc, R->ParentHz * 2, 1U) && Same (R->Msdc, Observe (Top, MSDC_PLL));
+}
+#endif
 
 EFI_STATUS OppoSdRestoreParent (CONST OPPO_MSDC_IO *Top, OPPO_SD_RATE *R)
 {
