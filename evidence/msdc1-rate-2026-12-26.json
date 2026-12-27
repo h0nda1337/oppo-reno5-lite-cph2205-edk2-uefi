@@ -1,0 +1,121 @@
+{
+  "schema": 1,
+  "board": "CPH2205 / MT6779",
+  "observed_local": "2026-12-26",
+  "scope": "Single physical UEFI boot. Both pairs use CMD18, explicit stop and checked status. No OS entry.",
+  "fd_sha256": "3e1075ad4bdb894ef4e5d389c01b444dca41c584f4e94121c94cecfd51217ab7",
+  "coloros_reference": "msdc1-coloros-f72-2026-12-26.json",
+  "test_file": "sources/boot.wim",
+  "bytes": 333251549,
+  "sha256": "3374274e84879a8bf68c9b62ff61283ee55be94e30519f9d24c4e387ed719545",
+  "sha256_equal_before_after": true,
+  "card_sectors": 60456960,
+  "clock_hz": 22750000,
+  "timer_hz": 13000000,
+  "bus_width": 4,
+  "csd_max_hz": 25000000,
+  "pio": true,
+  "stage": 5,
+  "outcome": "SUCCESS",
+  "back": "SUCCESS",
+  "command_counts": {
+    "cmd17": 189,
+    "cmd18": 1542,
+    "stop": 1542,
+    "check": 1542
+  },
+  "fifo": {
+    "drains": 6145738,
+    "empty": 262338
+  },
+  "fault": {
+    "command": 0,
+    "interrupt": 0
+  },
+  "readings": [
+    {
+      "label": "S13000",
+      "coloros_workload": "prefix",
+      "read_kib_s": 6005,
+      "with_fnv_kib_s": 5735,
+      "p50_us": 10631,
+      "p95_us": 10648,
+      "p99_us": 10650,
+      "max_us": 16280,
+      "sectors": 32832,
+      "calls": 256,
+      "fnv64": "fb3f35532042ae22"
+    },
+    {
+      "label": "R13000",
+      "coloros_workload": "random",
+      "read_kib_s": 2672,
+      "with_fnv_kib_s": 2617,
+      "p50_us": 1522,
+      "p95_us": 1885,
+      "p99_us": 1985,
+      "max_us": 7074,
+      "sectors": 4160,
+      "calls": 512,
+      "fnv64": "101d07782e02b96d"
+    },
+    {
+      "label": "S22750",
+      "coloros_workload": "prefix",
+      "read_kib_s": 10356,
+      "with_fnv_kib_s": 9578,
+      "p50_us": 6175,
+      "p95_us": 6192,
+      "p99_us": 6193,
+      "max_us": 6371,
+      "sectors": 32768,
+      "calls": 256,
+      "fnv64": "fb3f35532042ae22"
+    },
+    {
+      "label": "R22750",
+      "coloros_workload": "random",
+      "read_kib_s": 3335,
+      "with_fnv_kib_s": 3249,
+      "p50_us": 1238,
+      "p95_us": 1601,
+      "p99_us": 1688,
+      "max_us": 1775,
+      "sectors": 4096,
+      "calls": 512,
+      "fnv64": "101d07782e02b96d"
+    }
+  ],
+  "limits": "Clocks are nominal values derived from configuration. Rates exclude FNV. The 13 MHz pair ran first, with 64 extra sectors per pattern. The later pair reused FAT metadata. Aggregate counters include setup and checks before the return to CMD17. One pass, no sustained test. The last digit of the 22.75 MHz random p99 is low contrast in the photograph.",
+  "recovery": {
+    "stock_write_acknowledged": true,
+    "coloros_boot_verified": true,
+    "fallback_efi_unchanged": true
+  },
+  "baseline_clock_hz": 13000000,
+  "selector": {
+    "source": 2,
+    "input_hz": 182000000,
+    "divisor": 8,
+    "verified": true,
+    "restore": "SUCCESS",
+    "msdc": [
+      "00000181",
+      "031d89d8",
+      "80000001"
+    ],
+    "main": [
+      "b1000181",
+      "81150000",
+      "80000001"
+    ]
+  },
+  "cmd6": {
+    "mode": 0,
+    "status": "SUCCESS",
+    "functions": 3,
+    "selection": 0,
+    "version": 0,
+    "busy": 0
+  }
+}

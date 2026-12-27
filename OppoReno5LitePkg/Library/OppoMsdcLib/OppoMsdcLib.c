@@ -236,6 +236,9 @@ EFI_STATUS OppoMsdcInitialize (OPPO_MSDC *C, CONST OPPO_MSDC_IO *Io)
   C->Rca = Response[0] & 0xffff0000U;
   Status = Command (C, 9, C->Rca, 2, FALSE, Csd);
   if (EFI_ERROR (Status)) return Status;
+#ifdef OPPO_SD_RATE_LAB
+  C->CanQuery = C->BlockAddressed && ((Csd[1] & (1U << 30)) != 0); // CCC class 10
+#endif
   // TRAN_SPEED, CSD bits103:96. Reserved encodings never justify acceleration.
   STATIC CONST UINT32 Units[] = {100000, 1000000, 10000000, 100000000};
   STATIC CONST UINT8 Multipliers[] = {0,10,12,13,15,20,25,30,35,40,45,50,55,60,70,80};
@@ -385,6 +388,9 @@ EFI_STATUS OppoMsdcEnableFastRead (OPPO_MSDC *C)
   if (Response[0] & R1_ERRORS) {Status = EFI_DEVICE_ERROR; goto Failed;}
   Status = ReadData (C, Scr, sizeof (Scr));
   if (EFI_ERROR (Status)) goto Failed;
+#ifdef OPPO_SD_RATE_LAB
+  C->CanQuery = C->CanQuery && (Scr[0] & 15U) >= 1U;
+#endif
   if ((Scr[0] >> 4) != 0 || (Scr[1] & 5) != 5) {Status = EFI_UNSUPPORTED; goto Failed;}
   Status = AppPrefix (C);
   if (EFI_ERROR (Status)) goto Failed;
@@ -428,5 +434,78 @@ EFI_STATUS OppoMsdcEnableStream (OPPO_MSDC *C)
       return EFI_COMPROMISED_DATA;
     }
   return EFI_SUCCESS;
+}
+#endif
+
+#ifdef OPPO_SD_RATE_LAB
+// CMD6 mode 0 only. Group 1 requests the current default function, leaving
+// the five other groups unchanged. This command has a 64-byte data phase.
+STATIC EFI_STATUS QueryFunctions (OPPO_MSDC *C, OPPO_SD_RATE *R)
+{
+  UINT8 Data[64];
+  UINT32 Response[4];
+  EFI_STATUS Status = EmptyFifo (C);
+  if (EFI_ERROR (Status)) return Status;
+  Wr (C, INT, DATA_EVENTS);
+  Wr (C, BLK_NUM, 1);
+  Status = SendCommand (C, 6, 0x00fffff0U, 1, sizeof (Data), Response);
+  if (EFI_ERROR (Status)) return Status;
+  if (Response[0] & R1_ERRORS) return EFI_DEVICE_ERROR;
+  Status = ReadData (C, Data, sizeof (Data));
+  if (EFI_ERROR (Status)) return Status;
+  R->Functions = Data[13];
+  R->Selection = Data[16] & 15U;
+  R->Version = Data[17];
+  R->Busy = Data[29];
+  if (!(R->Functions & 1U) || R->Selection || R->Version > 1) return EFI_COMPROMISED_DATA;
+  return EFI_SUCCESS;
+}
+
+EFI_STATUS OppoMsdcDefaultSpeed (OPPO_MSDC *C, CONST OPPO_MSDC_IO *Top, OPPO_SD_RATE *R)
+{
+  UINT8 Before[2048], After[2048];
+  if (!C || !R || !Top || R->Pending) return EFI_INVALID_PARAMETER;
+  if (!C->Ready || !C->Stream || C->ClockHz != 13000000 || !C->FastSamplesVerified ||
+      C->BusWidth != 4 || C->MaximumClockHz < 25000000 || !C->BlockAddressed)
+    return EFI_UNSUPPORTED;
+  *R = (OPPO_SD_RATE){.Restore = EFI_NOT_STARTED, .Query = EFI_UNSUPPORTED};
+  EFI_STATUS Status = OppoMsdcRead (C, 0, 4, Before);
+  if (EFI_ERROR (Status)) return Status;
+  if (C->CanQuery) {
+    R->Query = QueryFunctions (C, R);
+    if (EFI_ERROR (R->Query)) { Status = R->Query; goto Failed; }
+  }
+  Status = WaitBits (C, STS, 3, 0, 100000);
+  if (EFI_ERROR (Status)) goto Failed;
+  Status = WaitBits (C, PS, 1U << 16, 1U << 16, 100000);
+  if (EFI_ERROR (Status)) goto Failed;
+  if ((Rd (C, FIFO) & 0xffU) || (Rd (C, INT) & (DATA_CRC | DATA_TIMEOUT))) {
+    Status = EFI_DEVICE_ERROR;
+    goto Failed;
+  }
+  // Program /8 *before* changing parent (3.25 MHz at 26 MHz). Never expose
+  // the card to the incoming parent with the 13 MHz profile's /2 divisor.
+  Status = Clock (C, 2);
+  if (EFI_ERROR (Status)) goto Failed;
+  Status = OppoSdChooseParent (Top, R);
+  if (EFI_ERROR (Status)) goto Failed;
+  Status = WaitBits (C, CFG, CFG_STABLE, CFG_STABLE, 100000);
+  if (EFI_ERROR (Status)) goto Failed;
+  if ((Rd (C, CFG) & 0x7fff8fU) != 0x28bU) {
+    Status = EFI_DEVICE_ERROR;
+    goto Failed;
+  }
+  C->ClockHz = R->ActiveHz = R->ParentHz / 8;
+  Status = OppoMsdcRead (C, 0, 4, After);
+  if (EFI_ERROR (Status)) goto Failed;
+  for (UINTN I = 0; I < sizeof (After); I++)
+    if (Before[I] != After[I]) { Status = EFI_COMPROMISED_DATA; goto Failed; }
+  R->Verified = TRUE;
+  return EFI_SUCCESS;
+Failed:
+  C->Counts.FailedCommand = C->LastCommand;
+  C->Counts.FailedInterrupt = C->LastInterrupt;
+  C->Stream = C->Ready = FALSE;
+  return Status; // The caller always restores the parent before reinitializing.
 }
 #endif

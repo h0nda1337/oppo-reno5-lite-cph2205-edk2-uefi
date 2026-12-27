@@ -19,6 +19,17 @@ int main(int Argc, char **Argv)
   assert(!OppoSdProfileMatches(NULL));
   assert(OppoSdPowerProfileMatches(&V) && !OppoSdPowerProfileMatches(NULL));
   assert(OppoSdPowerEnableProfileMatches(&V) && !OppoSdPowerEnableProfileMatches(NULL));
+#ifdef OPPO_SD_RATE_LAB
+  for(UINTN Case=0;Case<4;Case++) {
+    CONST VOID *Value;UINT32 Length;
+    memcpy(Changed,Original,Bytes);assert(OppoFdtOpen(Changed,Bytes,&V));
+    CONST CHAR8 *Path=Case<2 ? "/soc/msdc@11240000" : "/soc/clock-controller@1000c000";
+    CONST CHAR8 *Key=Case==0 ? "clk_src" : Case==1 ? "max-frequency" : Case==2 ? "reg" : "compatible";
+    assert(OppoFdtProperty(&V,Path,Key,&Value,&Length)==EFI_SUCCESS && Length);
+    Changed[(CONST UINT8 *)Value-Changed+(Case==2 ? 6 : 0)]^=1;
+    assert(!OppoSdProfileMatches(&V));
+  }
+#endif
   for(UINTN Case=0;Case<7;Case++) {
     CONST VOID *Value;UINT32 Length;
     memcpy(Changed,Original,Bytes);assert(OppoFdtOpen(Changed,Bytes,&V));

@@ -11,6 +11,7 @@
   LIBRARY_CLASS = OppoMsdcLib
 [Sources]
   OppoMsdcLib.c
+  SdClock.c
 [Packages]
   MdePkg/MdePkg.dec
   OppoReno5LitePkg/OppoReno5LitePkg.dec

@@ -17,7 +17,7 @@ typedef struct {
   BOOLEAN AllowStream, DelayedReady, EmptyFirst, CardBusy;
   BOOLEAN NoApp, ScrCrc, ScrMalformed, ScrOneBit, Cmd6Error, Cmd6Crc;
   BOOLEAN HostWidthIgnored, FastClockIgnored, FastClockStuck, FastDataCrc, Mismatch, FinalCrc;
-  BOOLEAN CustomSpeed;
+  BOOLEAN CustomSpeed, Query, BadQuery, QueryCrc;
   UINT8 SpeedCode;
 } MODEL;
 STATIC MODEL M;
@@ -31,6 +31,7 @@ STATIC UINT32 Read(VOID *Context, UINT32 Offset)
     case 0x04:return M.Iocon;
     case 0x08:return M.Opcode==12 && M.Fault==7 ? 0 : M.Ps|(1U<<16);
     case 0x0c:
+      if(M.Opcode==6 && M.Query && M.Position==64)M.Interrupt|=M.QueryCrc ? 1U<<15 : 1U<<12;
       if(M.Opcode==18) {
         if(M.Position>=576 && (M.Fault==3 || M.Fault==15)) M.Interrupt|=1U<<15;
         if(M.Fault==4) M.Interrupt|=1U<<14;
@@ -44,6 +45,7 @@ STATIC UINT32 Read(VOID *Context, UINT32 Offset)
       return M.Interrupt;
     case 0x14:
       if(M.StuckFifo)return 1U<<31;
+      if(M.Opcode==6 && M.Query)return 64-M.Position;
       if(M.Opcode==18) {
         if(M.EmptyFirst){M.EmptyFirst=FALSE;return 0;}
         if(M.Fault==12)return 129;
@@ -52,13 +54,14 @@ STATIC UINT32 Read(VOID *Context, UINT32 Offset)
       }
       return (M.Opcode==17 || M.Opcode==51) && M.Position<M.Length ? (M.Length-M.Position<64 ? M.Length-M.Position : 64) : 0;
     case 0x1c: {
-      assert((M.Opcode==17 || M.Opcode==18 || M.Opcode==51) && M.Position<M.Length);
+      assert((M.Opcode==17 || M.Opcode==18 || M.Opcode==51 || (M.Opcode==6 && M.Query)) && M.Position<M.Length);
       assert(M.CardWidth==(((M.Config>>16)&3)==1 ? 4U : 1U));
       UINT32 Value=0;
       for(UINT32 I=0;I<4;I++) {
         UINT32 P=M.Position+I;
         UINT8 V=M.Opcode==18 ? Pattern(M.Sector+P/512,P%512) :
           M.Opcode==17 ? Pattern(M.Sector,P) : P==0 ? (M.ScrMalformed ? 0x12 : 0x02) : P==1 ? (M.ScrOneBit ? 1 : 5) : 0;
+        if(M.Opcode==6) V=P==13 ? (M.BadQuery?0:3) : P==17 ? 1 : 0;
         if(M.Opcode==18 && M.Fault==14 && P==2047)V^=1;
         if(M.Opcode==17 && M.Mismatch && M.CardWidth==4)V^=1;
         Value|=(UINT32)V<<(I*8);
@@ -131,7 +134,7 @@ STATIC VOID Write(VOID *Context, UINT32 Offset, UINT32 Value)
     case 9:
       assert(M.Argument==0x12340000 && ((Value>>7)&7)==2);
       if(M.Legacy) {M.Response[2]=(9U<<16)|255;M.Response[1]=(3U<<30)|(3U<<15);}
-      else {M.Response[3]=1U<<30;M.Response[2]=1;M.Response[1]=0xffff0000U;}
+      else {M.Response[3]=1U<<30;M.Response[2]=(1U<<30)|1U;M.Response[1]=0xffff0000U;}
       M.Response[3]|=M.CustomSpeed ? M.SpeedCode : 0x32;
       return;
     case 7:assert(M.Argument==0x12340000 && ((Value>>7)&7)==7);return;
@@ -173,6 +176,11 @@ STATIC VOID Write(VOID *Context, UINT32 Offset, UINT32 Value)
       assert(((Value>>11)&3)==1 && (Value>>16)==8);
       M.Length=8;M.Position=0;return;
     case 6:
+      if(M.Previous!=55) {
+        assert(M.AllowStream && M.CardWidth==4 && M.Count==1 && M.Argument==0x00fffff0U);
+        assert(Value==(6U|(1U<<7)|(1U<<11)|(64U<<16)));
+        M.Query=TRUE;M.Length=64;M.Position=0;return;
+      }
       assert(M.Previous==55 && M.Argument==2 && ((Value>>7)&7)==1 && ((Value>>11)&3)==0);
       if(M.Cmd6Error)M.Response[0]=1U<<30;
       else M.CardWidth=4;
@@ -239,8 +247,101 @@ STATIC VOID StreamScenarios (VOID)
 }
 #endif
 
+#ifdef OPPO_SD_RATE_LAB
+STATIC struct {
+  UINT32 Mux, Pending, Writes, Scenario, Samples;
+} T;
+
+STATIC UINT32 TopRead(VOID *Ctx, UINT32 Reg)
+{
+  assert(Ctx==&M);
+  switch (Reg) {
+    case 0x80: return T.Mux;
+    case 0xc260: return T.Scenario==1 || T.Scenario==2 ? 0 : 1;
+    case 0xc264:
+      T.Samples++;
+      return T.Scenario==3 ? 0x020f6100U : T.Scenario==4 && T.Samples>=2 ? 0 : 0x020f6276U;
+    case 0xc26c: return T.Scenario==5 ? 3U : 1U;
+    case 0xc230: return T.Scenario==1 || T.Scenario==2 ? 0x01000001U : 0;
+    case 0xc234: return T.Scenario==2 ? 0x01151000U : 0x01150000U;
+    case 0xc23c: return 1;
+    default: assert(!"invalid PLL read"); return 0;
+  }
+}
+
+STATIC VOID TopWrite(VOID *Ctx, UINT32 Reg, UINT32 V)
+{
+  assert(Ctx==&M && !M.CardBusy);
+  T.Writes++;
+  switch (Reg) {
+    case 0x84:
+      assert((V==2 || V==4) && !(T.Mux&0x87) && ((M.Cfg>>8)&0x7fff)==2);
+      T.Pending=T.Mux|V; return;
+    case 0x88:
+      assert(V==2 || V==4); T.Pending=T.Mux&~V; return;
+    case 4:
+      assert(V==(1U<<24));
+      if (T.Scenario==6 && (T.Pending&7)) return;
+      if (T.Scenario==7 && !(T.Pending&7)) return;
+      T.Mux=T.Pending;
+      if (T.Scenario==8) M.Cfg&=~0x80U;
+      if (T.Scenario==9) M.Cfg^=1U<<8;
+      if (T.Scenario==10) M.Fault=14;
+      if (T.Scenario==11) M.Fault=3;
+      return;
+    default: assert(!"disallowed shared PLL or clock write");
+  }
+}
+
+STATIC VOID RateScenarios(VOID)
+{
+  OPPO_MSDC_IO Top={&M,TopRead,TopWrite,Delay};
+  OPPO_MSDC C;
+  STATIC CONST EFI_STATUS Results[]={
+    EFI_SUCCESS,EFI_SUCCESS,EFI_UNSUPPORTED,EFI_UNSUPPORTED,EFI_UNSUPPORTED,EFI_UNSUPPORTED,
+    EFI_DEVICE_ERROR,EFI_SUCCESS,EFI_TIMEOUT,EFI_DEVICE_ERROR,EFI_COMPROMISED_DATA,EFI_CRC_ERROR,
+    EFI_UNSUPPORTED,EFI_COMPROMISED_DATA,EFI_CRC_ERROR,EFI_SUCCESS,EFI_UNSUPPORTED
+  };
+  for (UINT32 S=0;S<ARRAY_SIZE(Results);S++) {
+    OPPO_SD_RATE R={0};
+    memset(&T,0,sizeof(T)); T.Scenario=S; T.Mux=0x03020100U;
+    assert(Init(&C,FALSE)==EFI_SUCCESS && OppoMsdcEnableFastRead(&C)==EFI_SUCCESS);
+    M.AllowStream=TRUE;
+    assert(OppoMsdcEnableStream(&C)==EFI_SUCCESS && C.CanQuery);
+    if (S==12) T.Mux|=0x80U;
+    if (S==13) M.BadQuery=TRUE;
+    if (S==14) M.QueryCrc=TRUE;
+    if (S==15) C.CanQuery=FALSE;
+    if (S==16) C.MaximumClockHz=13000000;
+    assert(OppoMsdcDefaultSpeed(&C,&Top,&R)==Results[S]);
+    if (S!=16 && S!=15) assert(M.Query);
+    else assert(!M.Query);
+    if (!EFI_ERROR(Results[S])) {
+      assert(C.Ready && R.Pending && R.Verified && T.Writes==2);
+      assert(C.ClockHz==(S==1?22750000U:25000000U));
+      assert(S==15 || (R.Query==EFI_SUCCESS && R.Functions==3 && R.Selection==0));
+      assert(OppoMsdcDefaultSpeed(&C,&Top,&R)==EFI_INVALID_PARAMETER && T.Writes==2);
+    } else {
+      assert(!R.Verified && (!C.Ready || S==16));
+      assert(T.Writes==((S==6 || (S>=8 && S<=11))?2U:0U));
+    }
+    assert(OppoSdRestoreParent(&Top,&R)==(S==7?EFI_DEVICE_ERROR:EFI_SUCCESS));
+    if (S==7) {
+      assert(R.Pending);
+      T.Scenario=0;
+      assert(OppoSdRestoreParent(&Top,&R)==EFI_SUCCESS);
+    }
+    assert(!R.Pending && T.Mux==(S==12?0x03020180U:0x03020100U));
+  }
+  puts("MSDC1 clock tests passed: 17 scenarios including alternate parent, status, transfer and rollback failures.");
+}
+#endif
+
 int main(void)
 {
+#ifdef OPPO_SD_RATE_LAB
+  RateScenarios();
+#endif
 #ifdef OPPO_SD_STREAM_LAB
   StreamScenarios();
 #endif

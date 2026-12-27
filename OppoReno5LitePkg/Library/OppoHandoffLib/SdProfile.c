@@ -40,6 +40,16 @@ STATIC BOOLEAN Region (CONST OPPO_FDT_VIEW *V, CONST CHAR8 *Path,
   CONST UINT8 *P = (CONST UINT8 *)Value + Offset;
   return Big (P) == Base && Big (P + 8) >= Minimum;
 }
+STATIC BOOLEAN Scalar (CONST OPPO_FDT_VIEW *V, CONST CHAR8 *Path,
+                       CONST CHAR8 *Key, UINT32 Expected, UINT32 Width, BOOLEAN Optional)
+{
+  CONST VOID *Value; UINT32 Bytes, Number = 0;
+  EFI_STATUS Status = OppoFdtProperty (V, Path, Key, &Value, &Bytes);
+  if (Status == EFI_NOT_FOUND) return Optional;
+  if (Status != EFI_SUCCESS || Bytes != Width) return FALSE;
+  for (UINT32 I = 0; I < Bytes; I++) Number = (Number << 8) | ((CONST UINT8 *)Value)[I];
+  return Number == Expected;
+}
 BOOLEAN EFIAPI OppoSdProfileMatches (CONST OPPO_FDT_VIEW *V)
 {
   CONST VOID *Value; UINT32 Bytes;
@@ -50,6 +60,17 @@ BOOLEAN EFIAPI OppoSdProfileMatches (CONST OPPO_FDT_VIEW *V)
       !Region (V, "/soc/pinctrl@10005000", "mediatek,mt6779-pinctrl", 0x10005000, 0x1000, 0) ||
       !Region (V, "/soc/pinctrl@10005000", "mediatek,mt6779-pinctrl", OPPO_NATIVE_SD_PAD_BASE, 0x1000, 16) ||
       !Region (V, OPPO_NATIVE_SD_PAD_PATH, "mediatek,iocfg_rm", OPPO_NATIVE_SD_PAD_BASE, 0x1000, 0)) return FALSE;
+#ifdef OPPO_SD_RATE_LAB
+  // The saved CPH2205 FDT selects msdcpll_d2. Require the clock role and
+  // the complete board contract before SEC maps the PLL status page.
+  STATIC CONST volatile CHAR8 Profile[] = "OPPO_SD_RATE_SEC_V1";
+  if (Profile[0] != 'O' ||
+      !Region (V, "/soc/clock-controller@1000c000", "mediatek,mt6779-apmixed", 0x1000c000, 0xe00, 0) ||
+      !Scalar (V, "/soc/msdc@11240000", "clk_src", 4, 1, FALSE) ||
+      !Scalar (V, "/soc/msdc@11240000", "max-frequency", 200000000, 4, FALSE) ||
+      OppoFdtProperty (V, "/soc/msdc@11240000", "cap-sd-highspeed", &Value, &Bytes) != EFI_SUCCESS ||
+      Bytes != 0) return FALSE;
+#endif
   if (OppoFdtProperty (V, "/soc/msdc@11240000", "host_function", &Value, &Bytes) != EFI_SUCCESS ||
       Bytes != 1 || *(CONST UINT8 *)Value != 1) return FALSE;
   if (OppoFdtProperty (V, "/soc/msdc@11240000", "bus-width", &Value, &Bytes) != EFI_SUCCESS ||
@@ -62,16 +83,6 @@ BOOLEAN EFIAPI OppoSdProfileMatches (CONST OPPO_FDT_VIEW *V)
          (Bytes == 3 && P[2] == 0 && Equals (P, 2, "ok"));
 }
 
-STATIC BOOLEAN Scalar (CONST OPPO_FDT_VIEW *V, CONST CHAR8 *Path,
-                       CONST CHAR8 *Key, UINT32 Expected, UINT32 Width, BOOLEAN Optional)
-{
-  CONST VOID *Value; UINT32 Bytes, Number = 0;
-  EFI_STATUS Status = OppoFdtProperty (V, Path, Key, &Value, &Bytes);
-  if (Status == EFI_NOT_FOUND) return Optional;
-  if (Status != EFI_SUCCESS || Bytes != Width) return FALSE;
-  for (UINT32 I = 0; I < Bytes; I++) Number = (Number << 8) | ((CONST UINT8 *)Value)[I];
-  return Number == Expected;
-}
 STATIC BOOLEAN Supply (CONST OPPO_FDT_VIEW *V, CONST CHAR8 *Key, CONST CHAR8 *Ldo)
 {
   CONST VOID *A, *B; UINT32 Na, Nb;

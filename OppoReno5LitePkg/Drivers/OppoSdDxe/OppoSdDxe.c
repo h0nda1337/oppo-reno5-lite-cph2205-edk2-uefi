@@ -36,6 +36,29 @@ STATIC VOID DelayUs (VOID *Context, UINT32 Us)
 { (VOID)Context; MicroSecondDelay (Us); }
 STATIC CONST OPPO_MSDC_IO mIo = {NULL, Read32, Write32, DelayUs};
 
+#ifdef OPPO_SD_RATE_LAB
+STATIC UINT32 TopRead (VOID *Context, UINT32 Offset)
+{
+  (VOID)Context;
+  switch (Offset) {
+  case 0x80:
+  case 0xc230: case 0xc234: case 0xc23c:
+  case 0xc260: case 0xc264: case 0xc26c:
+    return MmioRead32 (0x10000000 + Offset);
+  default:
+    return MAX_UINT32;
+  }
+}
+STATIC VOID TopWrite (VOID *Context, UINT32 Offset, UINT32 Value)
+{
+  (VOID)Context;
+  if (((Offset == 0x84 || Offset == 0x88) && (Value == 2 || Value == 4)) ||
+      (Offset == 0x04 && Value == (1U << 24)))
+    MmioWrite32 (0x10000000 + Offset, Value);
+}
+STATIC CONST OPPO_MSDC_IO mTop = {NULL, TopRead, TopWrite, DelayUs};
+#endif
+
 STATIC UINT32 I2cRead (VOID *Context, UINT32 Offset)
 { (VOID)Context; return Offset == 0 ? MmioRead8 (0x11016000) : MmioRead16 (0x11016000 + Offset); }
 STATIC VOID I2cWrite (VOID *Context, UINT32 Offset, UINT32 Value)
@@ -161,6 +184,16 @@ STATIC EFI_STATUS PrepareBoard (VOID)
 
 STATIC EFI_STATUS InitializeCard (VOID)
 {
+#ifdef OPPO_SD_RATE_LAB
+  // No initialization clocks or commands until the 26 MHz parent is back.
+  if (EFI_ERROR (OppoSdRestoreParent (&mTop, &mStatus.Rate)) ||
+      (TopRead (NULL, 0x80) & 0x87U)) {
+    mCard.Stream = mCard.Ready = FALSE;
+    mStatus.Initialize = EFI_DEVICE_ERROR;
+    RecordCard ();
+    return EFI_DEVICE_ERROR;
+  }
+#endif
   EFI_STATUS Status = OppoMsdcInitialize (&mCard, &mIo);
   mStatus.FastSetup = EFI_NOT_STARTED;
   if (!EFI_ERROR (Status) && FeaturePcdGet (PcdNativeSdFastReadLab)) {
@@ -198,6 +231,19 @@ STATIC EFI_STATUS EFIAPI Reset (EFI_BLOCK_IO_PROTOCOL *This, BOOLEAN Extended)
 }
 
 #ifdef OPPO_SD_STREAM_LAB
+#ifdef OPPO_SD_RATE_LAB
+STATIC EFI_STATUS EFIAPI SelectRate (VOID)
+{
+  STATIC CONST volatile CHAR8 RateId[] = "OPPO_MSDC_RATE_V1";
+  if (RateId[0] != 'O' || mStatus.Publish != EFI_SUCCESS || !mStatus.Streaming ||
+      !mStatus.FastSamplesVerified || mStatus.Rate.Pending) return EFI_UNSUPPORTED;
+  EFI_TPL Old = gBS->RaiseTPL (TPL_CALLBACK);
+  EFI_STATUS Status = OppoMsdcDefaultSpeed (&mCard, &mTop, &mStatus.Rate);
+  RecordCard ();
+  gBS->RestoreTPL (Old);
+  return Status;
+}
+#endif
 STATIC EFI_STATUS EFIAPI SelectStream (BOOLEAN Enable)
 {
   STATIC CONST volatile CHAR8 Identity[] = "OPPO_MSDC_STREAM_128_V1";
@@ -253,6 +299,9 @@ EFI_STATUS EFIAPI OppoSdEntry (EFI_HANDLE Image, EFI_SYSTEM_TABLE *System)
   EFI_STATUS Status;
   (VOID)Image; (VOID)System;
   mStatus.Profile = EFI_UNSUPPORTED;
+#ifdef OPPO_SD_RATE_LAB
+  mStatus.Rate.Query = mStatus.Rate.Restore = EFI_NOT_STARTED;
+#endif
   mStatus.Board = mStatus.Initialize = mStatus.Publish = EFI_NOT_STARTED;
   mStatus.Cmd8FirstStatus = mStatus.PadRestoreStatus = EFI_NOT_STARTED;
   mStatus.FastSetup = EFI_NOT_STARTED;
@@ -303,6 +352,9 @@ EFI_STATUS EFIAPI OppoSdEntry (EFI_HANDLE Image, EFI_SYSTEM_TABLE *System)
     &gEfiBlockIoProtocolGuid, &mBlock, &gEfiDevicePathProtocolGuid, &mPath, NULL);
 #ifdef OPPO_SD_STREAM_LAB
   if (mStatus.Publish == EFI_SUCCESS) mStatus.SelectStream = SelectStream;
+#ifdef OPPO_SD_RATE_LAB
+  if (mStatus.Publish == EFI_SUCCESS) mStatus.SelectRate = SelectRate;
+#endif
 #endif
   return EFI_SUCCESS;
 }

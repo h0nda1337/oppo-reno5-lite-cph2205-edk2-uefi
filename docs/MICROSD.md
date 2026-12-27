@@ -1,8 +1,8 @@
 # microSD nativa: lectura física y arranque EFI experimental
 
 El lector propio de MSDC1 ya abrió aplicaciones EFI desde la microSD en el OPPO.
-El [diagnóstico STREAM](#stream-en-el-oppo-a-13-mhz) alcanzó 5,88 MiB/s
-en la placa con lecturas multibloque a 13 MHz. La prioridad es acercar
+El [diagnóstico RATE](#rate-en-el-oppo-a-2275-mhz) alcanzó 10,11 MiB/s
+en la placa con lecturas multibloque a 22,75 MHz. La prioridad es acercar
 la velocidad y la latencia a ColorOS. Los intentos de Windows siguen
 en pausa durante esta fase.
 [Secuencia, modos y plan de benchmarks](ROADMAP.md#fase-2-optimización-de-msdc1)
@@ -178,6 +178,90 @@ contenido discordante y tarjeta de un bit. Las pruebas de PC también
 cubren errores tardíos del FIFO, esperas acotadas y muestras incompletas.
 Los modos STREAM quedan separados de las variantes de arranque de sistemas
 operativos.
+
+## RATE en el OPPO a 22,75 MHz
+
+El 26 de diciembre de 2026 el OPPO leyó el prefijo de 16 MiB a
+**10,11 MiB/s** y respondió a la mitad de las lecturas aleatorias
+de 4 KiB en **1,238 ms** o menos. En el mismo arranque se midió primero
+el perfil de 13 MHz con CMD18. La tasa secuencial creció un 72,5 % y
+el p50 aleatorio se redujo un 18,7 %. El máximo aritmético del bus de
+cuatro bits a 22,75 MHz es 11,375 MB/s. Se alcanzó el 93,2 % de ese límite.
+[Medición, relojes y huellas](../evidence/msdc1-rate-2026-12-26.json)
+
+| Petición y frecuencia | KiB/s | KiB/s con FNV | p50 (ms) | p95 (ms) | p99 (ms) | Máximo (ms) | Sectores |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 64 KiB a 13 MHz | 6 005 | 5 735 | 10,631 | 10,648 | 10,650 | 16,280 | 32 832 |
+| 4 KiB a 13 MHz | 2 672 | 2 617 | 1,522 | 1,885 | 1,985 | 7,074 | 4 160 |
+| 64 KiB a 22,75 MHz | 10 356 | 9 578 | 6,175 | 6,192 | 6,193 | 6,371 | 32 768 |
+| 4 KiB a 22,75 MHz | 3 335 | 3 249 | 1,238 | 1,601 | ≈1,688 | 1,775 | 4 096 |
+
+El último dígito del p99 de 4 KiB a 22,75 MHz tiene poco contraste en
+la foto. Los dos patrones coincidieron con las huellas de ColorOS. Hubo
+1 542 CMD18, 1 542 paradas y 1 542 comprobaciones, sin error comunicado.
+La primera pareja leyó 64 sectores más en cada carga. La caché de
+metadatos puede favorecer a la segunda. Es una pasada por perfil. En
+comparación con la mediana de cinco pasadas de ColorOS, se obtuvo
+un 53,1 % de la tasa secuencial y un 55,3 % de la aleatoria.
+
+La placa devolvió `031D89D8` para el registro de tasa de MSDCPLL, unos
+384 MHz. El modo 3 exige 400 MHz para usar esa fuente. En su lugar
+verificó MAINPLL a 1 092 MHz, seleccionó la entrada 2 de 182 MHz y
+dividió entre ocho. CMD6 indicó `MODES 03 SEL 0 VER 0`. La tarjeta
+anunció High Speed y permaneció en Default Speed. Se verificó el
+regreso al perfil inicial. Fastboot confirmó la escritura del recovery
+F.72 y se comprobó el arranque de ColorOS. Los SHA-256 de `boot.wim`
+y `BOOTAA64.EFI` permanecieron iguales.
+
+### Cómo se elige el reloj
+
+El modo 3 inicia la misma ruta de cuatro bits a 13 MHz y mide ambas
+cargas con CMD18. Comprueba el perfil del árbol de la placa, incluido
+`clk_src` 4, la capacidad SD High Speed y la región de APMIXED. El CSD
+debe permitir al menos 25 MHz. Si el CSD anuncia la clase 10 y el SCR
+permite la consulta, CMD6 en modo 0 devuelve el estado de 64 bytes.
+El argumento `0x00fffff0` consulta la función predeterminada del grupo 1.
+La selección de ancho con ACMD6 es independiente de esta consulta.
+
+El [selector de MSDC1](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/clk/mediatek/clk-mt6779.c#L642-L648)
+del MT6779 admite `msdcpll_d2` y `mainpll_d3_d2` en las posiciones 4 y 2.
+El [controlador del reloj](../OppoReno5LitePkg/Library/OppoMsdcLib/SdClock.c)
+lee dos veces los registros de la fuente elegida y exige alimentación,
+habilitación, estabilidad de las lecturas y el valor nominal calculado
+desde 26 MHz. Tiene prioridad la entrada de 200 MHz. La alternativa es
+182 MHz. Se consultaron el [mapa de PLL](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/clk/mediatek/clk-mt6779.c#L1721-L1747),
+el [cálculo de tasa](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/clk/mediatek/clk-pll.c#L113-L140),
+el [selector y su actualización](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/clk/mediatek/clk-mt6779.c#L1022-L1027)
+y la [interpretación de CMD6](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/mmc/core/sd.c#L312-L385)
+del kernel publicado por OPPO. La implementación de placa es propia.
+
+Con DAT0 libre, el bus inactivo y el FIFO vacío, se programa primero
+el divisor entre ocho. El reloj de la tarjeta baja momentáneamente a
+3,25 MHz. Solo después se cambia la fuente de MSDC1. Los valores de
+25 o 22,75 MHz se deducen de la configuración y del divisor. El campo
+`HZ` de la primera fila identifica el contador de tiempo. La fila
+`MUX` da el reloj SD en Hz y las etiquetas de medición usan kHz.
+Se comparan cuatro sectores antes y después de cambiar el selector.
+Al terminar, se comprueba el regreso a la fuente de 26 MHz antes de
+reiniciar la tarjeta. Un fallo de retorno impide enviar más comandos.
+No se programa ningún PLL, no se cambia a 1,8 V y RATE no activa High Speed.
+
+El [modelo de prueba](../scripts/qemu-hardware/native-ram/sd-rate.patch)
+vigila comandos, divisor y escrituras de reloj. En QEMU comprobamos ambas
+fuentes, dos PLL inactivos, una respuesta CMD6 incoherente, un dato
+alterado al acelerar, un selector que ignora la restauración y una tarjeta
+de un bit. Cada caso termina con reinicio del invitado. Las dos rutas
+correctas completan 1 552 lotes, incluidos el control de integridad y los
+accesos a metadatos del FAT32 sintético. La simulación permite comprobar
+el orden y los datos. No mide latencia ni integridad de señal de la placa.
+
+```sh
+python3 scripts/build_ram_machine.py "$ARCHIVO_QEMU" "$MODELO_RATE" --rate
+NATIVE_SD_POWER_LAB=1 NATIVE_SD_FAST_READ_LAB=1 NATIVE_SD_STREAM_LAB=3 \
+  bash scripts/build_native_firmware.sh
+python3 scripts/run_sd_stream.py "$MODELO_RATE/build/qemu-system-aarch64" \
+  .build/native/sd-rate-lab/OPPONATIVE.fd --jobs 2
+```
 
 ## Evidencia y límites actuales
 

@@ -2,6 +2,7 @@
 """Check PC-side controls for the isolated microSD stream measurement."""
 import json
 from pathlib import Path
+import shutil
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -71,6 +72,78 @@ class StreamPolicyTest(unittest.TestCase):
         for key in ('cmd18', 'stop', 'check'):
             self.assertEqual(test['command_counts'][key], multi)
 
+    @unittest.skipUnless(shutil.which('patch'), 'requires patch')
+    def test_derived_clock_model_is_fail_closed(self):
+        build = stream.machine.build
+        for modes in ({'rate': True, 'stream': True}, {'rate': True, 'spm': True},
+                      {'rate': True, 'phone_intids': True}):
+            with self.assertRaises(ValueError):
+                build.build(None, None, 1, **modes)
+        with tempfile.TemporaryDirectory() as tmp:
+            w = Path(tmp)
+            for name in build.FILES:
+                shutil.copyfile(build.TEMPLATE / name, w / name)
+            with self.assertRaises(ValueError):
+                build.stage_rate(w)
+            build.stage_stream(w)
+            b = w / 'ram-devices.h'
+            initial = b.read_bytes()
+            b.write_bytes(initial + b'\n')
+            with self.assertRaises(ValueError):
+                build.stage_rate(w)
+            b.write_bytes(initial)
+            build.stage_rate(w)
+            self.assertIn(b'0x1000c260', b.read_bytes())
+            with self.assertRaises(ValueError):
+                build.stage_rate(w)
+
+    def test_rate_requires_both_parents_in_policy(self):
+        valid = dict(sd_stream_small_fat=True, sd_stream_read_only_lab=True, sd_rate_lab=True,
+                     reset_request_after_seconds=90, purpose='native-dxe-shell-lab',
+                     probe_only=False, kernel_transport='gzip', bootshim_used=False)
+        require_lab_manifest(valid, True, True)
+        for changed in (dict(sd_stream_small_fat=False), dict(sd_stream_read_only_lab=False),
+                        dict(sd_rate_lab=1), dict(sd_linux_grain_lab=True)):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                require_lab_manifest(valid | changed, True, True)
+
+    def test_physical_rate_and_read_bounds(self):
+        base = Path(__file__).resolve().parents[1] / 'evidence'
+        test = json.loads((base / 'msdc1-rate-2026-12-26.json').read_bytes())
+        ref = json.loads((base / test['coloros_reference']).read_bytes())
+        for key in ('test_file', 'bytes', 'sha256'):
+            self.assertEqual(test[key], ref[key])
+        self.assertTrue(test['sha256_equal_before_after'] and all(test['recovery'].values()))
+        for status in (test['outcome'], test['back'], test['selector']['restore'], test['cmd6']['status']):
+            self.assertEqual(status, 'SUCCESS')
+        self.assertEqual(test['fault'], dict(command=0, interrupt=0))
+        self.assertEqual(test['cmd6']['mode'], 0)
+        self.assertEqual(test['cmd6']['selection'], 0)
+        self.assertTrue(test['cmd6']['functions'] & 2)
+        clock = test['selector']
+        for name, nominal in [('msdc', 384000000), ('main', 1092000000)]:
+            control, word, power = (int(x, 16) for x in clock[name])
+            self.assertEqual((control & 1, power & 3), (1, 1))
+            rate = 26000000 * (word & 0x3fffff) / (1 << (14 + ((word >> 24) & 7)))
+            self.assertLess(abs(rate - nominal), 200)
+        self.assertEqual((clock['source'], clock['input_hz'], clock['divisor']), (2, 1092000000//6, 8))
+        self.assertTrue(clock['verified'])
+        self.assertEqual(test['clock_hz'], clock['input_hz'] // clock['divisor'])
+        self.assertLessEqual(test['clock_hz'], test['csd_max_hz'])
+        self.assertEqual([r['label'] for r in test['readings']], ['S13000', 'R13000', 'S22750', 'R22750'])
+        for i, row in enumerate(test['readings']):
+            hz = test['baseline_clock_hz'] if i < 2 else test['clock_hz']
+            oracle = ref['direct_qd1']['random' if i % 2 else 'prefix']
+            self.assertEqual(row['fnv64'], oracle['fnv64'])
+            self.assertEqual(row['calls'], oracle['count'])
+            self.assertEqual(row['sectors'], row['calls']*oracle['block_kib']*2 + (64 if i < 2 else 0))
+            self.assertTrue(0 < row['p50_us'] <= row['p95_us'] <= row['p99_us'] <= row['max_us'])
+            self.assertTrue(0 < row['with_fnv_kib_s'] <= row['read_kib_s'] < hz * test['bus_width']/8192)
+        counts = test['command_counts']
+        self.assertEqual(counts['cmd18'], counts['stop'])
+        self.assertEqual(counts['cmd18'], counts['check'])
+        self.assertGreaterEqual(counts['cmd18'], 3 + sum(r['calls'] for r in test['readings']))
+
     def test_pattern(self):
         p = stream.positions()
         self.assertEqual(p[:5], [25992, 36129, 23690, 27429, 40800])
@@ -116,3 +189,26 @@ class StreamReportTest(unittest.TestCase):
         self.check(rows=slow, small=False)
         with self.assertRaises(ValueError):
             self.check(rows=slow)
+
+    def test_rate_report_and_alternate_source(self):
+        for mux, hz in ((4, 25000000), (2, 22750000)):
+            khz = hz // 1000
+            case = 'ok' if mux == 4 else 'alt'
+            rows = [r.replace('SD STREAM', 'SD RATE').replace(' 769', ' 1539')
+                    .replace('S17 ', 'S13000 ').replace('R17 ', 'R13000 ')
+                    .replace('S18 ', f'S{khz} ').replace('R18 ', f'R{khz} ') for r in self.rows]
+            rows.extend([f'MUX {mux} INPUT {hz*8} SD {hz} VERIFY 1 RESTORE SUCCESS',
+                         'QUERY SUCCESS MODES 03 SEL 0 VER 1 BUSY 00'])
+            log = self.log.replace('769 769 769', '1539 1539 1539') + f'\nRX-RATE 1 2 {mux} 0 769'
+
+            def check(lines, events):
+                return stream.check(lines, 'guest-reset', events, case, ['1234', '5678'], True, True)
+
+            self.assertEqual(check(rows, log)['RATE']['peak'], mux)
+            for field in ('VERIFY 1', 'RESTORE SUCCESS', 'QUERY SUCCESS', 'MODES 03', 'SEL 0',
+                          'SD RATE END', f'S{khz} ', 'S13000 '):
+                with self.subTest(field=field), self.assertRaises(ValueError):
+                    check([r.replace(field, 'invalid') for r in rows], log)
+            for field in ('RATE 1 2', ' 0 769', ' 139 17 0', '1539 1539 1539'):
+                with self.subTest(field=field), self.assertRaises(ValueError):
+                    check(rows, log.replace(field, '0 0 0'))

@@ -30,11 +30,28 @@ UINT64 EFIAPI GetPerformanceCounter (VOID)
 
 STATIC EFI_STATUS EFIAPI Select (BOOLEAN Enable)
 {
+#ifdef OPPO_SD_RATE_LAB
+  assert(!Opens && !Closes && Enable && !Sd.Streaming);
+#else
   assert(Opens == 2 && Closes == 2 && Enable && !Sd.Streaming);
+#endif
   if (Case == 9) return EFI_CRC_ERROR;
   Sd.Streaming = Case != 10;
   return EFI_SUCCESS;
 }
+
+#ifdef OPPO_SD_RATE_LAB
+STATIC EFI_STATUS EFIAPI Rate (VOID)
+{
+  assert(Opens == 2 && Closes == 2 && Sd.Streaming && Sd.ClockHz == 13000000);
+  if (Case == 17) return EFI_UNSUPPORTED;
+  Sd.Rate.Pending = Case != 18;
+  Sd.Rate.Verified = Case != 19;
+  Sd.Rate.ActiveHz = Case == 20 ? 52000000 : 25000000;
+  Sd.ClockHz = Case == 21 ? 13000000 : Sd.Rate.ActiveHz;
+  return EFI_SUCCESS;
+}
+#endif
 
 STATIC EFI_STATUS EFIAPI Open (EFI_FILE_PROTOCOL *This, EFI_FILE_PROTOCOL **New,
                                CHAR16 *Name, UINT64 Mode, UINT64 Attributes)
@@ -72,6 +89,7 @@ STATIC EFI_STATUS EFIAPI Read (EFI_FILE_PROTOCOL *This, UINTN *Bytes, VOID *Buff
   if (Sd.Streaming && Case != 12) {
     Sd.Counts.Multiple++;
     if (Case != 13) Sd.Counts.Stops++;
+    if (Case != 16) Sd.Counts.StatusChecks += (Case == 0 && !Sd.Counts.StatusChecks) ? 2 : 1;
     Sd.Counts.StopStatus = EFI_SUCCESS;
   }
   for(UINTN I=0; I<*Bytes; I+=8) {
@@ -90,7 +108,11 @@ int main (void)
   STATIC CONST EFI_STATUS Expected[] = {EFI_SUCCESS, EFI_UNSUPPORTED, EFI_OUT_OF_RESOURCES,
     EFI_NOT_FOUND, EFI_BAD_BUFFER_SIZE, EFI_CRC_ERROR, EFI_DEVICE_ERROR, EFI_DEVICE_ERROR,
     EFI_NOT_READY, EFI_CRC_ERROR, EFI_DEVICE_ERROR, EFI_COMPROMISED_DATA, EFI_COMPROMISED_DATA,
-    EFI_COMPROMISED_DATA, EFI_DEVICE_ERROR, EFI_DEVICE_ERROR};
+    EFI_COMPROMISED_DATA, EFI_DEVICE_ERROR, EFI_DEVICE_ERROR, EFI_COMPROMISED_DATA,
+#ifdef OPPO_SD_RATE_LAB
+    EFI_UNSUPPORTED, EFI_DEVICE_ERROR, EFI_DEVICE_ERROR, EFI_DEVICE_ERROR, EFI_DEVICE_ERROR,
+#endif
+  };
   Root.Open=Open; File.Read=Read; File.Close=Close; File.SetPosition=Seek;
   for(Case=0;Case<ARRAY_SIZE(Expected);Case++) {
     SD_MEASURE R[4]={0};
@@ -99,10 +121,20 @@ int main (void)
     OPPO_SD_COUNTS Stats={0};
     Opens=Closes=Seeks=0; Tick=MAX_UINT64-10000;
     Sd=(OPPO_SD_STATUS){.BusWidth=4,.ClockHz=13000000,.SelectStream=Select,.FastSamplesVerified=TRUE};
+#ifdef OPPO_SD_RATE_LAB
+    Sd.SelectRate=Rate;
+    UINT32 Batches=1536;
+#else
+    UINT32 Batches=768;
+#endif
     assert(StreamRun(&Root,&Sd,R,&Stats,&Hz,&Stage)==Expected[Case]);
     assert(!Allocs && Opens==Closes);
+#ifdef OPPO_SD_RATE_LAB
+    if (Case >= 17) assert(Stage == 3 && Opens == 2 && Stats.Multiple == 768);
+#endif
     if(!Case) {
-      assert(Stage==5 && Opens==4 && Seeks==1024 && Stats.Multiple==768 && Stats.Stops==768);
+      assert(Stage==5 && Opens==4 && Seeks==1024 && Stats.Multiple==Batches && Stats.Stops==Batches);
+      assert(Stats.StatusChecks==Batches+1);
       assert(R[0].Hash==0x9F1978A135F02325ULL && R[2].Hash==R[0].Hash);
       assert(R[1].Hash==0x9ED97BA42F0DFB25ULL && R[3].Hash==R[1].Hash);
       assert(R[0].P50==1000 && R[0].P95==1000 && R[0].KiBps==64000);

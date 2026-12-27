@@ -7,7 +7,9 @@ y la latencia de lectura de la microSD**. La RAM queda en pausa tras superar
 la validación de la plataforma y de MSDC1.
 [Roadmap y criterios de aceptación](docs/ROADMAP.md)
 
-**26 de diciembre · Primera lectura multibloque desde UEFI**
+**26 de diciembre · Lectura multibloque y cambio de reloj desde UEFI**
+
+Con [RATE a 22,75 MHz](docs/MICROSD.md#rate-en-el-oppo-a-2275-mhz), el OPPO alcanzó **10,11 MiB/s** secuenciales y **1,238 ms** de mediana en 4 KiB aleatorios. La microSD anunció High Speed. Las dos frecuencias dieron las mismas huellas que ColorOS y se verificó el retorno a 13 MHz.
 
 El [OPPO leyó a 6 018 KiB/s](docs/MICROSD.md#stream-en-el-oppo-a-13-mhz) con CMD18 frente a 1 315 KiB/s con CMD17, **4,58 veces más rápido** a los mismos 13 MHz. La mediana de respuesta para lecturas aleatorias de 4 KiB bajó de 3,619 a **1,521 ms**. Las huellas coincidieron con ColorOS. Es una primera pasada por perfil. La prueba sostenida de 256 MiB sigue pendiente.
 

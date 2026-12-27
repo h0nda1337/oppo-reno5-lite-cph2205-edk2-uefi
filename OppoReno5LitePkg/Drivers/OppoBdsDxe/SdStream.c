@@ -8,6 +8,13 @@
 #include <Library/MemoryAllocationLib.h>
 #include <Library/TimerLib.h>
 
+#ifdef OPPO_SD_RATE_LAB
+#define SD_TEST_NAME "SD RATE"
+#define SD_RESET_FROM_STAGE 1U
+#else
+#define SD_TEST_NAME "SD STREAM"
+#define SD_RESET_FROM_STAGE 3U
+#endif
 #define SD_RANDOM_READS 512U
 #define SD_SEQ_READS    256U
 #define SD_STEP_BYTES   65536U
@@ -125,6 +132,10 @@ STATIC EFI_STATUS StreamRun (EFI_FILE_PROTOCOL *Root, OPPO_SD_STATUS *Sd, SD_MEA
       Sd->Streaming || Sd->BusWidth != 4 || Sd->ClockHz != 13000000 ||
       Sd->FastSetup != EFI_SUCCESS || Sd->Publish != EFI_SUCCESS)
     return EFI_UNSUPPORTED;
+#ifdef OPPO_SD_RATE_LAB
+  STATIC CONST volatile CHAR8 Mode[] = "OPPO_BDS_RATE_V1";
+  if (Mode[0] != 'O' || !Sd->SelectRate) return EFI_UNSUPPORTED;
+#endif
   *Hz = GetPerformanceCounterProperties (&First, &Last);
   if (First != 0 || Last != MAX_UINT64 || !*Hz || *Hz > 1000000000)
     return EFI_UNSUPPORTED;
@@ -133,9 +144,24 @@ STATIC EFI_STATUS StreamRun (EFI_FILE_PROTOCOL *Root, OPPO_SD_STATUS *Sd, SD_MEA
   StreamOffsets (Work->Offset);
   EFI_STATUS Status = EFI_NOT_STARTED;
   for (UINT32 I = 0; I < 4; I++) {
+#ifdef OPPO_SD_RATE_LAB
+    if (I == 0) {
+      *Stage = 1;
+      Status = Sd->SelectStream (TRUE);
+      if (Status != EFI_SUCCESS) break;
+      if (!Sd->Streaming) { Status = EFI_DEVICE_ERROR; break; }
+    }
+#endif
     if (I == 2) {
       *Stage = 3;
+#ifdef OPPO_SD_RATE_LAB
+      Status = Sd->SelectRate ();
+      if (Status == EFI_SUCCESS && (!Sd->Rate.Verified || !Sd->Rate.Pending ||
+          (Sd->ClockHz != 25000000 && Sd->ClockHz != 22750000) ||
+          Sd->ClockHz != Sd->Rate.ActiveHz)) Status = EFI_DEVICE_ERROR;
+#else
       Status = Sd->SelectStream (TRUE);
+#endif
       if (Status != EFI_SUCCESS) break;
       if (!Sd->Streaming) { Status = EFI_DEVICE_ERROR; break; }
     }
@@ -143,9 +169,14 @@ STATIC EFI_STATUS StreamRun (EFI_FILE_PROTOCOL *Root, OPPO_SD_STATUS *Sd, SD_MEA
     UINT32 Multiple = Sd->Counts.Multiple;
     Status = MeasureFile (Root, Sd, Work, (BOOLEAN)(I & 1), *Hz, &Result[I]);
     if (Status != EFI_SUCCESS) break;
-    if (I >= 2 && (Result[I].Hash != Result[I - 2].Hash || !Sd->Streaming ||
-                   Sd->Counts.Multiple <= Multiple || Sd->Counts.Multiple != Sd->Counts.Stops ||
-                   Sd->Counts.StopStatus != EFI_SUCCESS)) {
+    BOOLEAN Batch = I >= 2;
+#ifdef OPPO_SD_RATE_LAB
+    Batch = TRUE;
+#endif
+    if ((I >= 2 && Result[I].Hash != Result[I - 2].Hash) ||
+        (Batch && (!Sd->Streaming || Sd->Counts.Multiple <= Multiple ||
+                   Sd->Counts.Multiple != Sd->Counts.Stops ||
+                   Sd->Counts.StatusChecks < Sd->Counts.Multiple || Sd->Counts.StopStatus != EFI_SUCCESS))) {
       Status = EFI_COMPROMISED_DATA;
       break;
     }
@@ -161,18 +192,38 @@ VOID OppoSdStreamLab (EFI_FILE_PROTOCOL *Root, OPPO_SD_STATUS *Sd)
   OPPO_SD_COUNTS Counts = {0};
   UINT32 Stage;
   UINT64 Hz = 0;
-  DEBUG ((DEBUG_INFO, "SD STREAM READING WIM. WAIT FOR RESULT\n"));
+  DEBUG ((DEBUG_INFO, SD_TEST_NAME " READING WIM. WAIT FOR RESULT\n"));
   EFI_STATUS Status = StreamRun (Root, Sd, Result, &Counts, &Hz, &Stage);
-  EFI_STATUS Fallback = Stage >= 3 ? Sd->SelectStream (FALSE) : EFI_NOT_STARTED;
+  EFI_STATUS Fallback = Stage >= SD_RESET_FROM_STAGE ? Sd->SelectStream (FALSE) : EFI_NOT_STARTED;
   if (Status == EFI_SUCCESS && (Fallback != EFI_SUCCESS || Sd->Streaming ||
       !Sd->FastSamplesVerified || Sd->ClockHz != 13000000 || Sd->BusWidth != 4))
     Status = EFI_DEVICE_ERROR;
-  DEBUG ((DEBUG_INFO, "SD STREAM %r STAGE %u BACK %r HZ %Lu\n", Status, Stage, Fallback, Hz));
+#ifdef OPPO_SD_RATE_LAB
+  OPPO_SD_RATE Missing = {.Query = EFI_NOT_STARTED, .Restore = EFI_NOT_STARTED};
+  CONST OPPO_SD_RATE *Rate = Sd ? &Sd->Rate : &Missing;
+  if (Status == EFI_SUCCESS && (Rate->Pending || Rate->Restore != EFI_SUCCESS))
+    Status = EFI_DEVICE_ERROR;
+#endif
+  DEBUG ((DEBUG_INFO, SD_TEST_NAME " %r STAGE %u BACK %r HZ %Lu\n", Status, Stage, Fallback, Hz));
+#ifdef OPPO_SD_RATE_LAB
+  DEBUG ((DEBUG_INFO, "MUX %u INPUT %u SD %u VERIFY %u RESTORE %r\n",
+          Rate->Source, Rate->ParentHz, Rate->ActiveHz, Rate->Verified, Rate->Restore));
+  DEBUG ((DEBUG_INFO, "MSDC %08x %08x %08x MAIN %08x %08x %08x\n",
+          Rate->Msdc.Control, Rate->Msdc.Rate, Rate->Msdc.Power,
+          Rate->Main.Control, Rate->Main.Rate, Rate->Main.Power));
+  DEBUG ((DEBUG_INFO, "QUERY %r MODES %02x SEL %u VER %u BUSY %02x\n",
+          Rate->Query, Rate->Functions, Rate->Selection, Rate->Version, Rate->Busy));
+#endif
   DEBUG ((DEBUG_INFO, "KIBPS WITHFNV US P50 P95 P99 MAX SECTORS CALLS\n"));
   for (UINT32 I = 0; I < 4; I++) {
     SD_MEASURE *R = &Result[I];
+#ifdef OPPO_SD_RATE_LAB
+    UINT32 Label = I < 2 ? 13000 : Rate->ActiveHz / 1000; // kHz
+#else
+    UINT32 Label = I < 2 ? 17U : 18U;
+#endif
     DEBUG ((DEBUG_INFO, "%a%u %u %u %u %u %u %u %u %u\n", (I & 1) ? "R" : "S",
-            I < 2 ? 17U : 18U, R->KiBps, R->WithHash, R->P50, R->P95, R->P99, R->Max,
+            Label, R->KiBps, R->WithHash, R->P50, R->P95, R->P99, R->Max,
             R->Sectors, R->Calls));
   }
   DEBUG ((DEBUG_INFO, "FNV S %016Lx %016Lx\n", Result[0].Hash, Result[2].Hash));
@@ -182,6 +233,6 @@ VOID OppoSdStreamLab (EFI_FILE_PROTOCOL *Root, OPPO_SD_STATUS *Sd)
   DEBUG ((DEBUG_INFO, "FIFO %u EMPTY %u END %r\n",
           Counts.FifoDrains, Counts.FifoEmpty, Counts.StopStatus));
   DEBUG ((DEBUG_INFO, "FAULT CMD %u INT %08x\n", Counts.FailedCommand, Counts.FailedInterrupt));
-  DEBUG ((DEBUG_INFO, "SD STREAM END\n"));
+  DEBUG ((DEBUG_INFO, SD_TEST_NAME " END\n"));
 }
 #endif

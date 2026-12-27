@@ -1,0 +1,115 @@
+--- a/oppo-ram.inc
++++ b/oppo-ram.inc
+@@ -26,0 +27,2 @@
++    fprintf(stderr, "RX-RATE %u %u %u %u %u\n", s->queries, s->latches,
++            s->peak, s->mux, s->high_batches);
+@@ -115,0 +118,10 @@
++        } else if (!strcmp(fault, "alt")) {
++            m->sd.no_msdc = true;
++        } else if (!strcmp(fault, "pll-off")) {
++            m->sd.no_msdc = m->sd.no_main = true;
++        } else if (!strcmp(fault, "rate-corrupt")) {
++            m->sd.rate_corrupt = true;
++        } else if (!strcmp(fault, "restore-stuck")) {
++            m->sd.restore_stuck = true;
++        } else if (!strcmp(fault, "query-invalid")) {
++            m->sd.query_invalid = true;
+--- a/ram-devices.h
++++ b/ram-devices.h
+@@ -77,0 +78,44 @@
++/* Only the two nominal, powered inputs and MSDC1's own mux may be used.
++ * Refuse even temporary overclocking, a switch during I/O or a PLL write. */
++static bool rate_clock(FixtureSd *s, bool wr, uint32_t addr, uint32_t *v)
++{
++    if (!wr) {
++        switch (addr) {
++        case 0x10000080: *v = s->mux | 0x12030000; break;
++        case 0x1000c260: *v = !s->no_msdc; break;
++        case 0x1000c264: *v = 0x020f6276; break;
++        case 0x1000c26c: *v = s->no_msdc ? 2 : 1; break;
++        case 0x1000c230: *v = s->no_main ? 0 : 0x01000001; break;
++        case 0x1000c234: *v = 0x01150000; break;
++        case 0x1000c23c: *v = s->no_main ? 2 : 1; break;
++        default: return false;
++        }
++        return true;
++    }
++    if (s->cfg != 0x28b || s->width != 4 || s->pending || s->offset != s->length ||
++        s->queries != 1 || s->latches >= 2) {
++        return false;
++    }
++    if (addr == 0x10000004 && *v == (1u << 24) && s->armed) {
++        s->armed = false;
++        if (s->mux && !s->restore_stuck) {
++            s->mux = 0;
++        } else {
++            s->mux = s->peak;
++        }
++        s->latches++;
++        return true;
++    }
++    if (s->armed) {
++        return false;
++    }
++    if (addr == 0x10000084 && !s->mux && !s->latches &&
++        ((*v == 4 && !s->no_msdc) || (*v == 2 && s->no_msdc && !s->no_main))) {
++        s->peak = *v;
++    } else if (addr != 0x10000088 || !s->mux || *v != s->mux) {
++        return false;
++    }
++    s->armed = true;
++    return true;
++}
++
+@@ -99,0 +144,4 @@
++    }
++    if (m->clocks == 3 && ((addr >= 0x1000c000 && addr < 0x1000d000) ||
++        (addr >= 0x10000080 && addr <= 0x10000088) || addr == 0x10000004)) {
++        return rate_clock(&m->sd, wr, addr, v);
+--- a/sd-reader.h
++++ b/sd-reader.h
+@@ -24,0 +25,2 @@
++    uint32_t queries, latches, peak, mux, high_batches;
++    bool no_msdc, no_main, rate_corrupt, restore_stuck, query_invalid, armed;
+@@ -33 +35,2 @@
+-    uint32_t len = op == 17 || multi ? 512 : op == 51 ? 8 : 0;
++    bool query = op == 6 && prev != 55;
++    uint32_t len = op == 17 || multi ? 512 : op == 51 ? 8 : query ? 64 : 0;
+@@ -39 +42,2 @@
+-    if (raw != (op | (type << 7) | data | (op == 12 ? 1u << 14 : 0)) ||
++    if (s->armed || (s->mux && op != 12 && op != 13 && op != 17 && op != 18) ||
++        raw != (op | (type << 7) | data | (op == 12 ? 1u << 14 : 0)) ||
+@@ -80 +84 @@
+-        s->response[2] = 9u << 16;
++        s->response[2] = (1u << 30) | (9u << 16); /* CCC class 10 */
+@@ -88,0 +93,4 @@
++        if (query) {
++            return arg == 0x00fffff0 && s->selected && !div && s->width == 4 &&
++                   prev == 13 && ++s->queries == 1;
++        }
+@@ -116 +124 @@
+-            div != (s->width == 1)) {
++            div != (s->mux ? 2 : (s->width == 1))) {
+@@ -120,0 +129 @@
++            s->high_batches += s->mux != 0;
+@@ -147 +156,8 @@
+-    if (s->last == 51) {
++    if (s->last == 6) {
++        /* Support default and high speed. Only the query is accepted. */
++        if (s->offset == 12) {
++            v = 3u << 8;
++        } else if (s->offset == 16) {
++            v = (1u << 8) | s->query_invalid;
++        }
++    } else if (s->last == 51) {
+@@ -162 +178 @@
+-            if (s->corrupt_batch && s->batches == 1) {
++            if ((s->corrupt_batch && s->batches == 1) || (s->mux && s->rate_corrupt)) {
+@@ -208,0 +225,7 @@
++        if (s->mux || s->armed) {
++            return false;
++        }
++        if (*v == 0x28b && s->cfg == 0x8b && s->queries == 1 && s->width == 4) {
++            s->cfg = *v;
++            return true;
++        }

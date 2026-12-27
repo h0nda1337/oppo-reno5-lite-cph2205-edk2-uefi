@@ -18,6 +18,19 @@ typedef struct {
   VOID (*Write32)(VOID *Context, UINT32 Offset, UINT32 Value);
   VOID (*DelayUs)(VOID *Context, UINT32 Microseconds);
 } OPPO_MSDC_IO;
+#ifdef OPPO_SD_RATE_LAB
+typedef struct {
+  UINT32 Control, Rate, Power;
+} OPPO_SD_PLL;
+
+typedef struct {
+  OPPO_SD_PLL Msdc, Main;
+  UINT32 Original, Source, ParentHz, ActiveHz;
+  BOOLEAN Pending, Verified;
+  EFI_STATUS Restore, Query;
+  UINT8 Functions, Selection, Version, Busy;
+} OPPO_SD_RATE;
+#endif
 typedef struct {
   OPPO_MSDC_IO Io;
   UINT64 Blocks;
@@ -34,6 +47,9 @@ typedef struct {
 #ifdef OPPO_SD_STREAM_LAB
   BOOLEAN Stream;
   OPPO_SD_COUNTS Counts;
+#ifdef OPPO_SD_RATE_LAB
+  BOOLEAN CanQuery;
+#endif
 #endif
 } OPPO_MSDC;
 EFI_STATUS OppoMsdcInitialize (OPPO_MSDC *Card, CONST OPPO_MSDC_IO *Io);
@@ -46,5 +62,11 @@ EFI_STATUS OppoMsdcEnableFastRead (OPPO_MSDC *Card);
 #ifdef OPPO_SD_STREAM_LAB
 // Compare the first four sectors against CMD17 before serving batched reads.
 EFI_STATUS OppoMsdcEnableStream (OPPO_MSDC *Card);
+#ifdef OPPO_SD_RATE_LAB
+// Only the MSDC1 multiplexer changes. The PLL interface is read-only.
+EFI_STATUS OppoSdChooseParent (CONST OPPO_MSDC_IO *Top, OPPO_SD_RATE *Rate);
+EFI_STATUS OppoSdRestoreParent (CONST OPPO_MSDC_IO *Top, OPPO_SD_RATE *Rate);
+EFI_STATUS OppoMsdcDefaultSpeed (OPPO_MSDC *Card, CONST OPPO_MSDC_IO *Top, OPPO_SD_RATE *Rate);
+#endif
 #endif
 #endif

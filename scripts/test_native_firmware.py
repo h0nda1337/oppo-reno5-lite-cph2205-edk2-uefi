@@ -4,7 +4,8 @@ import struct
 import unittest
 from uuid import UUID
 
-from inspect_native_firmware import (SD_STREAM_BDS, SD_STREAM_DRIVER, SD_SMALL_FAT, FD_BASE, FD_SIZE, FV_START, REQUIRED, inspect,
+from inspect_native_firmware import (SD_STREAM_BDS, SD_STREAM_DRIVER, SD_SMALL_FAT,
+                                    SD_RATE_BDS, SD_RATE_SEC, SD_RATE_DRIVER, FD_BASE, FD_SIZE, FV_START, REQUIRED, inspect,
     ENTRY_PROBE_MARKER, MMU_PROBE_MARKER, NATIVE_LAB_MARKER, NATIVE_MEMORY_LAB_MARKER, ACPI_PROFILE_LAB_MARKER, ACPI_INSTALL_LAB_MARKER, CPU_PROFILE_LAB_MARKER, CPU_START_LAB_MARKER, PCD_DRIVER_GUID,
     LINUX_RAM_BDS_MARKER, RAM_HANDOFF_APP_GUID, RAM_HANDOFF_BDS_MARKER, OS_RAM_SEC_MARKER, RAM_PAGE_SEC_MARKER, RAM_PAGE_BDS_MARKER, RAM_SWEEP_SEC_MARKER, RAM_SWEEP_BDS_MARKER,
     RAM_GAP_SEC_MARKER, RAM_GAP_BDS_MARKER, RAM_TAIL_SEC_MARKER, RAM_TAIL_BDS_MARKER,
@@ -155,6 +156,17 @@ class NativeFirmwareTests(unittest.TestCase):
                         dict(ram_sec=OS_RAM_SEC_MARKER), dict(lab_marker=NATIVE_LAB_MARKER + SD_STREAM_BDS * 2)):
             with self.subTest(changed=changed), self.assertRaises(ValueError):
                 require_native_lab(fixture(**(args | changed)))
+
+    def test_rate_lab_needs_driver_board_and_bds_with_small_fat(self):
+        args = dict(lab=True, sd=True, sd_marker=SD_STREAM_DRIVER + SD_RATE_DRIVER, ram_sec=SD_RATE_SEC,
+                    lab_marker=NATIVE_LAB_MARKER + SD_STREAM_BDS + SD_RATE_BDS, fat_marker=SD_SMALL_FAT)
+        self.assertTrue(require_native_lab(fixture(**args))['sd_rate_lab'])
+        for changes in (dict(ram_sec=b''), dict(ram_sec=SD_RATE_SEC * 2),
+                        dict(sd_marker=SD_STREAM_DRIVER), dict(fat_marker=b''),
+                        dict(lab_marker=NATIVE_LAB_MARKER + SD_STREAM_BDS),
+                        dict(ram_sec=SD_RATE_DRIVER, sd_marker=SD_STREAM_DRIVER + SD_RATE_SEC)):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                require_native_lab(fixture(**(args | changes)))
 
     def test_rank_requires_dedicated_sec_bds_options_and_media(self):
         raw = linux_tail_fixture(rank=True)

@@ -25,6 +25,9 @@ PROBE_MARKERS = {'spm': SPM_PROBE_MARKER, 'isolation': ISOLATION_PROBE_MARKER, '
                  'handoff': ENTRY_PROBE_MARKER, 'mmu': MMU_PROBE_MARKER, 'display': DISPLAY_PROBE_MARKER}
 SD_STREAM_BDS = b'OPPO_BDS_SD_STREAM_V1\0'
 SD_STREAM_DRIVER = b'OPPO_MSDC_STREAM_128_V1\0'
+SD_RATE_SEC = b'OPPO_SD_RATE_SEC_V1\0'
+SD_RATE_BDS = b'OPPO_BDS_RATE_V1\0'
+SD_RATE_DRIVER = b'OPPO_MSDC_RATE_V1\0'
 SD_SMALL_FAT = b'OPPO_RO_FAT_CLUSTER_V1\0'
 SD_FAT_GUID = '961578fe-b6b7-44c3-af35-6bc705cd2b1f'
 SD_DRIVER_GUID = '056d7218-2168-44b9-9784-a28349858cc2'
@@ -294,6 +297,7 @@ def require_native_lab(raw):
     sec = next(item for item in report['files'] if item.get('role') == 'original-sec')
     te = next(item for item in sec['sections'] if item['type'] == 0x12)
     payload = raw[te['offset']:te['offset'] + te['size']]
+    rate_sec = payload.count(SD_RATE_SEC)
     ram_sec = payload.count(RAM_PAGE_SEC_MARKER)
     sweep_sec = {mode: payload.count(marker) for mode, (marker, _) in SWEEP_MODES.items()}
     os_ram = payload.count(OS_RAM_SEC_MARKER)
@@ -353,6 +357,14 @@ def require_native_lab(raw):
                 images[0]['offset']:images[0]['offset'] + images[0]['size']]:
             raise ValueError('Missing read-only cache identity in FAT executable')
     report['sd_stream_small_fat'] = bool(fat)
+    rate_markers = [raw.count(x) for x in (SD_RATE_SEC, SD_RATE_BDS, SD_RATE_DRIVER)]
+    if any(rate_markers):
+        if (not fat or rate_markers != [1, 1, 1] or rate_sec != 1 or SD_RATE_BDS not in payload):
+            raise ValueError('Clock lab requires the isolated cache profile and three rate markers')
+        driver = next(x for x in drivers[0]['sections'] if x['type'] == 0x10)
+        if SD_RATE_DRIVER not in raw[driver['offset']:driver['offset'] + driver['size']]:
+            raise ValueError('Missing clock profile in SD executable')
+    report['sd_rate_lab'] = bool(rate_sec)
     ram_bds = payload.count(RAM_PAGE_BDS_MARKER)
     if (ram_sec != ram_bds or ram_sec > 1 or
             (ram_sec and (sd_present or acpi or install or cpu or start or combined or

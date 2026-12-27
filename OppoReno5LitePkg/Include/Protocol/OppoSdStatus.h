@@ -26,6 +26,10 @@ typedef struct {
   OPPO_SD_COUNTS Counts;
   BOOLEAN Streaming;
   EFI_STATUS (EFIAPI *SelectStream)(BOOLEAN Enable);
+#ifdef OPPO_SD_RATE_LAB
+  OPPO_SD_RATE Rate;
+  EFI_STATUS (EFIAPI *SelectRate)(VOID);
+#endif
 #endif
 } OPPO_SD_STATUS;
 extern EFI_GUID gOppoSdStatusProtocolGuid;
