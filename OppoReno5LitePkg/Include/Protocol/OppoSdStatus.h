@@ -3,6 +3,9 @@
 #define OPPO_SD_STATUS_H
 #include <Uefi.h>
 #include <Library/OppoSdPowerLib.h>
+#ifdef OPPO_SD_STREAM_LAB
+#include <Library/OppoMsdcLib.h>
+#endif
 // Public diagnostics contain controller state, never card identifiers.
 typedef struct {
   EFI_STATUS Profile, Board, Initialize, Publish;
@@ -19,6 +22,11 @@ typedef struct {
   EFI_STATUS FastSetup;
   UINT32 BusWidth, ClockHz, MaximumClockHz;
   BOOLEAN FastSamplesVerified;
+#ifdef OPPO_SD_STREAM_LAB
+  OPPO_SD_COUNTS Counts;
+  BOOLEAN Streaming;
+  EFI_STATUS (EFIAPI *SelectStream)(BOOLEAN Enable);
+#endif
 } OPPO_SD_STATUS;
 extern EFI_GUID gOppoSdStatusProtocolGuid;
 extern EFI_GUID gOppoSdDeviceGuid;

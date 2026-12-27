@@ -4,7 +4,7 @@ import struct
 import unittest
 from uuid import UUID
 
-from inspect_native_firmware import (FD_BASE, FD_SIZE, FV_START, REQUIRED, inspect,
+from inspect_native_firmware import (SD_STREAM_BDS, SD_STREAM_DRIVER, SD_SMALL_FAT, FD_BASE, FD_SIZE, FV_START, REQUIRED, inspect,
     ENTRY_PROBE_MARKER, MMU_PROBE_MARKER, NATIVE_LAB_MARKER, NATIVE_MEMORY_LAB_MARKER, ACPI_PROFILE_LAB_MARKER, ACPI_INSTALL_LAB_MARKER, CPU_PROFILE_LAB_MARKER, CPU_START_LAB_MARKER, PCD_DRIVER_GUID,
     LINUX_RAM_BDS_MARKER, RAM_HANDOFF_APP_GUID, RAM_HANDOFF_BDS_MARKER, OS_RAM_SEC_MARKER, RAM_PAGE_SEC_MARKER, RAM_PAGE_BDS_MARKER, RAM_SWEEP_SEC_MARKER, RAM_SWEEP_BDS_MARKER,
     RAM_GAP_SEC_MARKER, RAM_GAP_BDS_MARKER, RAM_TAIL_SEC_MARKER, RAM_TAIL_BDS_MARKER,
@@ -42,7 +42,8 @@ def file_fixture(identifier, kind, section_type, payload, depex=None):
 
 
 def fixture(probe=False, mmu=False, lab=False, pcd_depex=b'\x06\x08', pcd_present=True,
-            lab_marker=NATIVE_LAB_MARKER, sd=False, display=False, memory=False, ram_sec=b'', app_type=None, subsystem=10):
+            lab_marker=NATIVE_LAB_MARKER, sd=False, display=False, memory=False, ram_sec=b'', app_type=None, subsystem=10, sd_marker=b'',
+            fat_marker=b''):
     raw = bytearray(b'\xff' * FD_SIZE)
     raw[:64] = b'\0' * 64
     struct.pack_into('<IIQQ', raw, 0, 0x14000400, 0xd503201f, 0x80000, FD_SIZE)
@@ -89,7 +90,11 @@ def fixture(probe=False, mmu=False, lab=False, pcd_depex=b'\x06\x08', pcd_presen
         raw[position:position + len(data)] = data
         position = (position + len(data) + 7) & ~7
     if sd:
-        data = file_fixture('056d7218-2168-44b9-9784-a28349858cc2', 7, 0x10, pe_fixture())
+        data = file_fixture('056d7218-2168-44b9-9784-a28349858cc2', 7, 0x10, pe_fixture() + sd_marker)
+        raw[position:position + len(data)] = data
+        position = (position + len(data) + 7) & ~7
+    if fat_marker:
+        data = file_fixture('961578fe-b6b7-44c3-af35-6bc705cd2b1f', 7, 0x10, pe_fixture() + fat_marker)
         raw[position:position + len(data)] = data
     return raw
 
@@ -135,6 +140,22 @@ def linux_tail_fixture(high=False, rank=False, prefix=False, edge=False, slot=Fa
 
 
 class NativeFirmwareTests(unittest.TestCase):
+    def test_stream_is_opt_in_and_requires_controller_and_bds(self):
+        args = dict(lab=True, sd=True, sd_marker=SD_STREAM_DRIVER,
+                    lab_marker=NATIVE_LAB_MARKER + SD_STREAM_BDS)
+        self.assertTrue(require_native_lab(fixture(**args))['sd_stream_read_only_lab'])
+        self.assertFalse(require_native_lab(fixture(lab=True, sd=True))['sd_stream_read_only_lab'])
+        self.assertFalse(require_native_lab(fixture(**args))['sd_stream_small_fat'])
+        self.assertTrue(require_native_lab(fixture(**args, fat_marker=SD_SMALL_FAT))['sd_stream_small_fat'])
+        with self.assertRaises(ValueError):
+            require_native_lab(fixture(lab=True, sd=True, fat_marker=SD_SMALL_FAT))
+        for changed in (dict(fat_marker=SD_SMALL_FAT * 2), dict(sd_marker=SD_STREAM_DRIVER + SD_SMALL_FAT),
+                        dict(sd=False), dict(sd_marker=b''), dict(sd_marker=SD_STREAM_DRIVER * 2),
+                        dict(lab_marker=NATIVE_LAB_MARKER), dict(lab_marker=SD_STREAM_BDS + NATIVE_MEMORY_LAB_MARKER),
+                        dict(ram_sec=OS_RAM_SEC_MARKER), dict(lab_marker=NATIVE_LAB_MARKER + SD_STREAM_BDS * 2)):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                require_native_lab(fixture(**(args | changed)))
+
     def test_rank_requires_dedicated_sec_bds_options_and_media(self):
         raw = linux_tail_fixture(rank=True)
         report = require_native_lab(raw)

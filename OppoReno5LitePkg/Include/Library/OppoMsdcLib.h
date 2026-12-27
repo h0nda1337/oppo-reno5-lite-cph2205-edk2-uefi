@@ -3,6 +3,15 @@
 #ifndef OPPO_MSDC_LIB_H
 #define OPPO_MSDC_LIB_H
 #include <Uefi.h>
+#ifdef OPPO_SD_STREAM_LAB
+#define OPPO_SD_BATCH_BLOCKS 128U
+typedef struct {
+  UINT32 Single, Multiple, Stops, StatusChecks, Sectors;
+  UINT32 FifoDrains, FifoEmpty;
+  UINT32 FailedCommand, FailedInterrupt;
+  EFI_STATUS StopStatus;
+} OPPO_SD_COUNTS;
+#endif
 typedef struct {
   VOID *Context;
   UINT32 (*Read32)(VOID *Context, UINT32 Offset);
@@ -22,6 +31,10 @@ typedef struct {
   UINT32 BusWidth, ClockHz, MaximumClockHz;
   BOOLEAN FastSamplesVerified;
   BOOLEAN Ready, BlockAddressed;
+#ifdef OPPO_SD_STREAM_LAB
+  BOOLEAN Stream;
+  OPPO_SD_COUNTS Counts;
+#endif
 } OPPO_MSDC;
 EFI_STATUS OppoMsdcInitialize (OPPO_MSDC *Card, CONST OPPO_MSDC_IO *Io);
 EFI_STATUS OppoMsdcRead (OPPO_MSDC *Card, UINT64 Lba, UINTN Blocks, VOID *Buffer);
@@ -30,4 +43,8 @@ EFI_STATUS OppoMsdcRead (OPPO_MSDC *Card, UINT64 Lba, UINTN Blocks, VOID *Buffer
  * No DMA, media writes, high-speed switch or voltage change. Errors after a
  * protocol transaction invalidate the card until full reinitialization. */
 EFI_STATUS OppoMsdcEnableFastRead (OPPO_MSDC *Card);
+#ifdef OPPO_SD_STREAM_LAB
+// Compare the first four sectors against CMD17 before serving batched reads.
+EFI_STATUS OppoMsdcEnableStream (OPPO_MSDC *Card);
+#endif
 #endif

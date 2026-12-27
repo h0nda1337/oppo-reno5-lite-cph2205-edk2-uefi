@@ -16,12 +16,12 @@ from recovery_avb import add_footer
 from recovery_image import AndroidV2
 
 
-ISOLATED_MODES = ('acpi_profile_read_only_lab', 'acpi_install_no_os_lab',
+ISOLATED_MODES = ('sd_stream_read_only_lab', 'acpi_profile_read_only_lab', 'acpi_install_no_os_lab',
                   'cpu_profile_read_only_lab', 'cpu_start_no_os_lab', 'ram_page_no_os_lab')
 EXCLUSIVE_MODES = (*ISOLATED_MODES, 'sd_acpi_boot_lab', *SWEEP_MODES, 'ram_handoff_lab')
 PINNED_MODES = ('sd_linux_high_lab', 'sd_linux_rank_lab', 'sd_linux_prefix_lab',
                 'sd_linux_edge_lab', 'sd_linux_slot_lab', 'sd_linux_audit_lab', 'sd_linux_grain_lab')
-LAB_MODES = (*EXCLUSIVE_MODES, 'os_lk_ram_lab', 'sd_linux_ram_lab', 'sd_linux_tail_lab', *PINNED_MODES)
+LAB_MODES = (*EXCLUSIVE_MODES, 'sd_stream_small_fat', 'os_lk_ram_lab', 'sd_linux_ram_lab', 'sd_linux_tail_lab', *PINNED_MODES)
 
 
 def require_lab_manifest(manifest, explicit_lab, direct_entry):
@@ -33,6 +33,7 @@ def require_lab_manifest(manifest, explicit_lab, direct_entry):
              (manifest['reset_request_after_seconds'] == 300)) or
             manifest.get('kernel_transport') != 'gzip' or
             any(type(manifest.get(mode, False)) is not bool for mode in LAB_MODES) or
+            (manifest.get('sd_stream_small_fat') and not manifest.get('sd_stream_read_only_lab')) or
             sum(bool(manifest.get(mode)) for mode in EXCLUSIVE_MODES) > 1 or
             (any(manifest.get(mode) for mode in ISOLATED_MODES) and
              manifest['reset_request_after_seconds'] != 90) or

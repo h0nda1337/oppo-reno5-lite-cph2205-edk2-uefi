@@ -214,6 +214,9 @@ STATIC VOID BootFromSd (EFI_HANDLE Parent, EFI_HANDLE Medium)
   DEBUG ((DEBUG_INFO, "SD EFI StartImage returned: %r\n", Status));
 }
 
+#ifdef OPPO_SD_STREAM_LAB
+VOID OppoSdStreamLab (EFI_FILE_PROTOCOL *Root, OPPO_SD_STATUS *Sd);
+#else
 typedef struct {
   UINT64 Bytes, Hash, ElapsedTicks, CounterHz, KiBPerSecond;
 } OPPO_SD_BENCHMARK;
@@ -258,6 +261,8 @@ STATIC EFI_STATUS BenchmarkSd (EFI_FILE_PROTOCOL *Root, OPPO_SD_BENCHMARK *Resul
   return EFI_SUCCESS;
 }
 
+#endif
+
 VOID OppoSdReadLab (EFI_HANDLE Parent)
 {
   OPPO_SD_STATUS *Sd;
@@ -265,6 +270,11 @@ VOID OppoSdReadLab (EFI_HANDLE Parent)
   UINTN Count, Bytes, Pe;
   EFI_STATUS Status;
   BOOLEAN Found = FALSE;
+#ifdef OPPO_SD_STREAM_LAB
+  // SEC already validated and started this log. Give short failures and
+  // successful measurements the same space instead of wrapping mid-report.
+  if (!OppoDebugStart ()) return;
+#endif
   Status = gBS->LocateProtocol (&gOppoSdStatusProtocolGuid, NULL, (VOID **)&Sd);
   DEBUG ((DEBUG_INFO, "SD read-only lab; status protocol: %r\n", Status));
   if (EFI_ERROR (Status)) return;
@@ -335,12 +345,18 @@ VOID OppoSdReadLab (EFI_HANDLE Parent)
       File->Close (File);
     }
     if (Verified && FeaturePcdGet (PcdNativeSdFastReadLab) && !FeaturePcdGet (PcdNativeLinuxRamLab)) {
+#ifdef OPPO_SD_STREAM_LAB
+      OppoSdStreamLab (Root, Sd);
+      Root->Close (Root);
+      break;
+#else
       OPPO_SD_BENCHMARK Benchmark;
       Status = BenchmarkSd (Root, &Benchmark);
       DEBUG ((DEBUG_INFO, "SD benchmark=%r bytes=%Lu KiBps=%Lu\n", Status, Benchmark.Bytes, Benchmark.KiBPerSecond));
       DEBUG ((DEBUG_INFO, "SD benchmark FNV=%016Lx ticks=%Lu Hz=%Lu\n",
               Benchmark.Hash, Benchmark.ElapsedTicks, Benchmark.CounterHz));
       if (EFI_ERROR (Status)) Verified = FALSE;
+#endif
     }
     Root->Close (Root);
     if (Verified && FeaturePcdGet (PcdNativeSdBootLab)) {

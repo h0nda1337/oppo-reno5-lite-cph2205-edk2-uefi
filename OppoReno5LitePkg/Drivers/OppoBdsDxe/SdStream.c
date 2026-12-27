@@ -1,0 +1,187 @@
+/* SPDX-License-Identifier: BSD-2-Clause */
+/* QD1 read measurements for the isolated, read-only MSDC1 build. */
+#ifdef OPPO_SD_STREAM_LAB
+#include <Uefi.h>
+#include <Protocol/SimpleFileSystem.h>
+#include <Protocol/OppoSdStatus.h>
+#include <Library/DebugLib.h>
+#include <Library/MemoryAllocationLib.h>
+#include <Library/TimerLib.h>
+
+#define SD_RANDOM_READS 512U
+#define SD_SEQ_READS    256U
+#define SD_STEP_BYTES   65536U
+#define SD_RANDOM_BASE  (80U << 20)
+
+typedef struct {
+  UINT64 Hash, ReadTicks, WallTicks;
+  UINT32 KiBps, WithHash, P50, P95, P99, Max;
+  UINT32 Sectors, Calls;
+} SD_MEASURE;
+
+typedef struct {
+  UINT32 Offset[SD_RANDOM_READS];
+  UINT64 Sample[SD_RANDOM_READS];
+  UINT8 Bytes[SD_STEP_BYTES];
+} SD_WORK;
+
+STATIC UINT32 StreamNext (UINT32 *State)
+{
+  UINT32 X = *State;
+  X ^= X << 13;
+  X ^= X >> 17;
+  X ^= X << 5;
+  return *State = X;
+}
+
+STATIC VOID StreamOffsets (UINT32 *Offsets)
+{
+  // Keep positions and order identical to scripts/sd_coloros_read.c.
+  UINT32 State = 0x22056779U;
+  for (UINT32 I = 0; I < SD_RANDOM_READS; I++)
+    Offsets[I] = SD_RANDOM_BASE + I * (256U << 10) + (StreamNext (&State) % 64U) * 4096U;
+  for (UINT32 I = SD_RANDOM_READS - 1; I > 0; I--) {
+    UINT32 J = StreamNext (&State) % (I + 1);
+    UINT32 Temp = Offsets[I];
+    Offsets[I] = Offsets[J];
+    Offsets[J] = Temp;
+  }
+}
+
+STATIC UINT32 StreamLatency (SD_WORK *Work, UINT32 Count, UINT32 Percent, UINT64 Hz)
+{
+  UINT32 Index = (Count * Percent + 99) / 100 - 1;
+  return (UINT32)((Work->Sample[Index] * 1000000 + Hz / 2) / Hz);
+}
+
+STATIC EFI_STATUS MeasureFile (EFI_FILE_PROTOCOL *Root, OPPO_SD_STATUS *Sd, SD_WORK *Work,
+                               BOOLEAN Random, UINT64 Hz, SD_MEASURE *Out)
+{
+  UINT32 Count = Random ? SD_RANDOM_READS : SD_SEQ_READS;
+  UINT32 Size = Random ? 4096 : SD_STEP_BYTES;
+  UINT64 KiB = (UINT64)Size * Count / 1024;
+  EFI_FILE_PROTOCOL *File = NULL;
+  EFI_STATUS Status = Root->Open (Root, &File, L"\\sources\\boot.wim", EFI_FILE_MODE_READ, 0);
+  if (Status != EFI_SUCCESS) return Status;
+  if (!File || !File->Close) return EFI_DEVICE_ERROR;
+  if (!File->Read || (Random && !File->SetPosition)) {
+    File->Close (File);
+    return EFI_UNSUPPORTED;
+  }
+  UINT32 Previous = Sd->Counts.Sectors;
+  BOOLEAN Streaming = Sd->Streaming;
+  *Out = (SD_MEASURE){.Hash = 14695981039346656037ULL};
+  UINT64 Start = GetPerformanceCounter ();
+  for (UINT32 I = 0; I < Count; I++) {
+    UINTN Bytes = Size;
+    UINT64 At = GetPerformanceCounter ();
+    if (Random) Status = File->SetPosition (File, Work->Offset[I]);
+    if (Status == EFI_SUCCESS) Status = File->Read (File, &Bytes, Work->Bytes);
+    UINT64 Elapsed = GetPerformanceCounter () - At;
+    if (Status != EFI_SUCCESS) break;
+    if (Bytes != Size) { Status = EFI_BAD_BUFFER_SIZE; break; }
+    if (!Elapsed || Elapsed > Hz * 90 || Streaming != Sd->Streaming) {
+      Status = EFI_DEVICE_ERROR;
+      break;
+    }
+    Work->Sample[I] = Elapsed;
+    Out->ReadTicks += Elapsed;
+    Out->Calls++;
+    for (UINTN J = 0; J < Bytes; J++)
+      Out->Hash = (Out->Hash ^ Work->Bytes[J]) * 1099511628211ULL;
+  }
+  Out->WallTicks = GetPerformanceCounter () - Start;
+  if (Sd->Counts.Sectors >= Previous) Out->Sectors = Sd->Counts.Sectors - Previous;
+  EFI_STATUS Closed = File->Close (File);
+  if (Status != EFI_SUCCESS) return Status;
+  if (Closed != EFI_SUCCESS) return Closed;
+  if (Out->ReadTicks > Out->WallTicks || Out->WallTicks > Hz * 90 ||
+      Out->Sectors < KiB * 2) return EFI_NOT_READY;
+  // Sort only after taking both timings. Nearest rank, rounded microseconds.
+  for (UINT32 I = 1; I < Count; I++) {
+    UINT64 V = Work->Sample[I];
+    UINT32 J = I;
+    while (J > 0 && Work->Sample[J - 1] > V) {
+      Work->Sample[J] = Work->Sample[J - 1];
+      J--;
+    }
+    Work->Sample[J] = V;
+  }
+  Out->P50 = StreamLatency (Work, Count, 50, Hz);
+  Out->P95 = StreamLatency (Work, Count, 95, Hz);
+  Out->P99 = StreamLatency (Work, Count, 99, Hz);
+  Out->Max = StreamLatency (Work, Count, 100, Hz);
+  Out->KiBps = (UINT32)(KiB * Hz / Out->ReadTicks);
+  Out->WithHash = (UINT32)(KiB * Hz / Out->WallTicks);
+  return EFI_SUCCESS;
+}
+
+STATIC EFI_STATUS StreamRun (EFI_FILE_PROTOCOL *Root, OPPO_SD_STATUS *Sd, SD_MEASURE Result[4],
+                             OPPO_SD_COUNTS *Counts, UINT64 *Hz, UINT32 *Stage)
+{
+  UINT64 First, Last;
+  *Stage = 0;
+  if (!Root || !Root->Open || !Sd || !Sd->SelectStream || !Sd->FastSamplesVerified ||
+      Sd->Streaming || Sd->BusWidth != 4 || Sd->ClockHz != 13000000 ||
+      Sd->FastSetup != EFI_SUCCESS || Sd->Publish != EFI_SUCCESS)
+    return EFI_UNSUPPORTED;
+  *Hz = GetPerformanceCounterProperties (&First, &Last);
+  if (First != 0 || Last != MAX_UINT64 || !*Hz || *Hz > 1000000000)
+    return EFI_UNSUPPORTED;
+  SD_WORK *Work = AllocatePool (sizeof (*Work));
+  if (!Work) return EFI_OUT_OF_RESOURCES;
+  StreamOffsets (Work->Offset);
+  EFI_STATUS Status = EFI_NOT_STARTED;
+  for (UINT32 I = 0; I < 4; I++) {
+    if (I == 2) {
+      *Stage = 3;
+      Status = Sd->SelectStream (TRUE);
+      if (Status != EFI_SUCCESS) break;
+      if (!Sd->Streaming) { Status = EFI_DEVICE_ERROR; break; }
+    }
+    *Stage = I + 1 + (I >= 2);
+    UINT32 Multiple = Sd->Counts.Multiple;
+    Status = MeasureFile (Root, Sd, Work, (BOOLEAN)(I & 1), *Hz, &Result[I]);
+    if (Status != EFI_SUCCESS) break;
+    if (I >= 2 && (Result[I].Hash != Result[I - 2].Hash || !Sd->Streaming ||
+                   Sd->Counts.Multiple <= Multiple || Sd->Counts.Multiple != Sd->Counts.Stops ||
+                   Sd->Counts.StopStatus != EFI_SUCCESS)) {
+      Status = EFI_COMPROMISED_DATA;
+      break;
+    }
+  }
+  *Counts = Sd->Counts;
+  FreePool (Work);
+  return Status;
+}
+
+VOID OppoSdStreamLab (EFI_FILE_PROTOCOL *Root, OPPO_SD_STATUS *Sd)
+{
+  SD_MEASURE Result[4] = {0};
+  OPPO_SD_COUNTS Counts = {0};
+  UINT32 Stage;
+  UINT64 Hz = 0;
+  DEBUG ((DEBUG_INFO, "SD STREAM READING WIM. WAIT FOR RESULT\n"));
+  EFI_STATUS Status = StreamRun (Root, Sd, Result, &Counts, &Hz, &Stage);
+  EFI_STATUS Fallback = Stage >= 3 ? Sd->SelectStream (FALSE) : EFI_NOT_STARTED;
+  if (Status == EFI_SUCCESS && (Fallback != EFI_SUCCESS || Sd->Streaming ||
+      !Sd->FastSamplesVerified || Sd->ClockHz != 13000000 || Sd->BusWidth != 4))
+    Status = EFI_DEVICE_ERROR;
+  DEBUG ((DEBUG_INFO, "SD STREAM %r STAGE %u BACK %r HZ %Lu\n", Status, Stage, Fallback, Hz));
+  DEBUG ((DEBUG_INFO, "KIBPS WITHFNV US P50 P95 P99 MAX SECTORS CALLS\n"));
+  for (UINT32 I = 0; I < 4; I++) {
+    SD_MEASURE *R = &Result[I];
+    DEBUG ((DEBUG_INFO, "%a%u %u %u %u %u %u %u %u %u\n", (I & 1) ? "R" : "S",
+            I < 2 ? 17U : 18U, R->KiBps, R->WithHash, R->P50, R->P95, R->P99, R->Max,
+            R->Sectors, R->Calls));
+  }
+  DEBUG ((DEBUG_INFO, "FNV S %016Lx %016Lx\n", Result[0].Hash, Result[2].Hash));
+  DEBUG ((DEBUG_INFO, "FNV R %016Lx %016Lx\n", Result[1].Hash, Result[3].Hash));
+  DEBUG ((DEBUG_INFO, "CMD17 %u CMD18 %u STOP %u CHECK %u\n",
+          Counts.Single, Counts.Multiple, Counts.Stops, Counts.StatusChecks));
+  DEBUG ((DEBUG_INFO, "FIFO %u EMPTY %u END %r\n",
+          Counts.FifoDrains, Counts.FifoEmpty, Counts.StopStatus));
+  DEBUG ((DEBUG_INFO, "FAULT CMD %u INT %08x\n", Counts.FailedCommand, Counts.FailedInterrupt));
+  DEBUG ((DEBUG_INFO, "SD STREAM END\n"));
+}
+#endif

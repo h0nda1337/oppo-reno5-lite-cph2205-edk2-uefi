@@ -163,7 +163,18 @@ case "${NATIVE_LINUX_GRAIN_LAB:-0}:$mode" in
   1:sd-linux-slot-lab) mode=sd-linux-grain-lab; extra+=(-D OPPO_LINUX_GRAIN_LAB=TRUE) ;;
   *) echo 'GRAIN requires the SLOT profile without AUDIT and a 0 or 1 flag' >&2; exit 1 ;;
 esac
+case "${NATIVE_SD_STREAM_LAB:-0}:$mode:${NATIVE_SD_FAST_READ_LAB:-0}" in
+  0:*) ;;
+  1:sd-power-lab:1) mode=sd-stream-lab; extra+=(-D OPPO_SD_STREAM_LAB=TRUE) ;;
+  2:sd-power-lab:1) mode=sd-stream-fat-lab; extra+=(-D OPPO_SD_STREAM_LAB=TRUE -D OPPO_SD_SMALL_FAT=TRUE) ;;
+  *) echo 'SD stream requires the power and fast-read labs without boot or extra RAM' >&2; exit 1 ;;
+esac
 export WORKSPACE="$edk2" PACKAGES_PATH="$root"
+if [[ $mode == sd-stream-fat-lab ]]; then
+  dep="$root/.build/native/stream-fat"
+  python3 -B "$root/scripts/stage_sd_fat.py" "$edk2" "$dep"
+  export PACKAGES_PATH="$dep:$root"
+fi
 export GCC_AARCH64_PREFIX="${GCC_AARCH64_PREFIX:-aarch64-linux-gnu-}"
 export SOURCE_DATE_EPOCH="$(git -C "$edk2" show -s --format=%ct HEAD)"
 cd "$edk2"

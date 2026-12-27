@@ -62,7 +62,11 @@ FV = OPPOROOT
   INF OppoReno5LitePkg/Drivers/OppoSdDxe/OppoSdDxe.inf
   INF MdeModulePkg/Universal/Disk/DiskIoDxe/DiskIoDxe.inf
   INF MdeModulePkg/Universal/Disk/PartitionDxe/PartitionDxe.inf
+!if $(OPPO_SD_SMALL_FAT) == TRUE
+  INF OppoStreamFat/Fat.inf
+!else
   INF FatPkg/EnhancedFatDxe/Fat.inf
+!endif
 !endif
   INF OppoReno5LitePkg/Drivers/OppoBdsDxe/OppoBdsDxe.inf
 !if $(OPPO_RAM_HANDOFF_LAB) == TRUE

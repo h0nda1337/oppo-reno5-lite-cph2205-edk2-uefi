@@ -126,6 +126,14 @@ BOOLEAN OppoAuditIdentity (EFI_SYSTEM_TABLE *St, CONST OPPO_AUDIT_STATE *State)
 
 STATIC BOOLEAN LabIdentityValid (VOID)
 {
+#ifdef OPPO_SD_STREAM_LAB
+  STATIC CONST volatile CHAR8 StreamIdentity[] = "OPPO_BDS_SD_STREAM_V1";
+  if (StreamIdentity[0] != 'O' || !FeaturePcdGet (PcdNativeSdReadLab) ||
+      !FeaturePcdGet (PcdNativeSdFastReadLab) || FeaturePcdGet (PcdNativeSdBootLab) ||
+      FeaturePcdGet (PcdNativeExtraMemoryLab) || FeaturePcdGet (PcdNativeRamPageLab) ||
+      FeaturePcdGet (PcdNativeLinuxRamLab) || FeaturePcdGet (PcdNativeAcpiProfileLab))
+    return FALSE;
+#endif
 #ifdef OPPO_LINUX_GRAIN_LAB
   STATIC CONST volatile CHAR8 GrainIdentity[] = "OPPO_BDS_LINUX_GRAIN_V1";
   UINT64 Mmfr0;

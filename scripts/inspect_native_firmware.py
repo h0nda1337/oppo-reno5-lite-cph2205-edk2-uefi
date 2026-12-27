@@ -23,6 +23,11 @@ ISOLATION_PROBE_MARKER = b'OPPO_SEC_LK_ISOLATION_RO_60S_V1\0'
 SPM_PROBE_MARKER = b'OPPO_SEC_LK_SPM_RO_60S_V1\0'
 PROBE_MARKERS = {'spm': SPM_PROBE_MARKER, 'isolation': ISOLATION_PROBE_MARKER, 'memory': LK_MEMORY_PROBE_MARKER,
                  'handoff': ENTRY_PROBE_MARKER, 'mmu': MMU_PROBE_MARKER, 'display': DISPLAY_PROBE_MARKER}
+SD_STREAM_BDS = b'OPPO_BDS_SD_STREAM_V1\0'
+SD_STREAM_DRIVER = b'OPPO_MSDC_STREAM_128_V1\0'
+SD_SMALL_FAT = b'OPPO_RO_FAT_CLUSTER_V1\0'
+SD_FAT_GUID = '961578fe-b6b7-44c3-af35-6bc705cd2b1f'
+SD_DRIVER_GUID = '056d7218-2168-44b9-9784-a28349858cc2'
 NATIVE_LAB_MARKER = b'OPPO_NATIVE_DXE_SHELL_LAB_90S_V1\0'
 NATIVE_MEMORY_LAB_MARKER = b'OPPO_NATIVE_DXE_SHELL_LAB_1800S_V1\0'
 ACPI_PROFILE_LAB_MARKER = b'OPPO_ACPI_GIC_PROFILE_READ_ONLY_LAB_V1\0'
@@ -274,7 +279,8 @@ def require_entry_probe(raw, phase='handoff'):
         raise ValueError('Read-only SEC observation must exclude the SD driver')
     bds = next(item for item in report['files'] if item.get('role') == 'original-bds')
     payload = raw[bds['offset']:bds['offset'] + bds['size']]
-    if (LINUX_TAIL_BDS_MARKER in payload or LINUX_HIGH_BDS_MARKER in payload or LINUX_RANK_BDS_MARKER in payload or
+    if (SD_STREAM_BDS in payload or SD_STREAM_DRIVER in raw or
+            LINUX_TAIL_BDS_MARKER in payload or LINUX_HIGH_BDS_MARKER in payload or LINUX_RANK_BDS_MARKER in payload or
             LINUX_GRAIN_BDS_MARKER in payload or LINUX_AUDIT_ID in payload or
             LINUX_SLOT_BDS_MARKER in payload or LINUX_EDGE_BDS_MARKER in payload or
             LINUX_PREFIX_BDS_MARKER in payload or
@@ -325,7 +331,28 @@ def require_native_lab(raw):
         raise ValueError('CPU start/off requires a separate isolated profile')
     report['cpu_start_no_os_lab'] = bool(start)
     combined = payload.count(SD_ACPI_BOOT_LAB_MARKER)
-    sd_present = any(item['guid'] == '056d7218-2168-44b9-9784-a28349858cc2' for item in report['files'])
+    drivers = [item for item in report['files'] if item['guid'] == SD_DRIVER_GUID]
+    sd_present = bool(drivers)
+    stream = payload.count(SD_STREAM_BDS)
+    if stream or SD_STREAM_DRIVER in raw:
+        if (len(drivers) != 1 or stream != 1 or raw.count(SD_STREAM_DRIVER) != 1 or
+                present[0] != NATIVE_LAB_MARKER or combined or os_ram or acpi or ram_sec):
+            raise ValueError('Read-only SD stream requires a unique isolated driver and BDS')
+        images = [x for x in drivers[0]['sections'] if x['type'] == 0x10]
+        if len(images) != 1 or SD_STREAM_DRIVER not in raw[
+                images[0]['offset']:images[0]['offset'] + images[0]['size']]:
+            raise ValueError('Missing multiblock identity in SD executable')
+    report['sd_stream_read_only_lab'] = bool(stream)
+    fat = raw.count(SD_SMALL_FAT)
+    if fat:
+        modules = [item for item in report['files'] if item['guid'] == SD_FAT_GUID]
+        if not stream or fat != 1 or len(modules) != 1:
+            raise ValueError('Read-only SD cache requires an isolated stream lab and one FAT driver')
+        images = [x for x in modules[0]['sections'] if x['type'] == 0x10]
+        if len(images) != 1 or SD_SMALL_FAT not in raw[
+                images[0]['offset']:images[0]['offset'] + images[0]['size']]:
+            raise ValueError('Missing read-only cache identity in FAT executable')
+    report['sd_stream_small_fat'] = bool(fat)
     ram_bds = payload.count(RAM_PAGE_BDS_MARKER)
     if (ram_sec != ram_bds or ram_sec > 1 or
             (ram_sec and (sd_present or acpi or install or cpu or start or combined or

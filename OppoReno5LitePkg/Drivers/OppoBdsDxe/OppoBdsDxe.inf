@@ -8,6 +8,7 @@
 [Sources]
   OppoBdsDxe.c
   SdRead.c
+  SdStream.c
   AcpiProbe.c
   CpuProbe.c
   CpuStart.c

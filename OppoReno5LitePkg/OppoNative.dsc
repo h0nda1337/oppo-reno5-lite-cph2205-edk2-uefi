@@ -39,6 +39,8 @@
   DEFINE OPPO_LINUX_AUDIT_LAB = FALSE
   DEFINE OPPO_OS_RAM_LAB = FALSE
   DEFINE OPPO_SD_FAST_READ_LAB = FALSE
+  DEFINE OPPO_SD_STREAM_LAB = FALSE
+  DEFINE OPPO_SD_SMALL_FAT = FALSE
   DEFINE OPPO_ACPI_PROFILE_LAB = FALSE
   DEFINE OPPO_ACPI_INSTALL_LAB = FALSE
   DEFINE OPPO_CPU_PROFILE_LAB = FALSE
@@ -47,6 +49,9 @@
 !include MdePkg/MdeLibs.dsc.inc
 
 [BuildOptions]
+!if $(OPPO_SD_SMALL_FAT) == TRUE && $(OPPO_SD_STREAM_LAB) != TRUE
+  !error Read-only FAT cache policy requires the isolated SD stream lab
+!endif
 !if $(OPPO_LINUX_GRAIN_LAB) == TRUE
   !if $(OPPO_LINUX_SLOT_LAB) != TRUE || $(OPPO_LINUX_AUDIT_LAB) == TRUE
     !error GRAIN requires SLOT without AUDIT
@@ -63,7 +68,18 @@
 !if $(OPPO_SPM_PROBE) == TRUE && $(OPPO_ISOLATION_PROBE) != TRUE
   !error SPM sampling requires the isolated LK observation path
 !endif
-!if $(OPPO_ISOLATION_PROBE) == TRUE
+!if $(OPPO_SD_STREAM_LAB) == TRUE
+  !if $(OPPO_SD_READ_LAB) != TRUE || $(OPPO_SD_POWER_LAB) != TRUE || $(OPPO_SD_FAST_READ_LAB) != TRUE
+    !error SD stream requires the read, power and fast-read profiles
+  !endif
+  !if $(OPPO_SD_BOOT_LAB) == TRUE || $(OPPO_EXTRA_MEMORY_LAB) == TRUE || $(OPPO_OS_RAM_LAB) == TRUE || $(OPPO_ACPI_PROFILE_LAB) == TRUE || $(OPPO_SD_ACPI_BOOT_LAB) == TRUE || $(OPPO_RAM_PAGE_LAB) == TRUE || $(OPPO_LINUX_RAM_LAB) == TRUE
+    !error SD stream cannot boot an OS or change the RAM profile
+  !endif
+  !if $(OPPO_ENTRY_PROBE) == TRUE || $(OPPO_MMU_PROBE) == TRUE || $(OPPO_DISPLAY_PROBE) == TRUE || $(OPPO_LK_MEMORY_PROBE) == TRUE || $(OPPO_ISOLATION_PROBE) == TRUE
+    !error SD stream cannot run with a SEC probe
+  !endif
+  GCC:*_*_*_CC_FLAGS = -fno-jump-tables -DOPPO_SD_STREAM_LAB
+!elseif $(OPPO_ISOLATION_PROBE) == TRUE
   !if $(OPPO_LK_MEMORY_PROBE) != TRUE || $(OPPO_SD_READ_LAB) == TRUE || $(OPPO_RAM_PAGE_LAB) == TRUE
     !error Read-only isolation observation requires only the LK inventory
   !endif
@@ -274,7 +290,11 @@
   }
   MdeModulePkg/Universal/Disk/DiskIoDxe/DiskIoDxe.inf
   MdeModulePkg/Universal/Disk/PartitionDxe/PartitionDxe.inf
+!if $(OPPO_SD_SMALL_FAT) == TRUE
+  OppoStreamFat/Fat.inf
+!else
   FatPkg/EnhancedFatDxe/Fat.inf
+!endif
 !endif
   OppoReno5LitePkg/Drivers/OppoBdsDxe/OppoBdsDxe.inf {
     <LibraryClasses>

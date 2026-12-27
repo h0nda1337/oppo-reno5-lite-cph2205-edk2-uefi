@@ -67,7 +67,7 @@ def skip_blobs(source):
     rules.write_text('unpack_edk2_blobs = false\n' + rules.read_text())
 
 
-def stage(source, model=TEMPLATE, *, phone_intids=False, spm=False):
+def stage(source, model=TEMPLATE, *, phone_intids=False, spm=False, stream=False):
     board = source / 'hw/arm/virt.c'
     devices = source / 'configs/devices/aarch64-softmmu/default.mak'
     verified(board, VIRT)
@@ -82,9 +82,28 @@ def stage(source, model=TEMPLATE, *, phone_intids=False, spm=False):
         if src.is_symlink() or not src.is_file() or dst.is_symlink() or dst.exists():
             raise ValueError(f'Unexpected model path: {name}')
         shutil.copyfile(src, dst)
+    if stream:
+        stage_stream(board.parent, model)
 
 
-def build(archive, out, jobs, *, phone_intids=False, spm=False):
+def stage_stream(out, model=TEMPLATE):
+    """Keep the historical, hash-pinned RAM replay unchanged."""
+    inc = out / 'oppo-ram.inc'
+    reader = out / 'sd-reader.h'
+    patch = model / 'sd-stream.patch'
+    verified(inc, 'fdf2ddb3add1f50d2640ee2398eba128ee321fc43e3126942a70498fe7db1dde')
+    verified(reader, 'a11d76ae718587c25c7e7f13ee412881e4298ac7a394449af9263a19ce7fcda8')
+    verified(patch, 'e223dc4a71109b5900636f6a8725201219f658cecd08075e4bf3942ea2580770')
+    subprocess.run(['patch', '-p1', '--batch', '--forward', '--fuzz=0'],
+                   input=patch.read_bytes(), cwd=out, check=True, stdout=subprocess.PIPE)
+    inc.write_bytes(b'#define SD_STREAM_FIXTURE 1\n' + inc.read_bytes())
+    verified(inc, 'ac9d38d1df2d2f18f626ddaf07511f5ff467297ce732ef1bd36e07af3b711b08')
+    verified(reader, '1696d69b833a2006d6672de19d87b1c4192c6706af929f45172e8079c228f9f4')
+
+
+def build(archive, out, jobs, *, phone_intids=False, spm=False, stream=False):
+    if stream and (spm or phone_intids):
+        raise ValueError('Use a separate MSDC1 fixture')
     if phone_intids and spm:
         raise ValueError('The status fixture has no INTID variant')
     if not 1 <= jobs <= 32:
@@ -97,7 +116,7 @@ def build(archive, out, jobs, *, phone_intids=False, spm=False):
     source = out / 'qemu-10.0.13'
     target = out / 'build'
     target.mkdir()
-    stage(source, phone_intids=phone_intids, spm=spm)
+    stage(source, phone_intids=phone_intids, spm=spm, stream=stream)
     subprocess.run([source / 'configure', *OPTIONS], cwd=target, check=True)
     subprocess.run(['ninja', '-j', str(jobs), 'qemu-system-aarch64'], cwd=target, check=True)
     program = target / 'qemu-system-aarch64'
@@ -113,5 +132,6 @@ if __name__ == '__main__':
     variants.add_argument('--phone-intids', action='store_true',
                         help='Model 512 standard GIC IDs instead of the original 288 for RAM comparisons')
     variants.add_argument('--spm', action='store_true', help='Use the isolated SEC status fixture without SD')
+    variants.add_argument('--stream', action='store_true', help='Model read-only multiblock SD with a 384 MiB FAT image')
     args = parser.parse_args()
-    build(args.archive.absolute(), args.out.absolute(), args.j, phone_intids=args.phone_intids, spm=args.spm)
+    build(args.archive.absolute(), args.out.absolute(), args.j, phone_intids=args.phone_intids, spm=args.spm, stream=args.stream)

@@ -7,6 +7,10 @@ y la latencia de lectura de la microSD**. La RAM queda en pausa tras superar
 la validación de la plataforma y de MSDC1.
 [Roadmap y criterios de aceptación](docs/ROADMAP.md)
 
+**26 de diciembre · Primera lectura multibloque desde UEFI**
+
+El [OPPO leyó a 6 018 KiB/s](docs/MICROSD.md#stream-en-el-oppo-a-13-mhz) con CMD18 frente a 1 315 KiB/s con CMD17, **4,58 veces más rápido** a los mismos 13 MHz. La mediana de respuesta para lecturas aleatorias de 4 KiB bajó de 3,619 a **1,521 ms**. Las huellas coincidieron con ColorOS. Es una primera pasada por perfil. La prueba sostenida de 256 MiB sigue pendiente.
+
 **26 de diciembre · Cuánto tarda en responder la microSD en ColorOS**
 
 La [referencia física de ColorOS F.72](docs/MICROSD.md#referencia-de-coloros-f72) queda en **19,06 MiB/s** al leer 16 MiB en peticiones de 64 KiB y **21,37 MiB/s** en lecturas sostenidas de 256 MiB con peticiones de 1 MiB. En 2 560 lecturas aleatorias de 4 KiB, la mediana fue **0,673 ms** y el 95 % terminó en **0,769 ms** o menos. El objetivo es repetir esas cargas en UEFI con la misma tarjeta, comprobar las huellas y reducir la diferencia.

@@ -84,6 +84,10 @@ STATIC VOID RecordCard (VOID)
   mStatus.BusWidth = mCard.BusWidth; mStatus.ClockHz = mCard.ClockHz;
   mStatus.MaximumClockHz = mCard.MaximumClockHz;
   mStatus.FastSamplesVerified = mCard.FastSamplesVerified;
+#ifdef OPPO_SD_STREAM_LAB
+  mStatus.Streaming = mCard.Stream;
+  mStatus.Counts = mCard.Counts;
+#endif
   mStatus.ActiveIocon = MmioRead32 (0x11240004);
   mStatus.Config = MmioRead32 (0x11240000);
   mStatus.Signal = MmioRead32 (0x11240008);
@@ -193,6 +197,22 @@ STATIC EFI_STATUS EFIAPI Reset (EFI_BLOCK_IO_PROTOCOL *This, BOOLEAN Extended)
   return Status;
 }
 
+#ifdef OPPO_SD_STREAM_LAB
+STATIC EFI_STATUS EFIAPI SelectStream (BOOLEAN Enable)
+{
+  STATIC CONST volatile CHAR8 Identity[] = "OPPO_MSDC_STREAM_128_V1";
+  if (Identity[0] != 'O' || mStatus.Publish != EFI_SUCCESS ||
+      !FeaturePcdGet (PcdNativeSdPowerLab) || !FeaturePcdGet (PcdNativeSdFastReadLab))
+    return EFI_UNSUPPORTED;
+  if (!Enable) return Reset (NULL, FALSE); // Full initialization back to CMD17.
+  EFI_TPL Old = gBS->RaiseTPL (TPL_CALLBACK);
+  EFI_STATUS Status = OppoMsdcEnableStream (&mCard);
+  RecordCard ();
+  gBS->RestoreTPL (Old);
+  return Status;
+}
+#endif
+
 STATIC EFI_STATUS EFIAPI ReadBlocks (EFI_BLOCK_IO_PROTOCOL *This, UINT32 MediaId,
                                      EFI_LBA Lba, UINTN Bytes, VOID *Buffer)
 {
@@ -281,5 +301,8 @@ EFI_STATUS EFIAPI OppoSdEntry (EFI_HANDLE Image, EFI_SYSTEM_TABLE *System)
   mPath.End.Length[0] = sizeof (EFI_DEVICE_PATH_PROTOCOL);
   mStatus.Publish = gBS->InstallMultipleProtocolInterfaces (&Handle,
     &gEfiBlockIoProtocolGuid, &mBlock, &gEfiDevicePathProtocolGuid, &mPath, NULL);
+#ifdef OPPO_SD_STREAM_LAB
+  if (mStatus.Publish == EFI_SUCCESS) mStatus.SelectStream = SelectStream;
+#endif
   return EFI_SUCCESS;
 }

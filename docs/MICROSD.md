@@ -1,10 +1,10 @@
 # microSD nativa: lectura física y arranque EFI experimental
 
 El lector propio de MSDC1 ya abrió aplicaciones EFI desde la microSD en el OPPO.
-La prioridad actual es acercar el rendimiento a ColorOS. Se conserva el perfil
-de cuatro bits a 13 MHz como referencia de regresión mientras se estudian las
-lecturas multibloque, DMA y otros modos de reloj. Los intentos de Windows
-se retoman después de ambas fases.
+El [diagnóstico STREAM](#stream-en-el-oppo-a-13-mhz) alcanzó 5,88 MiB/s
+en la placa con lecturas multibloque a 13 MHz. La prioridad es acercar
+la velocidad y la latencia a ColorOS. Los intentos de Windows siguen
+en pausa durante esta fase.
 [Secuencia, modos y plan de benchmarks](ROADMAP.md#fase-2-optimización-de-msdc1)
 
 El plan de optimización parte de las implementaciones de PIO, `ReadBlocks` y el perfil de pads revisado.
@@ -86,13 +86,8 @@ una misma carga a [`sd_read_reference.py`](../scripts/sd_read_reference.py).
 El análisis rechaza diferencias de huella, geometría, cómputo de bytes
 directos o duración. Las pruebas del anfitrión usan archivos sintéticos.
 
-### Comparación con UEFI
-
-Al comparar con el lector nativo, incluir búsqueda y lectura en el tramo
-aleatorio y distinguir el coste del FNV. Exigir las mismas posiciones y
-huellas y cero errores de transferencia. El intento 24 midió 1 141 KiB/s
-con FNV sobre un WIM de otro tamaño. Hace falta repetir el control de un
-sector por comando en la tarjeta actual para atribuir una mejora al código.
+El intento 24 midió 1 141 KiB/s con FNV sobre un WIM de otro tamaño.
+STREAM repite el control CMD17 sobre el mismo archivo que ColorOS.
 
 A 13 MHz y cuatro bits, el máximo aritmético antes de comandos y CRC es
 6,50 MB/s (6,20 MiB/s). Agrupar sectores puede reducir esperas dentro de
@@ -100,14 +95,99 @@ ese límite. Igualar ColorOS en secuencial exige además un modo más rápido
 validado en la placa. Las [velocidades de bus SD](https://www.sdcard.org/developers/sd-standard-overview/bus-speed-default-speed-high-speed-uhs-sd-express/)
 son límites de señalización, distintos de las medidas de archivo.
 
+## STREAM en el OPPO a 13 MHz
+
+El 26 de diciembre de 2026 el mismo `boot.wim` de ColorOS pasó por el lector
+UEFI dos veces en un arranque. Primero medimos un sector por CMD17. Después
+usamos hasta 128 sectores por CMD18 y cambiamos la espera del FIFO. En ambos
+casos el bus trabajó en SDR a cuatro bits, con la misma política de FAT32.
+[Medición física y huellas](../evidence/msdc1-stream-13mhz-2026-12-26.json)
+
+| Prueba | KiB/s | KiB/s con FNV | p50 (ms) | p95 (ms) | p99 (ms) | Máximo (ms) | Sectores leídos |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| S17 · 256 × 64 KiB | 1 315 | 1 302 | 48,786 | 49,331 | 49,415 | 72,227 | 32 832 |
+| R17 · 512 × 4 KiB | 1 102 | 1 093 | 3,619 | 3,986 | 4,093 | 31,685 | 4 160 |
+| S18 · 256 × 64 KiB | 6 018 | 5 746 | 10,630 | 10,647 | 10,648 | 10,707 | 32 768 |
+| R18 · 512 × 4 KiB | 2 694 | 2 638 | 1,521 | 1,881 | 1,975 | 2,058 | 4 096 |
+
+**Qué cambió.** La lectura secuencial pasó de 1,28 a **5,88 MiB/s** (4,58×).
+El tiempo mediano de una petición aleatoria de 4 KiB se redujo un 58 %.
+La tasa secuencial alcanzó el 94,8 % de los 6,50 MB/s teóricos del bus.
+Frente a ColorOS faltan 13 497 KiB/s en secuencial y reducir la latencia
+p95 aleatoria en 1,112 ms. Para avanzar hay que estudiar un reloj mayor.
+El intento 24 queda como antecedente con un WIM distinto.
+
+**Cómo leer las cifras.** El [diagnóstico](../OppoReno5LitePkg/Drivers/OppoBdsDxe/SdStream.c)
+usa una petición a la vez, mide `Read` y, en aleatorio, incluye `SetPosition`.
+Divide los KiB entre la suma de esos tiempos. La segunda tasa incluye el
+bucle y el FNV. El contador de tiempo va a 13 MHz. Las tasas se truncan y
+los percentiles por rango se redondean al microsegundo. Las dos lecturas
+secuenciales devolvieron `FB3F35532042AE22` y las aleatorias `101D07782E02B96D`,
+idénticas a las del lector Android. Cada control CMD17 leyó 64 sectores más
+de los solicitados. La segunda pasada pudo aprovechar los metadatos en
+caché. Las cifras incluyen el efecto conjunto de agrupar comandos y atender
+el FIFO con menos esperas. Son una pasada por perfil frente a cinco en
+ColorOS. La prueba de 256 MiB en UEFI sigue pendiente.
+
+**Integridad y vuelta al perfil inicial.** El controlador cotejó cuatro
+sectores con CMD17 y CMD18, y luego completó 768 peticiones de archivo.
+Registró 769 CMD18, 769 CMD12 y 769 comprobaciones de estado CMD13, sin fallo.
+Comprueba la liberación de DAT0 y el estado TRAN con READY_FOR_DATA.
+La variante vuelve a inicializar la tarjeta y valida el perfil de 13 MHz.
+La foto mostró `STAGE 5 BACK SUCCESS` y `SD STREAM END`. El diagnóstico pide
+un reinicio a los 90 segundos. Fastboot confirmó la escritura posterior del
+recovery original y ColorOS F.72 completó el arranque. Los SHA-256 del WIM y
+de `BOOTAA64.EFI` se mantuvieron. La tarjeta solo se leyó.
+
+### Comparación de caché y reproducción en PC
+
+La [configuración de EDK2](https://github.com/tianocore/edk2/blob/b03a21a63e3bd001f52c527e5a57feddb53a690b/FatPkg/EnhancedFatDxe/DiskCache.c#L650-L693)
+usa [páginas de datos de 64 KiB](https://github.com/tianocore/edk2/blob/b03a21a63e3bd001f52c527e5a57feddb53a690b/FatPkg/EnhancedFatDxe/Fat.h#L78-L82)
+para FAT32. Una lectura parcial puede traer la página completa. La
+[copia de compilación](../scripts/stage_sd_fat.py) reduce el tamaño al menor
+entre un clúster y 4 KiB en FAT32 de solo lectura con sectores de 512 bytes.
+La caché de metadatos conserva sus parámetros. La fuente de EDK2 se mantiene
+intacta. El modo 1 usa el componente original. El modo 2 incluye el ajuste.
+
+En QEMU, una tarjeta sintética de 384 MiB con clústeres de 2 KiB entregó
+los mismos bytes con ambas políticas. Para 512 peticiones aleatorias de
+4 KiB, el recuento CMD18 bajó de 65 536 a 4 096 sectores (32 a 2 MiB).
+Con CMD17 bajó de 66 240 a 4 800 sectores. Es una comparación de tráfico.
+Solo el modo 2 se midió en el teléfono.
+
+Con las dependencias de compilación nativa y del modelo QEMU, `patch`,
+`dosfstools` y `mtools`, usar un directorio de compilación nuevo para el
+modelo. Cada arranque solo contiene datos sintéticos y una cabecera PE de
+prueba sin código ejecutable.
+
+```bash
+python3 scripts/build_ram_machine.py "$ARCHIVO_QEMU" "$MODELO" --stream
+for mode in 1 2; do
+  NATIVE_SD_POWER_LAB=1 NATIVE_SD_FAST_READ_LAB=1 NATIVE_SD_STREAM_LAB=$mode \
+    bash scripts/build_native_firmware.sh
+  lab=sd-stream-lab
+  if [ "$mode" = 2 ]; then lab=sd-stream-fat-lab; fi
+  python3 scripts/run_sd_stream.py "$MODELO/build/qemu-system-aarch64" \
+    ".build/native/$lab/OPPONATIVE.fd"
+done
+```
+
+El [modelo](../scripts/run_sd_stream.py) comprueba datos, comandos,
+límites y reinicio en el caso válido y ante CRC de datos, CRC de parada,
+contenido discordante y tarjeta de un bit. Las pruebas de PC también
+cubren errores tardíos del FIFO, esperas acotadas y muestras incompletas.
+Los modos STREAM quedan separados de las variantes de arranque de sistemas
+operativos.
+
 ## Evidencia y límites actuales
 
 - Android montó la tarjeta como vfat y permitió leer la cabecera de
   `EFI/BOOT/BOOTAA64.EFI`: PE ARM64 (`0xaa64`), aplicación UEFI (`10`). Esa lectura
   se hizo desde Android; no es una validación del lector EDK2.
-- `OppoMsdcLib` enumera SDHC/SDSC y lee sectores con CMD17 mediante PIO, en un bit,
-  sin DMA. Con fuente de 26 MHz utiliza aproximadamente 382 kHz para enumerar y
-  6,5 MHz para leer. No implementa comandos de escritura ni borrado.
+- El perfil base de `OppoMsdcLib` enumera SDHC/SDSC a unos 382 kHz y lee
+  con CMD17 en un bit a 6,5 MHz. Los perfiles de cuatro bits usan CMD17 a
+  13 MHz y STREAM puede activar CMD18. Todos utilizan PIO y carecen de
+  comandos de escritura o borrado.
 - `OppoSdDxe` comprueba el HOB de perfil y conserva el pinmux existente. Selecciona
   el reloj de MSDC1, prepara sus entradas en IOCFG_RM y publica Block I/O de solo lectura si la tarjeta
   responde. Los fallos se exponen mediante un protocolo de diagnóstico propio.

@@ -1,0 +1,133 @@
+diff --git a/oppo-ram.inc b/oppo-ram.inc
+index 3ed2523..53890e6 100644
+--- a/oppo-ram.inc
++++ b/oppo-ram.inc
+@@ -21,0 +22,4 @@ static void oppo_report(void)
++    if (SD_STREAM_FIXTURE) {
++        fprintf(stderr, "RX-STREAM %u %u %u %u %u\n", s->batches, s->stops,
++                s->checks, s->largest, s->pending);
++    }
+@@ -77 +81 @@ static void oppo_ram_init(MachineState *machine, MemoryRegion *sysmem)
+-        error_report("Expected a 64 MiB regular file named linux.fat");
++        error_report("Expected a fixed-size regular file named linux.fat");
+@@ -104,0 +109,6 @@ static void oppo_ram_init(MachineState *machine, MemoryRegion *sysmem)
++        } else if (SD_STREAM_FIXTURE && !strcmp(fault, "stream-crc")) {
++            m->sd.stream_crc = true;
++        } else if (SD_STREAM_FIXTURE && !strcmp(fault, "stop-crc")) {
++            m->sd.stop_crc = true;
++        } else if (SD_STREAM_FIXTURE && !strcmp(fault, "bad-sample")) {
++            m->sd.corrupt_batch = true;
+diff --git a/sd-reader.h b/sd-reader.h
+index 4ed141a..88eb54a 100644
+--- a/sd-reader.h
++++ b/sd-reader.h
+@@ -2,3 +2,2 @@
+-/* Synthetic read-only CSD v2 card for the CPH2205 RAM acceptance test.
+- * 8 GiB of logical sectors backed by a 64 MiB FAT volume and zero fill.
+- * No DMA, writes, multiblock, tuning, alternate clocks or physical media.
++/* Read-only CSD v2 fixture. Only the dedicated SD build accepts CMD18
++ * and explicit stop/status. No DMA, writes, tuning or physical media.
+@@ -12 +11,4 @@
+-#define SD_IMAGE_BYTES (64u << 20)
++#ifndef SD_STREAM_FIXTURE
++#define SD_STREAM_FIXTURE 0
++#endif
++#define SD_IMAGE_BYTES ((SD_STREAM_FIXTURE ? 384u : 64u) << 20)
+@@ -22 +24,3 @@ typedef struct {
+-    bool selected, block, crc_fault, slow_only, inject_data_crc;
++    uint32_t block, batches, stops, checks, largest;
++    bool selected, crc_fault, slow_only, inject_data_crc;
++    bool pending, stop_crc, stream_crc, corrupt_batch;
+@@ -28 +32,2 @@ static bool sd_command(FixtureSd *s, uint32_t raw)
+-    uint32_t len = op == 17 ? 512 : op == 51 ? 8 : 0;
++    bool multi = SD_STREAM_FIXTURE && op == 18;
++    uint32_t len = op == 17 || multi ? 512 : op == 51 ? 8 : 0;
+@@ -30 +35 @@ static bool sd_command(FixtureSd *s, uint32_t raw)
+-                    op == 7 ? 7 : (op == 2 || op == 9) ? 2 : 1;
++                    op == 7 || op == 12 ? 7 : (op == 2 || op == 9) ? 2 : 1;
+@@ -33,3 +38,6 @@ static bool sd_command(FixtureSd *s, uint32_t raw)
+-    if (raw != (op | (type << 7) | (len ? (1u << 11) | (len << 16) : 0)) ||
+-        (s->cfg & 0x0f) != 11 || (len && !s->block) ||
+-        (s->offset != s->length && op != 0)) {
++    uint32_t data = len ? ((multi ? 2u : 1u) << 11) | (len << 16) : 0;
++    if (raw != (op | (type << 7) | data | (op == 12 ? 1u << 14 : 0)) ||
++        (s->cfg & 0x0f) != 11 || (len && !multi && s->block != 1) ||
++        (multi && (s->block < 2 || s->block > 128)) ||
++        (s->pending && op != 12 && op != 0) ||
++        (s->offset != s->length && op != 0 && op != 12)) {
+@@ -40 +48,2 @@ static bool sd_command(FixtureSd *s, uint32_t raw)
+-    s->length = len;
++    uint32_t blocks = multi ? s->block : 1;
++    s->length = len * blocks;
+@@ -42 +51 @@ static bool sd_command(FixtureSd *s, uint32_t raw)
+-    s->block = false;
++    s->block = 0;
+@@ -46,0 +56 @@ static bool sd_command(FixtureSd *s, uint32_t raw)
++        s->pending = false;
+@@ -83,0 +94,18 @@ static bool sd_command(FixtureSd *s, uint32_t raw)
++    case 12:
++        if (!SD_STREAM_FIXTURE || prev != 18 || !s->pending || arg) {
++            return false;
++        }
++        s->stops++;
++        s->pending = false;
++        if (s->stop_crc) {
++            s->irq |= 1u << 10;
++        }
++        return true;
++    case 13:
++        if (!SD_STREAM_FIXTURE || prev != 12 || arg != SD_RCA) {
++            return false;
++        }
++        s->checks++;
++        s->response[0] = 0x900;
++        return true;
++    case 18:
+@@ -85 +113,2 @@ static bool sd_command(FixtureSd *s, uint32_t raw)
+-        if (!s->selected || arg >= SD_BLOCKS ||
++        if (!s->selected || arg > SD_BLOCKS - blocks ||
++            (op == 18 && (!multi || s->width != 4)) ||
+@@ -89,0 +119,7 @@ static bool sd_command(FixtureSd *s, uint32_t raw)
++        if (multi) {
++            s->batches++;
++            s->pending = true;
++            if (blocks > s->largest) {
++                s->largest = blocks;
++            }
++        }
+@@ -115,3 +151,4 @@ static bool sd_fifo(FixtureSd *s, uint32_t *word)
+-    } else if (s->last == 17 && s->length == 512 && s->sector < SD_BLOCKS) {
+-        if (s->sector < SD_IMAGE_BYTES / 512) {
+-            const uint8_t *p = s->image + s->sector * 512 + s->offset;
++    } else if (s->last == 17 || s->last == 18) {
++        uint32_t sector = s->sector + s->offset / 512;
++        if (sector < SD_IMAGE_BYTES / 512) {
++            const uint8_t *p = s->image + sector * 512 + s->offset % 512;
+@@ -119,0 +157,12 @@ static bool sd_fifo(FixtureSd *s, uint32_t *word)
++        if (s->last == 18 && s->offset == 508) {
++            if (s->stream_crc && s->batches == 2 && !s->crc_fault) {
++                s->crc_fault = true;
++                s->irq |= 1u << 15;
++            }
++            if (s->corrupt_batch && s->batches == 1) {
++                v ^= 0x08;
++            }
++        }
++        if (sector < SD_IMAGE_BYTES / 512 && s->offset % 512 == 508) {
++            s->covered[sector / 8] |= 1u << (sector % 8);
++        }
+@@ -128 +177 @@ static bool sd_fifo(FixtureSd *s, uint32_t *word)
+-        if (s->last == 17) {
++        if (s->last == 17 || s->last == 18) {
+@@ -130,3 +178,0 @@ static bool sd_fifo(FixtureSd *s, uint32_t *word)
+-            if (s->sector < SD_IMAGE_BYTES / 512) {
+-                s->covered[s->sector / 8] |= 1u << (s->sector % 8);
+-            }
+@@ -181 +227,6 @@ static bool sd_access(FixtureSd *s, bool wr, uint32_t reg, uint32_t *v)
+-    case 0x50: s->block = *v == 1; return s->block;
++    case 0x50:
++        if (!*v || *v > (SD_STREAM_FIXTURE ? 128u : 1u)) {
++            return false;
++        }
++        s->block = *v;
++        return true;

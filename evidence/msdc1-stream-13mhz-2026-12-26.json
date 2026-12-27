@@ -1,0 +1,95 @@
+{
+  "schema": 1,
+  "board": "CPH2205 / MT6779",
+  "observed_local": "2026-12-26",
+  "scope": "Physical single boot, isolated UEFI diagnostic. Read-only FAT32 data fills at most 4 KiB. No OS entry.",
+  "fd_sha256": "daacc91f62c1aa951bda9c90fdc9569a65a65afbfc395f8bd6f9e695687d7e8c",
+  "coloros_reference": "msdc1-coloros-f72-2026-12-26.json",
+  "test_file": "sources/boot.wim",
+  "bytes": 333251549,
+  "sha256": "3374274e84879a8bf68c9b62ff61283ee55be94e30519f9d24c4e387ed719545",
+  "sha256_equal_before_after": true,
+  "card_sectors": 60456960,
+  "clock_hz": 13000000,
+  "timer_hz": 13000000,
+  "bus_width": 4,
+  "csd_max_hz": 25000000,
+  "pio": true,
+  "stage": 5,
+  "outcome": "SUCCESS",
+  "back": "SUCCESS",
+  "command_counts": {
+    "cmd17": 37189,
+    "cmd18": 769,
+    "stop": 769,
+    "check": 769
+  },
+  "fifo": {
+    "drains": 4680908,
+    "empty": 132228
+  },
+  "fault": {
+    "command": 0,
+    "interrupt": 0
+  },
+  "readings": [
+    {
+      "label": "S17",
+      "coloros_workload": "prefix",
+      "read_kib_s": 1315,
+      "with_fnv_kib_s": 1302,
+      "p50_us": 48786,
+      "p95_us": 49331,
+      "p99_us": 49415,
+      "max_us": 72227,
+      "sectors": 32832,
+      "calls": 256,
+      "fnv64": "fb3f35532042ae22"
+    },
+    {
+      "label": "R17",
+      "coloros_workload": "random",
+      "read_kib_s": 1102,
+      "with_fnv_kib_s": 1093,
+      "p50_us": 3619,
+      "p95_us": 3986,
+      "p99_us": 4093,
+      "max_us": 31685,
+      "sectors": 4160,
+      "calls": 512,
+      "fnv64": "101d07782e02b96d"
+    },
+    {
+      "label": "S18",
+      "coloros_workload": "prefix",
+      "read_kib_s": 6018,
+      "with_fnv_kib_s": 5746,
+      "p50_us": 10630,
+      "p95_us": 10647,
+      "p99_us": 10648,
+      "max_us": 10707,
+      "sectors": 32768,
+      "calls": 256,
+      "fnv64": "fb3f35532042ae22"
+    },
+    {
+      "label": "R18",
+      "coloros_workload": "random",
+      "read_kib_s": 2694,
+      "with_fnv_kib_s": 2638,
+      "p50_us": 1521,
+      "p95_us": 1881,
+      "p99_us": 1975,
+      "max_us": 2058,
+      "sectors": 4096,
+      "calls": 512,
+      "fnv64": "101d07782e02b96d"
+    }
+  ],
+  "limits": "Read rates exclude FNV. R includes FAT seek. CMD17 ran first. File metadata may be cached in later reads. Counters include setup and metadata through the last test, before reset to the single-block profile. No throughput inferred from QEMU.",
+  "recovery": {
+    "stock_write_acknowledged": true,
+    "coloros_boot_verified": true,
+    "fallback_efi_unchanged": true
+  }
+}

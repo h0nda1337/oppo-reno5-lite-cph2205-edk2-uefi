@@ -13,7 +13,8 @@ typedef struct {
   BOOLEAN Legacy, EarlyDone, NoClock, StuckReset, StuckFifo;
   BOOLEAN CommandCrc, DataCrc, DataTimeout, NoDone, OcrBusy, R1Error;
   BOOLEAN Cmd8NeedsFalling, Cmd8AlwaysCrc, Cmd8AlternateTimeout;
-  UINT32 Length, CardWidth;
+  UINT32 Length, CardWidth, Count, Batches, Stops, Status, Fault;
+  BOOLEAN AllowStream, DelayedReady, EmptyFirst, CardBusy;
   BOOLEAN NoApp, ScrCrc, ScrMalformed, ScrOneBit, Cmd6Error, Cmd6Crc;
   BOOLEAN HostWidthIgnored, FastClockIgnored, FastClockStuck, FastDataCrc, Mismatch, FinalCrc;
   BOOLEAN CustomSpeed;
@@ -28,8 +29,14 @@ STATIC UINT32 Read(VOID *Context, UINT32 Offset)
   switch(Offset) {
     case 0x00:return M.Cfg;
     case 0x04:return M.Iocon;
-    case 0x08:return M.Ps|(1U<<16);
+    case 0x08:return M.Opcode==12 && M.Fault==7 ? 0 : M.Ps|(1U<<16);
     case 0x0c:
+      if(M.Opcode==18) {
+        if(M.Position>=576 && (M.Fault==3 || M.Fault==15)) M.Interrupt|=1U<<15;
+        if(M.Fault==4) M.Interrupt|=1U<<14;
+        if(M.Position==M.Length && M.Fault==9) M.Interrupt|=1U<<15;
+        if(M.Fault!=5 && (M.EarlyDone || M.Position==M.Length)) M.Interrupt|=1U<<12;
+      }
       if((M.Opcode==17 && M.Position>=64 && (M.DataCrc || (M.FastDataCrc && M.CardWidth==4))) ||
          (M.Opcode==51 && M.ScrCrc) || (M.Opcode==17 && M.FinalCrc && M.Position==M.Length))M.Interrupt|=1U<<15;
       if(M.Opcode==17 && M.DataTimeout)M.Interrupt|=1U<<14;
@@ -37,21 +44,29 @@ STATIC UINT32 Read(VOID *Context, UINT32 Offset)
       return M.Interrupt;
     case 0x14:
       if(M.StuckFifo)return 1U<<31;
+      if(M.Opcode==18) {
+        if(M.EmptyFirst){M.EmptyFirst=FALSE;return 0;}
+        if(M.Fault==12)return 129;
+        if(M.Fault==13 && M.Position>=128)return 0;
+        return M.Position>=M.Length ? 0 : M.Length-M.Position<64 ? M.Length-M.Position : 64;
+      }
       return (M.Opcode==17 || M.Opcode==51) && M.Position<M.Length ? (M.Length-M.Position<64 ? M.Length-M.Position : 64) : 0;
     case 0x1c: {
-      assert((M.Opcode==17 || M.Opcode==51) && M.Position<M.Length);
+      assert((M.Opcode==17 || M.Opcode==18 || M.Opcode==51) && M.Position<M.Length);
       assert(M.CardWidth==(((M.Config>>16)&3)==1 ? 4U : 1U));
       UINT32 Value=0;
       for(UINT32 I=0;I<4;I++) {
         UINT32 P=M.Position+I;
-        UINT8 V=M.Opcode==17 ? Pattern(M.Sector,P) : P==0 ? (M.ScrMalformed ? 0x12 : 0x02) : P==1 ? (M.ScrOneBit ? 1 : 5) : 0;
+        UINT8 V=M.Opcode==18 ? Pattern(M.Sector+P/512,P%512) :
+          M.Opcode==17 ? Pattern(M.Sector,P) : P==0 ? (M.ScrMalformed ? 0x12 : 0x02) : P==1 ? (M.ScrOneBit ? 1 : 5) : 0;
+        if(M.Opcode==18 && M.Fault==14 && P==2047)V^=1;
         if(M.Opcode==17 && M.Mismatch && M.CardWidth==4)V^=1;
         Value|=(UINT32)V<<(I*8);
       }
       M.Position+=4;return Value;
     }
     case 0x30:return M.Config;
-    case 0x3c:return 0;
+    case 0x3c:return M.Opcode==12 ? 1 : 0; // CMD13 ignores data-busy.
     case 0x40:case 0x44:case 0x48:case 0x4c:return M.Response[(Offset-0x40)/4];
     default:assert(!"unexpected controller read");return 0;
   }
@@ -76,17 +91,19 @@ STATIC VOID Write(VOID *Context, UINT32 Offset, UINT32 Value)
       if(!(M.HostWidthIgnored && (Value&(1U<<16))))M.Config=Value;
       return;
     case 0x38:M.Argument=Value;return;
-    case 0x50:assert(Value==1);return;
+    case 0x50:assert(Value==1 || (M.AllowStream && Value>1 && Value<=128));M.Count=Value;return;
     case 0x34:break;
     default:assert(!"unexpected write, including DMA or TXDATA");return;
   }
-  // The model fails immediately if a write-data direction or multiblock is used.
+  // No data writes or automatic commands. Only an explicit stream test can batch.
+  assert((Value&(3U<<28))==0);
+  if(M.CardBusy)assert((Value&63)==12 || (Value&63)==0);
   assert((Value&(1U<<13))==0);
   M.Previous=M.Opcode;M.Opcode=Value&63;M.Commands++;
   memset(M.Response,0,sizeof(M.Response));M.Interrupt|=1U<<8;
   if(M.CommandCrc) {M.Interrupt|=1U<<10;return;}
   switch(M.Opcode) {
-    case 0:assert(M.Argument==0 && ((Value>>7)&7)==0);M.CardWidth=1;return;
+    case 0:assert(M.Argument==0 && ((Value>>7)&7)==0);M.CardWidth=1;M.CardBusy=FALSE;return;
     case 8:
       assert(M.Argument==0x1aa && ((Value>>7)&7)==1);
       assert((M.Iocon & 0x00ff003dU)==0);
@@ -119,7 +136,33 @@ STATIC VOID Write(VOID *Context, UINT32 Offset, UINT32 Value)
       return;
     case 7:assert(M.Argument==0x12340000 && ((Value>>7)&7)==7);return;
     case 16:assert(M.Legacy && M.Argument==512);return;
+    case 18:
+      assert(M.AllowStream && M.CardWidth==4 && M.Count>1 && M.Count<=128);
+      assert(Value==(18U|(1U<<7)|(2U<<11)|(512U<<16)));
+      if(M.Legacy)assert(M.Argument%512==0);
+      M.Sector=M.Legacy?M.Argument/512:M.Argument;
+      M.Position=0;M.Length=M.Count*512;M.Batches++;M.CardBusy=TRUE;
+      if(M.Fault==1)M.Interrupt|=1U<<10;
+      if(M.Fault==2)M.Response[0]=1U<<22;
+      return;
+    case 12:
+      assert(M.AllowStream && M.Previous==18 && M.CardBusy && M.Argument==0);
+      assert(Value==(12U|(7U<<7)|(1U<<14)));
+      M.Stops++;M.CardBusy=FALSE;
+      if(M.Fault==6)M.Interrupt|=1U<<10;
+      if(M.Fault==8)M.Response[0]=1U<<22;
+      if(M.Fault==15)M.Interrupt|=1U<<9;
+      return;
+    case 13:
+      assert(M.AllowStream && (M.Previous==12 || M.Previous==13));
+      assert(Value==(13U|(1U<<7)) && M.Argument==0x12340000);
+      M.Status++;
+      M.Response[0]=M.Fault==10 ? 1U<<22 : M.Fault==11 ||
+        (M.DelayedReady && M.Previous==12) ? 0xe00 : 0x900;
+      if(M.Fault==16)M.Interrupt|=1U<<9;
+      return;
     case 17:
+      assert(M.Count==1);
       assert(((Value>>11)&3)==1 && (Value>>16)==512);
       if(M.Legacy)assert(M.Argument%512==0);
       M.Sector=M.Legacy?M.Argument/512:M.Argument;M.Position=0;M.Length=512;
@@ -144,8 +187,63 @@ STATIC OPPO_MSDC_IO Io={&M,Read,Write,Delay};
 STATIC EFI_STATUS Init(OPPO_MSDC *C, BOOLEAN Legacy)
 { memset(&M,0,sizeof(M));M.Legacy=Legacy;return OppoMsdcInitialize(C,&Io); }
 
+#ifdef OPPO_SD_STREAM_LAB
+STATIC VOID StreamScenarios (VOID)
+{
+  OPPO_MSDC C;
+  STATIC UINT8 Data[257 * 512 + 2];
+  assert(OppoMsdcEnableStream(NULL)==EFI_NOT_READY);
+  for (UINT32 Legacy=0; Legacy<2; Legacy++) {
+    assert(Init(&C,Legacy)==EFI_SUCCESS);
+    assert(OppoMsdcEnableStream(&C)==EFI_UNSUPPORTED && C.Ready);
+    assert(OppoMsdcEnableFastRead(&C)==EFI_SUCCESS);
+    M.AllowStream=TRUE;
+    assert(!C.Stream && OppoMsdcEnableStream(&C)==EFI_SUCCESS && C.Stream);
+    assert(OppoMsdcEnableStream(&C)==EFI_ALREADY_STARTED);
+    assert(M.Batches==1 && M.Stops==1 && M.Status==1 && M.Count==4);
+    UINT32 Commands=M.Commands;
+    assert(OppoMsdcRead(&C,C.Blocks-127,128,Data)==EFI_INVALID_PARAMETER);
+    assert(OppoMsdcRead(&C,0,MAX_UINTN,Data)==EFI_INVALID_PARAMETER);
+    assert(OppoMsdcRead(&C,0,128,NULL)==EFI_INVALID_PARAMETER && M.Commands==Commands);
+    M.EarlyDone=TRUE;M.DelayedReady=TRUE;M.EmptyFirst=TRUE;
+    memset(Data,0x38,sizeof(Data));
+    UINT64 Start=C.Blocks-257;
+    assert(OppoMsdcRead(&C,Start,257,Data+1)==EFI_SUCCESS);
+    assert(M.Batches==3 && M.Stops==3 && M.Status==5 && M.Count==1 && M.Opcode==17);
+    assert(C.Counts.Multiple==3 && C.Counts.Stops==3 && C.Counts.StatusChecks==5);
+    assert(C.Counts.Single==13 && C.Counts.FifoDrains>2000 && C.Counts.FifoEmpty==1);
+    assert(Data[0]==0x38 && Data[sizeof(Data)-1]==0x38);
+    for(UINTN I=0;I<257*512;I++)assert(Data[1+I]==Pattern(Start+I/512,I%512));
+    assert(M.Sector==C.Blocks-1 && M.Delay<20000);
+    assert(Init(&C,Legacy)==EFI_SUCCESS && !C.Stream && C.Counts.Multiple==0);
+  }
+  STATIC CONST EFI_STATUS Errors[]={
+    EFI_CRC_ERROR, EFI_DEVICE_ERROR, EFI_CRC_ERROR, EFI_TIMEOUT,
+    EFI_TIMEOUT, EFI_CRC_ERROR, EFI_TIMEOUT, EFI_DEVICE_ERROR,
+    EFI_CRC_ERROR, EFI_DEVICE_ERROR, EFI_TIMEOUT, EFI_DEVICE_ERROR,
+    EFI_TIMEOUT, EFI_COMPROMISED_DATA, EFI_CRC_ERROR, EFI_TIMEOUT
+  };
+  for(UINT32 Test=0;Test<ARRAY_SIZE(Errors);Test++) {
+    assert(Init(&C,FALSE)==EFI_SUCCESS && OppoMsdcEnableFastRead(&C)==EFI_SUCCESS);
+    M.AllowStream=TRUE;M.Fault=Test+1;
+    assert(OppoMsdcEnableStream(&C)==Errors[Test]);
+    assert(!C.Ready && !C.Stream && M.Batches==1 && M.Stops==1);
+    assert(C.Counts.Stops==1 && M.Delay<2000000 && M.Status<=8);
+    if(M.Fault==15)assert(C.Counts.FailedCommand==18 && C.Counts.StopStatus==EFI_TIMEOUT);
+    UINT32 Commands=M.Commands;
+    assert(OppoMsdcRead(&C,0,1,Data)==EFI_NOT_READY && Commands==M.Commands);
+    assert(OppoMsdcInitialize(&C,&Io)==EFI_SUCCESS && !C.Stream && C.Ready);
+    assert(OppoMsdcRead(&C,0,2,Data)==EFI_SUCCESS && M.Batches==1);
+  }
+  puts("CMD18: SDHC/SDSC, 128+128+1, early completion, status retry, 16 faults and reinitialization passed.");
+}
+#endif
+
 int main(void)
 {
+#ifdef OPPO_SD_STREAM_LAB
+  StreamScenarios();
+#endif
   OPPO_MSDC C;
   UINT8 Buffer[1026];
   assert(Init(&C,FALSE)==EFI_SUCCESS && C.Ready && C.BlockAddressed);

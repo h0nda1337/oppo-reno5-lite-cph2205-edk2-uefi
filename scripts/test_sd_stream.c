@@ -1,0 +1,117 @@
+/* SPDX-License-Identifier: BSD-2-Clause */
+/* Independent FAT-like QD1 file model with a deterministic wrapping clock. */
+#include <Uefi.h>
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#define OPPO_SD_STREAM_LAB 1
+#include "../OppoReno5LitePkg/Drivers/OppoBdsDxe/SdStream.c"
+
+STATIC OPPO_SD_STATUS Sd;
+STATIC EFI_FILE_PROTOCOL Root, File;
+STATIC UINT32 Case, Opens, Closes, Seeks, Allocs;
+STATIC UINT64 Tick, Position;
+STATIC BOOLEAN Used[512];
+
+VOID *EFIAPI AllocatePool (UINTN Bytes)
+{
+  assert(Bytes == sizeof(SD_WORK));
+  if (Case == 2) return NULL;
+  Allocs++;
+  return malloc(Bytes);
+}
+VOID EFIAPI FreePool (VOID *Ptr)
+{ assert(Ptr && Allocs); Allocs--; free(Ptr); }
+UINT64 EFIAPI GetPerformanceCounterProperties (UINT64 *First, UINT64 *Last)
+{ *First=0; *Last=MAX_UINT64; return Case==1 ? 0 : 13000000; }
+UINT64 EFIAPI GetPerformanceCounter (VOID)
+{ return Tick; }
+
+STATIC EFI_STATUS EFIAPI Select (BOOLEAN Enable)
+{
+  assert(Opens == 2 && Closes == 2 && Enable && !Sd.Streaming);
+  if (Case == 9) return EFI_CRC_ERROR;
+  Sd.Streaming = Case != 10;
+  return EFI_SUCCESS;
+}
+
+STATIC EFI_STATUS EFIAPI Open (EFI_FILE_PROTOCOL *This, EFI_FILE_PROTOCOL **New,
+                               CHAR16 *Name, UINT64 Mode, UINT64 Attributes)
+{
+  assert(This == &Root && Mode == EFI_FILE_MODE_READ && Attributes == 0);
+  assert(!memcmp(Name, L"\\sources\\boot.wim", sizeof(L"\\sources\\boot.wim")));
+  if (Case == 3) return EFI_NOT_FOUND;
+  Position=0; Opens++; *New=&File;
+  memset(Used,0,sizeof(Used));
+  return EFI_SUCCESS;
+}
+STATIC EFI_STATUS EFIAPI Close (EFI_FILE_PROTOCOL *This)
+{
+  assert(This == &File);
+  Closes++;
+  return Case == 6 ? EFI_DEVICE_ERROR : EFI_SUCCESS;
+}
+STATIC EFI_STATUS EFIAPI Seek (EFI_FILE_PROTOCOL *This, UINT64 Pos)
+{
+  assert(This == &File && !(Opens & 1) && Pos >= (80U<<20) && Pos < (208U<<20) && !(Pos%4096));
+  UINTN Slot = (Pos - (80U<<20)) >> 18;
+  assert(!Used[Slot]);
+  Used[Slot] = TRUE;
+  if (!(Seeks++ % 512)) assert(Pos == 25992U * 4096);
+  Position=Pos; Tick += 1300;
+  return Case == 7 ? EFI_DEVICE_ERROR : EFI_SUCCESS;
+}
+
+STATIC EFI_STATUS EFIAPI Read (EFI_FILE_PROTOCOL *This, UINTN *Bytes, VOID *Buffer)
+{
+  assert(This == &File && *Bytes == (Opens & 1 ? 65536 : 4096));
+  if (Case == 4) { (*Bytes)--; return EFI_SUCCESS; }
+  if (Case == 5) return EFI_CRC_ERROR;
+  if (Case != 8) Sd.Counts.Sectors += *Bytes/512;
+  if (Sd.Streaming && Case != 12) {
+    Sd.Counts.Multiple++;
+    if (Case != 13) Sd.Counts.Stops++;
+    Sd.Counts.StopStatus = EFI_SUCCESS;
+  }
+  for(UINTN I=0; I<*Bytes; I+=8) {
+    UINT64 Page=(Position+I)/4096;
+    memcpy((UINT8*)Buffer+I,&Page,8);
+  }
+  if (Case == 11 && Opens == 4) ((UINT8*)Buffer)[0] ^= 1;
+  if (Case == 14 && Opens == 3) Sd.Streaming=FALSE;
+  if (Case != 15) Tick += 13000;
+  Position += *Bytes;
+  return EFI_SUCCESS;
+}
+
+int main (void)
+{
+  STATIC CONST EFI_STATUS Expected[] = {EFI_SUCCESS, EFI_UNSUPPORTED, EFI_OUT_OF_RESOURCES,
+    EFI_NOT_FOUND, EFI_BAD_BUFFER_SIZE, EFI_CRC_ERROR, EFI_DEVICE_ERROR, EFI_DEVICE_ERROR,
+    EFI_NOT_READY, EFI_CRC_ERROR, EFI_DEVICE_ERROR, EFI_COMPROMISED_DATA, EFI_COMPROMISED_DATA,
+    EFI_COMPROMISED_DATA, EFI_DEVICE_ERROR, EFI_DEVICE_ERROR};
+  Root.Open=Open; File.Read=Read; File.Close=Close; File.SetPosition=Seek;
+  for(Case=0;Case<ARRAY_SIZE(Expected);Case++) {
+    SD_MEASURE R[4]={0};
+    UINT32 Stage;
+    UINT64 Hz;
+    OPPO_SD_COUNTS Stats={0};
+    Opens=Closes=Seeks=0; Tick=MAX_UINT64-10000;
+    Sd=(OPPO_SD_STATUS){.BusWidth=4,.ClockHz=13000000,.SelectStream=Select,.FastSamplesVerified=TRUE};
+    assert(StreamRun(&Root,&Sd,R,&Stats,&Hz,&Stage)==Expected[Case]);
+    assert(!Allocs && Opens==Closes);
+    if(!Case) {
+      assert(Stage==5 && Opens==4 && Seeks==1024 && Stats.Multiple==768 && Stats.Stops==768);
+      assert(R[0].Hash==0x9F1978A135F02325ULL && R[2].Hash==R[0].Hash);
+      assert(R[1].Hash==0x9ED97BA42F0DFB25ULL && R[3].Hash==R[1].Hash);
+      assert(R[0].P50==1000 && R[0].P95==1000 && R[0].KiBps==64000);
+      assert(R[3].P50==1100 && R[3].P99==1100 && R[3].KiBps==3636);
+    }
+  }
+  SD_WORK W;
+  for(UINT32 I=0; I<512; I++) W.Sample[I]=13*(I+1);
+  assert(StreamLatency(&W,512,95,13000000)==487 && StreamLatency(&W,512,99,13000000)==507);
+  puts("SD stream: QD1 seek/read timings, FNV, 512 distinct slots, bounds, fault and cache checks passed.");
+  return 0;
+}

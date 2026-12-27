@@ -27,6 +27,7 @@ SOURCE_FILES = (
     'OppoReno5LitePkg/OppoNative.fdf',
     'OppoReno5LitePkg/OppoReno5LitePkg.dec',
     'scripts/build_native_firmware.sh',
+    'scripts/stage_sd_fat.py',
     'scripts/inspect_native_firmware.py',
     'scripts/prepare_native_probe.py',
     'scripts/prepare_native_lab.py',
