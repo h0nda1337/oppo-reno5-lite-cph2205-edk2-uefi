@@ -43,7 +43,8 @@ SD_RX_BDS = b'OPPO_RX_QD1_V1\0'
 WINPE_SEC = b'OPPO_SEC_WINPE_GRAIN_RX_V1\0'
 WINPE_BDS = b'OPPO_BDS_WINPE_GRAIN_RX_V1\0'
 WINPE_DRIVER = b'OPPO_MSDC_WINPE_EXIT_V1\0'
-WINPE_MARKERS = (WINPE_SEC, WINPE_BDS, WINPE_DRIVER)
+WINPE_OPAQUE = b'OPPO_SEC_WINPE_OPAQUE_V1\0'
+WINPE_MARKERS = (WINPE_SEC, WINPE_BDS, WINPE_DRIVER, WINPE_OPAQUE)
 WINPE_PATH = '\\EFI\\BOOT\\BOOTAA64.EFI\0'.encode('utf-16le')
 WINPE_WIM = '\\sources\\boot.wim\0'.encode('utf-16le')
 RX_MARKERS = (SD_RX_SEC, SD_RX_DRIVER, SD_RX_BDS)
@@ -396,6 +397,10 @@ def require_native_lab(raw):
     sd_present = bool(drivers)
     winpe = any(m in raw for m in WINPE_MARKERS)
     report['sd_winpe_lab'] = winpe
+    opaque = raw.count(WINPE_OPAQUE)
+    if opaque > 1 or opaque != sec_payload.count(WINPE_OPAQUE):
+        raise ValueError('Expected a single constant blend marker in WinPE SEC')
+    report['sd_winpe_opaque_lab'] = bool(opaque)
     if winpe:
         _require_winpe(raw, report, sec_payload, payload)
         # These flags identify isolated no-OS variants in the manifest.

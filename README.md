@@ -1,14 +1,17 @@
 # OPPO Reno5 Lite — EDK2 UEFI
 
 Port experimental de EDK2 para **OPPO Reno5 Lite CPH2205 / OP4F43L1**, proyecto
-20295, MediaTek MT6779 (Helio P95). **WinPE ARM64 arrancó desde la microSD**.
-En el [intento 44](docs/MICROSD.md#winpe-arm64-con-panel-de-bloques-44)
-UEFI contó 4 220 592 KiB de RAM general y leyó 16 MiB del WIM a 21 858 KiB/s
-con DMA a 48 MHz. El OPPO mostró las ventanas con el interior oscuro.
-Se investiga la [mezcla de píxeles](docs/DISPLAY_HANDOFF.md#por-qué-se-investiga-la-opacidad).
-Queda por leer la RAM que reconoce Windows y probar la entrada y el acceso
-al medio desde WinPE. Se mantienen en pausa la ampliación de RAM y la
-optimización del lector.
+20295, MediaTek MT6779 (Helio P95). **WinPE ARM64 arrancó desde la microSD
+y mostró la consola y el panel en el OPPO**. En el
+[intento 45](docs/MICROSD.md#winpe-arm64-con-mezcla-constante-45), Windows
+y UEFI coincidieron en **4 220 592 KiB** de RAM física (4,025 GiB).
+El [ajuste de opacidad](docs/DISPLAY_HANDOFF.md#mezcla-constante-del-plano-de-winpe-45)
+hizo visible el texto con el mismo WIM del 44.
+
+UEFI leyó los primeros 16 MiB del WIM a **21 841 KiB/s** con DMA a 48 MHz.
+WinPE mostró solo `X:`, cero teclados y un procesador. Falta comprobar la
+entrada física, el acceso al medio desde Windows y el uso de los demás
+núcleos. Siguen en pausa la ampliación de RAM y la optimización del lector.
 [Roadmap y criterios de aceptación](docs/ROADMAP.md)
 
 **26 de diciembre · Recepción DMA en la microSD**
@@ -258,6 +261,7 @@ Véase
 | Arranque temporal con `fastboot boot` | Transferencia completada; fallo de LK y retorno a Android; sin ejecución de RAM demostrada |
 | Opción adicional en el menú de Fastbootd | Diseño propuesto; sin implementar |
 | microSD y cargador ARM64 | FAT, carga EFI y WinPE desde la tarjeta física. Lectura a cuatro bits, 48 MHz y DMA en UEFI. Pendiente el acceso desde Windows con su propio controlador |
+| WinPE ARM64 | Panel y franja de consola visibles. 4 220 592 KiB físicos, `WPEINIT=0` y versión automática 10.0.26100.1. Falta entrada real |
 | Logo original y BGRT | Extractor y biblioteca comprobados en PC; presentación del logo en UEFI y Windows pendiente |
 
 Los respaldos de Android y la recuperación MediaTek ya se obtuvieron durante el

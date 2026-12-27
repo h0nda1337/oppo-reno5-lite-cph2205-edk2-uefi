@@ -384,4 +384,17 @@ El diagnóstico aislado por SMC alcanzó la afinidad de arranque y agotó el pla
 `0x100`. Queda pendiente distinguir la ejecución del secundario, la visibilidad
 de la respuesta en el buzón y la confirmación OFF. La captura y los límites de
 interpretación están en [Validación de hardware](HARDWARE_VALIDATION.md).
-Los intentos de Windows quedan suspendidos hasta completar ambas fases del roadmap.
+En esa etapa se pausaron las pruebas de Windows.
+
+## Procesadores observados en WinPE (45)
+
+Al retomar las pruebas, el [panel de WinPE en el OPPO](MICROSD.md#winpe-arm64-con-mezcla-constante-45)
+indicó `CPU 1`. La [aplicación](../scripts/winpe/Probe.c) muestra el campo
+`dwNumberOfProcessors` de `GetSystemInfo`. Con el mismo WIM, los dos
+[controles virtuales](../evidence/winpe-opaque-lab-45.json) mostraron `CPU 8`.
+
+La MADT de la placa declara ocho interfaces GICC habilitadas. Hay que
+distinguir las CPU descritas por el firmware de las que llegaron a
+ejecutar código en Windows. Falta contrastar el recuento con la máscara
+de procesadores activos y la topología leída desde el propio WinPE.
+El ensayo aislado de `0x100` y la foto del 45 no establecen la causa.

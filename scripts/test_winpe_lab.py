@@ -115,6 +115,31 @@ class FrameTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_pixels.region(data, wrong)
 
+    def test_panel_reads_color_under_zero_or_opaque_reserved_byte(self):
+        # Independently sample 5x7 rows of a minimal PE44 banner.
+        glyphs = {'W': (17,17,17,21,21,21,10), 'I': (14,4,4,4,4,4,14),
+                  'N': (17,25,25,21,19,19,17), 'P': (30,17,17,30,16,16,16),
+                  'E': (31,16,16,30,16,16,31), 'A': (14,17,17,31,17,17,17),
+                  'R': (30,17,17,30,20,18,17), 'M': (17,27,21,21,17,17,17),
+                  '6': (6,8,16,30,17,17,14), '4': (2,6,10,18,31,2,2),
+                  'O': (14,17,17,17,17,17,14), '/': (1,1,2,4,8,16,16),
+                  ' ': (0,)*7}
+        for high in (0, 255):
+            data = bytearray((41, 27, 15, high)) * (2400*1088)
+            with self.assertRaises(ValueError):
+                check_pixels.panel_rows(data)
+            for x, label in ((28, 'WINPE ARM64'), (220, 'OPPO / 44')):
+                for i, letter in enumerate(label):
+                    for row, value in enumerate(glyphs[letter]):
+                        for col in range(5):
+                            if value & (16 >> col):
+                                pos = (852 + row*6)*4352 + (34 + x*3 + i*36 + col*6)*4
+                                data[pos] = 192
+            self.assertEqual(check_pixels.panel_rows(data)['attempt'], 'OPPO / 44')
+            data[(852*4352) + (34 + 220*3)*4] = 192
+            with self.assertRaises(ValueError):
+                check_pixels.panel_rows(data)
+
     def test_reject_converted_or_short_frame(self):
         with self.assertRaises(ValueError):
             check_pixels.region(b'PNG', check_pixels.REGIONS['panel'])
@@ -153,6 +178,33 @@ class TranscriptTests(unittest.TestCase):
                        dict(rows=self.rows + [lab.START]), dict(rows=self.rows + [lab.STOP])]:
             with self.assertRaises(ValueError):
                 self.validate(**kwargs)
+
+    def test_constant_blending(self):
+        self.assertEqual(len(lab.GOP_CASES), 4)
+        for case, ctrl, status, reads, written, pitch, stable in (
+                ('ok', '21FF', 'SUCCESS', 8, 1, '31FF1100', 1),
+                ('gop-alt', '31FF', 'SUCCESS', 8, 1, '31FF1100', 1),
+                ('gop-drift', '21FF', 'ABORTED', 5, 0, '00000000', 0),
+                ('gop-lost', '21FF', 'DEVICE ERROR', 7, 1, '21FF1100', 0),
+                ('gop-revert', '21FF', 'DEVICE ERROR', 8, 1, '31FF1100', 0)):
+            blend = dict(alternate=int(case == 'gop-alt'), reads=reads, writes=written, constant=stable)
+            report = self.report | dict(BLEND=blend)
+            line = f'GOP OPAQUE {status} WRITE {written} READ {pitch} STABLE {stable}'
+            rows = [self.rows[0], f'GOP CTRL 0000{ctrl} PITCH 21FF1100', line, *self.rows[2:]]
+            with self.subTest(case=case):
+                lab.validate(rows, 'guest-reset', report, 33326, case, self.fp, opaque=True)
+                with self.assertRaises(ValueError):
+                    lab.validate(rows, 'guest-reset', report, 33326, case, self.fp)
+                for wrong in (rows[:2] + rows[3:], rows + [line], [*rows[:2], line + '0', *rows[3:]],
+                              rows[:2] + rows[3:] + [line], [rows[0], rows[1].replace('21FF1100', '31FF1100'), *rows[2:]]):
+                    with self.assertRaises(ValueError):
+                        lab.validate(wrong, 'guest-reset', report, 33326, case, self.fp, opaque=True)
+                for k in blend:
+                    bad = report | dict(BLEND=blend | {k: blend[k] ^ 1})
+                    with self.assertRaises(ValueError):
+                        lab.validate(rows, 'guest-reset', bad, 33326, case, self.fp, opaque=True)
+        with self.assertRaises(ValueError):
+            lab.validate(self.rows, 'guest-reset', self.report, 33326, 'ok', self.fp, opaque=True)
 
     def test_final_handoff(self):
         for k, field in [('MMIO', 'wdt'), ('DMA', 'restored'), ('DMA', 'active'), ('DMA', 'blocks'),

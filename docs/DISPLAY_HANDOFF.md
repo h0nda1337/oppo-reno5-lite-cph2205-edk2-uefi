@@ -107,7 +107,8 @@ La implementación SEC es propia. Los
    bits superiores también deben permanecer constantes. El resto del perfil
    activo se coteja con la observación 36. Se comprueba dos veces y se vuelve
    a leer el registro de fuentes justo antes de cambiarlo.
-3. Solo se permite escribir `0x10` en `0x1400802c` si se leyó `0x12`. Esto retira
+3. Para retirar la capa heredada solo se permite escribir `0x10` en
+   `0x1400802c` si se leyó `0x12`. Esto retira
    L1 y mantiene LC. Si L1 ya está desactivada se comprueba el estado sin
    escribir. Se lee el resultado de inmediato y se verifica el perfil restante
    tras 40 ms. Cualquier discrepancia detiene la operación, sin reintentos.
@@ -171,9 +172,9 @@ Con una mezcla por píxel sobre negro se perderían los cinco colores del
 panel y el contenido de la consola. El fondo azul se conservaría.
 
 Los píxeles se midieron en los invitados. En el teléfono solo se observaron
-los registros anteriores al cargador y la imagen visible. Una comparación
-en el CPH2205 con el mismo WIM y un único cambio en la mezcla permitiría
-contrastar esta explicación.
+los registros anteriores al cargador y la imagen visible. En el
+[intento 45](#comprobación-física-del-45) se contrastó esta explicación
+con el mismo WIM y un único cambio en la mezcla.
 
 Para repetir el recuento, usar QEMU con la placa CPH2205, entrada directa
 en EL1, `virtualization=on`, `has_el2=off` y la imagen privada del 44.
@@ -190,3 +191,107 @@ python3 scripts/winpe/check_pixels.py initial.gop panel.gop
 ```console
 EDK2_HEADERS=/ruta/a/edk2 bash scripts/test_display_probe.sh
 ```
+
+## Mezcla constante del plano de WinPE (45)
+
+El intento 45 reutiliza el WIM del 44 sin cambiar un byte. El título de la
+aplicación sigue diciendo `OPPO / 44`. Las líneas del lector siguen llevando
+el prefijo `PE43`. El nuevo identificador en el registro de SEC es
+`GOP OPAQUE`.
+
+### Alcance del cambio
+
+La variante `NATIVE_WINPE_LAB=2` conserva el traspaso de las dos capas
+descrito arriba. Tras retirar la capa anterior y obtener un perfil estable,
+[SEC](../OppoReno5LitePkg/Sec/DisplayProbe.c) vuelve a comprobar la reserva
+de framebuffer, el FDT y dos muestras completas de la composición. Exige
+la fuente `0x10` en OVL0, la principal en OVL0_2L, el control observado
+`0x21ff` o `0x31ff` sin cambios y `L0_PITCH=0x21ff1100` exacto.
+
+Antes de escribir, SEC relee `0x14009044`. Si todo coincide, solicita una
+mezcla con alfa constante 255. La única escritura adicional permitida cambia
+el bit 28 de `0x21ff1100` a `0x31ff1100`. Se mantienen los 4352 bytes por
+fila, el formato, las direcciones, la temporización y los relojes. La
+lectura inmediata se muestra en `READ`. `STABLE 1` exige que, 40 ms después,
+la composición completa coincida con lo esperado. Si la comprobación falla,
+no hay reintento y se conserva la secuencia de inicio de WinPE. El reinicio
+vuelve a pasar por la configuración de LK.
+
+La selección `NATIVE_WINPE_LAB=1` mantiene el comportamiento anterior. El
+compilador habilita la nueva ruta solo en SEC. El inspector vincula su
+identificador a la sección ejecutable de SEC, comprueba las marcas de
+WinPE y exige que coincida con el manifiesto privado. No se cambia el
+estado de bloqueo.
+
+### Verificación en PC
+
+Al comparar los dos FD, la sección ejecutable de SEC creció 2048 bytes.
+Los otros 25 ejecutables permanecieron iguales una vez tenida en cuenta
+la reubicación. La Shell conservó los mismos bytes y las diferencias de
+los otros 24 se limitaron a la base de imagen y 924 entradas `DIR64`.
+
+La prueba de C con ASan y UBSan recorre los 50 fallos de lectura del
+ajuste y las dos formas de control, así como los cambios de plano,
+de reserva y de cada bit de la lectura final. En QEMU, los diez casos del cargador se
+repitieron con el control `0x21ff`. Otros cuatro cubrieron `0x31ff`, una
+variación de `L0_PITCH` durante la segunda muestra, una escritura perdida
+y una escritura revertida antes de la lectura diferida. Las tres últimas
+pruebas dieron `STABLE 0` y permitieron que continuara el cargador. En
+el caso de variación no se escribió. Los catorce terminaron con reinicio
+pedido por el invitado.
+
+```bash
+EDK2_HEADERS="$EDK2_SOURCE" bash scripts/test_display_probe.sh
+NATIVE_SD_BOOT_LAB=1 NATIVE_SD_POWER_LAB=1 NATIVE_SD_FAST_READ_LAB=1 \
+NATIVE_EXTRA_MEMORY_LAB=1 NATIVE_SD_ACPI_BOOT_LAB=1 NATIVE_OS_RAM_LAB=1 \
+NATIVE_WINPE_LAB=2 bash scripts/build_native_firmware.sh
+python3 scripts/build_ram_machine.py "$QEMU_ARCHIVE" "$BUILD_DIR" --winpe-opaque
+python3 scripts/run_winpe_lab.py "$BUILD_DIR/build/qemu-system-aarch64" \
+  .build/native/sd-winpe-opaque-lab/OPPONATIVE.fd --jobs 2
+```
+
+El modelo virtual comprueba los registros y el historial de accesos.
+No emula la salida óptica del panel. En dos arranques privados con el WIM
+real, Cortex-A76 y control `0x21ff` o Cortex-A55 y control `0x31ff`, se leyó
+`GOP OPAQUE SUCCESS WRITE 1 READ 31FF1100 STABLE 1`. Ambos iniciaron WinPE,
+completaron 692 transferencias DMA y solicitaron el reinicio.
+
+Para recuperar los caracteres de una captura de memoria del panel del 44,
+el lector muestrea los centros de la cuadrícula de cada glifo en BGR y
+contrasta el patrón con `Panel44.h`. Rechaza celdas desconocidas o una
+cabecera incompleta. La entrada debe ser la memoria GOP sin convertir.
+
+```bash
+python3 scripts/winpe/check_pixels.py --panel initial.gop panel.gop
+```
+
+Las cuatro lecturas virtuales dieron `4121 MIB`, `4220592 KIB TOTALES`,
+`WPEINIT=0`, `CELDAS OK` y `UNIDADES X:`. En los dos invitados la cuenta
+cambió de 119 a 108. Los bytes reservados conservaron la misma distribución
+que en el 44. Si se usan como alfa sobre negro, cada una de las dos zonas
+oscuras se reduce a un color. Si se ignoran, se conservan cinco colores
+en el panel y 62 en la consola. La muestra azul queda igual en ambos casos.
+
+### Comprobación física del 45
+
+En el OPPO se observaron las tres líneas en el mismo arranque.
+
+```text
+DISPLAY HANDOFF SUCCESS WRITE 1 SRC 12 TO 10 STABLE 1
+GOP CTRL 000021FF PITCH 21FF1100
+GOP OPAQUE SUCCESS WRITE 1 READ 31FF1100 STABLE 1
+```
+
+Con el mismo WIM, el interior negro del 44 dejó paso a los números, las
+líneas, los colores y la barra de tiempo del panel. Arriba apareció también
+la franja azul de prueba de la consola. La cámara frontal tapa parte del
+inicio de esa fila. La [sonda](../scripts/winpe/Probe.c) escribe una fila
+y compara los caracteres y sus atributos al leerlos de vuelta. `CELDAS OK`
+comprueba la memoria de la consola. La fotografía permite comprobar además
+que el texto llegó a la pantalla.
+
+Esta comparación localiza el fallo visible en la mezcla del plano de GOP.
+Los valores del cuarto byte se midieron en QEMU. En el teléfono se comprobó
+el registro y el resultado visual. El [panel del 45](MICROSD.md#winpe-arm64-con-mezcla-constante-45)
+permite comparar por primera vez la cifra exacta de memoria de este WinPE
+con la de UEFI.

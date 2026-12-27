@@ -9,7 +9,7 @@ typedef struct {
   UINT32 Reads, FailAt, Writes, SourceReads;
   BOOLEAN AllGated, Captured, Changed, Race, BadReadback, WriteError;
   UINT64 BadAddress;
-  BOOLEAN Waited, Recovery, Reassert, Stalled;
+  BOOLEAN Waited, Recovery, Reassert, Stalled, DropBlend;
   UINT32 Pitch, OnlyAfter, Flip;
 } MODEL;
 static EFI_STATUS EFIAPI read32(VOID *context, UINT64 address, UINT32 *value)
@@ -200,6 +200,101 @@ static void cleanup_checks(OPPO_FDT_VIEW *view)
   assert(take(view,&m,&result)==EFI_UNSUPPORTED && m.Writes==0);
 }
 
+#ifdef OPPO_WINPE_OPAQUE
+static EFI_STATUS EFIAPI blend_write(VOID *context, UINT64 address, UINT32 value)
+{
+  MODEL *m=context;
+  assert(m->Captured && m->Changed && !m->Writes && m->Reads==33 && m->SourceReads==2);
+  assert(address==0x14009044 && value==0x31ff1100 && (value^0x21ff1100)==(1U<<28));
+  m->Writes++;
+  if(m->WriteError) return EFI_WRITE_PROTECTED;
+  if(!m->DropBlend) m->Pitch=value;
+  return EFI_SUCCESS;
+}
+
+static EFI_STATUS EFIAPI blend_wait(VOID *context, UINT32 ms)
+{
+  MODEL *m=context;
+  assert(ms==40 && m->Reads==34 && m->Writes==1 && !m->Waited && m->Pitch==0x31ff1100);
+  m->Waited=TRUE;
+  if(m->Reassert) m->Pitch=0x21ff1100;
+  return m->Stalled ? EFI_TIMEOUT : EFI_SUCCESS;
+}
+
+static EFI_STATUS blend(OPPO_FDT_VIEW *view, MODEL *m, OPPO_DISPLAY_CLEAN_RESULT *clean,
+                        OPPO_DISPLAY_BLEND_RESULT *result)
+{
+  OPPO_BOOT_HANDOFF h=reserved();
+  return OppoDisplayOpaque(view,&h,clean,read32,blend_write,blend_wait,m,result);
+}
+
+static void blend_checks(OPPO_FDT_VIEW *view)
+{
+  OPPO_DISPLAY_BLEND_RESULT result;
+  OPPO_DISPLAY_CLEAN_RESULT clean;
+  MODEL ready={.Captured=TRUE,.Changed=TRUE},m;
+  for(UINT32 fmt=0;fmt<2;fmt++) for(UINT32 hidden=0;hidden<2;hidden++) {
+    m=(MODEL){.Captured=TRUE,.Recovery=fmt,.Changed=hidden};
+    assert(take(view,&m,&clean)==EFI_SUCCESS);
+    m=ready; m.Recovery=fmt;
+    assert(blend(view,&m,&clean,&result)==EFI_SUCCESS);
+    assert(result.Stable && result.Attempted && result.Readback==0x31ff1100);
+    assert(m.Reads==50 && m.Writes==1 && m.Waited && clean.Pitch==0x21ff1100);
+    m.Writes=0;
+    assert(blend(view,&m,&clean,&result)==EFI_ABORTED && !result.Attempted && !m.Writes);
+  }
+  m=ready;
+  assert(take(view,&m,&clean)==EFI_SUCCESS);
+  for(UINT32 i=1;i<=50;i++) {
+    m=ready; m.FailAt=i;
+    assert(blend(view,&m,&clean,&result)==EFI_DEVICE_ERROR && !result.Stable);
+    assert(m.Reads==i && m.Writes==(i>33) && result.Attempted==(i>33));
+  }
+  UINT32 critical[]={0x14000100,0x1400800c,0x1400802c,0x14008324,0x14008024,0x14008020,
+                     0x1400900c,0x1400902c,0x14009324,0x14009024,0x14009020,
+                     0x14009030,0x14009f40,0x14009038,0x1400903c,0x14009044};
+  for(UINT32 i=0;i<ARRAY_SIZE(critical);i++) {
+    for(UINT32 j=0;j<3;j++) {
+      m=ready; m.BadAddress=critical[i]; m.OnlyAfter=j==2?34:j*16;
+      if(i==11) m.Flip=0x1000;  // Even the other supported control is a change.
+      if(i==15) m.Flip=1U<<29;
+      assert(EFI_ERROR(blend(view,&m,&clean,&result)) && !result.Stable);
+      assert(m.Writes==(j==2) && result.Attempted==(j==2));
+    }
+  }
+  for(UINT32 i=0;i<32;i++) {
+    m=ready; m.BadAddress=0x14009044; m.OnlyAfter=32; m.Flip=1U<<i;
+    assert(blend(view,&m,&clean,&result)==EFI_ABORTED && !m.Writes);
+    OPPO_DISPLAY_CLEAN_RESULT bad=clean;
+    bad.Pitch^=m.Flip; m=ready;
+    assert(blend(view,&m,&bad,&result)==EFI_UNSUPPORTED && !m.Reads && !m.Writes);
+  }
+  for(UINT32 i=0;i<4;i++) {
+    OPPO_DISPLAY_CLEAN_RESULT bad=clean; m=ready;
+    if(i==0) bad.Stable=FALSE;
+    if(i==1) bad.Before=0x12;
+    if(i==2) bad.After=0x12;
+    if(i==3) bad.Attempted=TRUE;
+    assert(blend(view,&m,&bad,&result)==EFI_UNSUPPORTED && !m.Reads && !m.Writes);
+  }
+  m=ready;
+  OPPO_BOOT_HANDOFF h=reserved(); h.NativeFramebuffer.Length--;
+  assert(OppoDisplayOpaque(view,&h,&clean,read32,blend_write,blend_wait,&m,&result)==EFI_UNSUPPORTED);
+  assert(blend(view,&m,NULL,&result)==EFI_INVALID_PARAMETER && !result.Stable);
+  assert(blend(view,&m,&clean,NULL)==EFI_INVALID_PARAMETER && !m.Reads && !m.Writes);
+  m=ready; m.Changed=FALSE;
+  assert(blend(view,&m,&clean,&result)==EFI_ABORTED && !m.Writes);
+  m=ready; m.WriteError=TRUE;
+  assert(blend(view,&m,&clean,&result)==EFI_WRITE_PROTECTED && m.Writes==1 && !m.Waited);
+  m=ready; m.DropBlend=TRUE;
+  assert(blend(view,&m,&clean,&result)==EFI_DEVICE_ERROR && m.Writes==1 && !m.Waited);
+  m=ready; m.Stalled=TRUE;
+  assert(blend(view,&m,&clean,&result)==EFI_TIMEOUT && m.Writes==1 && m.Waited && !result.Stable);
+  m=ready; m.Reassert=TRUE;
+  assert(blend(view,&m,&clean,&result)==EFI_DEVICE_ERROR && m.Writes==1 && m.Waited && !result.Stable);
+}
+#endif
+
 static void checks(const char *file)
 {
   FILE *f=fopen(file,"rb"); assert(f && fseek(f,0,SEEK_END)==0);
@@ -211,6 +306,9 @@ static void checks(const char *file)
   MODEL model={0};
   assert(OppoFdtOpen(data,(UINTN)size,&view));
   cleanup_checks(&view);
+#ifdef OPPO_WINPE_OPAQUE
+  blend_checks(&view);
+#endif
   assert(OppoDisplayReadSnapshot(&view,read32,&model,&snapshot)==EFI_SUCCESS);
   assert(model.Reads==31 && snapshot.Banks[2].ClockOff==1);
   assert(snapshot.Banks[0].Layers[0].Address==0x76520000 && snapshot.Banks[0].Layers[5].Enabled==1);
@@ -236,6 +334,11 @@ static void checks(const char *file)
     assert(model.Reads==0 && memcmp(&snapshot,&zero,sizeof(zero))==0);
     OPPO_DISPLAY_CLEAN_RESULT result;
     assert(take(&altered,&model,&result)==EFI_UNSUPPORTED && !model.Reads && !model.Writes);
+#ifdef OPPO_WINPE_OPAQUE
+    OPPO_DISPLAY_BLEND_RESULT opaque;
+    result=(OPPO_DISPLAY_CLEAN_RESULT){FALSE,TRUE,0x10,0x10,0x31ff,0x21ff1100};
+    assert(blend(&altered,&model,&result,&opaque)==EFI_UNSUPPORTED && !model.Reads && !model.Writes);
+#endif
   }
   model=(MODEL){0};
   assert(OppoDisplayReadSnapshot(NULL,read32,&model,&snapshot)==EFI_INVALID_PARAMETER && model.Reads==0);
@@ -247,5 +350,8 @@ int main(int argc,char **argv)
 {
   assert(argc==2 || argc==3);
   checks(argv[1]); if(argc==3) checks(argv[2]);
+#ifdef OPPO_WINPE_OPAQUE
+  puts("GOP blend: both controls, 50 read faults, pitch changes, missing or lost writes and delayed rollback checked.");
+#endif
   puts("Display observer: invalid bindings perform no reads; gated banks/disabled layers skipped; two accepted primary formats, all 60 handoff faults, races and delayed readback validated. Host model only.");
 }

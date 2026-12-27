@@ -278,6 +278,22 @@ STATIC EFI_STATUS EFIAPI DisplayWrite (VOID *Context, UINT64 Address, UINT32 Val
   return EFI_SUCCESS;
 }
 
+#ifdef OPPO_WINPE_OPAQUE
+#ifndef OPPO_WINPE_LAB
+#error Constant blending is restricted to the WinPE laboratory
+#endif
+STATIC EFI_STATUS EFIAPI DisplayBlendWrite (VOID *Context, UINT64 Address, UINT32 Value)
+{
+  (VOID)Context;
+  if (Address != OPPO_GOP_PITCH_REG || Value != OPPO_GOP_PITCH_OPAQUE)
+    return EFI_INVALID_PARAMETER;
+  MemoryFence ();
+  *(volatile UINT32 *)(UINTN)Address = Value;
+  MemoryFence ();
+  return EFI_SUCCESS;
+}
+#endif
+
 STATIC EFI_STATUS EFIAPI DisplaySettle (VOID *Context, UINT32 Milliseconds)
 {
   UINT64 Frequency = *(CONST UINT64 *)Context;
@@ -303,6 +319,17 @@ STATIC VOID TakeDisplay (CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Han
     "DISPLAY HANDOFF %r WRITE %u SRC %02x TO %02x STABLE %u\nGOP CTRL %08x PITCH %08x\n",
     Status, (UINT32)Clean.Attempted, Clean.Before, Clean.After, (UINT32)Clean.Stable,
     Clean.Control, Clean.Pitch);
+#ifdef OPPO_WINPE_OPAQUE
+  STATIC CONST volatile CHAR8 BlendIdentity[] = "OPPO_SEC_WINPE_OPAQUE_V1";
+  OPPO_DISPLAY_BLEND_RESULT Blend = {0};
+  EFI_STATUS BlendStatus = EFI_NOT_STARTED;
+  if (Status == EFI_SUCCESS && BlendIdentity[0] == 'O')
+    BlendStatus = OppoDisplayOpaque (View, Handoff, &Clean, DisplayRead, DisplayBlendWrite,
+                                     DisplaySettle, &Frequency, &Blend);
+  Bytes += AsciiSPrint (Message + Bytes, sizeof (Message) - Bytes,
+    "GOP OPAQUE %r WRITE %u READ %08x STABLE %u\n",
+    BlendStatus, (UINT32)Blend.Attempted, Blend.Readback, (UINT32)Blend.Stable);
+#endif
   OppoDebugRecordDisplay (Message, Bytes, Clean.Stable);
 }
 

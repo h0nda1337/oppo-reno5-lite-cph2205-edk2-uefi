@@ -153,7 +153,9 @@ class StreamPolicyTest(unittest.TestCase):
                     'sd_linux_grain_lab', 'sd_burst_dma_lab', 'sd_stream_read_only_lab'):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 require_lab_manifest(valid | {key: not valid.get(key)}, True, True)
-        for change in (dict(sd_winpe_lab=1), dict(reset_request_after_seconds=210)):
+        require_lab_manifest(valid | dict(sd_winpe_opaque_lab=True), True, True)
+        for change in (dict(sd_winpe_lab=1), dict(reset_request_after_seconds=210),
+                       dict(sd_winpe_opaque_lab=1), dict(sd_winpe_opaque_lab=True, sd_winpe_lab=False)):
             with self.assertRaises(ValueError):
                 require_lab_manifest(valid | change, True, True)
 

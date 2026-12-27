@@ -4,7 +4,7 @@ import struct
 import unittest
 from uuid import UUID
 
-from inspect_native_firmware import (WINPE_SEC, WINPE_BDS, WINPE_DRIVER, WINPE_PATH, WINPE_WIM,
+from inspect_native_firmware import (WINPE_SEC, WINPE_BDS, WINPE_DRIVER, WINPE_PATH, WINPE_WIM, WINPE_OPAQUE,
                                     SD_RX_SEC, SD_RX_DRIVER, SD_RX_BDS,
                                     DISPLAY_HANDOFF, SD_BURST_DRIVER_V2, SD_BURST_BDS, SD_BURST_DRIVER, SD_BURST_TEST,
                                      SD_PACE_BDS, SD_PACE_DRIVER, SD_SEEK_FAT,
@@ -160,6 +160,16 @@ class NativeFirmwareTests(unittest.TestCase):
         flags = {k for k, v in report.items() if k.endswith('_lab') and v}
         self.assertEqual(flags, {'sd_winpe_lab', 'os_lk_ram_lab', 'sd_acpi_boot_lab'})
         self.assertTrue(report['display_handoff'])
+        self.assertFalse(report['sd_winpe_opaque_lab'])
+        opaque = base | dict(ram_sec=base['ram_sec'] + WINPE_OPAQUE)
+        self.assertTrue(require_native_lab(linux_tail_fixture(slot=True, **opaque))['sd_winpe_opaque_lab'])
+        for key in parts:
+            invalid = (opaque if key == 'ram_sec' else base).copy()
+            invalid[key] += WINPE_OPAQUE
+            with self.subTest(where=key), self.assertRaises(ValueError):
+                require_native_lab(linux_tail_fixture(slot=True, **invalid))
+        with self.assertRaises(ValueError):
+            require_native_lab(fixture(lab=True, ram_sec=WINPE_OPAQUE))
         for key, markers in parts.items():
             for marker in markers:
                 wrong = 'sd_marker' if key == 'fat_marker' else 'fat_marker'

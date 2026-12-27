@@ -175,8 +175,12 @@ case "${NATIVE_SD_STREAM_LAB:-0}:$mode:${NATIVE_SD_FAST_READ_LAB:-0}" in
 esac
 case "${NATIVE_WINPE_LAB:-0}:$mode" in
   0:*) ;;
-  1:sd-acpi-boot-os-ram-lab)
+  [12]:sd-acpi-boot-os-ram-lab)
     mode=sd-winpe-lab
+    if [[ $NATIVE_WINPE_LAB == 2 ]]; then
+      mode=sd-winpe-opaque-lab
+      extra+=(-D OPPO_WINPE_OPAQUE=TRUE)
+    fi
     # Preserve the reviewed GRAIN exclusions, power and DMA tests, but
     # select the normal removable-media loader instead of a Linux payload.
     extra+=(-D OPPO_WINPE_LAB=TRUE -D OPPO_LINUX_TAIL_LAB=TRUE
@@ -187,7 +191,7 @@ case "${NATIVE_WINPE_LAB:-0}:$mode" in
   *) echo 'WinPE requires the ACPI SD boot and OS RAM profile without a diagnostic payload' >&2; exit 1 ;;
 esac
 export WORKSPACE="$edk2" PACKAGES_PATH="$root"
-if [[ $mode == sd-pace-lab || $mode == sd-burst-lab || $mode == sd-dma-lab || $mode == sd-winpe-lab ]]; then
+if [[ $mode == sd-pace-lab || $mode == sd-burst-lab || $mode == sd-dma-lab || $mode == sd-winpe-lab || $mode == sd-winpe-opaque-lab ]]; then
   dep="$root/.build/native/pace-fat"
   python3 -B "$root/scripts/stage_sd_fat.py" --seek "$edk2" "$dep"
   export PACKAGES_PATH="$dep:$root"

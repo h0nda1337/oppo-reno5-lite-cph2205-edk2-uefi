@@ -1,0 +1,53 @@
+--- a/oppo-ram.inc
++++ b/oppo-ram.inc
+@@ -15 +15,3 @@
++    fprintf(stderr, "RX-BLEND %u %u %u %u\n", m->gop_alt, m->pitch_reads,
++            m->blend_write, m->constant);
+     fprintf(stderr, "RX-MMIO %u %u %u %u %u %u\n", m->reads, m->writes,
+@@ -137,2 +139,10 @@
+             m->sd.rx_fault = RX_AXI;
++        } else if (!strcmp(fault, "gop-alt")) {
++            m->gop_alt = true;
++        } else if (!strcmp(fault, "gop-drift")) {
++            m->gop_drift = true;
++        } else if (!strcmp(fault, "gop-lost")) {
++            m->gop_lost = true;
++        } else if (!strcmp(fault, "gop-revert")) {
++            m->gop_revert = true;
+         } else if (!strcmp(fault, "one-bit")) {
+--- a/ram-devices.h
++++ b/ram-devices.h
+@@ -13,2 +13,4 @@
+     bool wdt_off, plane_changed, bad_pinmux;
++    bool gop_alt, gop_drift, gop_lost, gop_revert, blend_write, constant;
++    unsigned pitch_reads;
+ } RamFixture;
+@@ -27,2 +29,11 @@
+     if (wr) {
++        if (addr == 0x14009044) {
++            if (!m->plane_changed || m->blend_write || m->pitch_reads != 6 ||
++                m->gop_drift || *v != 0x31ff1100) {
++                return false;
++            }
++            m->blend_write = true;
++            m->constant = !m->gop_lost;
++            return true;
++        }
+         if (addr != 0x1400802c || *v != 0x10 || m->plane_changed) {
+@@ -45,5 +56,14 @@
+     case 0x14008064: *v = 0x21ff10e0; break;
+-    case 0x14009030: *v = 0x31ff; break;
++    case 0x14009030: *v = m->gop_alt ? 0x31ff : 0x21ff; break;
+     case 0x14009f40: *v = 0x76520000; break;
+-    case 0x14009044: *v = 0x21ff1100; break;
++    case 0x14009044:
++        m->pitch_reads++;
++        if (m->gop_revert && m->pitch_reads >= 8) {
++            m->constant = false;
++        }
++        *v = m->constant ? 0x31ff1100 : 0x21ff1100;
++        if (m->gop_drift && m->pitch_reads >= 5) {
++            *v ^= 0x01000000;
++        }
++        break;
+     default: return false;

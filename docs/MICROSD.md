@@ -2266,3 +2266,64 @@ un archivo de referencia del medio físico y contrastar su contenido.
 La lectura previa de EDK2 y la unidad de RAM `X:` no cubren esa prueba.
 
 [Mediciones y límites del intento 44](../evidence/winpe-pixel-lab-44.json)
+
+### WinPE ARM64 con mezcla constante (45)
+
+Para comprobar por qué el [panel del 44](#winpe-arm64-con-panel-de-bloques-44)
+y el contenido del terminal se veían negros, se mantuvo idéntico el WIM.
+La [prueba de opacidad de GOP](DISPLAY_HANDOFF.md#mezcla-constante-del-plano-de-winpe-45)
+conserva los perfiles de RAM y microSD. En el registro de EDK2, `GOP CTRL`
+refleja el estado anterior al ajuste y `GOP OPAQUE` el resultado de este.
+El temporizador, el contenido de `startnet.cmd`, la medida de memoria y la
+verificación de celdas no se modificaron.
+
+#### Lectura de la tarjeta en UEFI
+
+GRAIN terminó correctamente. Se verificaron 616 488 KiB bajos y
+114 412 KiB altos, con cero ocupados dentro del plan de 730 900 KiB.
+El lector pasó a cuatro bits y 48 MHz. En el punto de control de los
+primeros 16 MiB de `boot.wim` se observaron **21 841 KiB/s** (21,329 MiB/s).
+El piloto se completó y los contadores de inicio, finalización y guardas DMA
+marcaron 33. La huella `F4643C435693D360` coincide con la del intento 44.
+`READ GATE=SUCCESS CMD 0 INT 00000000` precedió a `LoadImage` con éxito.
+Estas cifras miden el lector de EDK2 antes de que Windows tome el control.
+
+#### Resultado físico en WinPE
+
+La [sonda de Windows](../scripts/winpe/Probe.c) mostró el panel y la línea
+de control de la consola. La comparación usa los KiB de ambas pantallas
+porque la cifra grande en MiB se presenta sin la parte fraccionaria.
+
+| Lectura | Resultado en el CPH2205 |
+| --- | --- |
+| Memoria general en UEFI | 1 486 584 KiB bajos + 2 734 008 KiB altos = **4 220 592 KiB** |
+| Memoria convencional de UEFI en ese instante | 4 204 636 KiB |
+| `GlobalMemoryStatusEx` en Windows | **4 220 592 KiB** totales (4,025 GiB), 3 522 088 KiB disponibles |
+| `GetSystemInfo` | Páginas de 4096 bytes, un procesador indicado |
+| Inicio y consola | `WPEINIT=0`, `CELDAS OK`, `AUTO VER 10.0.26100.1` |
+| Entrada y unidades | `TECLADOS 0`, `RAW 0`, solo `X:` |
+| Cuenta atrás en la foto | 115 segundos restantes |
+
+La diferencia entre el total de UEFI y el de Windows es **0 KiB**.
+La memoria disponible de Windows cambia durante la ejecución. El total
+no mide la capacidad instalada ni sustituye una prueba de toda la RAM.
+La aplicación mostró una CPU en el teléfono y ocho en los dos arranques
+virtuales. El [análisis de las CPU](ACPI.md#procesadores-observados-en-winpe-45)
+distingue el recuento de Windows de la topología que describe el firmware.
+
+La versión se obtuvo en modo automático. No se ha demostrado la recepción
+de una tecla en este arranque. La única letra visible correspondía a la
+unidad de RAM de WinPE. Sigue pendiente leer desde Windows un archivo de
+la tarjeta física y verificar su contenido después de `ExitBootServices`.
+
+#### Restauración del 45
+
+El propietario confirmó la vuelta a ColorOS. Fastboot confirmó la escritura
+del recovery F.72 y ADB verificó otro arranque completo de Android. Se
+repuso `sources/boot.wim` del 42 y se verificaron los 89 archivos de la
+microSD y los respaldos anteriores. Una segunda lectura confirmó los SHA-256
+del WIM y de `BOOTAA64.EFI`. Se retiró el directorio vacío del intento.
+La batería final fue del 100 %. El recovery se verificó por la respuesta
+de Fastboot y el arranque posterior, sin releer la partición.
+
+[Pruebas del intento 45](../evidence/winpe-opaque-lab-45.json)

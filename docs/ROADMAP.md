@@ -1,6 +1,6 @@
 # Roadmap del OPPO Reno5 Lite CPH2205
 
-**Prioridad del 27 de diciembre de 2026.** Continuar con [WinPE ARM64 desde microSD](#winpe-y-windows-arm64) tras el [intento 44](MICROSD.md#winpe-arm64-con-panel-de-bloques-44). La optimización de MSDC1 queda en pausa tras [BURST con DMA](MICROSD.md#burst-con-recepción-dma-a-48-mhz). Conservar cuatro bits a 13 MHz como referencia. La fase 1 sigue abierta. La RAM sigue en pausa tras [GRAIN en el teléfono](HARDWARE_VALIDATION.md#grain-en-el-cph2205), con 4 199 936 KiB gestionados por Linux y 1 546 160 KiB pendientes para igualar la referencia de ColorOS.
+**Prioridad del 27 de diciembre de 2026.** Continuar con [WinPE ARM64 desde microSD](#winpe-y-windows-arm64) tras el [intento 45](MICROSD.md#winpe-arm64-con-mezcla-constante-45). La optimización de MSDC1 queda en pausa tras [BURST con DMA](MICROSD.md#burst-con-recepción-dma-a-48-mhz). Conservar cuatro bits a 13 MHz como referencia. La fase 1 sigue abierta. La RAM sigue en pausa tras [GRAIN en el teléfono](HARDWARE_VALIDATION.md#grain-en-el-cph2205), con 4 199 936 KiB gestionados por Linux y 1 546 160 KiB pendientes para igualar la referencia de ColorOS.
 
 ## Fase 1 · Consolidación de UEFI
 
@@ -115,22 +115,25 @@ Agrupar pruebas físicas compatibles. Cuando haga falta el teléfono, preguntar 
 
 Retomar primero WinPE con consola, entrada, comando verificable y arranque repetible. Después, Windows 11 ARM64 hasta escritorio utilizable y nuevo arranque. Evaluar los medios en función del soporte físico validado, empezando por la microSD ya probada. Tras `ExitBootServices()`, Windows requiere sus propios controladores de almacenamiento, USB, entrada y otros dispositivos, además de ACPI y los servicios runtime aplicables. La aceleración PowerVR y la integración con el menú Fastbootd conservan sus antecedentes. Antes de trabajar en ese menú se avisará al propietario.
 
-El [44](MICROSD.md#winpe-arm64-con-panel-de-bloques-44) confirmó en el OPPO las
-cifras de UEFI y la lectura rápida. La consola y el panel siguieron sin texto
-visible, incluso al dibujar los caracteres con rectángulos. Comprobar la
-[opacidad del plano de GOP](DISPLAY_HANDOFF.md#por-qué-se-investiga-la-opacidad)
-con el mismo WIM y contrastar la RAM que lee Windows con el mapa de UEFI.
+El [45](MICROSD.md#winpe-arm64-con-mezcla-constante-45) mantuvo el WIM del 44.
+Al [activar la mezcla constante](DISPLAY_HANDOFF.md#mezcla-constante-del-plano-de-winpe-45)
+se vieron en el OPPO la fila azul de la consola y el panel completo. Windows
+contó 4 220 592 KiB, exactamente lo anunciado por UEFI. `ver` se ejecutó
+automáticamente. El programa mostró `WPEINIT=0`, `CELDAS OK`, `CPU 1`,
+`TECLADOS 0`, `RAW 0` y solo `X:`. Queda contrastar el [recuento de CPU](ACPI.md#procesadores-observados-en-winpe-45)
+con las ocho entradas GICC de la MADT y la prueba de arranque secundario.
 
-La misma imagen de WinPE en la placa virtual genérica permitió escribir
+En la placa virtual genérica, la misma imagen de WinPE permitió escribir
 `ver` mediante un teclado USB y leer un volumen USB de prueba. En el OPPO
-falta validar el rol host y probar un controlador de almacenamiento que
-siga funcionando cuando Windows tome el control.
+queda comprobar el rol host, la alimentación del periférico y el registro
+de una tecla real. La siguiente prueba de almacenamiento debe leer un
+archivo conocido desde Windows después de la salida de UEFI.
 
 Para el escritorio completo quedan tres pruebas que el panel por sí solo
 no cubre.
 
 1. Registrar entrada real y ejecutar un comando solicitado por el operador
-   en dos arranques. Distinguir el dibujo GDI del texto de la consola.
+   en dos arranques. Distinguir la respuesta a una tecla de la salida automática.
 2. Identificar un volumen persistente después de `ExitBootServices` y
    contrastar una lectura conocida desde Windows. Mantener el medio de
    prueba protegido. Verificar el controlador de inicio en un volumen de
@@ -282,7 +285,7 @@ validación independiente; su funcionamiento no se presumirá por compartir SoC.
 - [x] Retirar la capa Orange State heredada al entrar en EDK2 sin cambiar
   el estado de desbloqueo. [Confirmado en el OPPO con BURST v2](DISPLAY_HANDOFF.md#comprobación-en-el-cph2205).
   El selector pasó de `0x12` a `0x10` y el informe volvió a ser legible.
-  Queda comprobar por separado la presentación durante el arranque de Windows.
+  La presentación en WinPE se comprobó por separado en el 45.
 - [x] Probar una copia diagnóstica de la referencia oficial (38): `ver` y
   CrashControl comprobados en VM; en el OPPO repite `SYSTEM_PTE_MISUSE` con
   filas numéricas parcialmente ocultas. No hay cuatro parámetros completos.
@@ -303,6 +306,8 @@ validación independiente; su funcionamiento no se presumirá por compartir SoC.
   la versión `10.0.26100.1` en la etapa 3.
 - [x] Confirmar el retorno de `wpeinit` en el OPPO (42). El título mostró
   `WPEINIT=0` con la versión `10.0.26100.1`.
+- [x] Recuperar la visibilidad de consola y panel, contrastar la RAM física
+  con el mapa de UEFI y verificar `CELDAS OK` en el OPPO (45).
 - [ ] Validar un entorno WinPE utilizable desde microSD, con entrada básica
   y un comando comprobado.
 - [ ] Repetir y documentar el arranque correcto de WinPE desde la tarjeta.

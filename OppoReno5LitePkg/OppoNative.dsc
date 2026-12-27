@@ -46,6 +46,7 @@
   DEFINE OPPO_SD_BURST_LAB = FALSE
   DEFINE OPPO_SD_DMA_LAB = FALSE
   DEFINE OPPO_WINPE_LAB = FALSE
+  DEFINE OPPO_WINPE_OPAQUE = FALSE
   DEFINE OPPO_ACPI_PROFILE_LAB = FALSE
   DEFINE OPPO_ACPI_INSTALL_LAB = FALSE
   DEFINE OPPO_CPU_PROFILE_LAB = FALSE
@@ -297,7 +298,17 @@
   gEfiMdeModulePkgTokenSpaceGuid.PcdConOutRow|0
 
 [Components]
+!if $(OPPO_WINPE_OPAQUE) == TRUE
+  !if $(OPPO_WINPE_LAB) != TRUE
+    !error Constant blending requires the complete WinPE lab
+  !endif
+  OppoReno5LitePkg/Sec/OppoSec.inf {
+    <BuildOptions>
+      GCC:*_*_*_CC_FLAGS = -DOPPO_WINPE_OPAQUE
+  }
+!else
   OppoReno5LitePkg/Sec/OppoSec.inf
+!endif
   MdeModulePkg/Core/Dxe/DxeMain.inf
   MdeModulePkg/Universal/PCD/Dxe/Pcd.inf {
     <LibraryClasses>

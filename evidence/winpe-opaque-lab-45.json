@@ -1,0 +1,360 @@
+{
+  "schema_version": 1,
+  "attempt": 45,
+  "scope": "Test constant GOP blending with the identical PE44 WIM. Keep the PE43 RAM, SD, ACPI and boot paths.",
+  "native_fd_sha256": "d2c4e97978446a9f84863b492016b39a9ef6f3fa15226814ebbb3be405ba2694",
+  "comparison": {
+    "prior_attempt": 44,
+    "prior_fd_sha256": "acf44f609550fd7c287c3f761a66dee5a737e2af41bfd8f11795d194c4810316",
+    "sec_size_delta_bytes": 2048,
+    "pe_modules_identical": 1,
+    "pe_modules_identical_after_base_relocation": 24,
+    "dir64_fixups": 924
+  },
+  "media": {
+    "reference_wim_sha256": "3374274e84879a8bf68c9b62ff61283ee55be94e30519f9d24c4e387ed719545",
+    "trial_wim_sha256": "db4ea4a46b6fad5ed6b0338c9f9e3fea2dabb5df24f5f090bff83c41fc16bca3",
+    "trial_bytes": 334448539,
+    "firmware_sd_label": "PE43",
+    "diagnostic_label": "OPPO / 44",
+    "same_winpe_payload_as": 44
+  },
+  "display": {
+    "bank": "OVL0_2L",
+    "register": "L0_PITCH",
+    "address": "0x14009044",
+    "initial": "0x21ff1100",
+    "target": "0x31ff1100",
+    "changed_bit": 28,
+    "settle_ms": 40,
+    "allow_retry": false
+  },
+  "host": {
+    "suite_passed": 527,
+    "sanitizers": [
+      "ASan",
+      "UBSan"
+    ],
+    "test_dtb": [
+      "synthetic",
+      "private board model"
+    ],
+    "handoff_read_failures_injected": 60,
+    "blend_read_failures_injected": 50,
+    "final_pitch_bit_changes_injected": 32
+  },
+  "qemu": {
+    "version": "QEMU emulator version 10.0.13",
+    "qemu_sha256": "beb9234cab74a203e6697c38bedb6c6fbfede95d1ad987252afac530b35eee9e",
+    "synthetic_wim_prefix_fnv64": "89940E40E7A918DC",
+    "synthetic_cases": [
+      {
+        "case": "ok",
+        "reads": 8,
+        "writes": 1,
+        "constant": true,
+        "reset": "guest-reset"
+      },
+      {
+        "case": "one-bit",
+        "reads": 8,
+        "writes": 1,
+        "constant": true,
+        "reset": "guest-reset"
+      },
+      {
+        "case": "alt",
+        "reads": 8,
+        "writes": 1,
+        "constant": true,
+        "reset": "guest-reset"
+      },
+      {
+        "case": "no-hs",
+        "reads": 8,
+        "writes": 1,
+        "constant": true,
+        "reset": "guest-reset"
+      },
+      {
+        "case": "burst-sample",
+        "reads": 8,
+        "writes": 1,
+        "constant": true,
+        "reset": "guest-reset"
+      },
+      {
+        "case": "rx-sample",
+        "reads": 8,
+        "writes": 1,
+        "constant": true,
+        "reset": "guest-reset"
+      },
+      {
+        "case": "rx-guard",
+        "reads": 8,
+        "writes": 1,
+        "constant": true,
+        "reset": "guest-reset"
+      },
+      {
+        "case": "rx-data",
+        "reads": 8,
+        "writes": 1,
+        "constant": true,
+        "reset": "guest-reset"
+      },
+      {
+        "case": "rx-crc",
+        "reads": 8,
+        "writes": 1,
+        "constant": true,
+        "reset": "guest-reset"
+      },
+      {
+        "case": "rx-stop",
+        "reads": 8,
+        "writes": 1,
+        "constant": true,
+        "reset": "guest-reset"
+      },
+      {
+        "case": "gop-alt",
+        "reads": 8,
+        "writes": 1,
+        "constant": true,
+        "reset": "guest-reset"
+      },
+      {
+        "case": "gop-drift",
+        "reads": 5,
+        "writes": 0,
+        "constant": false,
+        "reset": "guest-reset"
+      },
+      {
+        "case": "gop-lost",
+        "reads": 7,
+        "writes": 1,
+        "constant": false,
+        "reset": "guest-reset"
+      },
+      {
+        "case": "gop-revert",
+        "reads": 8,
+        "writes": 1,
+        "constant": false,
+        "reset": "guest-reset"
+      }
+    ],
+    "winpe": [
+      {
+        "cpu": "Cortex-A76",
+        "entry": "EL1 direct",
+        "gop_ctrl": "000021FF",
+        "opaque_state": "SUCCESS WRITE 1 READ 31FF1100 STABLE 1",
+        "dma_at_check": 33,
+        "dma_completed": 692,
+        "dma_guards_restored": 692,
+        "efi_general_kib": 4220592,
+        "guest_labels": {
+          "logo": "WINPE ARM64",
+          "attempt": "OPPO / 44",
+          "memory": "4121 MIB",
+          "total": "4220592 KIB TOTALES",
+          "available": "3499944 KIB DISPONIBLES",
+          "info": "PAGINA 4096 B    CPU 8",
+          "init": "WPEINIT=0",
+          "cells": "CELDAS OK",
+          "input": "TECLADOS 0    RAW 0",
+          "drives": "UNIDADES X:",
+          "ver": "AUTO VER 10.0.26100.1",
+          "time": "REINICIO EN 108 S"
+        },
+        "initial_countdown": "REINICIO EN 119 S",
+        "reset": "guest-reset"
+      },
+      {
+        "cpu": "Cortex-A55",
+        "entry": "EL1 direct",
+        "gop_ctrl": "000031FF",
+        "opaque_state": "SUCCESS WRITE 1 READ 31FF1100 STABLE 1",
+        "dma_at_check": 33,
+        "dma_completed": 692,
+        "dma_guards_restored": 692,
+        "efi_general_kib": 4220592,
+        "guest_labels": {
+          "logo": "WINPE ARM64",
+          "attempt": "OPPO / 44",
+          "memory": "4121 MIB",
+          "total": "4220592 KIB TOTALES",
+          "available": "3498432 KIB DISPONIBLES",
+          "info": "PAGINA 4096 B    CPU 8",
+          "init": "WPEINIT=0",
+          "cells": "CELDAS OK",
+          "input": "TECLADOS 0    RAW 0",
+          "drives": "UNIDADES X:",
+          "ver": "AUTO VER 10.0.26100.1",
+          "time": "REINICIO EN 108 S"
+        },
+        "initial_countdown": "REINICIO EN 119 S",
+        "reset": "guest-reset"
+      }
+    ],
+    "reserved_byte_check": {
+      "samples": 4,
+      "regions": {
+        "panel": {
+          "xyxy": [
+            30,
+            800,
+            1050,
+            2060
+          ],
+          "pixels": 1285200,
+          "rgb_colors": 5,
+          "reserved_zero": 1285200,
+          "reserved_full": 0
+        },
+        "console": {
+          "xyxy": [
+            65,
+            85,
+            980,
+            521
+          ],
+          "pixels": 398940,
+          "rgb_colors": 62,
+          "reserved_zero": 398940,
+          "reserved_full": 0
+        },
+        "desktop": {
+          "xyxy": [
+            66,
+            2210,
+            1010,
+            2320
+          ],
+          "pixels": 103840,
+          "rgb_colors": 1,
+          "reserved_zero": 0,
+          "reserved_full": 103840
+        }
+      },
+      "projected_colors_over_black": {
+        "pixel_alpha": {
+          "panel": 1,
+          "console": 1,
+          "desktop": 1
+        },
+        "opaque": {
+          "panel": 5,
+          "console": 62,
+          "desktop": 1
+        }
+      }
+    },
+    "limits": [
+      "QEMU models register values, not MT6779 output mixing. The color projection is arithmetic on raw virtual pixels.",
+      "Guest memory, input and drive counts are synthetic, independent of the handset."
+    ]
+  },
+  "legacy_control": {
+    "fd_sha256": "5afeee8228fd8a89e357a8d91622d582ba15dfed6308f62ccfe597fcd9fde428",
+    "qemu_sha256": "95a53428cc1b322af79c5b2e2326e002682d59e396d12df69b561531499efd68",
+    "opaque_marker": false,
+    "opaque_log_present": false,
+    "scenario": "ok",
+    "reset": "guest-reset",
+    "unchanged_pe_modules": 25,
+    "sec_instruction_difference": "Unsigned branch w27 >= w0 encoded as w0 <= w27 with operands reversed. Only four different bytes across both instructions.",
+    "dma": {
+      "sample": 1,
+      "starts": 34,
+      "stops": 34,
+      "restored": 34,
+      "blocks": 33164,
+      "active": 0,
+      "programmed": 0
+    }
+  },
+  "phone": {
+    "observed_date": "2026-12-27",
+    "device": "CPH2205",
+    "firmware": "ColorOS F.72",
+    "temporary_recovery_sha256": "7652bd56bddf52f2c5b8a64fa099aaffb2d114dbf47fbe90f185315815967c3c",
+    "basis": "Two owner photographs, owner-confirmed return to ColorOS and ADB verification",
+    "evidence": {
+      "grain_pass": true,
+      "grain_plan_kib": 730900,
+      "grain_verified_low_kib": 616488,
+      "grain_verified_high_kib": 114412,
+      "occupied_kib": 0,
+      "display_handoff": "SUCCESS WRITE 1 SRC 12 TO 10 STABLE 1",
+      "gop_ctrl": "000021FF",
+      "gop_pitch": "21FF1100",
+      "gop_opaque": "SUCCESS WRITE 1 READ 31FF1100 STABLE 1",
+      "sd_width": 4,
+      "sd_hz": 48000000,
+      "dma_pilot": true,
+      "prefix_mib": 16,
+      "prefix_fnv64": "F4643C435693D360",
+      "dma_at_check": {
+        "initiated": 33,
+        "done": 33,
+        "guard": 33
+      },
+      "read_gate": "SUCCESS CMD 0 INT 00000000",
+      "load_image": "SUCCESS",
+      "winpe_console_frame_visible": true,
+      "console_test_stripe_visible": true,
+      "console_left_edge_partly_obscured": true,
+      "panel_shapes_visible": true,
+      "guest_labels": {
+        "logo": "WINPE ARM64",
+        "attempt": "OPPO / 44",
+        "memory": "4121 MIB",
+        "total": "4220592 KIB TOTALES",
+        "available": "3522088 KIB DISPONIBLES",
+        "info": "PAGINA 4096 B    CPU 1",
+        "init": "WPEINIT=0",
+        "cells": "CELDAS OK",
+        "input": "TECLADOS 0    RAW 0",
+        "drives": "UNIDADES X:",
+        "ver": "AUTO VER 10.0.26100.1",
+        "time": "REINICIO EN 115 S"
+      },
+      "android_returned": true
+    },
+    "direct_measurements": {
+      "physical_total_kib": 4220592,
+      "physical_available_kib": 3522088,
+      "page_bytes": 4096,
+      "processors_reported": 1,
+      "wim_read_kib_per_s": 21841,
+      "efi_general_kib": 4220592,
+      "efi_low_kib": 1486584,
+      "efi_high_kib": 2734008,
+      "efi_conventional_kib": 4204636
+    },
+    "limits": [
+      "The SD rate and DMA counters describe the firmware checkpoint on the first 16 MiB of the WIM. Windows only listed X: at the time of the photograph.",
+      "The console test verified characters and attributes. The version command ran automatically. No keystroke or native storage read was demonstrated.",
+      "The processor count comes from GetSystemInfo in this WinPE session. Its difference from the two virtual guests does not establish a cause.",
+      "Reserved pixel bytes were measured only in QEMU. The phone evidence is a register readback, a stability check and the visible effect with an unchanged WIM."
+    ],
+    "restore": {
+      "recovery": "F.72",
+      "fastboot_write_acknowledged": true,
+      "partition": "recovery",
+      "additional_phone_partitions_flashed": false,
+      "recovery_readback_performed": false,
+      "coloros_boot_completed": true,
+      "previous_wim_and_fallback_sha256_verified": true,
+      "verified_media_files": 89,
+      "prior_backups_verified": true,
+      "empty_staging_directory_removed": true,
+      "final_battery_percent": 100
+    }
+  }
+}

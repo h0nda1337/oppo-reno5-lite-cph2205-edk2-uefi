@@ -29,4 +29,20 @@ EFI_STATUS OppoDisplayHideInherited (CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_
                                      OPPO_DISPLAY_READ32 Read, OPPO_DISPLAY_WRITE32 Write,
                                      OPPO_DISPLAY_SETTLE Settle, VOID *Context,
                                      OPPO_DISPLAY_CLEAN_RESULT *Result);
+
+#ifdef OPPO_WINPE_OPAQUE
+// OVL0_2L L0_PITCH. Preserve stride, format, routing and all other flags.
+#define OPPO_GOP_PITCH_REG     0x14009044U
+#define OPPO_GOP_PITCH_LK      0x21ff1100U
+#define OPPO_GOP_PITCH_OPAQUE  (OPPO_GOP_PITCH_LK | (1U << 28))
+typedef struct {
+  BOOLEAN Attempted, Stable;
+  UINT32 Readback;
+} OPPO_DISPLAY_BLEND_RESULT;
+
+EFI_STATUS OppoDisplayOpaque (CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff,
+                              CONST OPPO_DISPLAY_CLEAN_RESULT *Clean, OPPO_DISPLAY_READ32 Read,
+                              OPPO_DISPLAY_WRITE32 Write, OPPO_DISPLAY_SETTLE Settle, VOID *Context,
+                              OPPO_DISPLAY_BLEND_RESULT *Result);
+#endif
 #endif

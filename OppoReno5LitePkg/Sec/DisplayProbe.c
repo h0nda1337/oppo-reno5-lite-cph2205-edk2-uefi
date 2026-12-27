@@ -131,6 +131,18 @@ STATIC BOOLEAN Unchanged (CONST OPPO_DISPLAY_SNAPSHOT *S, CONST OPPO_DISPLAY_CLE
          Main->Pitch == Result->Pitch;
 }
 
+STATIC BOOLEAN ReservedSurfaces (CONST OPPO_BOOT_HANDOFF *Handoff)
+{
+  // LK reserves both surfaces consecutively. Neither is mapped or sampled here.
+  if (!Handoff->NativePanelFound || !Handoff->NativeFramebufferPresent ||
+      !Handoff->NativeFramebufferCoveredByReservation ||
+      Handoff->NativeFramebuffer.Base != OPPO_NATIVE_FB_BASE ||
+      Handoff->NativeFramebuffer.Length < (OPPO_NATIVE_FB_STRIDE + OPPO_NATIVE_FB_WIDTH * 4U) * OPPO_NATIVE_FB_HEIGHT ||
+      Handoff->NativeFramebuffer.Length > OPPO_NATIVE_DRAM_END - OPPO_NATIVE_FB_BASE)
+    return FALSE;
+  return TRUE;
+}
+
 EFI_STATUS OppoDisplayHideInherited (CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff,
                                      OPPO_DISPLAY_READ32 Read, OPPO_DISPLAY_WRITE32 Write,
                                      OPPO_DISPLAY_SETTLE Settle, VOID *Context,
@@ -143,13 +155,7 @@ EFI_STATUS OppoDisplayHideInherited (CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_
   *Result = Empty;
   if (View == NULL || Handoff == NULL || Read == NULL || Write == NULL || Settle == NULL)
     return EFI_INVALID_PARAMETER;
-  // LK reserves both surfaces consecutively. Neither is mapped or sampled here.
-  if (!Handoff->NativePanelFound || !Handoff->NativeFramebufferPresent ||
-      !Handoff->NativeFramebufferCoveredByReservation ||
-      Handoff->NativeFramebuffer.Base != OPPO_NATIVE_FB_BASE ||
-      Handoff->NativeFramebuffer.Length < (OPPO_NATIVE_FB_STRIDE + OPPO_NATIVE_FB_WIDTH * 4U) * OPPO_NATIVE_FB_HEIGHT ||
-      Handoff->NativeFramebuffer.Length > OPPO_NATIVE_DRAM_END - OPPO_NATIVE_FB_BASE)
-    return EFI_UNSUPPORTED;
+  if (!ReservedSurfaces (Handoff)) return EFI_UNSUPPORTED;
 
   EFI_STATUS Status = SnapshotDisplay (View, Read, Context, &Snapshot, TRUE);
   if (Status != EFI_SUCCESS) return Status;
@@ -177,3 +183,51 @@ EFI_STATUS OppoDisplayHideInherited (CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_
   Result->Stable = Unchanged (&Snapshot, Result, 0x10);
   return Result->Stable ? EFI_SUCCESS : EFI_DEVICE_ERROR;
 }
+
+#ifdef OPPO_WINPE_OPAQUE
+// GOP's fourth byte is reserved. Only this lab requests constant blending
+// on the verified primary plane. Do not edit client pixels or other layers.
+EFI_STATUS OppoDisplayOpaque (CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff,
+                              CONST OPPO_DISPLAY_CLEAN_RESULT *Clean, OPPO_DISPLAY_READ32 Read,
+                              OPPO_DISPLAY_WRITE32 Write, OPPO_DISPLAY_SETTLE Settle, VOID *Context,
+                              OPPO_DISPLAY_BLEND_RESULT *Result)
+{
+  OPPO_DISPLAY_SNAPSHOT Snapshot;
+  OPPO_DISPLAY_BLEND_RESULT Empty = {0};
+  UINT32 Current;
+  EFI_STATUS Status;
+  if (Result == NULL) return EFI_INVALID_PARAMETER;
+  *Result = Empty;
+  if (View == NULL || Handoff == NULL || Clean == NULL || Read == NULL || Write == NULL || Settle == NULL)
+    return EFI_INVALID_PARAMETER;
+  if (!ReservedSurfaces (Handoff) || !Clean->Stable || Clean->After != 0x10 ||
+      Clean->Before != (Clean->Attempted ? 0x12U : 0x10U) ||
+      Clean->Pitch != OPPO_GOP_PITCH_LK)
+    return EFI_UNSUPPORTED;
+
+  // Reject a stale handoff and any change between full samples.
+  for (UINT32 Pass = 0; Pass < 2; Pass++) {
+    Status = SnapshotDisplay (View, Read, Context, &Snapshot, TRUE);
+    if (Status != EFI_SUCCESS) return Status;
+    if (!Unchanged (&Snapshot, Clean, 0x10)) return EFI_ABORTED;
+  }
+  if (Read (Context, OPPO_GOP_PITCH_REG, &Current) != EFI_SUCCESS) return EFI_DEVICE_ERROR;
+  if (Current != OPPO_GOP_PITCH_LK) return EFI_ABORTED;
+
+  Result->Attempted = TRUE;
+  Status = Write (Context, OPPO_GOP_PITCH_REG, OPPO_GOP_PITCH_OPAQUE);
+  if (Status != EFI_SUCCESS) return Status;
+  if (Read (Context, OPPO_GOP_PITCH_REG, &Result->Readback) != EFI_SUCCESS ||
+      Result->Readback != OPPO_GOP_PITCH_OPAQUE) return EFI_DEVICE_ERROR;
+
+  // A lost or disputed write must never trigger a retry on an unknown plane.
+  Status = Settle (Context, 40);
+  if (Status != EFI_SUCCESS) return Status;
+  Status = SnapshotDisplay (View, Read, Context, &Snapshot, TRUE);
+  if (Status != EFI_SUCCESS) return Status;
+  OPPO_DISPLAY_CLEAN_RESULT Expected = *Clean;
+  Expected.Pitch = OPPO_GOP_PITCH_OPAQUE;
+  Result->Stable = Unchanged (&Snapshot, &Expected, 0x10);
+  return Result->Stable ? EFI_SUCCESS : EFI_DEVICE_ERROR;
+}
+#endif

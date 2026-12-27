@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
-"""Test PE43 firmware and its final SD handoff with only synthetic data."""
+"""Test PE43 and optional opaque GOP firmware and its final SD handoff with only synthetic data."""
 from concurrent.futures import ThreadPoolExecutor
 import argparse
 import hashlib
@@ -76,9 +76,37 @@ SETUP = 'PE43 SD HZ 48000000 WIDTH 4 HIGH 1 PILOT 1 SETUP SUCCESS'
 GATE = 'PE43 READ GATE=SUCCESS CMD 0 INT 00000000'
 
 
-def validate(rows, reason, report, coverage, case, expected):
-    require(case in CASES and reason == 'guest-reset', 'Wrong case or missing guest reset')
-    stream.check_display(rows, report['MMIO'], True)
+GOP_CASES = ('gop-alt', 'gop-drift', 'gop-lost', 'gop-revert')
+OPAQUE_COLUMNS = dict(COLUMNS, BLEND='alternate reads writes constant')
+
+
+def validate_display(rows, report, case, opaque):
+    # Compare the guest's persistent SEC log against the fixture's bus history.
+    alt = case == 'gop-alt'
+    stream.check_display(rows, report['MMIO'], True, gop_control=0x21ff if opaque and not alt else 0x31ff)
+    messages = [row for row in rows if row.startswith('GOP OPAQUE ')]
+    if not opaque:
+        require(not messages and 'BLEND' not in report, 'Unexpected constant blending')
+        return
+    drift, lost, revert = case == 'gop-drift', case == 'gop-lost', case == 'gop-revert'
+    stable = not (drift or lost or revert)
+    require(report.get('BLEND') == dict(alternate=int(alt), reads=5 if drift else 7 if lost else 8,
+                                        writes=int(not drift), constant=int(stable)),
+            'Incorrect GOP pitch access sequence')
+    status = 'ABORTED' if drift else 'DEVICE ERROR' if lost or revert else 'SUCCESS'
+    readback = '00000000' if drift else '21FF1100' if lost else '31FF1100'
+    line = f'GOP OPAQUE {status} WRITE {int(not drift)} READ {readback} STABLE {int(stable)}'
+    require(messages == [line] and rows.index(line) == rows.index('DISPLAY HANDOFF SUCCESS WRITE 1 SRC 12 TO 10 STABLE 1') + 2,
+            'Missing or inconsistent constant blending result')
+
+
+def validate(rows, reason, report, coverage, case, expected, *, opaque=False):
+    require(case in (CASES + GOP_CASES if opaque else CASES) and reason == 'guest-reset',
+            'Wrong case or missing guest reset')
+    validate_display(rows, report, case, opaque)
+    # An unconfirmed blend must leave the previous WinPE boot path accessible.
+    if case in GOP_CASES:
+        case = 'ok'
     require(report['MMIO']['wdt'] == 1 and report['RAILS']['restored'] == 1,
             'Missing reset or bus cleanup')
     require(report['MSDC']['crc'] == int(case == 'rx-crc'), 'Wrong CRC event')
@@ -139,9 +167,9 @@ def validate(rows, reason, report, coverage, case, expected):
             'Missing post-StartImage reads')
 
 
-def check(rows, reason, log, case, expected):
-    report, coverage = stream.read_metrics(log, COLUMNS)
-    validate(rows, reason, report, coverage, case, expected)
+def check(rows, reason, log, case, expected, *, opaque=False):
+    report, coverage = stream.read_metrics(log, OPAQUE_COLUMNS if opaque else COLUMNS)
+    validate(rows, reason, report, coverage, case, expected, opaque=opaque)
     return dict(case=case, reset=reason, sectors_covered=coverage, **report)
 
 
@@ -150,8 +178,10 @@ def run(program, native, cases=None, jobs=1):
     report = require_native_lab(firmware)
     require(report['sd_winpe_lab'] and report['display_handoff'] and report['sd_acpi_boot_lab'] and
             report['os_lk_ram_lab'] and not report['sd_stream_read_only_lab'], 'Expected a PE43 lab')
-    scenarios = CASES if cases is None else tuple(cases)
-    require(scenarios and set(scenarios) <= set(CASES) and len(scenarios) == len(set(scenarios)),
+    opaque = report['sd_winpe_opaque_lab']
+    allowed = CASES + GOP_CASES if opaque else CASES
+    scenarios = allowed if cases is None else tuple(cases)
+    require(scenarios and set(scenarios) <= set(allowed) and len(scenarios) == len(set(scenarios)),
             'Wrong test selection')
     version = subprocess.check_output([program, '--version'], text=True).splitlines()[0]
     require(version.split()[:4] == ['QEMU', 'emulator', 'version', '10.0.13'], 'Unexpected QEMU version')
@@ -165,7 +195,7 @@ def run(program, native, cases=None, jobs=1):
 
         def one(case):
             rows, reason, log = stream.boot(program, work, case, winpe=True)
-            return check(rows, reason, log, case, expected)
+            return check(rows, reason, log, case, expected, opaque=opaque)
 
         with ThreadPoolExecutor(max_workers=jobs) as pool:
             results = list(pool.map(one, scenarios))
@@ -177,7 +207,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('qemu', type=Path)
     parser.add_argument('fd', type=Path)
-    parser.add_argument('--case', action='append', choices=CASES)
+    parser.add_argument('--case', action='append', choices=CASES + GOP_CASES)
     parser.add_argument('--jobs', type=int, default=1, choices=range(1, 8))
     args = parser.parse_args()
     print(json.dumps(run(args.qemu.resolve(), args.fd.resolve(), args.case, args.jobs), indent=2))

@@ -371,12 +371,12 @@ def check_burst(rows, case, report, expected):
             require(words == (512 if case == 'burst-sample' else 0), 'Unexpected grouped reads')
 
 
-def check_display(rows, mmio, handoff, reject_display=False):
+def check_display(rows, mmio, handoff, reject_display=False, *, gop_control=0x31ff):
     """The synthetic two-plane profile must agree with SEC even after log reset."""
     require(not reject_display or handoff, 'No handoff to reject')
     require(mmio['plane'] == int(handoff and not reject_display), 'Unexpected display source write')
     expected = ['DISPLAY HANDOFF SUCCESS WRITE 1 SRC 12 TO 10 STABLE 1',
-                'GOP CTRL 000031FF PITCH 21FF1100'] if handoff else []
+                f'GOP CTRL {gop_control:08X} PITCH 21FF1100'] if handoff else []
     if reject_display:
         expected = ['DISPLAY HANDOFF UNSUPPORTED WRITE 0 SRC 00 TO 00 STABLE 0',
                     'GOP CTRL 00000000 PITCH 00000000']
