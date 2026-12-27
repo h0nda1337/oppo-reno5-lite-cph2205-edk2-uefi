@@ -104,7 +104,9 @@ class StreamPolicyTest(unittest.TestCase):
         build = stream.machine.build
         for modes in ({'rate': True, 'stream': True}, {'rate': True, 'spm': True},
                       {'rate': True, 'phone_intids': True}, {'pace': True, 'spm': True},
-                      {'pace': True, 'rate': True}, {'pace': True, 'stream': True}):
+                      {'pace': True, 'rate': True}, {'pace': True, 'stream': True},
+                      {'burst': True, 'pace': True}, {'burst': True, 'phone_intids': True},
+                      {'burst': True, 'spm': True}, {'burst': True, 'stream': True}):
             with self.assertRaises(ValueError):
                 build.build(None, None, 1, **modes)
         with tempfile.TemporaryDirectory() as tmp:
@@ -123,10 +125,16 @@ class StreamPolicyTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 build.stage_pace(w)
             build.stage_rate(w)
+            with self.assertRaises(ValueError):
+                build.stage_burst(w)
             build.stage_pace(w)
             self.assertIn(b'0x80fffff1', (w / 'sd-reader.h').read_bytes())
             with self.assertRaises(ValueError):
                 build.stage_pace(w)
+            build.stage_burst(w)
+            self.assertIn(b'hs_batches < 771', (w / 'sd-reader.h').read_bytes())
+            with self.assertRaises(ValueError):
+                build.stage_burst(w)
             self.assertIn(b'0x1000c260', b.read_bytes())
             with self.assertRaises(ValueError):
                 build.stage_rate(w)
@@ -138,6 +146,13 @@ class StreamPolicyTest(unittest.TestCase):
         require_lab_manifest(valid, True, True)
         pace = valid | dict(sd_pace_lab=True)
         require_lab_manifest(pace, True, True)
+        burst = pace | dict(sd_burst_lab=True, reset_request_after_seconds=210)
+        require_lab_manifest(burst, True, True)
+        for bad in (dict(sd_pace_lab=False), dict(sd_burst_lab=1), dict(sd_rate_lab=False),
+                    dict(sd_burst_lab=False), dict(reset_request_after_seconds=90),
+                    dict(reset_request_after_seconds=300), dict(sd_linux_ram_lab=True)):
+            with self.subTest(changes=bad), self.assertRaises(ValueError):
+                require_lab_manifest(burst | bad, True, True)
         for bad in (dict(sd_rate_lab=False), dict(sd_pace_lab=1), dict(sd_acpi_boot_lab=True)):
             with self.assertRaises(ValueError):
                 require_lab_manifest(pace | bad, True, True)
@@ -224,6 +239,70 @@ class StreamPolicyTest(unittest.TestCase):
         self.assertEqual(counts['cmd18'], counts['check'])
         self.assertGreaterEqual(counts['cmd18'], 5 + sum(r['calls'] for r in test['readings']))
 
+    def test_physical_burst_and_direct_reference(self):
+        import compare_sd_reads as compare
+        trial = json.loads((compare.REFERENCE.parent / 'msdc1-burst-2026-12-26.json').read_bytes())
+        pace = json.loads((compare.REFERENCE.parent / 'msdc1-pace-2026-12-26.json').read_bytes())
+        ref = json.loads(compare.REFERENCE.read_bytes())
+        report = compare.compare(trial, ref)
+        self.assertEqual(list(report), ['prefix', 'random', 'sequential', 'sustained'])
+        self.assertEqual(trial['stage'], 30)
+        self.assertTrue(all(trial['recovery'][name] for name in
+                        ('stock_write_acknowledged', 'coloros_boot_verified', 'fallback_efi_unchanged')))
+        for key in ('selector', 'cmd6', 'clock_hz', 'timer_hz', 'bus_width', 'card_sectors'):
+            self.assertEqual(trial[key], pace[key])
+        self.assertEqual(len(trial['readings']), 6)
+        for row, prev in zip(trial['readings'], pace['readings']):
+            for key in ('label', 'calls', 'fnv64', 'coloros_workload'):
+                self.assertEqual(row[key], prev[key])
+            self.assertTrue(0 < row['p50_us'] <= row['p95_us'] <= row['p99_us'] <= row['max_us'])
+            self.assertTrue(0 < row['with_fnv_kib_s'] <= row['read_kib_s'] <
+                            int(row['label'][1:]) * 1000 * trial['bus_width'] / 8192)
+        series = trial['series']
+        self.assertEqual(sum(s['requests'] for s in series), 5440)
+        self.assertEqual(trial['largest_blocks'], 1024)
+        self.assertGreaterEqual(trial['long_reads'], 3200)
+        self.assertGreaterEqual(trial['grouped_words'], 512 + 128 * sum(s['sectors'] for s in series))
+        self.assertGreaterEqual(trial['command_counts']['cmd18'], trial['long_reads'] + 6144)
+        self.assertEqual([row['median_recomputed'] for row in report.values()], [True] * 3 + [False])
+        self.assertEqual([row['visible_rates'] for row in report.values()], [5, 5, 5, 4])
+        self.assertEqual([row['extra_sectors'] for row in report.values()], [0] * 4)
+        self.assertEqual(series[-1]['first_rate_visible_suffix'], '803629')
+        self.assertEqual(report['random']['visible_rates_at_or_above_target'], 5)
+        self.assertTrue(all(t < 0 for t in report['random']['latency_delta_ns'].values()))
+        self.assertEqual([row['rate_met'] for row in report.values()], [False, True, False, False])
+        # LK obscured two control rows. Only the grouped random breakdown is complete.
+        self.assertTrue(all(row['control'] is None for row in trial['phase_us']))
+        self.assertIsNone(trial['phase_us'][0]['grouped']['first'])
+        self.assertIsNone(trial['phase_us'][0]['grouped']['data'])
+        self.assertEqual(trial['phase_us'][1]['coloros_workload'], 'random')
+        parts = trial['phase_us'][1]['grouped']
+        self.assertEqual(set(parts), {'first', 'data', 'stop', 'file'})
+        mean_us = sum(4e9 / rate for rate in series[1]['trials_read_millikib_s']) / 5
+        self.assertAlmostEqual(sum(parts.values()), mean_us, delta=3)
+
+    def test_burst_rejects_invalid_comparisons(self):
+        import compare_sd_reads as compare
+        source = (compare.REFERENCE.parent / 'msdc1-burst-2026-12-26.json').read_bytes()
+        base = compare.REFERENCE.read_bytes()
+        for area, key, bad in (
+            ('ref', 'mode', 'buffered'), ('ref', 'start_kib', 0), ('ref', 'median_read_kib_s', 1),
+            ('trial', 'read_bytes', 0), ('trial', 'wall_ns', 0),
+            ('series', 'requests', 512), ('series', 'fnv64', '0' * 16), ('series', 'p99_ns', 0),
+            ('series', 'trials_read_millikib_s', [1] * 5), ('series', 'p95_ns', 600001),
+            ('series', 'trials_read_millikib_s', [None] * 5), ('long', 'median_read_millikib_s', 19801304),
+            ('long', 'first_rate_visible_suffix', ''), ('counts', 'stop', 0), ('run', 'sha256_equal_before_after', False),
+            ('run', 'series', []), ('run', 'back', 'DEVICE ERROR'),
+        ):
+            with self.subTest(area=area, key=key), self.assertRaises(ValueError):
+                test, ref = json.loads(source), json.loads(base)
+                random = ref['direct_qd1']['random']
+                areas = {'ref': random, 'trial': random['trials'][0], 'series': test['series'][1],
+                         'long': test['series'][3],
+                         'counts': test['command_counts'], 'run': test}
+                areas[area][key] = bad
+                compare.compare(test, ref)
+
     def test_pattern(self):
         p = stream.positions()
         self.assertEqual(p[:5], [25992, 36129, 23690, 27429, 40800])
@@ -292,6 +371,48 @@ class StreamReportTest(unittest.TestCase):
             for field in ('RATE 1 2', ' 0 769', ' 139 17 0', '1539 1539 1539'):
                 with self.subTest(field=field), self.assertRaises(ValueError):
                     check(rows, log.replace(field, '0 0 0'))
+
+    def test_burst_series_reject_partial_coverage_and_fabricated_medians(self):
+        d = ['ABCD', '4567', '000A', 'BEAD']
+        words = 512 + 1690 * 262144
+        counts = [256, 512, 64, 256]
+        sectors = [32768, 4096, 131072, 524288]
+        rows = [self.rows[0], 'SD BURST SUCCESS STAGE 30 BACK SUCCESS HZ 13000000',
+                'MUX 4 INPUT 192000000 SD 24000000 VERIFY 1 RESTORE SUCCESS',
+                'QUERY SUCCESS MODES 03 SEL 0 VER 0 BUSY 00',
+                'HIGH SUCCESS SEL 1 HZ 48000000 VERIFY 1',
+                'FILE US 1 2 3 4 5 6',
+                'FNV S ABCD ABCD ABCD', 'FNV R 4567 4567 4567',
+                'CMD17 189 CMD18 9364 STOP 9364 CHECK 9364',
+                'FAULT CMD 0 INT 00000000']
+        rows.extend(f'{kind}{op} 4200 4100 100 150 180 300 {n} {calls}'
+                    for op in (13000, 24000, 48000) for kind, n, calls in zip('SR', sectors[:2], counts[:2]))
+        rows.extend(f'BURST {kind} PASS {i} OF 5' for kind in ('WINDOW', 'LONG') for i in range(1, 6))
+        rows += ['FIVE PASSES KIBPS X1000 WITHFNV NS P50 P95 P99 MAX SECTORS CALLS']
+        for k, n, c, fnv in zip('SRWL', sectors, counts, d):
+            rows.append(f'{k}5 33000 17000 100 200 300 400 {5*n} {5*c}')
+            rows.append(f'RUN {k} 35000 32000 33000 34000 31000 FNV {fnv}')
+        rows += [f'GROUP WORDS {words} LONG 3200 LARGEST 1024', stream.BURST_END]
+        log = (self.log.replace('769 769 769 128', '9364 9364 9364 1024')
+               .replace('9552000', str(words + 15000000))
+               + '\nRX-RATE 1 2 4 0 8581\nRX-PACE 1 1 7811 0\nRX-BURST 3200 3276800 0')
+
+        def check(r, event):
+            return stream.check(r, 'guest-reset', event, 'ok', d, True, True, True, True)
+
+        self.assertEqual(check(rows, log)['series']['L']['requests'], 1280)
+        for field, other in (('STAGE 30', 'STAGE 29'), ('L5 33000', 'L5 32000'),
+                             ('32000 33000', '31000 34000'), ('FNV ABCD', 'FNV 0001'),
+                             (' 2560', ' 2559'), ('655360', '655359'), ('PASS 5', 'PASS 0'),
+                             (str(words), str(words - 1)), ('100 200', '201 200'),
+                             ('LONG 3200', 'LONG 3201'), ('SD BURST END', 'SD PACE END')):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                check([line.replace(field, other) for line in rows], log)
+        for field, other in (('3200 3276800', '3199 3276800'), ('3276800 0', '3276799 0'),
+                             ('7811 0', '7810 0'), ('9364 9364', '9364 9363'),
+                             ('3276800 0', '3276800 1'), ('1024 0', '1025 0')):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                check(rows, log.replace(field, other))
 
     def test_pace_report_requires_independent_proof_for_each_transition(self):
         rows = [

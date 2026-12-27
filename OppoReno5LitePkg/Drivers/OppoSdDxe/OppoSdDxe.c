@@ -20,6 +20,11 @@
 #include <Library/OppoMsdcLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 
+#ifdef OPPO_SD_BURST_LAB
+#include <Library/BaseLib.h>
+#include "SdFifo.h"
+#endif
+
 STATIC OPPO_MSDC mCard;
 STATIC OPPO_SD_STATUS mStatus;
 STATIC EFI_BLOCK_IO_MEDIA mMedia;
@@ -110,6 +115,9 @@ STATIC VOID RecordCard (VOID)
 #ifdef OPPO_SD_STREAM_LAB
   mStatus.Streaming = mCard.Stream;
   mStatus.Counts = mCard.Counts;
+#ifdef OPPO_SD_BURST_LAB
+  mStatus.Burst = mCard.Ready && mCard.Stream && mCard.Drain == SdDrain;
+#endif
 #endif
   mStatus.ActiveIocon = MmioRead32 (0x11240004);
   mStatus.Config = MmioRead32 (0x11240000);
@@ -233,6 +241,19 @@ STATIC EFI_STATUS EFIAPI Reset (EFI_BLOCK_IO_PROTOCOL *This, BOOLEAN Extended)
 #ifdef OPPO_SD_STREAM_LAB
 #ifdef OPPO_SD_RATE_LAB
 #ifdef OPPO_SD_PACE_LAB
+#ifdef OPPO_SD_BURST_LAB
+STATIC EFI_STATUS EFIAPI SelectBurst (VOID)
+{
+  STATIC CONST volatile CHAR8 BurstId[] = "OPPO_MSDC_BURST_V1";
+  if (BurstId[0] != 'O' || mStatus.Publish != EFI_SUCCESS || !mStatus.Streaming ||
+      !mStatus.Rate.HighVerified || mCard.Ticks != GetPerformanceCounter) return EFI_UNSUPPORTED;
+  EFI_TPL Old = gBS->RaiseTPL (TPL_CALLBACK);
+  EFI_STATUS Status = OppoMsdcBurst (&mCard, &mTop, &mStatus.Rate, SdDrain);
+  RecordCard ();
+  gBS->RestoreTPL (Old);
+  return Status;
+}
+#endif
 STATIC EFI_STATUS EFIAPI SelectHigh (VOID)
 {
   STATIC CONST volatile CHAR8 PaceId[] = "OPPO_MSDC_PACE_V1";
@@ -240,6 +261,10 @@ STATIC EFI_STATUS EFIAPI SelectHigh (VOID)
       !mStatus.FastSamplesVerified || !mStatus.Rate.Verified) return EFI_UNSUPPORTED;
   EFI_TPL Old = gBS->RaiseTPL (TPL_CALLBACK);
   EFI_STATUS Status = OppoMsdcHighSpeed (&mCard, &mTop, &mStatus.Rate);
+#ifdef OPPO_SD_BURST_LAB
+  // Instrument the scalar control and grouped reads at the identical clock.
+  if (Status == EFI_SUCCESS) mCard.Ticks = GetPerformanceCounter;
+#endif
   RecordCard ();
   gBS->RestoreTPL (Old);
   return Status;
@@ -379,6 +404,9 @@ EFI_STATUS EFIAPI OppoSdEntry (EFI_HANDLE Image, EFI_SYSTEM_TABLE *System)
   if (mStatus.Publish == EFI_SUCCESS) mStatus.SelectRate = SelectRate;
 #ifdef OPPO_SD_PACE_LAB
   if (mStatus.Publish == EFI_SUCCESS) mStatus.SelectHigh = SelectHigh;
+#ifdef OPPO_SD_BURST_LAB
+  if (mStatus.Publish == EFI_SUCCESS) mStatus.SelectBurst = SelectBurst;
+#endif
 #endif
 #endif
 #endif

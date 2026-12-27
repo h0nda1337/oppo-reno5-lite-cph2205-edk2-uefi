@@ -10,10 +10,11 @@ gcc -std=c11 -Wall -Wextra -Werror -fshort-wchar -DNO_MSABI_VA_FUNCS -O1 -g \
   -I"$edk2/MdePkg/Include" -I"$edk2/MdePkg/Include/X64" -IOppoReno5LitePkg/Include \
   scripts/test_sd_benchmark.c -Wl,--gc-sections -o .build/sd-benchmark/test-sd-benchmark
 .build/sd-benchmark/test-sd-benchmark
-for profile in stream rate pace; do
+for profile in stream rate pace burst; do
   flags=()
-  if [[ $profile == rate || $profile == pace ]]; then flags+=(-DOPPO_SD_RATE_LAB); fi
-  if [[ $profile == pace ]]; then flags+=(-DOPPO_SD_PACE_LAB); fi
+  if [[ $profile == rate || $profile == pace || $profile == burst ]]; then flags+=(-DOPPO_SD_RATE_LAB); fi
+  if [[ $profile == pace || $profile == burst ]]; then flags+=(-DOPPO_SD_PACE_LAB); fi
+  if [[ $profile == burst ]]; then flags+=(-DOPPO_SD_BURST_LAB); fi
   echo "Testing SD $profile"
   gcc "${flags[@]}" -std=c11 -Wall -Wextra -Werror -fshort-wchar -DNO_MSABI_VA_FUNCS -O1 -g \
     -fsanitize=address,undefined -fno-omit-frame-pointer -ffunction-sections -fdata-sections \

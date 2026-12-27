@@ -87,6 +87,15 @@ STATIC EFI_STATUS EFIAPI Close (EFI_FILE_PROTOCOL *This)
 }
 STATIC EFI_STATUS EFIAPI Seek (EFI_FILE_PROTOCOL *This, UINT64 Pos)
 {
+#ifdef OPPO_SD_BURST_LAB
+  if(Sd.Burst && Opens%3==0) {
+    assert(This==&File && Pos==(208U<<20) && Opens<=15);
+    Position=Pos;
+    return Case==40 ? EFI_DEVICE_ERROR : EFI_SUCCESS;
+  }
+  if(Sd.Burst) assert(Opens%3==2 && Opens<=15);
+  else
+#endif
   assert(This == &File && !(Opens & 1) && Pos >= (80U<<20) && Pos < (208U<<20) && !(Pos%4096));
   UINTN Slot = (Pos - (80U<<20)) >> 18;
   assert(!Used[Slot]);
@@ -98,6 +107,24 @@ STATIC EFI_STATUS EFIAPI Seek (EFI_FILE_PROTOCOL *This, UINT64 Pos)
 
 STATIC EFI_STATUS EFIAPI Read (EFI_FILE_PROTOCOL *This, UINTN *Bytes, VOID *Buffer)
 {
+#ifdef OPPO_SD_BURST_LAB
+  if(Sd.Burst) {
+    assert(This==&File && *Bytes==(Opens>15||Opens%3==0 ? 1048576U : Opens%3==1 ? 65536U : 4096U));
+    assert(Position+*Bytes <= (272U<<20));
+    if(*Bytes==1048576U) {
+      Sd.Counts.LongReads+=2;
+      Sd.Counts.Largest=1024;
+    }
+    Sd.Counts.GroupedWords+=*Bytes/4-(Case==36);
+    Sd.Counts.ToFirst+=6000;
+    Sd.Counts.Payload+=5000;
+    Sd.Counts.Finish+=Case==42 ? 701 : 700;
+    if(Case==38) Tick+=13000000ULL*60;
+    if(Case==39) Sd.Burst=FALSE;
+    if(Case==43) Sd.Counts.FailedInterrupt=1;
+    if(Case==44) Sd.Counts.Largest=1025;
+  } else
+#endif
   assert(This == &File && *Bytes == (Opens & 1 ? 65536 : 4096));
   if (Case == 4) { (*Bytes)--; return EFI_SUCCESS; }
   if (Case == 5) return EFI_CRC_ERROR;
@@ -112,6 +139,9 @@ STATIC EFI_STATUS EFIAPI Read (EFI_FILE_PROTOCOL *This, UINTN *Bytes, VOID *Buff
     UINT64 Page=(Position+I)/4096;
     memcpy((UINT8*)Buffer+I,&Page,8);
   }
+#ifdef OPPO_SD_BURST_LAB
+  if (Case==37 || (Case==41 && Opens==6)) ((UINT8*)Buffer)[10]^=16;
+#endif
   if ((Case == 11 && Opens == 4) || (Case == 30 && Opens == 6)) ((UINT8*)Buffer)[0] ^= 1;
 #ifdef OPPO_SD_PACE_LAB
   if (Case != 31) Sd.Counts.IoTicks += Case == 32 ? 26000 : 11700;
@@ -121,6 +151,68 @@ STATIC EFI_STATUS EFIAPI Read (EFI_FILE_PROTOCOL *This, UINTN *Bytes, VOID *Buff
   Position += *Bytes;
   return EFI_SUCCESS;
 }
+
+#ifdef OPPO_SD_BURST_LAB
+STATIC UINT32 Milestones;
+BOOLEAN EFIAPI DebugPrintEnabled(VOID) { return TRUE; }
+BOOLEAN EFIAPI DebugPrintLevelEnabled(CONST UINTN Level) { return Level==DEBUG_INFO; }
+VOID EFIAPI DebugPrint(UINTN Level,CONST CHAR8 *Format,...)
+{
+  assert(Level==DEBUG_INFO && !strncmp(Format,"BURST ",6));
+  Milestones++;
+}
+STATIC EFI_STATUS EFIAPI Burst(VOID)
+{
+  if(Case==34)return EFI_CRC_ERROR;
+  Sd.Burst=Case!=35;
+  Sd.Counts.GroupedWords=512;
+  return EFI_SUCCESS;
+}
+
+STATIC VOID BurstTests(VOID)
+{
+  STATIC CONST UINT64 Hash[]={0x9F1978A135F02325ULL,0x9ED97BA42F0DFB25ULL,
+                              0x984C070BD3E82325ULL,0x610176E2396A2325ULL};
+  STATIC CONST EFI_STATUS Expected[]={EFI_SUCCESS,EFI_CRC_ERROR,EFI_DEVICE_ERROR,
+    EFI_COMPROMISED_DATA,EFI_COMPROMISED_DATA,EFI_TIMEOUT,EFI_DEVICE_ERROR,EFI_DEVICE_ERROR,
+    EFI_COMPROMISED_DATA,EFI_COMPROMISED_DATA,EFI_COMPROMISED_DATA,EFI_COMPROMISED_DATA};
+  for(Case=33; Case<33+ARRAY_SIZE(Expected); Case++) {
+    SD_MEASURE Control[SD_TEST_RUNS]={{.Hash=Hash[0]},{.Hash=Hash[1]}};
+    SD_SERIES Series[SD_KINDS]={0};
+    UINT32 Stage=0;
+    Tick=MAX_UINT64-5000;
+    Opens=Closes=Seeks=0;
+    Sd=(OPPO_SD_STATUS){.BusWidth=4,.ClockHz=48000000,.SelectBurst=Burst,.Streaming=TRUE,
+                        .Rate={.HighVerified=TRUE,.Pending=TRUE,.HighHz=48000000}};
+    EFI_STATUS Result=BurstRun(&Root,&Sd,Control,Series,13000000,Tick,&Stage);
+    if (Result!=Expected[Case-33])
+      fprintf(stderr,"burst case %u stage %u result %llx expected %llx\n",Case,Stage,Result,Expected[Case-33]);
+    assert(Closes==Opens && !Allocs && Result==Expected[Case-33]);
+    if(Case==33) {
+      assert(Stage==30 && Opens==20 && Seeks==2560 && Milestones==10);
+      assert(Sd.Counts.GroupedWords==512+1690*262144 && Sd.Counts.LongReads==3200);
+      for(UINT32 I=0;I<SD_KINDS;I++){
+        SD_SERIES *S=&Series[I];
+        assert(S->Passes==5 && S->Hash==Hash[I]);
+        assert(S->Requests==(I==1?2560U:I==2?320U:1280U));
+        assert(S->P50==(I==1?1100000U:1000000U) && S->Max==S->P50);
+        assert(S->Median==(I==1?3636364ULL:I==0?64000000ULL:1024000000ULL));
+        assert(S->MedianWall==S->Median);
+      }
+    } else {
+      assert(Stage<30 && Opens<=6);
+    }
+  }
+  UINT64 Rates[]={70111,8009,9001,10000,2400};
+  assert(MiddleRate(Rates)==9001 && Rates[0]==70111);
+  UINT64 Raw[2560];
+  for(UINT32 I=0;I<2560;I++)Raw[I]=2560-I;
+  SD_SERIES P={.Requests=2560};
+  Summarize(&P,Raw,13000000);
+  assert(P.P50==98462 && P.P95==187077 && P.P99==195000 && P.Max==196923);
+  puts("BURST: simulated 1690 MiB, 20 pass digests, pooled quantiles, deadline and I/O failures passed.");
+}
+#endif
 
 int main (void)
 {
@@ -179,7 +271,10 @@ int main (void)
       assert(R[3].P50==1100 && R[3].P99==1100 && R[3].KiBps==3636);
     }
   }
-  SD_WORK W;
+#ifdef OPPO_SD_BURST_LAB
+  BurstTests();
+#endif
+  STATIC SD_WORK W;
   for(UINT32 I=0; I<512; I++) W.Sample[I]=13*(I+1);
   assert(StreamLatency(&W,512,95,13000000)==487 && StreamLatency(&W,512,99,13000000)==507);
   puts("SD stream: QD1 seek/read timings, FNV, 512 distinct slots, bounds, fault and cache checks passed.");

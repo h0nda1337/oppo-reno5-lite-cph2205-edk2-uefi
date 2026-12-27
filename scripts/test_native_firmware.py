@@ -4,7 +4,8 @@ import struct
 import unittest
 from uuid import UUID
 
-from inspect_native_firmware import (SD_PACE_BDS, SD_PACE_DRIVER, SD_SEEK_FAT,
+from inspect_native_firmware import (SD_BURST_BDS, SD_BURST_DRIVER, SD_BURST_TEST,
+                                     SD_PACE_BDS, SD_PACE_DRIVER, SD_SEEK_FAT,
                                     SD_STREAM_BDS, SD_STREAM_DRIVER, SD_SMALL_FAT,
                                     SD_RATE_BDS, SD_RATE_SEC, SD_RATE_DRIVER, FD_BASE, FD_SIZE, FV_START, REQUIRED, inspect,
     ENTRY_PROBE_MARKER, MMU_PROBE_MARKER, NATIVE_LAB_MARKER, NATIVE_MEMORY_LAB_MARKER, ACPI_PROFILE_LAB_MARKER, ACPI_INSTALL_LAB_MARKER, CPU_PROFILE_LAB_MARKER, CPU_START_LAB_MARKER, PCD_DRIVER_GUID,
@@ -157,6 +158,24 @@ class NativeFirmwareTests(unittest.TestCase):
                         dict(ram_sec=OS_RAM_SEC_MARKER), dict(lab_marker=NATIVE_LAB_MARKER + SD_STREAM_BDS * 2)):
             with self.subTest(changed=changed), self.assertRaises(ValueError):
                 require_native_lab(fixture(**(args | changed)))
+
+    def test_burst_ties_deadline_to_verified_pace_profile(self):
+        bds = SD_STREAM_BDS + SD_RATE_BDS + SD_PACE_BDS
+        driver = SD_STREAM_DRIVER + SD_RATE_DRIVER + SD_PACE_DRIVER
+        base = dict(lab=True, sd=True, sd_marker=driver + SD_BURST_DRIVER, ram_sec=SD_RATE_SEC,
+                    lab_marker=SD_BURST_BDS + bds + SD_BURST_TEST, fat_marker=SD_SMALL_FAT + SD_SEEK_FAT)
+        report = require_native_lab(fixture(**base))
+        self.assertEqual(report['reset_request_after_seconds'], 210)
+        self.assertTrue(report['sd_pace_lab'] and report['sd_burst_lab'])
+        for changes in (dict(sd_marker=driver), dict(sd_marker=base['sd_marker'] + SD_BURST_DRIVER),
+                        dict(lab_marker=NATIVE_LAB_MARKER + bds + SD_BURST_TEST),
+                        dict(lab_marker=SD_BURST_BDS + bds),
+                        dict(lab_marker=base['lab_marker'] + NATIVE_LAB_MARKER),
+                        dict(lab_marker=SD_BURST_BDS + bds + SD_BURST_DRIVER,
+                             sd_marker=driver + SD_BURST_TEST),
+                        dict(fat_marker=SD_SMALL_FAT), dict(ram_sec=b'')):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                require_native_lab(fixture(**{**base, **changes}))
 
     def test_pace_requires_rate_implementation_and_three_distinct_modules(self):
         args = dict(lab=True, sd=True, sd_marker=SD_STREAM_DRIVER + SD_RATE_DRIVER, ram_sec=SD_RATE_SEC,

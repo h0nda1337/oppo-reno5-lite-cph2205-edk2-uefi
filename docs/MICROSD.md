@@ -1,10 +1,10 @@
 # microSD nativa: lectura física y arranque EFI experimental
 
 El lector propio de MSDC1 ya abrió aplicaciones EFI desde la microSD en el OPPO.
-El [diagnóstico PACE](#pace-en-el-oppo-a-48-mhz) alcanzó 15,63 MiB/s
-en la placa con lecturas multibloque a 48 MHz y una mediana de 0,789 ms
-en lecturas aleatorias de 4 KiB. La prioridad es igualar la velocidad y
-la latencia de ColorOS. Los intentos de Windows siguen en pausa.
+Con [BURST a 48 MHz](#burst-en-el-oppo-a-48-mhz) superó a ColorOS en las
+lecturas aleatorias de 4 KiB de la tarjeta de pruebas y llegó al 90,5 % de
+su velocidad sostenida. Queda por igualar la velocidad y el tiempo de
+respuesta secuenciales. Los intentos de Windows siguen en pausa.
 [Secuencia, modos y plan de benchmarks](ROADMAP.md#fase-2-optimización-de-msdc1)
 
 El plan de optimización parte de las implementaciones de PIO, `ReadBlocks` y el perfil de pads revisado.
@@ -394,6 +394,156 @@ NATIVE_SD_POWER_LAB=1 NATIVE_SD_FAST_READ_LAB=1 NATIVE_SD_STREAM_LAB=4 \
   bash scripts/build_native_firmware.sh
 python3 scripts/run_sd_stream.py "$MODELO_PACE/build/qemu-system-aarch64" \
   .build/native/sd-pace-lab/OPPONATIVE.fd --jobs 2
+```
+
+## BURST en el OPPO a 48 MHz
+
+En el CPH2205, el lector de UEFI ya supera la referencia de ColorOS
+en las **lecturas aleatorias de 4 KiB** de esta tarjeta. Las cinco
+pasadas dieron entre 6,386 y 6,388 MiB/s, con unas 1 635 lecturas/s
+en la mediana. En las 2 560 peticiones, la mediana de latencia bajó
+50,461 µs y el p95 bajó 37,307 µs respecto a ColorOS.
+
+[Datos de BURST y controles](../evidence/msdc1-burst-2026-12-26.json) · [Referencia de ColorOS](#referencia-de-coloros-f72)
+
+| Carga | UEFI (MiB/s) | ColorOS (MiB/s) | Tasa relativa | p50 UEFI (ms) | p95 (ms) | p99 (ms) | Máximo (ms) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| S · Prefijo | 18,213 | 19,058 | 95,6 % | 3,430 | 3,464 | 3,468 | 3,685 |
+| R · Aleatorio | 6,388 | 5,886 | 108,5 % | 0,622 | 0,731 | 0,780 | 1,059 |
+| W · Ventana | 19,330 | 21,401 | 90,3 % | 51,693 | 51,888 | 52,542 | 52,754 |
+| L · Sostenido | 19,337 | 21,369 | 90,5 % | 51,691 | 51,888 | 51,893 | 51,957 |
+
+Quedan **0,845 MiB/s** en el prefijo y **2,032 MiB/s** en sostenido para
+igualar las medianas de ColorOS. La petición de 1 MiB en lectura sostenida
+tardó 4,899 ms más en la mediana. Las medianas de velocidad con el cálculo
+FNV incluido fueron 15,441, 6,010, 16,235 y 16,240 MiB/s en el mismo orden.
+En cada una de las cuatro cargas coinciden los datos FNV-1a de los dos
+sistemas y los sectores contados durante las mediciones corresponden a los
+bytes solicitados. La comparación se limita a este archivo y esta tarjeta,
+con cinco pasadas en un arranque de UEFI.
+
+A 48 MHz, el control escalar del mismo arranque dio 15 996 KiB/s en S
+y 5 195 KiB/s en R. El lector por grupos ganó un 16,6 % y un 25,9 %
+respectivamente frente a ese control de una pasada. La fase aleatoria
+por grupos tardó en promedio 390 µs hasta el primer dato, 201 µs en
+transferir el resto, 8 µs en cerrar y 12 µs fuera del lector de bloques.
+El cálculo independiente con las cinco tasas da 611,56 µs por petición.
+
+El aviso heredado de LK tapó el inicio de la primera tasa individual de L
+y parte de las dos filas de fases. Se conservan como `null` los datos que
+no se leen. De esa tasa individual solo se ve el sufijo `803629`. La
+mediana de L, sus percentiles y su huella se leen completos en pantalla.
+Las otras tres medianas se pudieron recalcular desde las cinco tasas.
+
+El teléfono mostró `SD BURST SUCCESS STAGE 30`, regreso correcto a 13 MHz,
+9 354 CMD18, 9 354 paradas, 9 354 consultas y cero fallos de comando o
+interrupción. La lectura por grupos sumó 443 023 872 palabras de cuatro
+bytes, incluidas las 512 de la muestra de comprobación. Hubo 3 200 lecturas
+largas y el máximo fue de 1 024 sectores. Tras el reinicio, Fastboot
+confirmó la escritura del recovery F.72 original. Se comprobó por ADB el
+arranque completo de ColorOS, con batería al 100 % y las mismas huellas
+SHA-256 de `sources/boot.wim` y `EFI/BOOT/BOOTAA64.EFI`. La confirmación
+de Fastboot no incluye una relectura de la partición.
+
+### Cómo compara BURST el lector con ColorOS
+
+El perfil BURST repite las seis mediciones de PACE y conserva sus datos como
+control del mismo arranque. Solo después de negociar y comprobar High Speed
+vuelve a leer cuatro sectores al mismo reloj y compara las dos rutas de PIO.
+No introduce otro cambio de voltaje, frecuencia ni tamaño de página.
+La microSD se mantiene en solo lectura.
+
+El [lector por grupos](../OppoReno5LitePkg/Drivers/OppoSdDxe/SdFifo.h) usa el
+mismo registro RXDATA de MSDC1. La región `0x11240000` ya está mapeada
+como memoria de dispositivo en [SEC](../OppoReno5LitePkg/Sec/NativeMain.c).
+El controlador comprueba los indicadores de error, el espacio de destino y
+la ocupación del FIFO antes de pedir hasta 32 palabras completas. Con un destino
+alineado, el binario AArch64 usa ocho lecturas de 32 bits de la misma dirección
+y cuatro escrituras de pares en RAM por grupo de ocho. Se mantienen la ruta
+por bytes para destinos sin alinear, los tamaños residuales, la comprobación
+del último CRC, la parada explícita y la consulta de estado. La prueba no usa
+DMA ni comandos de escritura en la tarjeta.
+
+Para una petición de 1 MiB, el [controlador](../OppoReno5LitePkg/Library/OppoMsdcLib/OppoMsdcLib.c)
+limita cada CMD18 a 1 024 sectores, es decir, 512 KiB. El límite sigue la
+[configuración de MT6779](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/mmc/host/mediatek/ComboA/mt6779/msdc_cust.h#L476-L481)
+y la [publicación del máximo por el host](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/mmc/host/mediatek/ComboA/sd.c#L5032-L5033)
+en las fuentes de OPPO. El resto de los perfiles conserva el límite de 128.
+En la lectura larga se suma al máximo de sondeos una iteración por palabra.
+Esto admite vaciados parciales de una sola palabra y acota la espera
+si deja de haber datos.
+
+El [banco de pruebas](../OppoReno5LitePkg/Drivers/OppoBdsDxe/SdBurst.h) abre
+el archivo para cada pasada y mide una petición cada vez. Alterna cinco veces
+el prefijo de 16 MiB (S), las 512 posiciones de 4 KiB (R) y la ventana de
+64 MiB desde 208 MiB (W). Termina con cinco lecturas de los primeros 256 MiB
+(L). En total son 1 690 MiB de datos medidos en 5 440 peticiones, además
+del control y las comprobaciones. El lector incluye el primer acceso y no
+borra las cachés internas de la tarjeta. Los bloques del archivo pueden
+estar acompañados de lecturas de metadatos. Los contadores de sectores
+permiten distinguir ambos costes.
+
+La consola imprime las cinco tasas y la mediana en milésimas de KiB/s.
+Mide también la mediana con huella incluida. Para p50, p95, p99 y el máximo
+ordena las duraciones de las cinco pasadas juntas y convierte el valor del
+rango correspondiente a nanosegundos. El contador de 13 MHz tiene una
+resolución de unos 77 ns. El redondeo a nanosegundos facilita la comparación
+con la referencia de ColorOS. Las huellas se calculan con los bytes leídos,
+fuera del intervalo de cada petición. Las pasadas de una carga deben coincidir
+entre sí. S y R se comprueban también contra el control. Después se contrastan
+las cuatro huellas con una referencia independiente.
+
+`FIRST`, `DATA`, `STOP` y `FILE` son promedios en µs por petición. El primero
+incluye preparar el controlador, enviar el comando y esperar hasta que se
+detecta la primera palabra. El segundo cubre la entrega de datos y el fin de
+transferencia. El tercero incluye el cierre y la comprobación de estado.
+El último recoge el tiempo fuera del lector de bloques. Puede quedar una
+pequeña diferencia por la gestión interna entre transferencias y el redondeo.
+Los dos caminos se instrumentan por igual a la misma frecuencia.
+
+El diagnóstico deja de empezar nuevas peticiones de medición una vez agotado
+su presupuesto de 165 s. Solicita el reinicio a los 210 s desde la entrada
+en BDS. Un bloqueo del sistema puede impedir el retorno por temporizador.
+
+### Reproducción de BURST en PC
+
+El [modelo en QEMU](../scripts/qemu-hardware/native-ram/sd-burst.patch)
+amplía una copia verificada de PACE. Registra por separado el número de bloques
+de cada CMD18 y los cierres. En los casos completos con datos sintéticos vio
+3 200 transferencias largas de 1 024 bloques cada una y 9 396 comandos
+multibloque en total, cada uno con su parada y consulta de estado.
+El [verificador](../scripts/run_sd_stream.py) exige contadores independientes,
+las huellas de los datos de prueba y el reinicio. Se probaron 16 casos,
+incluidos cambios de datos, CRC al final de una lectura de 512 KiB,
+una ocupación de FIFO inválida y un selector que no vuelve a su posición.
+Los seis casos repetidos con el ejecutable de prueba dieron los mismos
+contadores y huellas. Las tasas del emulador dependen de la PC.
+
+Para reproducirlos hace falta la base de EDK2 fijada por el proyecto y
+el archivo de QEMU preparado para el modelo. Se usa un directorio nuevo
+para la compilación. Estos pasos funcionan sin el teléfono.
+
+```sh
+export EDK2_HEADERS="$EDK2_SOURCE"
+bash scripts/test_msdc.sh
+bash scripts/test_sd_benchmark.sh
+bash scripts/test_sd_seek.sh
+python3 scripts/build_ram_machine.py "$ARCHIVO_QEMU" "$MODELO_BURST" --burst
+NATIVE_SD_POWER_LAB=1 NATIVE_SD_FAST_READ_LAB=1 NATIVE_SD_STREAM_LAB=5 \
+  bash scripts/build_native_firmware.sh
+python3 scripts/run_sd_stream.py "$MODELO_BURST/build/qemu-system-aarch64" \
+  .build/native/sd-burst-lab/OPPONATIVE.fd --jobs 2
+```
+
+El [comparador de la placa](../scripts/compare_sd_reads.py) verifica la
+identidad del archivo, los bloques leídos y las cuatro huellas. Distingue las medianas recalculadas
+de la mediana que solo pudo validarse parcialmente.
+Indica cuántas pasadas alcanzaron la mediana de ColorOS. Una diferencia
+positiva de latencia indica una lectura más lenta en UEFI. Se comparan
+los valores antes de redondearlos a milisegundos.
+
+```sh
+python3 scripts/compare_sd_reads.py evidence/msdc1-burst-2026-12-26.json
 ```
 
 ## Evidencia y límites actuales

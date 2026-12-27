@@ -9,6 +9,7 @@
   OppoBdsDxe.c
   SdRead.c
   SdStream.c
+  SdBurst.h
   AcpiProbe.c
   CpuProbe.c
   CpuStart.c

@@ -31,6 +31,10 @@ typedef struct {
   EFI_STATUS (EFIAPI *SelectRate)(VOID);
 #ifdef OPPO_SD_PACE_LAB
   EFI_STATUS (EFIAPI *SelectHigh)(VOID);
+#ifdef OPPO_SD_BURST_LAB
+  EFI_STATUS (EFIAPI *SelectBurst)(VOID);
+  BOOLEAN Burst;
+#endif
 #endif
 #endif
 #endif

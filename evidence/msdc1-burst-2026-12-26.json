@@ -1,0 +1,266 @@
+{
+  "schema": 1,
+  "board": "CPH2205 / MT6779",
+  "observed_local": "2026-12-26",
+  "scope": "One physical UEFI boot, read-only indexed FAT32, 4-bit PIO, explicit CMD12 and CMD13. Six controls before 20 grouped passes. No OS entry.",
+  "fd_sha256": "9820bd6b6a8d9f54c3a0f915715f17d1221fb5f2b9d9b6aa479c8f8fefe2f3c5",
+  "coloros_reference": "msdc1-coloros-f72-2026-12-26.json",
+  "test_file": "sources/boot.wim",
+  "bytes": 333251549,
+  "sha256": "3374274e84879a8bf68c9b62ff61283ee55be94e30519f9d24c4e387ed719545",
+  "sha256_equal_before_after": true,
+  "card_sectors": 60456960,
+  "clock_hz": 48000000,
+  "timer_hz": 13000000,
+  "bus_width": 4,
+  "csd_max_hz": 25000000,
+  "pio": true,
+  "stage": 30,
+  "outcome": "SUCCESS",
+  "back": "SUCCESS",
+  "command_counts": {
+    "cmd17": 189,
+    "cmd18": 9354,
+    "stop": 9354,
+    "check": 9354
+  },
+  "fifo": {
+    "drains": 20036936,
+    "empty": 2219361
+  },
+  "fault": {
+    "command": 0,
+    "interrupt": 0
+  },
+  "readings": [
+    {
+      "label": "S13000",
+      "coloros_workload": "prefix",
+      "read_kib_s": 6004,
+      "with_fnv_kib_s": 5676,
+      "p50_us": 10631,
+      "p95_us": 10649,
+      "p99_us": 10651,
+      "max_us": 16282,
+      "sectors": 32832,
+      "calls": 256,
+      "fnv64": "fb3f35532042ae22",
+      "outside_reader_mean_us": 6
+    },
+    {
+      "label": "R13000",
+      "coloros_workload": "random",
+      "read_kib_s": 3370,
+      "with_fnv_kib_s": 3265,
+      "p50_us": 1188,
+      "p95_us": 1287,
+      "p99_us": 1307,
+      "max_us": 7106,
+      "sectors": 4160,
+      "calls": 512,
+      "fnv64": "101d07782e02b96d",
+      "outside_reader_mean_us": 12
+    },
+    {
+      "label": "S24000",
+      "coloros_workload": "prefix",
+      "read_kib_s": 10921,
+      "with_fnv_kib_s": 9882,
+      "p50_us": 5856,
+      "p95_us": 5873,
+      "p99_us": 5874,
+      "max_us": 5934,
+      "sectors": 32768,
+      "calls": 256,
+      "fnv64": "fb3f35532042ae22",
+      "outside_reader_mean_us": 6
+    },
+    {
+      "label": "R24000",
+      "coloros_workload": "random",
+      "read_kib_s": 4758,
+      "with_fnv_kib_s": 4550,
+      "p50_us": 818,
+      "p95_us": 1001,
+      "p99_us": 1018,
+      "max_us": 1224,
+      "sectors": 4096,
+      "calls": 512,
+      "fnv64": "101d07782e02b96d",
+      "outside_reader_mean_us": 12
+    },
+    {
+      "label": "S48000",
+      "coloros_workload": "prefix",
+      "read_kib_s": 15996,
+      "with_fnv_kib_s": 13862,
+      "p50_us": 3996,
+      "p95_us": 4013,
+      "p99_us": 4015,
+      "max_us": 4082,
+      "sectors": 32768,
+      "calls": 256,
+      "fnv64": "fb3f35532042ae22",
+      "outside_reader_mean_us": 6
+    },
+    {
+      "label": "R48000",
+      "coloros_workload": "random",
+      "read_kib_s": 5195,
+      "with_fnv_kib_s": 4947,
+      "p50_us": 781,
+      "p95_us": 870,
+      "p99_us": 887,
+      "max_us": 1101,
+      "sectors": 4096,
+      "calls": 512,
+      "fnv64": "101d07782e02b96d",
+      "outside_reader_mean_us": 12
+    }
+  ],
+  "limits": "Frequencies inferred from registers. Control includes FAT reads. Five passes per grouped workload within one boot. Median of read rates. Pooled nearest-rank timings from a 13 MHz counter. No cache purge within the card. No writes measured.",
+  "recovery": {
+    "stock_write_acknowledged": true,
+    "coloros_boot_verified": true,
+    "fallback_efi_unchanged": true
+  },
+  "baseline_clock_hz": 13000000,
+  "selector": {
+    "source": 4,
+    "input_hz": 192000000,
+    "default_divisor": 8,
+    "default_hz": 24000000,
+    "high_divisor": 4,
+    "verified": true,
+    "restore": "SUCCESS",
+    "msdc": [
+      "00000181",
+      "031d89d8",
+      "80000001"
+    ],
+    "main": [
+      "b1000181",
+      "81150000",
+      "80000001"
+    ]
+  },
+  "cmd6": {
+    "query": "SUCCESS",
+    "functions": 3,
+    "selection": 0,
+    "version": 0,
+    "busy": 0,
+    "switch": "SUCCESS",
+    "high_selection": 1,
+    "high_verified": true
+  },
+  "grouped_words": 443023872,
+  "long_reads": 3200,
+  "largest_blocks": 1024,
+  "series": [
+    {
+      "label": "S5",
+      "coloros_workload": "prefix",
+      "median_read_millikib_s": 18650216,
+      "median_with_fnv_millikib_s": 15811497,
+      "trials_read_millikib_s": [
+        18659273,
+        18650216,
+        18649420,
+        18645792,
+        18653718
+      ],
+      "p50_ns": 3429538,
+      "p95_ns": 3464154,
+      "p99_ns": 3467692,
+      "max_ns": 3685385,
+      "sectors": 163840,
+      "requests": 1280,
+      "fnv64": "fb3f35532042ae22"
+    },
+    {
+      "label": "R5",
+      "coloros_workload": "random",
+      "median_read_millikib_s": 6540993,
+      "median_with_fnv_millikib_s": 6154054,
+      "trials_read_millikib_s": [
+        6539009,
+        6540434,
+        6540993,
+        6541054,
+        6541687
+      ],
+      "p50_ns": 622308,
+      "p95_ns": 731308,
+      "p99_ns": 780077,
+      "max_ns": 1058538,
+      "sectors": 20480,
+      "requests": 2560,
+      "fnv64": "101d07782e02b96d"
+    },
+    {
+      "label": "W5",
+      "coloros_workload": "sequential",
+      "median_read_millikib_s": 19794050,
+      "median_with_fnv_millikib_s": 16624182,
+      "trials_read_millikib_s": [
+        19793761,
+        19794050,
+        19796370,
+        19792711,
+        19799933
+      ],
+      "p50_ns": 51692846,
+      "p95_ns": 51888154,
+      "p99_ns": 52541615,
+      "max_ns": 52754000,
+      "sectors": 655360,
+      "requests": 320,
+      "fnv64": "d35b455f8701256e"
+    },
+    {
+      "label": "L5",
+      "coloros_workload": "sustained",
+      "median_read_millikib_s": 19801297,
+      "median_with_fnv_millikib_s": 16629280,
+      "trials_read_millikib_s": [
+        null,
+        19801629,
+        19799699,
+        19801297,
+        19798444
+      ],
+      "p50_ns": 51691154,
+      "p95_ns": 51887769,
+      "p99_ns": 51892769,
+      "max_ns": 51957462,
+      "sectors": 2621440,
+      "requests": 1280,
+      "fnv64": "bf8c69c467db00e2",
+      "first_rate_visible_suffix": "803629"
+    }
+  ],
+  "phase_us": [
+    {
+      "coloros_workload": "prefix",
+      "control": null,
+      "grouped": {
+        "first": null,
+        "data": null,
+        "stop": 8,
+        "file": 6
+      }
+    },
+    {
+      "coloros_workload": "random",
+      "control": null,
+      "grouped": {
+        "first": 390,
+        "data": 201,
+        "stop": 8,
+        "file": 12
+      }
+    }
+  ],
+  "obscured": "Bootloader overlay covers both CTRL rows in part and the leading digits of the first L pass. Only the suffix 803629 is visible. The L5 summary and all four digests are legible. Missing observations are null."
+}

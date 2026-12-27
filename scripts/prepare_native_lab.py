@@ -21,14 +21,16 @@ ISOLATED_MODES = ('sd_stream_read_only_lab', 'acpi_profile_read_only_lab', 'acpi
 EXCLUSIVE_MODES = (*ISOLATED_MODES, 'sd_acpi_boot_lab', *SWEEP_MODES, 'ram_handoff_lab')
 PINNED_MODES = ('sd_linux_high_lab', 'sd_linux_rank_lab', 'sd_linux_prefix_lab',
                 'sd_linux_edge_lab', 'sd_linux_slot_lab', 'sd_linux_audit_lab', 'sd_linux_grain_lab')
-LAB_MODES = (*EXCLUSIVE_MODES, 'sd_stream_small_fat', 'sd_rate_lab', 'sd_pace_lab', 'os_lk_ram_lab', 'sd_linux_ram_lab', 'sd_linux_tail_lab', *PINNED_MODES)
+LAB_MODES = (*EXCLUSIVE_MODES, 'sd_stream_small_fat', 'sd_rate_lab', 'sd_pace_lab', 'sd_burst_lab', 'os_lk_ram_lab', 'sd_linux_ram_lab', 'sd_linux_tail_lab', *PINNED_MODES)
 
 
 def require_lab_manifest(manifest, explicit_lab, direct_entry):
     if (not explicit_lab or not direct_entry or
             manifest.get('purpose') != 'native-dxe-shell-lab' or
             manifest.get('probe_only') is not False or
-            manifest.get('reset_request_after_seconds') not in (90, 300, 1800) or
+            manifest.get('reset_request_after_seconds') not in (90, 210, 300, 1800) or
+            (bool(manifest.get('sd_burst_lab')) != (manifest['reset_request_after_seconds'] == 210)) or
+            (manifest.get('sd_burst_lab') and not manifest.get('sd_pace_lab')) or
             (any(manifest.get(mode) for mode in SWEEP_MODES) !=
              (manifest['reset_request_after_seconds'] == 300)) or
             manifest.get('kernel_transport') != 'gzip' or
@@ -38,7 +40,7 @@ def require_lab_manifest(manifest, explicit_lab, direct_entry):
             (manifest.get('sd_stream_small_fat') and not manifest.get('sd_stream_read_only_lab')) or
             sum(bool(manifest.get(mode)) for mode in EXCLUSIVE_MODES) > 1 or
             (any(manifest.get(mode) for mode in ISOLATED_MODES) and
-             manifest['reset_request_after_seconds'] != 90) or
+             manifest['reset_request_after_seconds'] != (210 if manifest.get('sd_burst_lab') else 90)) or
             sum(bool(manifest.get(mode)) for mode in PINNED_MODES) > 1 or
             (any(manifest.get(mode) for mode in PINNED_MODES) and not manifest.get('sd_linux_tail_lab')) or
             (manifest.get('sd_linux_tail_lab') and not manifest.get('sd_linux_ram_lab')) or

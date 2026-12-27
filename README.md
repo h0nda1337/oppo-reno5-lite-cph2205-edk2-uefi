@@ -7,9 +7,13 @@ y la latencia de lectura de la microSD**. La RAM queda en pausa tras superar
 la validación de la plataforma y de MSDC1.
 [Roadmap y criterios de aceptación](docs/ROADMAP.md)
 
+**26 de diciembre · Primera comparación de las cuatro cargas de ColorOS en el OPPO**
+
+[BURST a 48 MHz](docs/MICROSD.md#burst-en-el-oppo-a-48-mhz) superó la referencia en lecturas aleatorias de 4 KiB. Dio **6,388 MiB/s**, con mediana de **0,622 ms** y p95 de **0,731 ms**. En lectura sostenida alcanzó 19,337 de los 21,369 MiB/s de ColorOS. Las cuatro huellas coincidieron. Las mejoras se probaron en el diagnóstico de solo lectura.
+
 **26 de diciembre · High Speed a 48 MHz en la microSD**
 
-El [OPPO con PACE](docs/MICROSD.md#pace-en-el-oppo-a-48-mhz) leyó los primeros 16 MiB a **15,63 MiB/s**, el 82 % de la referencia de ColorOS. En 512 lecturas aleatorias de 4 KiB la mediana fue **0,789 ms** y el p95 fue **0,876 ms**. Coincidieron las seis huellas y se verificó el retorno a 13 MHz. Falta repetir las cuatro cargas de ColorOS en cinco pasadas.
+El [OPPO con PACE](docs/MICROSD.md#pace-en-el-oppo-a-48-mhz) leyó los primeros 16 MiB a **15,63 MiB/s**, el 82 % de la referencia de ColorOS. En 512 lecturas aleatorias de 4 KiB la mediana fue **0,789 ms** y el p95 fue **0,876 ms**. Coincidieron las seis huellas y se verificó el retorno a 13 MHz. Las cinco pasadas por carga se incorporaron en BURST.
 
 **26 de diciembre · Lectura multibloque y cambio de reloj desde UEFI**
 

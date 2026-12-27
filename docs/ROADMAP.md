@@ -90,7 +90,9 @@ La fase se cierra al registrar resultados físicos por componente y una regresi�
 
 **Segundo avance físico.** [RATE a 22,75 MHz](MICROSD.md#rate-en-el-oppo-a-2275-mhz) subió a 10 356 KiB/s secuenciales y 3 335 KiB/s aleatorios. En 4 KiB, p50 quedó en 1,238 ms y p95 en 1,601 ms. La tarjeta anunció High Speed.
 
-**Tercer avance físico.** [PACE a 48 MHz](MICROSD.md#pace-en-el-oppo-a-48-mhz) confirmó High Speed y la búsqueda indexada en FAT32. Dio 16 010 KiB/s secuenciales y 5 148 KiB/s aleatorios, con p50 de 0,789 ms y p95 de 0,876 ms en 4 KiB. El siguiente paso es medir el coste de PIO a ese mismo reloj y validar las cuatro cargas de referencia en cinco pasadas.
+**Tercer avance físico.** [PACE a 48 MHz](MICROSD.md#pace-en-el-oppo-a-48-mhz) confirmó High Speed y la búsqueda indexada en FAT32. Dio 16 010 KiB/s secuenciales y 5 148 KiB/s aleatorios, con p50 de 0,789 ms y p95 de 0,876 ms en 4 KiB. Ese resultado proporciona un control para BURST.
+
+**Cuarto avance físico.** [BURST](MICROSD.md#burst-en-el-oppo-a-48-mhz) superó el objetivo aleatorio de 4 KiB. Las cinco pasadas dieron una mediana de 6 541 KiB/s, p50 de 0,622 ms y p95 de 0,731 ms. El prefijo alcanzó el 95,6 % de la referencia y el tramo sostenido el 90,5 %. Queda reducir el tiempo de transferencia secuencial manteniendo la latencia aleatoria y las cuatro huellas. El aviso heredado tapó dos filas en parte y el inicio de una tasa individual.
 
 **Punto de partida.** MSDC1 en `0x11240000`, fuente de 26 MHz, inicialización a unos 382 kHz y lectura inicial a 6,5 MHz. El perfil de cuatro bits a 13 MHz usa PIO y un CMD17 por sector de 512 bytes. En el OPPO se leyeron 16 MiB a **1141 KiB/s**. La tarjeta probada anunció 25 MHz en el CSD. Los selectores VMC/VMCH corresponden a 3,0 V. DMA, UHS-I y tuning quedan pendientes. [Evidencia y referencias del lector](MICROSD.md)
 

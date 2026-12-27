@@ -23,8 +23,10 @@ CASES = ('ok', 'stream-crc', 'bad-sample', 'stop-crc', 'one-bit')
 END = 'SD STREAM END'
 RATE_END = 'SD RATE END'
 PACE_END = 'SD PACE END'
+BURST_END = 'SD BURST END'
 PACE_CASES = ('ok', 'alt', 'msdc400', 'no-hs', 'hs-refused', 'hs-corrupt', 'hs-crc', 'restore-stuck',
               'one-bit', 'pll-off', 'query-invalid', 'rate-corrupt')
+BURST_CASES = PACE_CASES + ('burst-sample', 'burst-data', 'burst-crc', 'burst-fifo')
 RATE_CASES = ('ok', 'alt', 'pll-off', 'query-invalid', 'rate-corrupt', 'restore-stuck', 'one-bit')
 
 
@@ -100,7 +102,7 @@ def disk(work):
         subprocess.run(cmd, cwd=work, check=True, stdout=subprocess.PIPE, timeout=70)
 
 
-def boot(program, work, case):
+def boot(program, work, case, burst=False):
     env = machine.environment('ok')
     if case != 'ok':
         env['RAM_LAB_FAULT'] = case
@@ -121,13 +123,14 @@ def boot(program, work, case):
                     cpus = qmp(stream, 'query-cpus-fast')['return']
                     require(len(cpus) == 8 and all(c['target'] == 'aarch64' for c in cpus), 'Wrong CPU')
                     require('return' in qmp(stream, 'cont'), 'Start failed')
-                    deadline = time.monotonic() + 110
+                    deadline = time.monotonic() + (235 if burst else 110)
                     while time.monotonic() < deadline:
                         rows = machine.log_text(machine.capture(stream, here), glyphs)
-                        if END in rows or RATE_END in rows or PACE_END in rows or any('BDS IRQ=' in r for r in rows):
+                        if (any(end in rows for end in (END, RATE_END, PACE_END, BURST_END)) or
+                                any('BDS IRQ=' in r for r in rows)):
                             break
-                        time.sleep(.45)
-                    reason = machine.await_reset(stream, sock)
+                        time.sleep(1.5 if burst else .45)
+                    reason = machine.await_reset(stream, sock, 235 if burst else 105)
                 require(guest.wait(timeout=30) == 0, 'Guest failed')
             except Exception:
                 print(rows[-10:], (here / 'summary').read_text()[:420], flush=True)
@@ -179,7 +182,7 @@ def check_rate(rows, case, report):
     return (13000, khz) if valid else (13000,)
 
 
-def check_pace(rows, case, report):
+def check_pace(rows, case, report, burst=False):
     """Require ordered transitions, a bounded data check and an independent return to CMD17."""
     clock, pace, reads, bus = (report[key] for key in ('RATE', 'PACE', 'STREAM', 'MSDC'))
     if case == 'one-bit':
@@ -201,7 +204,11 @@ def check_pace(rows, case, report):
                'hs-crc': 'CRC ERROR', 'hs-corrupt': 'COMPROMISED DATA',
                'restore-stuck': 'DEVICE ERROR'}.get(case, 'SUCCESS')
     stage = 8 if done else 7 if verified else 6 if normal else 3
-    require(f'SD PACE {outcome} STAGE {stage} BACK {back} HZ 13000000' in rows,
+    mode = 'BURST' if burst else 'PACE'
+    if burst and done:
+        outcome, stage = {'burst-sample': ('COMPROMISED DATA', 9), 'burst-data': ('COMPROMISED DATA', 10),
+                          'burst-fifo': ('DEVICE ERROR', 9), 'burst-crc': ('CRC ERROR', 12)}.get(case, (outcome, 30))
+    require(f'SD {mode} {outcome} STAGE {stage} BACK {back} HZ 13000000' in rows,
             'Wrong transition or recovery result')
     require(clock['queries'] == 1 and clock['latches'] == 2 * selected and clock['peak'] == selector
             and clock['mux'] == (selector if stuck else 0), 'Unexpected mux state')
@@ -216,6 +223,14 @@ def check_pace(rows, case, report):
     require(f'HIGH {switch} SEL {result} HZ {khz*2000 if raised else 0} VERIFY {int(verified)}' in rows,
             'Unexpected High Speed negotiation')
     hs = 769 if done else 2 if verified else int(raised)
+    if burst and done:
+        hs = pace['hs_batches']
+        if case in ('burst-sample', 'burst-fifo'):
+            require(hs == 771, 'Read beyond four-block comparison')
+        elif case == 'burst-data':
+            require(hs == 771 + 256, 'Read beyond corrupted prefix')
+        else:
+            require(hs >= 771 + 768, 'Missing prefix or random reads')
     require(pace == dict(switches=int(attempted), raised=int(raised), hs_batches=hs, high_mode=int(stuck)),
             'Unexpected High Speed model state')
     batches = (769 if normal else int(selected)) + int(attempted) + hs
@@ -225,7 +240,12 @@ def check_pace(rows, case, report):
         require(bus['cfg'] == 0x18b and bus['last'] == 13, 'Command after failed rollback')
     else:
         require(bus['cfg'] == 0x8b and bus['last'] == 17, 'Missing return to original SD mode')
-    lines = [r for r in rows if re.match(r'^[SR]\d+ ', r)]
+    controls = rows
+    if burst:
+        headings = [i for i, row in enumerate(rows) if row.startswith('FIVE PASSES ')]
+        require(len(headings) == 1, 'Missing control boundary')
+        controls = rows[:headings[0]]
+    lines = [r for r in controls if re.match(r'^[SR]\d+ ', r)]
     require(len(lines) == 6 and [r.split()[0] for r in lines] ==
             [op + str(freq) for freq in (13000, khz, khz * 2 if raised else 0) for op in 'SR'],
             'Wrong number or order of PACE rows')
@@ -236,20 +256,81 @@ def check_pace(rows, case, report):
             all(x == '0' for x in files[0][2 * use:]), 'Invalid filesystem counters')
     # The diagnostic freezes the last command and its raw interrupt, even
     # for a host-side refusal after a successful mode-0 CMD6 data phase.
-    last = ('18 INT 00008000' if case == 'hs-crc' else
+    last = ('18 INT 00009000' if case == 'burst-crc' else
+            '18 INT 00008000' if case == 'hs-crc' else
+            '18 INT 00000000' if case == 'burst-fifo' else
             '6 INT 00001000' if case in ('hs-refused', 'pll-off', 'query-invalid') else
-            '13 INT 00000100' if case in ('rate-corrupt', 'hs-corrupt') else '0 INT 00000000')
-    require(f'FAULT CMD {last}' in rows and bus['crc'] == int(case == 'hs-crc'),
+            '13 INT 00000100' if case in ('rate-corrupt', 'hs-corrupt', 'burst-sample') else '0 INT 00000000')
+    require(f'FAULT CMD {last}' in rows and bus['crc'] == int(case in ('hs-crc', 'burst-crc')),
             'Unexpected controller status at exit')
     return (13000, khz, khz * 2)[:use]
 
 
-def check(rows, reason, log, case, expected, small, rate_lab=False, pace_lab=False):
+def check_burst(rows, case, report, expected):
+    """Compare the grouped runs against the file generator and the independent MMIO log."""
+    model, stream, hs = (report[k] for k in ('BURST', 'STREAM', 'PACE'))
+    require(len(expected) == 4, 'Missing synthetic file digests')
+    progress = [r for r in rows if r.startswith('BURST ') and ' PASS ' in r]
+    rows = rows[next(i for i, row in enumerate(rows) if row.startswith('FIVE PASSES ')):]
+    complete = case in ('ok', 'alt', 'msdc400', 'restore-stuck')
+    window = case == 'burst-crc'
+    scans = (5, 5, 5, 5) if complete else (1, 1, 0, 0) if window else (0, 0, 0, 0)
+    groups = [r for r in rows if re.fullmatch(r'GROUP WORDS \d+ LONG \d+ LARGEST \d+', r)]
+    require(len(groups) == 1, 'Missing FIFO counters')
+    words, long_reads, largest = map(int, groups[0].split()[2::2])
+    require(largest == (128 if window else stream['largest']) and
+            model['long_reads'] == long_reads + int(window) and
+            model['altered'] == int(case in ('burst-sample', 'burst-data')), 'Unverified grouped transfer')
+    require(len([r for r in rows if re.match(r'^[SRWL][0-5] ', r)]) == 4 and
+            len([r for r in rows if r.startswith('RUN ')]) == 4, 'Ambiguous series')
+    report['series'] = {}
+    data_sectors = 0
+    for kind, n, digest64, calls, sectors in zip('SRWL', scans, expected, (256, 512, 64, 256),
+                                                (32768, 4096, 131072, 524288), strict=True):
+        result = [r.split()[1:] for r in rows if r.startswith(f'{kind}{n} ')]
+        runs = [r.split()[2:] for r in rows if r.startswith(f'RUN {kind} ')]
+        require(len(result) == 1 and len(result[0]) == 8 and len(runs) == 1 and len(runs[0]) == 7,
+                'Missing series or per-pass rates')
+        require(runs[0][-2:] == ['FNV', digest64 if n else '0' * 16], 'Wrong peer digest')
+        rates = list(map(int, runs[0][:5]))
+        rate, wall, p50, p95, p99, maximum, actual, count = map(int, result[0])
+        require(all(x > 0 for x in rates[:n]) and not any(rates[n:]) and count == n * calls and
+                n * sectors <= actual <= n * (sectors + 4096), 'Incomplete pass or impossible I/O')
+        if complete:
+            require(rate == sorted(rates)[2] and 0 < wall <= rate and 0 < p50 <= p95 <= p99 <= maximum,
+                    'Incorrect throughput median or pooled percentiles')
+        else:
+            require(not any((rate, wall, p50, p95, p99, maximum)), 'Aggregate on a failed pass')
+        report['series'][kind] = dict(passes=n, sectors=actual, requests=count)
+        data_sectors += actual
+    if complete:
+        require(words >= 512 + data_sectors * 128 and largest == 1024 and
+                model['long_blocks'] >= 3200 * 1024 and long_reads >= 3200 and
+                hs['hs_batches'] >= 771 + 5 * (256 + 512) + long_reads, 'Missing sustained I/O')
+        require(report['MSDC']['words'] >= words + 3 * 36864 * 128, 'Insufficient FIFO reads')
+        require(progress ==
+                [f'BURST {mode} PASS {i} OF 5' for mode in ('WINDOW', 'LONG') for i in range(1, 6)],
+                'Missing progress or wrong pass order')
+    elif window:
+        require(model['long_reads'] == 1 and model['long_blocks'] == 1024 and
+                words >= 512 + data_sectors * 128, 'Unexpected failing long read')
+    else:
+        require(not model['long_reads'] and not model['long_blocks'], 'Long read after failed guard')
+        if case == 'burst-data':
+            require(words >= 512 + 32768 * 128, 'Missing altered prefix')
+        else:
+            require(words == (512 if case == 'burst-sample' else 0), 'Unexpected grouped reads')
+
+
+def check(rows, reason, log, case, expected, small, rate_lab=False, pace_lab=False, burst_lab=False):
     require(reason == 'guest-reset', 'Missing guest reset')
     require(not any('STARTIMAGE' in r or 'READYTOBOOT' in r for r in rows), 'Unexpected OS launch')
     report = {}
     columns = dict(machine.media.COLUMNS, STREAM='batches stops checks largest pending')
-    end = PACE_END if pace_lab else RATE_END if rate_lab else END
+    end = BURST_END if burst_lab else PACE_END if pace_lab else RATE_END if rate_lab else END
+    if burst_lab:
+        require(pace_lab, 'Grouped FIFO without High Speed')
+        columns['BURST'] = 'long_reads long_blocks altered'
     if pace_lab:
         require(rate_lab and small, 'Unqualified High Speed profile')
         columns['PACE'] = 'switches raised hs_batches high_mode'
@@ -271,11 +352,13 @@ def check(rows, reason, log, case, expected, small, rate_lab=False, pace_lab=Fal
         report[name] = dict(zip(columns[name].split(), map(int, values), strict=True))
     require(report.keys() == columns.keys() and coverage is not None, 'Incomplete report')
     s = report['STREAM']
-    require(not s['pending'] and s['batches'] == s['stops'] and s['largest'] <= 128,
+    require(not s['pending'] and s['batches'] == s['stops'] and s['largest'] <= (1024 if burst_lab else 128),
             'Unterminated or oversized transfer')
-    labels = (check_pace(rows, case, report) if pace_lab else
+    labels = (check_pace(rows, case, report, burst_lab) if pace_lab else
               check_rate(rows, case, report) if rate_lab else (17, 18))
     if case == 'one-bit':
+        if burst_lab:
+            require(not any(report['BURST'].values()), 'Grouped I/O on one-bit media')
         require(not s['batches'] and not s['checks'] and end not in rows and
                 report['MSDC']['width'] == 1 and report['MSDC']['last'] == 51 and
                 not report['MSDC']['wide'] and (not small or all(
@@ -290,6 +373,9 @@ def check(rows, reason, log, case, expected, small, rate_lab=False, pace_lab=Fal
             if not pace_lab and (not rate_lab or len(labels) == 2):
                 require('FAULT CMD 0 INT 00000000' in rows, 'Unexpected data failure')
             report['reads'] = {}
+            if burst_lab:
+                check_burst(rows, case, report, expected)
+                expected = expected[:2]
             for kind, value in zip('SR', expected, strict=True):
                 values = [value] * len(labels) + ['0' * 16] * ((3 if pace_lab else 2) - len(labels))
                 if case == 'hs-crc' and kind == 'S':
@@ -306,7 +392,10 @@ def check(rows, reason, log, case, expected, small, rate_lab=False, pace_lab=Fal
                     if small and kind == 'R':
                         # Data plus, at most, another 2 MiB for FAT lookups.
                         require(sectors <= 8192, 'Excessive 4 KiB read amplification')
-            require(s['checks'] == s['batches'] >= 769 and s['largest'] == 128 and
+            long_io = burst_lab and case in ('ok', 'alt', 'msdc400', 'restore-stuck', 'burst-crc')
+            if long_io and case != 'burst-crc':
+                require(coverage >= 272 * 2048, 'Missing distinct sectors for sustained file')
+            require(s['checks'] == s['batches'] >= 769 and s['largest'] == (1024 if long_io else 128) and
                     coverage >= 32768 + 4096 and report['MSDC']['words'] >= len(labels) * 36864 * 128,
                     'Missing sequential or random reads')
             require(f"CMD18 {s['batches']} STOP {s['stops']} CHECK {s['checks']}" in ' '.join(rows),
@@ -328,7 +417,8 @@ def run(program, native, cases=None, jobs=1):
     small = report['sd_stream_small_fat']
     rate_lab = report['sd_rate_lab']
     pace_lab = report['sd_pace_lab']
-    allowed = PACE_CASES if pace_lab else RATE_CASES if rate_lab else CASES
+    burst_lab = report['sd_burst_lab']
+    allowed = BURST_CASES if burst_lab else PACE_CASES if pace_lab else RATE_CASES if rate_lab else CASES
     cases = allowed if cases is None else tuple(cases)
     require(cases and set(cases) <= set(allowed) and len(cases) == len(set(cases)),
             'Wrong fault scenario for this firmware')
@@ -343,22 +433,24 @@ def run(program, native, cases=None, jobs=1):
         machine.tables.build_entry(work)
         disk(work)
         expected = [digest(range(4096)), digest(positions())]
+        if burst_lab:
+            expected.extend([digest(range(208 * 256, 272 * 256)), digest(range(256 * 256))])
 
         def one(case):
-            rows, reason, log = boot(program, work, case)
-            return check(rows, reason, log, case, expected, small, rate_lab, pace_lab)
+            rows, reason, log = boot(program, work, case, burst_lab)
+            return check(rows, reason, log, case, expected, small, rate_lab, pace_lab, burst_lab)
 
         with ThreadPoolExecutor(max_workers=jobs) as pool:
             results = list(pool.map(one, cases))
         return dict(version=version, fd_sha256=report['fd_sha256'], small_fat=small,
-                    expected_fnv=expected, runs=results, rate_lab=rate_lab, pace_lab=pace_lab)
+                    expected_fnv=expected, runs=results, rate_lab=rate_lab, pace_lab=pace_lab, burst_lab=burst_lab)
 
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('qemu', type=Path)
     p.add_argument('fd', type=Path)
-    p.add_argument('--case', action='append', choices=sorted(set(CASES + RATE_CASES + PACE_CASES)))
+    p.add_argument('--case', action='append', choices=sorted(set(CASES + RATE_CASES + BURST_CASES)))
     p.add_argument('--jobs', type=int, default=1, choices=range(1, 8))
     args = p.parse_args()
     print(json.dumps(run(args.qemu.resolve(), args.fd.resolve(), args.case, args.jobs), indent=2))

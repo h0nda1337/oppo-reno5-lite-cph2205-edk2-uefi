@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: BSD-2-Clause
+"""Compare photographed QD1 series with the CPH2205 ColorOS direct read trials."""
+import argparse
+import json
+from pathlib import Path
+import statistics
+
+REFERENCE = Path(__file__).resolve().parents[1] / 'evidence' / 'msdc1-coloros-f72-2026-12-26.json'
+# Patterns use KiB, in the same order as the firmware's final table.
+LOADS = (
+    ('S5', 'prefix', 0, 16384, 64, 256, 'seq'),
+    ('R5', 'random', 81920, 131072, 4, 512, 'rand'),
+    ('W5', 'sequential', 212992, 65536, 1024, 64, 'seq'),
+    ('L5', 'sustained', 0, 262144, 1024, 256, 'seq'),
+)
+
+
+def require(valid, detail):
+    if not valid:
+        raise ValueError(detail)
+
+
+def direct_rates(ref, block, count):
+    trials = ref['trials']
+    require(len(trials) == 5 and all(t['read_bytes'] == block * count * 1024 and
+            0 < t['read_ns'] <= t['wall_ns'] for t in trials), 'direct I/O coverage')
+    for name, key in (('read_ns', 'median_read_kib_s'), ('wall_ns', 'median_with_fnv_kib_s')):
+        median = statistics.median(block * count * 10**9 / t[name] for t in trials)
+        require(round(median, 3) == ref[key], 'reference median')
+    return [round(block * count * 10**12 / t['read_ns']) for t in trials]
+
+
+def compare(test, baseline):
+    require(test['coloros_reference'] == REFERENCE.name and baseline['sha256_repeat_equal'] and
+            test['sha256_equal_before_after'] and all(test[k] == baseline[k]
+            for k in ('test_file', 'bytes', 'sha256')), 'different source files')
+    require(test['outcome'] == test['back'] == 'SUCCESS' and test['selector']['verified'] and
+            test['selector']['restore'] == 'SUCCESS' and test['cmd6']['high_verified'] and
+            test['fault'] == {'command': 0, 'interrupt': 0}, 'incomplete trial or failed return')
+    cmd = test['command_counts']
+    require(cmd['cmd18'] == cmd['stop'] == cmd['check'] and cmd['cmd18'] > 0, 'incomplete commands')
+    require(test['bus_width'] == 4 and 0 < test['clock_hz'] <= 50000000 and
+            test['timer_hz'] == 13000000, 'unexpected bus or counter')
+    require(len(test['series']) == len(LOADS), 'missing workloads')
+    result = {}
+    for row, (label, key, start, span, block, count, pattern) in zip(test['series'], LOADS):
+        ref = baseline['direct_qd1'][key]
+        require((ref['start_kib'], ref['span_kib'], ref['block_kib'], ref['count'],
+                 ref['pattern'], ref['mode']) == (start, span, block, count, pattern, 'direct') and
+                ref['size'] == baseline['bytes'], key + ' reference')
+        require(row['label'] == label and row['coloros_workload'] == key and
+                row['fnv64'] == ref['fnv64'] and row['requests'] == ref['requests'] == 5 * count and
+                0 <= row['sectors'] - 10 * block * count <= 5 * 4096, key + ' data')
+        rates = row['trials_read_millikib_s']
+        raw = row['median_read_millikib_s']
+        total = row['median_with_fnv_millikib_s']
+        visible = sorted(v for v in rates if v is not None)
+        require(len(rates) == 5 and all(type(v) is int and 0 < v * 8192 <=
+                test['clock_hz'] * test['bus_width'] * 1000 for v in visible) and
+                0 < total <= raw, key + ' rates')
+        # LK covered two digits on the first L run of the original BURST trial.
+        # Keep the displayed L5 median. Check compatibility with the visible
+        # digits without imputing the missing value or treating it as zero.
+        if len(visible) == 5:
+            require(raw == statistics.median(rates), key + ' median')
+        else:
+            require(label == 'L5' and len(visible) == 4 and rates[0] is None and
+                    row.get('first_rate_visible_suffix') == '803629' and test.get('obscured') and
+                    any(statistics.median(visible + [v]) == raw
+                        for v in range(803629, test['clock_hz'] * test['bus_width'] * 1000 // 8192 + 1,
+                                       1000000)), key + ' incomplete trial')
+        quantiles = [row[k] for k in ('p50_ns', 'p95_ns', 'p99_ns', 'max_ns')]
+        hz = test['timer_hz']
+        require(quantiles[0] > 0 and sorted(quantiles) == quantiles and
+                all(round(round(t * hz / 10**9) * 10**9 / hz) == t for t in quantiles),
+                key + ' counter rounding')
+        other = direct_rates(ref, block, count)
+        target = statistics.median(other)
+        result[key] = {
+            'mib_s': round(raw / 1024000, 6),
+            'target_mib_s': round(target / 1024000, 6),
+            'percent_of_target': round(100 * raw / target, 3),
+            'rate_met': raw >= target,
+            'median_recomputed': len(visible) == 5,
+            'visible_rates': len(visible),
+            'visible_rates_at_or_above_target': sum(v >= target for v in visible),
+            'with_fnv_mib_s': round(total / 1024000, 6),
+            'with_fnv_target_mib_s': round(ref['median_with_fnv_kib_s'] / 1024, 6),
+            'extra_sectors': row['sectors'] - 10 * block * count,
+            'latency_delta_ns': {p: v - ref['p' + p + '_ns']
+                                 for p, v in zip(('50', '95', '99', '100'), quantiles)},
+        }
+    return result
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('evidence', type=Path)
+    args = p.parse_args()
+    try:
+        result = compare(json.loads(args.evidence.read_bytes()), json.loads(REFERENCE.read_bytes()))
+    except (OSError, ValueError, KeyError, TypeError, ArithmeticError) as exc:
+        p.error(str(exc))
+    print(json.dumps(result, indent=2))
+
+
+if __name__ == '__main__':
+    main()

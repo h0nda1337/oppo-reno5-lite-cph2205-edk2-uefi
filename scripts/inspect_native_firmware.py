@@ -31,6 +31,10 @@ SD_RATE_DRIVER = b'OPPO_MSDC_RATE_V1\0'
 SD_PACE_BDS = b'OPPO_BDS_PACE_V1\0'
 SD_PACE_DRIVER = b'OPPO_MSDC_PACE_V1\0'
 SD_SEEK_FAT = b'OPPO_RO_FAT_SEEK_V1\0'
+SD_BURST_BDS = b'OPPO_BDS_SD_BURST_210S_V1\0'
+SD_BURST_DRIVER = b'OPPO_MSDC_BURST_V1\0'
+SD_BURST_TEST = b'OPPO_BURST_QD1_V1\0'
+BURST_MARKERS = (SD_BURST_BDS, SD_BURST_DRIVER, SD_BURST_TEST)
 PACE_MARKERS = (SD_PACE_BDS, SD_PACE_DRIVER, SD_SEEK_FAT)
 SD_SMALL_FAT = b'OPPO_RO_FAT_CLUSTER_V1\0'
 SD_FAT_GUID = '961578fe-b6b7-44c3-af35-6bc705cd2b1f'
@@ -121,7 +125,7 @@ LINUX_PREFIX_OPTIONS = (LINUX_PREFIX_INITRD +
                         .encode('utf-16le') + LINUX_PREFIX_OPTION)
 RAM_HANDOFF_APP_GUID = '0bc9ff81-016b-41be-984a-fe88a0018d14'
 RAM_HANDOFF_BDS_MARKER = b'OPPO_BDS_EFI_RAM_HANDOFF_90S_V1\0'
-LAB_DEADLINES = {RAM_HANDOFF_BDS_MARKER: 90, NATIVE_LAB_MARKER: 90, NATIVE_MEMORY_LAB_MARKER: 1800,
+LAB_DEADLINES = {SD_BURST_BDS: 210, RAM_HANDOFF_BDS_MARKER: 90, NATIVE_LAB_MARKER: 90, NATIVE_MEMORY_LAB_MARKER: 1800,
                  **{bds: 300 for _, bds in SWEEP_MODES.values()}}
 PCD_DRIVER_GUID = '80cf7257-87ab-47f9-a3fe-d50b76d89541'
 REQUIRED = {
@@ -286,7 +290,7 @@ def require_entry_probe(raw, phase='handoff'):
         raise ValueError('Read-only SEC observation must exclude the SD driver')
     bds = next(item for item in report['files'] if item.get('role') == 'original-bds')
     payload = raw[bds['offset']:bds['offset'] + bds['size']]
-    if (SD_STREAM_BDS in payload or SD_STREAM_DRIVER in raw or any(x in raw for x in PACE_MARKERS) or
+    if (SD_STREAM_BDS in payload or SD_STREAM_DRIVER in raw or any(x in raw for x in PACE_MARKERS + BURST_MARKERS) or
             LINUX_TAIL_BDS_MARKER in payload or LINUX_HIGH_BDS_MARKER in payload or LINUX_RANK_BDS_MARKER in payload or
             LINUX_GRAIN_BDS_MARKER in payload or LINUX_AUDIT_ID in payload or
             LINUX_SLOT_BDS_MARKER in payload or LINUX_EDGE_BDS_MARKER in payload or
@@ -344,7 +348,7 @@ def require_native_lab(raw):
     stream = payload.count(SD_STREAM_BDS)
     if stream or SD_STREAM_DRIVER in raw:
         if (len(drivers) != 1 or stream != 1 or raw.count(SD_STREAM_DRIVER) != 1 or
-                present[0] != NATIVE_LAB_MARKER or combined or os_ram or acpi or ram_sec):
+                present[0] not in (NATIVE_LAB_MARKER, SD_BURST_BDS) or combined or os_ram or acpi or ram_sec):
             raise ValueError('Read-only SD stream requires a unique isolated driver and BDS')
         images = [x for x in drivers[0]['sections'] if x['type'] == 0x10]
         if len(images) != 1 or SD_STREAM_DRIVER not in raw[
@@ -376,6 +380,13 @@ def require_native_lab(raw):
                 SD_SEEK_FAT not in raw[images[0]['offset']:images[0]['offset'] + images[0]['size']]):
             raise ValueError('High Speed requires the clock lab, matching BDS, driver and indexed FAT')
     report['sd_pace_lab'] = bool(pace[0])
+    burst = [raw.count(x) for x in BURST_MARKERS]
+    if any(burst):
+        if (not pace[0] or burst != [1, 1, 1] or present[0] != SD_BURST_BDS or
+                SD_BURST_TEST not in payload or
+                SD_BURST_DRIVER not in raw[driver['offset']:driver['offset'] + driver['size']]):
+            raise ValueError('Grouped FIFO reads require the isolated 210 second High Speed lab')
+    report['sd_burst_lab'] = bool(burst[0])
     ram_bds = payload.count(RAM_PAGE_BDS_MARKER)
     if (ram_sec != ram_bds or ram_sec > 1 or
             (ram_sec and (sd_present or acpi or install or cpu or start or combined or

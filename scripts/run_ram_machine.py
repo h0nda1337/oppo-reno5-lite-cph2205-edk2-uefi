@@ -96,8 +96,8 @@ def capture(stream, local):
     return frame.read_bytes()
 
 
-def await_reset(stream, sock):
-    sock.settimeout(105)
+def await_reset(stream, sock, timeout=105):
+    sock.settimeout(timeout)
     while packet := stream.readline():
         event = json.loads(packet)
         if event.get('event') == 'SHUTDOWN':

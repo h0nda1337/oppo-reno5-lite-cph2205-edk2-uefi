@@ -9,7 +9,11 @@
 #include <Library/TimerLib.h>
 
 #ifdef OPPO_SD_PACE_LAB
+#ifdef OPPO_SD_BURST_LAB
+#define SD_TEST_NAME "SD BURST"
+#else
 #define SD_TEST_NAME "SD PACE"
+#endif
 #define SD_TEST_RUNS 6U
 #else
 #define SD_TEST_RUNS 4U
@@ -28,6 +32,14 @@
 #define SD_SEQ_READS    256U
 #define SD_STEP_BYTES   65536U
 #define SD_RANDOM_BASE  (80U << 20)
+#ifdef OPPO_SD_BURST_LAB
+#define SD_REQUEST_MAX  (1U << 20)
+#define SD_PASSES       5U
+#define SD_KINDS        4U
+#define SD_LAP_BUDGET   165U
+#else
+#define SD_REQUEST_MAX  SD_STEP_BYTES
+#endif
 
 typedef struct {
   UINT64 Hash, ReadTicks, WallTicks;
@@ -35,13 +47,20 @@ typedef struct {
   UINT32 Sectors, Calls;
 #ifdef OPPO_SD_PACE_LAB
   UINT32 FileUs;
+#ifdef OPPO_SD_BURST_LAB
+  UINT64 WaitTicks, PayloadTicks, StopTicks, FileTicks;
+#endif
 #endif
 } SD_MEASURE;
 
 typedef struct {
   UINT32 Offset[SD_RANDOM_READS];
   UINT64 Sample[SD_RANDOM_READS];
-  UINT8 Bytes[SD_STEP_BYTES];
+#ifdef OPPO_SD_BURST_LAB
+  UINT64 Begin;
+  UINT64 Pool[SD_KINDS][SD_PASSES * SD_RANDOM_READS];
+#endif
+  UINT8 Bytes[SD_REQUEST_MAX];
 } SD_WORK;
 
 STATIC UINT32 StreamNext (UINT32 *State)
@@ -74,10 +93,18 @@ STATIC UINT32 StreamLatency (SD_WORK *Work, UINT32 Count, UINT32 Percent, UINT64
 }
 
 STATIC EFI_STATUS MeasureFile (EFI_FILE_PROTOCOL *Root, OPPO_SD_STATUS *Sd, SD_WORK *Work,
-                               BOOLEAN Random, UINT64 Hz, SD_MEASURE *Out)
+                               UINT32 Kind, UINT64 Hz, SD_MEASURE *Out)
 {
+  BOOLEAN Random = Kind == 1;
   UINT32 Count = Random ? SD_RANDOM_READS : SD_SEQ_READS;
   UINT32 Size = Random ? 4096 : SD_STEP_BYTES;
+#ifdef OPPO_SD_BURST_LAB
+  if (Kind >= SD_KINDS) return EFI_INVALID_PARAMETER;
+  if (Kind >= 2) {
+    Count = Kind == 2 ? 64U : 256U;
+    Size = SD_REQUEST_MAX;
+  }
+#endif
   UINT64 KiB = (UINT64)Size * Count / 1024;
   EFI_FILE_PROTOCOL *File = NULL;
   EFI_STATUS Status = Root->Open (Root, &File, L"\\sources\\boot.wim", EFI_FILE_MODE_READ, 0);
@@ -87,6 +114,17 @@ STATIC EFI_STATUS MeasureFile (EFI_FILE_PROTOCOL *Root, OPPO_SD_STATUS *Sd, SD_W
     File->Close (File);
     return EFI_UNSUPPORTED;
   }
+#ifdef OPPO_SD_BURST_LAB
+  if (Kind == 2) {
+    Status = File->SetPosition ? File->SetPosition (File, 208U << 20) : EFI_UNSUPPORTED;
+    if (Status != EFI_SUCCESS) {
+      File->Close (File);
+      return Status;
+    }
+  }
+  OPPO_SD_COUNTS StartPhase = Sd->Counts;
+  BOOLEAN Grouped = Sd->Burst;
+#endif
   UINT32 Previous = Sd->Counts.Sectors;
 #ifdef OPPO_SD_PACE_LAB
   UINT64 PreviousIo = Sd->Counts.IoTicks;
@@ -95,6 +133,16 @@ STATIC EFI_STATUS MeasureFile (EFI_FILE_PROTOCOL *Root, OPPO_SD_STATUS *Sd, SD_W
   *Out = (SD_MEASURE){.Hash = 14695981039346656037ULL};
   UINT64 Start = GetPerformanceCounter ();
   for (UINT32 I = 0; I < Count; I++) {
+#ifdef OPPO_SD_BURST_LAB
+    if (GetPerformanceCounter () - Work->Begin >= Hz * SD_LAP_BUDGET) {
+      Status = EFI_TIMEOUT;
+      break;
+    }
+    if (Grouped != Sd->Burst) {
+      Status = EFI_DEVICE_ERROR;
+      break;
+    }
+#endif
     UINTN Bytes = Size;
     UINT64 At = GetPerformanceCounter ();
     if (Random) Status = File->SetPosition (File, Work->Offset[I]);
@@ -125,6 +173,17 @@ STATIC EFI_STATUS MeasureFile (EFI_FILE_PROTOCOL *Root, OPPO_SD_STATUS *Sd, SD_W
   UINT64 Io = Sd->Counts.IoTicks - PreviousIo;
   if (!Io || Io > Out->ReadTicks) return EFI_DEVICE_ERROR;
   Out->FileUs = (UINT32)(((Out->ReadTicks - Io) * 1000000 + Count * Hz / 2) / (Count * Hz));
+#endif
+#ifdef OPPO_SD_BURST_LAB
+  if (Grouped != Sd->Burst) return EFI_DEVICE_ERROR;
+  Out->WaitTicks = Sd->Counts.ToFirst - StartPhase.ToFirst;
+  Out->PayloadTicks = Sd->Counts.Payload - StartPhase.Payload;
+  Out->StopTicks = Sd->Counts.Finish - StartPhase.Finish;
+  Out->FileTicks = Out->ReadTicks - Io;
+  if (Out->WaitTicks > Io || Out->PayloadTicks > Io - Out->WaitTicks ||
+      Out->StopTicks > Io - Out->WaitTicks - Out->PayloadTicks ||
+      (Grouped && Sd->Counts.GroupedWords - StartPhase.GroupedWords != (UINT64)Out->Sectors * 128))
+    return EFI_COMPROMISED_DATA;
 #endif
   // Sort only after taking both timings. Nearest rank, rounded microseconds.
   for (UINT32 I = 1; I < Count; I++) {
@@ -167,6 +226,9 @@ STATIC EFI_STATUS StreamRun (EFI_FILE_PROTOCOL *Root, OPPO_SD_STATUS *Sd, SD_MEA
     return EFI_UNSUPPORTED;
   SD_WORK *Work = AllocatePool (sizeof (*Work));
   if (!Work) return EFI_OUT_OF_RESOURCES;
+#ifdef OPPO_SD_BURST_LAB
+  Work->Begin = GetPerformanceCounter ();
+#endif
   StreamOffsets (Work->Offset);
   EFI_STATUS Status = EFI_NOT_STARTED;
   for (UINT32 I = 0; I < SD_TEST_RUNS; I++) {
@@ -230,6 +292,10 @@ STATIC EFI_STATUS StreamRun (EFI_FILE_PROTOCOL *Root, OPPO_SD_STATUS *Sd, SD_MEA
   return Status;
 }
 
+#ifdef OPPO_SD_BURST_LAB
+#include "SdBurst.h"
+#endif
+
 VOID OppoSdStreamLab (EFI_FILE_PROTOCOL *Root, OPPO_SD_STATUS *Sd)
 {
   SD_MEASURE Result[SD_TEST_RUNS] = {0};
@@ -237,9 +303,22 @@ VOID OppoSdStreamLab (EFI_FILE_PROTOCOL *Root, OPPO_SD_STATUS *Sd)
   UINT32 Stage;
   UINT64 Hz = 0;
   DEBUG ((DEBUG_INFO, SD_TEST_NAME " READING WIM. WAIT FOR RESULT\n"));
+#ifdef OPPO_SD_BURST_LAB
+  SD_SERIES Series[SD_KINDS] = {0};
+  UINT64 Begin = GetPerformanceCounter ();
+#endif
   EFI_STATUS Status = StreamRun (Root, Sd, Result, &Counts, &Hz, &Stage);
+#ifdef OPPO_SD_BURST_LAB
+  if (Status == EFI_SUCCESS) {
+    Status = BurstRun (Root, Sd, Result, Series, Hz, Begin, &Stage);
+    Counts = Sd->Counts;
+  }
+#endif
   EFI_STATUS Fallback = Stage >= SD_RESET_FROM_STAGE ? Sd->SelectStream (FALSE) : EFI_NOT_STARTED;
   if (Status == EFI_SUCCESS && (Fallback != EFI_SUCCESS || Sd->Streaming ||
+#ifdef OPPO_SD_BURST_LAB
+      Sd->Burst ||
+#endif
       !Sd->FastSamplesVerified || Sd->ClockHz != 13000000 || Sd->BusWidth != 4))
     Status = EFI_DEVICE_ERROR;
 #ifdef OPPO_SD_RATE_LAB
@@ -288,6 +367,9 @@ VOID OppoSdStreamLab (EFI_FILE_PROTOCOL *Root, OPPO_SD_STATUS *Sd)
 #else
   DEBUG ((DEBUG_INFO, "FNV S %016Lx %016Lx\n", Result[0].Hash, Result[2].Hash));
   DEBUG ((DEBUG_INFO, "FNV R %016Lx %016Lx\n", Result[1].Hash, Result[3].Hash));
+#endif
+#ifdef OPPO_SD_BURST_LAB
+  BurstReport (Series, Result, &Counts, Hz);
 #endif
   DEBUG ((DEBUG_INFO, "CMD17 %u CMD18 %u STOP %u CHECK %u\n",
           Counts.Single, Counts.Multiple, Counts.Stops, Counts.StatusChecks));

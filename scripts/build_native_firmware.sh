@@ -169,10 +169,11 @@ case "${NATIVE_SD_STREAM_LAB:-0}:$mode:${NATIVE_SD_FAST_READ_LAB:-0}" in
   2:sd-power-lab:1) mode=sd-stream-fat-lab; extra+=(-D OPPO_SD_STREAM_LAB=TRUE -D OPPO_SD_SMALL_FAT=TRUE) ;;
   3:sd-power-lab:1) mode=sd-rate-lab; extra+=(-D OPPO_SD_STREAM_LAB=TRUE -D OPPO_SD_SMALL_FAT=TRUE -D OPPO_SD_RATE_LAB=TRUE) ;;
   4:sd-power-lab:1) mode=sd-pace-lab; extra+=(-D OPPO_SD_STREAM_LAB=TRUE -D OPPO_SD_SMALL_FAT=TRUE -D OPPO_SD_RATE_LAB=TRUE -D OPPO_SD_PACE_LAB=TRUE) ;;
+  5:sd-power-lab:1) mode=sd-burst-lab; extra+=(-D OPPO_SD_STREAM_LAB=TRUE -D OPPO_SD_SMALL_FAT=TRUE -D OPPO_SD_RATE_LAB=TRUE -D OPPO_SD_PACE_LAB=TRUE -D OPPO_SD_BURST_LAB=TRUE) ;;
   *) echo 'SD stream requires the power and fast-read labs without boot or extra RAM' >&2; exit 1 ;;
 esac
 export WORKSPACE="$edk2" PACKAGES_PATH="$root"
-if [[ $mode == sd-pace-lab ]]; then
+if [[ $mode == sd-pace-lab || $mode == sd-burst-lab ]]; then
   dep="$root/.build/native/pace-fat"
   python3 -B "$root/scripts/stage_sd_fat.py" --seek "$edk2" "$dep"
   export PACKAGES_PATH="$dep:$root"

@@ -20,7 +20,8 @@ typedef struct {
   BOOLEAN CustomSpeed, Query, BadQuery, QueryCrc;
   UINT8 SpeedCode;
   UINT32 Pace;
-  BOOLEAN Switched;
+  BOOLEAN Switched, AllowLong;
+  UINT32 Granule;
 } MODEL;
 STATIC MODEL M;
 STATIC UINT8 Pattern(UINT64 Sector, UINT32 Offset)
@@ -52,6 +53,7 @@ STATIC UINT32 Read(VOID *Context, UINT32 Offset)
         if(M.EmptyFirst){M.EmptyFirst=FALSE;return 0;}
         if(M.Fault==12)return 129;
         if(M.Fault==13 && M.Position>=128)return 0;
+        if(M.Granule) return MIN(M.Granule,M.Length-M.Position);
         return M.Position>=M.Length ? 0 : M.Length-M.Position<64 ? M.Length-M.Position : 64;
       }
       return (M.Opcode==17 || M.Opcode==51) && M.Position<M.Length ? (M.Length-M.Position<64 ? M.Length-M.Position : 64) : 0;
@@ -108,7 +110,7 @@ STATIC VOID Write(VOID *Context, UINT32 Offset, UINT32 Value)
       if(!(M.HostWidthIgnored && (Value&(1U<<16))))M.Config=Value;
       return;
     case 0x38:M.Argument=Value;return;
-    case 0x50:assert(Value==1 || (M.AllowStream && Value>1 && Value<=128));M.Count=Value;return;
+    case 0x50:assert(Value==1 || (M.AllowStream && Value>1 && Value<=(M.AllowLong?1024U:128U)));M.Count=Value;return;
     case 0x34:break;
     default:assert(!"unexpected write, including DMA or TXDATA");return;
   }
@@ -154,7 +156,7 @@ STATIC VOID Write(VOID *Context, UINT32 Offset, UINT32 Value)
     case 7:assert(M.Argument==0x12340000 && ((Value>>7)&7)==7);return;
     case 16:assert(M.Legacy && M.Argument==512);return;
     case 18:
-      assert(M.AllowStream && M.CardWidth==4 && M.Count>1 && M.Count<=128);
+      assert(M.AllowStream && M.CardWidth==4 && M.Count>1 && M.Count<=(M.AllowLong?1024U:128U));
       assert(Value==(18U|(1U<<7)|(2U<<11)|(512U<<16)));
       if(M.Legacy)assert(M.Argument%512==0);
       M.Sector=M.Legacy?M.Argument/512:M.Argument;
@@ -411,8 +413,94 @@ STATIC VOID PaceScenarios(VOID)
 }
 #endif
 
+#ifdef OPPO_SD_BURST_LAB
+STATIC UINT32 Fences, Synthetic, Words;
+STATIC BOOLEAN BadSample;
+STATIC UINT64 EFIAPI Tick(VOID) { return M.Reads+M.Writes+M.Delay; }
+STATIC VOID MemoryFence(VOID) { Fences++; }
+STATIC UINT32 NextWord(VOID)
+{
+  assert(Fences&1);
+  if (Synthetic) return 0x76543210U + Words++;
+  UINT32 Value=Read(&M,0x1c);
+  return BadSample && M.Position==M.Length ? Value^1 : Value;
+}
+#define SD_FIFO_WORD() NextWord()
+#include "../OppoReno5LitePkg/Drivers/OppoSdDxe/SdFifo.h"
+
+STATIC VOID BurstScenarios(VOID)
+{
+  OPPO_MSDC_IO Top={&M,TopRead,TopWrite,Delay};
+  OPPO_MSDC C;
+  STATIC UINT8 Data[2049*512+8];
+  Synthetic=1;
+  for(UINT32 Count=1; Count<=32; Count++) for(UINT32 Off=1; Off<=4; Off++) {
+    memset(Data,0x68,144);
+    Words=Fences=0;
+    SdDrain(Data+Off, Count);
+    assert(Fences==2 && Words==Count && Data[Off-1]==0x68 && Data[Off+4*Count]==0x68);
+    for(UINT32 I=0; I<Count; I++) {
+      UINT32 V;
+      memcpy(&V,Data+Off+4*I,4);
+      assert(V==0x76543210U+I);
+    }
+  }
+  Synthetic=0;
+  STATIC CONST UINT32 Faults[]={0,3,4,9,12,13,0,0};
+  STATIC CONST EFI_STATUS Results[]={EFI_SUCCESS,EFI_CRC_ERROR,EFI_TIMEOUT,EFI_CRC_ERROR,
+                                    EFI_DEVICE_ERROR,EFI_TIMEOUT,EFI_SUCCESS,EFI_COMPROMISED_DATA};
+  for(UINT32 S=0; S<ARRAY_SIZE(Faults); S++) {
+    OPPO_SD_RATE R={0};
+    memset(&T,0,sizeof(T)); T.Scenario=17; T.Mux=0x03020100U;
+    assert(Init(&C,FALSE)==EFI_SUCCESS && OppoMsdcEnableFastRead(&C)==EFI_SUCCESS);
+    assert(!C.Drain && !C.Ticks);
+    M.AllowStream=TRUE;
+    assert(OppoMsdcEnableStream(&C)==EFI_SUCCESS);
+    assert(OppoMsdcDefaultSpeed(&C,&Top,&R)==EFI_SUCCESS);
+    assert(OppoMsdcBurst(&C,&Top,&R,SdDrain)==EFI_UNSUPPORTED);
+    assert(OppoMsdcHighSpeed(&C,&Top,&R)==EFI_SUCCESS);
+    assert(OppoMsdcBurst(&C,&Top,&R,NULL)==EFI_INVALID_PARAMETER);
+    R.Msdc.Rate^=1;
+    assert(OppoMsdcBurst(&C,&Top,&R,SdDrain)==EFI_UNSUPPORTED && !C.Drain);
+    R.Msdc.Rate^=1;
+    BadSample=S==7;
+    C.Ticks=Tick;
+    EFI_STATUS Status=OppoMsdcBurst(&C,&Top,&R,SdDrain);
+    if (!BadSample) {
+      assert(Status==EFI_SUCCESS && C.Drain==SdDrain && C.Counts.GroupedWords==512);
+      assert(OppoMsdcBurst(&C,&Top,&R,SdDrain)==EFI_ALREADY_STARTED);
+      M.Fault=Faults[S];
+      M.Granule=S==6 ? 4 : 124;
+      M.AllowLong=TRUE;
+      M.EarlyDone=S==6;
+      M.EmptyFirst=TRUE;
+      UINT32 Old=M.Batches;
+      UINT32 Offset=S==6 ? 1 : 4;
+      memset(Data,0xa2,sizeof(Data));
+      Status=OppoMsdcRead(&C,19,2049,Data+Offset);
+      if (Status==EFI_SUCCESS) {
+        assert(M.Batches==Old+2 && C.Counts.LongReads==2 && C.Counts.Largest==1024);
+        assert(C.Counts.GroupedWords==512+2049*128 && C.Counts.ToFirst && C.Counts.Payload && C.Counts.Finish);
+        assert(Data[Offset-1]==0xa2 && Data[Offset+2049*512]==0xa2);
+        for(UINT32 I=0;I<2049*512;I++)assert(Data[Offset+I]==Pattern(19+I/512,I%512));
+      }
+    }
+    if(Status!=Results[S] || M.Stops!=M.Batches || M.Status!=M.Stops)
+      fprintf(stderr,"case %u status %llx expected %llx stops %u batches %u checks %u\n", S, Status, Results[S], M.Stops,M.Batches,M.Status);
+    assert(Status==Results[S] && M.Stops==M.Batches && M.Status==M.Stops);
+    if(EFI_ERROR(Status))assert(!C.Stream && !C.Ready);
+    assert(OppoSdRestoreParent(&Top,&R)==EFI_SUCCESS);
+    assert(Init(&C,FALSE)==EFI_SUCCESS && !C.Drain && !C.Ticks && !C.Counts.GroupedWords);
+  }
+  puts("Grouped PIO: 128 size/alignment pairs, 1024+1024+1, late CRC, stalls, count and data faults passed.");
+}
+#endif
+
 int main(void)
 {
+#ifdef OPPO_SD_BURST_LAB
+  BurstScenarios();
+#endif
 #ifdef OPPO_SD_PACE_LAB
   PaceScenarios();
 #endif

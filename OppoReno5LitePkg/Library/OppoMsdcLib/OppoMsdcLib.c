@@ -121,7 +121,13 @@ STATIC EFI_STATUS ReadData (OPPO_MSDC *C, UINT8 *Destination, UINT32 Bytes)
 {
   UINT32 Copied = 0;
   BOOLEAN Done = FALSE;
-  for (UINT32 Poll = 0; Poll < 100000; Poll++) {
+  UINT32 Limit = 100000;
+#ifdef OPPO_SD_BURST_LAB
+  // Each successful drain consumes at least one word. Preserve the original
+  // finite stall allowance even for a 512 KiB read with one word per poll.
+  if (C->Drain && Bytes > OPPO_SD_BATCH_BLOCKS * 512U) Limit += Bytes / 4;
+#endif
+  for (UINT32 Poll = 0; Poll < Limit; Poll++) {
     UINT32 Events = Rd (C, INT) & DATA_EVENTS;
     C->LastInterrupt = Events;
     if (Events & (DATA_TIMEOUT | DATA_CRC)) {
@@ -134,6 +140,16 @@ STATIC EFI_STATUS ReadData (OPPO_MSDC *C, UINT8 *Destination, UINT32 Bytes)
     BOOLEAN Progress = Available >= 4;
     if (C->Stream) {
       if (Available > 128 || Available > Bytes - Copied) return EFI_DEVICE_ERROR;
+#ifdef OPPO_SD_BURST_LAB
+      if (Progress && !Copied && C->Ticks) C->FirstWord = C->Ticks ();
+      if (Progress && C->Drain) {
+        UINT32 Words = Available >> 2;
+        C->Drain (Destination + Copied, Words);
+        C->Counts.GroupedWords += Words;
+        Copied += Words * 4;
+        Available &= 3;
+      }
+#endif
       if (Progress) C->Counts.FifoDrains++;
       else if (Copied != Bytes) C->Counts.FifoEmpty++;
     }
@@ -186,6 +202,11 @@ EFI_STATUS OppoMsdcInitialize (OPPO_MSDC *C, CONST OPPO_MSDC_IO *Io)
 #ifdef OPPO_SD_STREAM_LAB
   C->Stream = FALSE;
   C->Counts = (OPPO_SD_COUNTS){.StopStatus = EFI_NOT_STARTED};
+#ifdef OPPO_SD_BURST_LAB
+  C->Drain = NULL;
+  C->Ticks = NULL;
+  C->FirstWord = 0;
+#endif
 #endif
   C->Io = *Io; C->Ready = FALSE; C->Blocks = 0; C->Rca = 0;
   C->LastCommand = MAX_UINT32; C->LastInterrupt = 0; C->BlockAddressed = FALSE;
@@ -331,8 +352,12 @@ EFI_STATUS OppoMsdcRead (OPPO_MSDC *C, UINT64 Lba, UINTN Blocks, VOID *Buffer)
     UINT64 Sector = Lba + Block;
     UINT32 Count = 1;
 #ifdef OPPO_SD_STREAM_LAB
-    if (C->Stream)
-      Count = (UINT32)(Blocks - Block > OPPO_SD_BATCH_BLOCKS ? OPPO_SD_BATCH_BLOCKS : Blocks - Block);
+    UINT32 Maximum = OPPO_SD_BATCH_BLOCKS;
+#ifdef OPPO_SD_BURST_LAB
+    if (C->Drain) Maximum = OPPO_SD_LONG_BLOCKS;
+    UINT64 Start = C->Ticks ? C->Ticks () : 0;
+#endif
+    if (C->Stream) Count = (UINT32)MIN (Blocks - Block, Maximum);
 #endif
     Status = EmptyFifo (C);
     if (EFI_ERROR (Status)) goto Failed;
@@ -345,10 +370,22 @@ EFI_STATUS OppoMsdcRead (OPPO_MSDC *C, UINT64 Lba, UINTN Blocks, VOID *Buffer)
       else Status = ReadData (C, Destination, Count * 512);
     }
 #ifdef OPPO_SD_STREAM_LAB
+#ifdef OPPO_SD_BURST_LAB
+    UINT64 End = C->Ticks ? C->Ticks () : 0;
+#endif
     if (Opcode == 18 && C->LastCommand == 18) Status = FinishBatch (C, Status);
 #endif
     if (EFI_ERROR (Status)) goto Failed;
 #ifdef OPPO_SD_STREAM_LAB
+#ifdef OPPO_SD_BURST_LAB
+    if (C->Ticks) {
+      C->Counts.ToFirst += C->FirstWord - Start;
+      C->Counts.Payload += End - C->FirstWord;
+      C->Counts.Finish += C->Ticks () - End;
+    }
+    if (Count > C->Counts.Largest) C->Counts.Largest = Count;
+    if (Count > OPPO_SD_BATCH_BLOCKS) C->Counts.LongReads++;
+#endif
     C->Counts.Sectors += Count;
 #endif
     Destination += Count * 512;
@@ -586,5 +623,42 @@ Failed:
   C->Stream = C->Ready = FALSE;
   return Status;
 }
+
+#ifdef OPPO_SD_BURST_LAB
+// No bus reconfiguration. Compare four blocks on the same verified clock
+// before allowing the caller to use grouped FIFO reads for file data.
+EFI_STATUS OppoMsdcBurst (OPPO_MSDC *C, CONST OPPO_MSDC_IO *Top,
+                          CONST OPPO_SD_RATE *R, OPPO_SD_DRAIN Drain)
+{
+  UINT8 Before[2048], After[2048];
+  if (!C || !Top || !R || !Drain) return EFI_INVALID_PARAMETER;
+  if (C->Drain) return EFI_ALREADY_STARTED;
+  if (!C->Ready || !C->Stream || !C->BlockAddressed || !C->FastSamplesVerified ||
+      !R->Pending || !R->Verified || !R->HighVerified || R->Switch != EFI_SUCCESS ||
+      R->Selected != 1 || C->BusWidth != 4 || C->ClockHz != R->HighHz ||
+      C->ClockHz != R->ParentHz / 4 || !OppoSdStableParent (Top, R) ||
+      (Rd (C, CFG) & 0x7fff8fU) != 0x18bU) return EFI_UNSUPPORTED;
+  EFI_STATUS Status = OppoMsdcRead (C, 0, 4, Before);
+  if (EFI_ERROR (Status)) return Status;
+  Status = IdleForClock (C);
+  if (EFI_ERROR (Status)) goto Failed;
+  C->Drain = Drain;
+  Status = OppoMsdcRead (C, 0, 4, After);
+  if (EFI_ERROR (Status)) goto Failed;
+  for (UINTN I = 0; I < sizeof (Before); I++) {
+    if (Before[I] != After[I]) {
+      Status = EFI_COMPROMISED_DATA;
+      goto Failed;
+    }
+  }
+  return EFI_SUCCESS;
+Failed:
+  C->Counts.FailedCommand = C->LastCommand;
+  C->Counts.FailedInterrupt = C->LastInterrupt;
+  C->Stream = C->Ready = FALSE;
+  C->Drain = NULL;
+  return Status;
+}
+#endif
 #endif
 #endif

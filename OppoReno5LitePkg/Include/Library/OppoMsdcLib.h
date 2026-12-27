@@ -5,11 +5,20 @@
 #include <Uefi.h>
 #ifdef OPPO_SD_STREAM_LAB
 #define OPPO_SD_BATCH_BLOCKS 128U
+#ifdef OPPO_SD_BURST_LAB
+#define OPPO_SD_LONG_BLOCKS 1024U
+typedef VOID (*OPPO_SD_DRAIN)(UINT8 *Destination, UINT32 Words);
+typedef UINT64 (EFIAPI *OPPO_SD_TICKS)(VOID);
+#endif
 typedef struct {
   UINT32 Single, Multiple, Stops, StatusChecks, Sectors;
   UINT32 FifoDrains, FifoEmpty;
 #ifdef OPPO_SD_PACE_LAB
   UINT64 IoTicks;
+#ifdef OPPO_SD_BURST_LAB
+  UINT64 ToFirst, Payload, Finish;
+  UINT32 GroupedWords, LongReads, Largest;
+#endif
 #endif
   UINT32 FailedCommand, FailedInterrupt;
   EFI_STATUS StopStatus;
@@ -58,6 +67,11 @@ typedef struct {
   OPPO_SD_COUNTS Counts;
 #ifdef OPPO_SD_RATE_LAB
   BOOLEAN CanQuery;
+#ifdef OPPO_SD_BURST_LAB
+  OPPO_SD_DRAIN Drain;
+  OPPO_SD_TICKS Ticks;
+  UINT64 FirstWord;
+#endif
 #endif
 #endif
 } OPPO_MSDC;
@@ -76,6 +90,10 @@ EFI_STATUS OppoMsdcEnableStream (OPPO_MSDC *Card);
 EFI_STATUS OppoSdChooseParent (CONST OPPO_MSDC_IO *Top, OPPO_SD_RATE *Rate);
 EFI_STATUS OppoSdRestoreParent (CONST OPPO_MSDC_IO *Top, OPPO_SD_RATE *Rate);
 #ifdef OPPO_SD_PACE_LAB
+#ifdef OPPO_SD_BURST_LAB
+EFI_STATUS OppoMsdcBurst (OPPO_MSDC *Card, CONST OPPO_MSDC_IO *Top,
+                          CONST OPPO_SD_RATE *Rate, OPPO_SD_DRAIN Drain);
+#endif
 BOOLEAN OppoSdStableParent (CONST OPPO_MSDC_IO *Top, CONST OPPO_SD_RATE *Rate);
 EFI_STATUS OppoMsdcHighSpeed (OPPO_MSDC *Card, CONST OPPO_MSDC_IO *Top, OPPO_SD_RATE *Rate);
 #endif

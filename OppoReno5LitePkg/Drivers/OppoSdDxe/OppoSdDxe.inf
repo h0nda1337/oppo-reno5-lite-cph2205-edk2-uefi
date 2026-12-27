@@ -7,10 +7,12 @@
   ENTRY_POINT = OppoSdEntry
 [Sources]
   OppoSdDxe.c
+  SdFifo.h
 [Packages]
   MdePkg/MdePkg.dec
   OppoReno5LitePkg/OppoReno5LitePkg.dec
 [LibraryClasses]
+  BaseLib
   DebugLib
   UefiDriverEntryPoint
   UefiBootServicesTableLib

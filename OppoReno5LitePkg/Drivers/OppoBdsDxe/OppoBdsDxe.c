@@ -37,7 +37,11 @@ VOID OppoSdReadLab (EFI_HANDLE Parent);
 VOID OppoAcpiProbeLab (VOID);
 EFI_STATUS OppoAcpiPrepareForOs (VOID);
 STATIC UINT32 DeadlineSeconds (VOID)
+#ifdef OPPO_SD_BURST_LAB
+{ return 210U; }
+#else
 { return FeaturePcdGet (PcdNativeRamSweepLab) ? 300U : FeaturePcdGet (PcdNativeExtraMemoryLab) ? 1800U : 90U; }
+#endif
 
 #define OPPO_VENDOR_UNITS 100U
 #define OPPO_VENDOR_BYTES (OPPO_VENDOR_UNITS * sizeof (CHAR16))
@@ -209,7 +213,11 @@ STATIC BOOLEAN LabIdentityValid (VOID)
     STATIC CONST volatile CHAR8 Identity[] = "OPPO_BDS_RAM_SWEEP_300S_V1";
     return FeaturePcdGet (PcdNativeRamPageLab) && Identity[0] == 'O';
   } else {
+#ifdef OPPO_SD_BURST_LAB
+    STATIC CONST volatile CHAR8 Identity[] = "OPPO_BDS_SD_BURST_210S_V1";
+#else
     STATIC CONST volatile CHAR8 Identity[] = "OPPO_NATIVE_DXE_SHELL_LAB_90S_V1";
+#endif
     return (BOOLEAN)(Identity[0] == 'O');
   }
 }
@@ -357,10 +365,14 @@ STATIC VOID EFIAPI Entry (EFI_BDS_ARCH_PROTOCOL *This)
         gST->ConsoleOutHandle = Handles[Index]; gST->ConOut = Out;
         gST->StandardErrorHandle = Handles[Index]; gST->StdErr = Out;
         Out->OutputString (Out, L"OPPO CPH2205 - experimental native EDK2\r\n");
+#ifdef OPPO_SD_BURST_LAB
+        Out->OutputString (Out, L"SD read lab. Reset requested after 210 seconds.\r\n\r\n");
+#else
         Out->OutputString (Out, FeaturePcdGet (PcdNativeRamSweepLab) ?
           L"RAM sweep running. Maximum time from BDS start: 300 seconds.\r\n\r\n" : FeaturePcdGet (PcdNativeExtraMemoryLab) ?
           L"SD memory lab: reset requested after 1800 seconds.\r\n\r\n" :
           L"Laboratory timer: reset requested after 90 seconds.\r\n\r\n");
+#endif
         break;
       }
     }

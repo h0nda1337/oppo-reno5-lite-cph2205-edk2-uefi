@@ -1,0 +1,51 @@
+--- a/oppo-ram.inc
++++ b/oppo-ram.inc
+@@ -30,0 +31 @@
++    fprintf(stderr, "RX-BURST %u %u %u\n", s->long_reads, s->long_blocks, s->altered);
+@@ -127,0 +129,8 @@
++        } else if (!strcmp(fault, "burst-sample")) {
++            m->sd.skew = 771;
++        } else if (!strcmp(fault, "burst-data")) {
++            m->sd.skew = 772;
++        } else if (!strcmp(fault, "burst-crc")) {
++            m->sd.long_crc = true;
++        } else if (!strcmp(fault, "burst-fifo")) {
++            m->sd.bad_fifo = true;
+--- a/sd-reader.h
++++ b/sd-reader.h
+@@ -26,0 +27,2 @@
++    uint32_t long_reads, long_blocks, skew;
++    bool altered, long_crc, bad_fifo;
+@@ -47 +49,2 @@
+-        (multi && (s->block < 2 || s->block > 128)) ||
++        (multi && (s->block < 2 || s->block > 1024 ||
++                   (s->block > 128 && (!s->high_mode || s->hs_batches < 771)))) ||
+@@ -144,0 +148,4 @@
++            if (blocks > 128) {
++                s->long_reads++;
++                s->long_blocks += blocks;
++            }
+@@ -196,0 +204,4 @@
++            if (s->high_mode && s->hs_batches == s->skew && !s->altered) {
++                s->altered = true;
++                v ^= 0x04000000;
++            }
+@@ -212,0 +224,4 @@
++        if (s->long_crc && s->last == 18 && s->length > 65536 && !s->crc_fault) {
++            s->crc_fault = true;
++            s->irq |= 1u << 15;
++        }
+@@ -233 +248,9 @@
+-        case 0x14: *v = left > 64 ? 64 : left; break;
++        case 0x14: {
++            /* Vary the fill level, including tails below one group. */
++            uint32_t fill = 64;
++            if (s->high_mode && s->hs_batches >= 771) {
++                fill = (s->words & 16) ? 124 : (s->words & 8) ? 12 : 32;
++            }
++            *v = s->bad_fifo && s->hs_batches == 771 && left ? 132 : MIN(left, fill);
++            break;
++        }
+@@ -278 +301 @@
+-        if (!*v || *v > (SD_STREAM_FIXTURE ? 128u : 1u)) {
++        if (!*v || *v > (s->high_mode && s->hs_batches >= 771 ? 1024u : 128u)) {
