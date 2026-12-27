@@ -10,6 +10,8 @@ import struct
 import subprocess
 import tempfile
 
+from ram_virt_guards import Guard, install
+
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / '.build' / 'ram-virt'
 PACKAGE = 'OppoReno5LitePkg'
@@ -32,7 +34,8 @@ def overlay(work, mode, *, traced=False, low_windows=False):
     build.parent.mkdir()
     shutil.copyfile(ROOT / 'scripts' / build.name, build)
     dsc = pkg / 'OppoNative.dsc'
-    target = '.build/OppoRamVirt' + mode.title() + ('Low' if low_windows else '')
+    suffix = low_windows.name.title() if isinstance(low_windows, Guard) else ('Low' if low_windows else '')
+    target = '.build/OppoRamVirt' + mode.title() + suffix
     replace(dsc, '.build/OppoNative', target)
     replace(build, '.build/OppoNative', target, 2)
     replace(dsc, 'PcdGicDistributorBase|0x0c000000', 'PcdGicDistributorBase|0x08000000')
@@ -149,7 +152,7 @@ def build_firmware(mode, *, traced=False, low_windows=False):
         raise ValueError('Low windows require plain virtual SLOT')
     directory = OUT / 'traced' if traced else OUT
     if low_windows:
-        directory = OUT / 'low-windows'
+        directory = OUT / (low_windows.value if isinstance(low_windows, Guard) else 'low-windows')
     directory.mkdir(parents=True, exist_ok=True)
     if ROOT not in directory.resolve().parents:
         raise ValueError('Keep the virtual build under the project .build directory')
@@ -163,6 +166,8 @@ def build_firmware(mode, *, traced=False, low_windows=False):
         build = overlay(work, mode, traced=traced, low_windows=low_windows)
         if low_windows:
             low_window_overlay(work)
+            if isinstance(low_windows, Guard):
+                install(work, PACKAGE, low_windows, replace)
         subprocess.run(['bash', str(build)], cwd=work, env=env, check=True)
         folder = work / f'.build/native/sd-linux-{mode}-lab'
         image = folder / 'OPPONATIVE.fd'
@@ -177,6 +182,12 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('profile', choices=('edge', 'slot', 'audit'))
     parser.add_argument('--trace', action='store_true', help='separate QEMU memblock trace via PL011')
-    parser.add_argument('--low-windows', action='store_true', help='separate QEMU-only low memory study')
+    layouts = parser.add_mutually_exclusive_group()
+    layouts.add_argument('--low-windows', action='store_true', help='separate QEMU-only low memory study')
+    layouts.add_argument('--low-guards', action='store_true', help='build three virtual pin controls')
     args = parser.parse_args()
-    build_firmware(args.profile, traced=args.trace, low_windows=args.low_windows)
+    if args.low_guards:
+        for guard in Guard:
+            build_firmware(args.profile, traced=args.trace, low_windows=guard)
+    else:
+        build_firmware(args.profile, traced=args.trace, low_windows=args.low_windows)

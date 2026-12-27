@@ -7,6 +7,7 @@ from typing import NamedTuple
 import inspect_lk_memory as lk
 import inspect_ram_budget as b
 from ram_virt_checks import DISK, FDT, FRAMEBUFFER, LOGS, RAMDISK, Geometry, require, same
+from ram_virt_guards import Guard
 
 PAGE = 4096
 FIRST, END = b.DRAM
@@ -66,7 +67,7 @@ class Span(NamedTuple):
     error: int
 
 
-def parse(lines, accepted, *, mismatch_after=None):
+def parse(lines, accepted, *, mismatch_after=None, guarded=False):
     """Require a contiguous, complete 6 GiB partition including untouched pages."""
     require(5 <= len(lines) <= 8192 and lines[-1] == 'end', 'Missing observer footer or bad size')
     require(lines[0] == ('stages 1 5 5 1' if accepted else 'stages 0 0 0 1'),
@@ -74,8 +75,10 @@ def parse(lines, accepted, *, mismatch_after=None):
     extra = int(mismatch_after is not None)
     status = f'status {extra} 0 0 0 ' + (r'[1-9][0-9]{0,11}' if accepted else '0')
     require(re.fullmatch(status, lines[1]), 'Invalid callbacks, sequencing, translation or MMIO')
-    shape = Geometry('slot')
-    pairs = (b.KIB(b.TAILS) + b.KIB(shape.pins)) * 128 if accepted else 0
+    require(not guarded or (accepted and mismatch_after is None), 'Invalid full-pin case')
+    shape = Geometry('slot', low_windows=Guard.ALL if guarded else None)
+    tails = [] if guarded else b.TAILS
+    pairs = (b.KIB(tails) + b.KIB(shape.pins)) * 128 if accepted else 0
     pins = b.KIB(shape.pins) * 128 if accepted else 0
     if mismatch_after is not None:
         require(0 <= mismatch_after < pins, 'Bad pin progress')
@@ -97,8 +100,8 @@ def parse(lines, accepted, *, mismatch_after=None):
     return spans
 
 
-def footprint(spans, *, virtual_disk=True, dxe_fdt=()):
-    shape = Geometry('slot')
+def footprint(spans, *, virtual_disk=True, dxe_fdt=(), guarded=False):
+    shape = Geometry('slot', low_windows=Guard.ALL if guarded else None)
     reads = [(s.start, s.end) for s in spans if s.read]
     writes = [(s.start, s.end) for s in spans if s.write]
     later_fdt = []
@@ -122,8 +125,8 @@ def footprint(spans, *, virtual_disk=True, dxe_fdt=()):
                 absent_accesses=0, log_accesses=0, ramdisk_accesses=0)
 
 
-def check(lines, accepted, *, virtual_disk=True, dxe_fdt=()):
-    spans = parse(lines, accepted)
+def check(lines, accepted, *, virtual_disk=True, dxe_fdt=(), guarded=False):
+    spans = parse(lines, accepted, guarded=guarded)
     reads = [(s.start, s.end) for s in spans if s.read]
     writes = [(s.start, s.end) for s in spans if s.write]
     if not accepted:
@@ -135,7 +138,7 @@ def check(lines, accepted, *, virtual_disk=True, dxe_fdt=()):
         return dict(fd_read_kib=b.KIB(lk.intersect(reads, [SEC])), fd_write_kib=b.KIB(writes),
                     fdt_read_kib=b.KIB(lk.intersect(reads, [FDT])), sweep_kib=0)
 
-    shape = Geometry('slot')
+    shape = Geometry('slot', low_windows=Guard.ALL if guarded else None)
     tails, pins = [], []
     for s in spans:
         if s.step:
@@ -143,10 +146,10 @@ def check(lines, accepted, *, virtual_disk=True, dxe_fdt=()):
             require(s.write == 2 and s.read == (2 if s.step == 2048 else 18), 'Wrong pattern phases')
             (tails if s.step == 2048 else pins).append((s.start, s.end))
     held = same(pins, shape.pins, 'pinned memory')
-    freed = same(tails, b.TAILS, 'tail memory')
+    freed = same(tails, [] if guarded else b.TAILS, 'tail memory')
     return dict(total_pages=TOTAL, sweep_pages=(held + freed) // 4, paired_words=(held + freed) * 128,
                 final_pin_words=held * 128, tails_kib=freed, pins_kib=held,
-                **footprint(spans, virtual_disk=virtual_disk, dxe_fdt=dxe_fdt))
+                **footprint(spans, virtual_disk=virtual_disk, dxe_fdt=dxe_fdt, guarded=guarded))
 
 
 def fault_target(case):

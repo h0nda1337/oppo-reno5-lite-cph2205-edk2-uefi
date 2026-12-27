@@ -20,6 +20,7 @@ from ram_virt_checks import Geometry, require, same
 import ram_virt_checks as ck
 import ram_virt_direct as direct
 import ram_virt_fixture as fixture
+from ram_virt_guards import Guard
 import run_ram_budget as budget
 import run_ram_pages as observer
 import run_ram_swiotlb as bounce
@@ -42,7 +43,7 @@ def name(window):
     return f'{n:02d}-at-{first:02d}'
 
 
-def geometry(tree=None):
+def layout_inputs(tree=None):
     """Derive intervals from LK and the six request envelopes, independent of the overlay."""
     low = load(EVIDENCE / 'low-owners-2026-12-24.json')
     barriers = spans(low['barriers'])
@@ -63,6 +64,11 @@ def geometry(tree=None):
         requests = lk.board_requests(tree, ranks)
     coverage = owners.classify(spans(low['candidates']), barriers, requests)
     require(coverage['requests'] == low['requests'], 'Changed request geometry')
+    return barriers, requests
+
+
+def geometry(tree=None):
+    barriers, requests = layout_inputs(tree)
     cut = []
     for request in requests:
         if owners.LABELS[request.name] in ('SCP', 'WiFi', 'CONN'):
@@ -136,14 +142,20 @@ def padded_reference():
 
 
 
-def check_decline(uart):
+def decline_message(window):
+    require(window in (REJECTED, Guard.OPEN, Guard.NEW), 'No refusal expected')
+    shape = Geometry('slot', low_windows=window)
+    return f'SWEEP high sweep coverage {shape.low_sweep + shape.high_sweep} 0 0 4'
+
+
+def check_decline(uart, window=REJECTED):
     """Use both EFI maps and the real sweep guard. Never count a failed launch as Linux RAM."""
-    shape = Geometry('slot', low_windows=REJECTED)
+    shape = Geometry('slot', low_windows=window)
     events, stages = ck.decode(uart)
-    require(events == ['QEMU VIRT BDS', 1, 'SWEEP high sweep coverage 730900 0 0 4', 2],
-            'Missing or unexpected stop at 31 windows')
+    require(events == ['QEMU VIRT BDS', 1, decline_message(window), 2],
+            'Missing or unexpected sweep refusal')
     ck.verify_spaces(stages[2], shape)
-    busy = [(0xb4fff000, 0xb5000000)]
+    busy = [(0xb4fff000, 0xb5000000)] if window == REJECTED else [(0xaffff000, 0xb0000000)]
     for i, rows in stages.items():
         ck.check_efi(rows, i, shape, stages[1])
         same(lk.subtract(TAILS, ck.select(rows, 'E', ids=[7])), busy, 'occupied sweep page')
@@ -152,15 +164,15 @@ def check_decline(uart):
                 address=hex(busy[0][0]), verified_kib=0, linux_started=False)
 
 
-def capture_decline(work, kernel, payload):
+def capture_decline(work, kernel, payload, window=REJECTED):
     def watch(guest, local):
         return virt.wait_payload(guest, local, observer.ADDRESS, observer.SIZE, observer.decode_frame,
-                                 uart_stop='SWEEP high sweep coverage 730900 0 0 4')
+                                 uart_stop=decline_message(window))
 
     expected = observer.stage_media(work, kernel, 'slot', payload)
-    data, uart, hashes = virt.boot_guest(work, 'slot', expected, watch, low_windows=REJECTED)
+    data, uart, hashes = virt.boot_guest(work, 'slot', expected, watch, low_windows=window)
     require(data is None, 'The negative control reached Linux')
-    return check_decline(uart), hashes
+    return check_decline(uart, window), hashes
 
 
 def run_efi(work, kernel, workers):

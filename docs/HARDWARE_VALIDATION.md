@@ -1290,6 +1290,27 @@ En QEMU ejecutamos Linux 6.12.117 con una CPU activa y 6 GiB. Se conservaron 64 
 
 **Alcance.** Al contemplar [las ubicaciones anteriores a EFI](#solicitudes-que-alcanzan-los-ocho-intervalos-bajos), las nuevas franjas admiten solapamientos con 7 440 inicios posibles de SSPM, 7 922 de ADSP y 21 de SSMR. Son posibilidades independientes. Ninguna página queda libre de las tres por este cálculo. La prueba aporta **0 KiB nuevos al mapa del OPPO**.
 
+### Dieciocho páginas excluidas en QEMU
+
+**26 de diciembre de 2026.** [Cuatro arranques](../evidence/ram-low-guards-2026-12-26.json) comparan la posición intermedia de 18 franjas con tres variantes que separan cada franja en dos. Se usó una CPU virtual, el mismo kernel y el mismo initrd. Los cuatro invitados reiniciaron por sí mismos. [Reproducción](BUILD.md#franjas-con-una-página-excluida)
+
+| Caso virtual | Intervalos retenidos desde SEC | Barrido verificado en KiB | `MemTotal` en KiB |
+| --- | ---: | ---: | ---: |
+| Franjas enteras | 5 | 730 900 | 4 197 972 |
+| Separadas, retención original | 5 | 0 | Detención antes de Linux |
+| Separadas, se retienen además los 36 fragmentos | 41 | 0 | Detención antes de Linux |
+| Separadas, se retienen también las 31 franjas del barrido anterior | 72 | 915 148 | 4 197 896 |
+
+**Los dos rechazos.** Los tres casos con separación usan el mismo árbol sintético. En las dos detenciones, la página `[0xaffff000, 0xb0000000)` ya pertenecía a servicios de arranque dentro de una de las 31 franjas antiguas. El control `high sweep coverage` detuvo el ensayo antes de escribir los patrones. El último caso retiene desde SEC cada intervalo que se va a probar, comprueba la cobertura y conserva la liberación previa a `StartImage`.
+
+**Coste medido de 76 KiB.** A partir de `0x60600000` y cada 16 MiB, el primer fragmento ocupa 5 120 KiB, le siguen 4 KiB excluidos y luego 5 116 KiB. La última franja termina en `0x72000000`. Las 18 páginas suman 72 KiB. Quedaron fuera de la memoria presente y Linux las clasificó con `RESERVED`. El mapa EFI pasó de 125 a 138 entradas de 48 bytes. Los datos útiles ocupaban 6 000 y 6 624 bytes. La [cabecera del mapa](https://github.com/gregkh/linux/blob/v6.12.117/include/linux/efi.h#L501-L508) leída en la máquina virtual indicó capacidades de 7 680 y 8 304 bytes. El [cargador de Linux](https://github.com/gregkh/linux/blob/v6.12.117/drivers/firmware/efi/libstub/mem.c#L17-L54) deja espacio para más descriptores. Con los 64 bytes anteriores a la primera entrada, la ocupación pasa de dos páginas a tres. Al cotejar los números físicos de página, 88 KiB dejaron de estar gestionados y 12 KiB pasaron a estarlo. Se movió la raíz ACPI de 4 KiB sin cambiar su tamaño.
+
+**Comprobación independiente.** En un [quinto arranque con el observador TCG](../evidence/ram-guard-watch-2026-12-26.json), las 228 787 páginas retenidas completaron dos escrituras, dos verificaciones y una lectura final de 117 138 944 palabras de 64 bits por pasada. Las 36 páginas vecinas registraron 2 560 accesos cada una durante el barrido. No se registraron lecturas ni escrituras de datos de CPU en las 18 separaciones durante el barrido ni después del último control de EFI hasta el reinicio. El observador comprobó escrituras en los 16 bytes iniciales del informe de Linux. Esta observación excluye las transferencias DMA, las operaciones de caché y lo que hiciera LK antes del arranque virtual.
+
+**Qué se sabe del teléfono.** En el [recovery F.72 archivado](../evidence/low-recovery-2026-12-26.json) el kernel gestionaba los 509 568 KiB de ese bloque de LK. Ninguna de las 287 operaciones de `memblock` registradas lo intersectó. Al colocar las seis solicitudes desde la dirección más alta posible, cada uno de los 720 órdenes dio el mismo resultado con el bloque entero, con las franjas enteras, con los 36 fragmentos y sin el bloque. Hubo dos distribuciones, de las que 360 órdenes reprodujeron la observada. Solo cambiaron CONN y Wi-Fi entre distribuciones.
+
+**Límite de la prueba.** Ninguna de las seis solicitudes nuevas alcanza los fragmentos si respeta todas las exclusiones del modelo. Devolver una sola página permite 80 inicios de SSPM y devolver las 18 permite 1 440. Antes de aplicar esas exclusiones hay 4 320 inicios posibles de SSPM, 4 767 de ADSP y 21 de SSMR que podrían tocar los fragmentos. Que el recovery los gestionara más tarde deja abierto su uso anterior. Se añadieron **0 KiB** al OPPO.
+
 ### Coste de SWIOTLB en Linux directo
 
 **25 de diciembre de 2026.** En [30 arranques de QEMU sin disco](../evidence/ram-swiotlb-2026-12-25.json), pasar de 64 a 16 MiB de SWIOTLB aumentó `MemTotal` en **49 728 KiB** en cada modelo. Se mantuvieron el kernel, el archivo de inicio y los intervalos de cada modelo. Los valores son KiB medidos por Linux directo, con una CPU en línea y ocho posibles.

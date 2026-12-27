@@ -1,0 +1,43 @@
+{
+  "scope": "Guarded QEMU virt SLOT. TCG CPU data callbacks only. No DMA or phone evidence.",
+  "qemu": "QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)",
+  "sources": {
+    "ram-watch.c": "3bd51b1ac57eb71a31d4401b33baad13b0534ac249828ddae3a2cad9519601fb",
+    "ram-pattern-capture.h": "8ceb6ec8dd2e7a8d90e2b7c0cbbcc80728a944c70551342fe296bcd95da520f0",
+    "ram-guard-post.h": "aea4df06a90728cfa1f992efb79eafa5c152867f26e188e3a27eb78801af7a97"
+  },
+  "inputs": {
+    "LINUX.EFI": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+    "INITRD.GZ": "5b8e037a76f4809e7b475c135d4f5e70e9ab559ba6c2a6f5cdd11175c3bf8c34",
+    "synthetic_fdt": "21f039c8320116ffe022872258831154167a48434898014047d36c47a6689a30",
+    "qemu_only_fd": "fd5e02484b1bcb28c809041b535ca46dc5c7311bf89f431e8ff79c2bc1835b68"
+  },
+  "plugin_header": "ceca12f3ba448340b38223617b1c66d7b92e0e0d78687d1e108c42287542836e",
+  "same_counts_as_uninstrumented": true,
+  "guest_reset": true,
+  "linux_memtotal_kib": 4197896,
+  "sweep": {
+    "total_pages": 1572864,
+    "sweep_pages": 228787,
+    "paired_words": 117138944,
+    "final_pin_words": 117138944,
+    "tails_kib": 0,
+    "pins_kib": 915148,
+    "reads_kib": 993976,
+    "writes_kib": 1008928,
+    "display_writes_kib": 10200,
+    "disk_reads_kib": 37032,
+    "disk_writes_kib": 0,
+    "absent_kib": 1848032,
+    "absent_accesses": 0,
+    "log_accesses": 0,
+    "ramdisk_accesses": 0
+  },
+  "untouched_pages": 18,
+  "adjacent_pages": 36,
+  "final_marker_bytes": 16,
+  "late_reads_observed": true,
+  "late_writes_observed": true,
+  "late_hole_reads": 0,
+  "late_hole_writes": 0
+}

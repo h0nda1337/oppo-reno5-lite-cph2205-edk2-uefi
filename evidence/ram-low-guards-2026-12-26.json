@@ -1,0 +1,188 @@
+{
+  "scope": "QEMU virt only. One online CPU. Four guest resets including two pre-Linux stops.",
+  "limits": "Future allocations must obey all holes. No inference about prior users or DMA. No new physical ranges authorized.",
+  "geometry": {
+    "first": "0x60600000",
+    "end_exclusive": "0x72000000",
+    "cells": 18,
+    "fragments": 36,
+    "added_kib": 184248,
+    "missing_pages": 18,
+    "possible_before": {
+      "SSPM": {
+        "starts": 4320,
+        "kib": 184248
+      },
+      "ADSP": {
+        "starts": 4767,
+        "kib": 184248
+      },
+      "SSMR": {
+        "starts": 21,
+        "kib": 184248
+      }
+    },
+    "possible_after": {},
+    "all_holes_restored": {
+      "SSPM": {
+        "starts": 1440,
+        "kib": 184248
+      }
+    },
+    "single_hole_tests": 18,
+    "starts_per_restored_hole": 80
+  },
+  "inputs": {
+    "whole": {
+      "LINUX.EFI": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+      "INITRD.GZ": "5b8e037a76f4809e7b475c135d4f5e70e9ab559ba6c2a6f5cdd11175c3bf8c34",
+      "synthetic_fdt": "d87294569c3cb17951c0caba71d678b82e714b356dca551af9d4d984f6582199",
+      "qemu_only_fd": "e4932a2e952a615d2bd22495d28e71753dcfb1d38e00e8270281f2377c9b173c"
+    },
+    "open": {
+      "LINUX.EFI": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+      "INITRD.GZ": "5b8e037a76f4809e7b475c135d4f5e70e9ab559ba6c2a6f5cdd11175c3bf8c34",
+      "synthetic_fdt": "21f039c8320116ffe022872258831154167a48434898014047d36c47a6689a30",
+      "qemu_only_fd": "cb0a8a290e5001e6ad1c21070785df1385c36906c3eabf602f933a6595dc1d86"
+    },
+    "new": {
+      "LINUX.EFI": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+      "INITRD.GZ": "5b8e037a76f4809e7b475c135d4f5e70e9ab559ba6c2a6f5cdd11175c3bf8c34",
+      "synthetic_fdt": "21f039c8320116ffe022872258831154167a48434898014047d36c47a6689a30",
+      "qemu_only_fd": "febf9b945eccdd531c7667fef1a94c720f19e70f7ccbb594dae17821c206cee4"
+    },
+    "all": {
+      "LINUX.EFI": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+      "INITRD.GZ": "5b8e037a76f4809e7b475c135d4f5e70e9ab559ba6c2a6f5cdd11175c3bf8c34",
+      "synthetic_fdt": "21f039c8320116ffe022872258831154167a48434898014047d36c47a6689a30",
+      "qemu_only_fd": "fd5e02484b1bcb28c809041b535ca46dc5c7311bf89f431e8ff79c2bc1835b68"
+    }
+  },
+  "stops": {
+    "open": {
+      "reason": "high sweep coverage",
+      "occupied_kib": 4,
+      "efi_type": 4,
+      "address": "0xaffff000",
+      "verified_kib": 0,
+      "linux_started": false,
+      "pin_count": 5,
+      "requested_kib": 730900
+    },
+    "new": {
+      "reason": "high sweep coverage",
+      "occupied_kib": 4,
+      "efi_type": 4,
+      "address": "0xaffff000",
+      "verified_kib": 0,
+      "linux_started": false,
+      "pin_count": 41,
+      "requested_kib": 915148
+    }
+  },
+  "whole": {
+    "memtotal_kib": 4197972,
+    "low_kib": 1605608,
+    "cost_kib": 10604,
+    "margin_kib": 3668,
+    "pin_count": 5,
+    "pinned_kib": 413460,
+    "map_capacity_bytes": 7680,
+    "verified_kib": 730900,
+    "excluded_pages": 0,
+    "efi": {
+      "descriptors": 125,
+      "map_bytes": 6000,
+      "map_pages_kib": 8,
+      "general_kib": 4405144,
+      "low_kib": 1671144,
+      "high_kib": 2734000,
+      "runtime_kib": 2112,
+      "tables_kib": 4
+    },
+    "linux": {
+      "present_kib": 4544688,
+      "boot_reserved_kib": 350144,
+      "cma_kib": 65536,
+      "initrd_freed_kib": 292,
+      "init_freed_kib": 3136,
+      "memtotal_kib": 4197972
+    },
+    "pages": {
+      "normal_kib": 4405156,
+      "nomap_kib": 139532,
+      "reserved_pages_kib": 272720,
+      "cma_managed_kib": 65536,
+      "reserved_normal_kib": 207184,
+      "managed_kib": 4197972,
+      "reserved_outside_present_kib": 10064,
+      "nopage_kib": 1736704,
+      "regions_128mib": 41,
+      "normal_windows_2mib": 2156
+    },
+    "efi_minus_memtotal": {
+      "swiotlb_kib": 65536,
+      "kernel_code_kib": 29888,
+      "kernel_data_kib": 4864,
+      "partial_page_kib": 0,
+      "other_reserved_kib": 106884,
+      "total_kib": 207172
+    }
+  },
+  "split": {
+    "memtotal_kib": 4197896,
+    "low_kib": 1605536,
+    "cost_kib": 10608,
+    "margin_kib": 3592,
+    "pin_count": 72,
+    "pinned_kib": 915148,
+    "map_capacity_bytes": 8304,
+    "verified_kib": 915148,
+    "excluded_pages": 18,
+    "efi": {
+      "descriptors": 138,
+      "map_bytes": 6624,
+      "map_pages_kib": 12,
+      "general_kib": 4405068,
+      "low_kib": 1671072,
+      "high_kib": 2733996,
+      "runtime_kib": 2112,
+      "tables_kib": 4
+    },
+    "linux": {
+      "present_kib": 4544616,
+      "boot_reserved_kib": 350148,
+      "cma_kib": 65536,
+      "initrd_freed_kib": 292,
+      "init_freed_kib": 3136,
+      "memtotal_kib": 4197896
+    },
+    "pages": {
+      "normal_kib": 4405084,
+      "nomap_kib": 139532,
+      "reserved_pages_kib": 272724,
+      "cma_managed_kib": 65536,
+      "reserved_normal_kib": 207188,
+      "managed_kib": 4197896,
+      "reserved_outside_present_kib": 10136,
+      "nopage_kib": 1736704,
+      "regions_128mib": 41,
+      "normal_windows_2mib": 2156
+    },
+    "efi_minus_memtotal": {
+      "swiotlb_kib": 65536,
+      "kernel_code_kib": 29888,
+      "kernel_data_kib": 4864,
+      "partial_page_kib": 0,
+      "other_reserved_kib": 106884,
+      "total_kib": 207172
+    }
+  },
+  "changes": {
+    "formerly_managed_kib": 88,
+    "newly_managed_kib": 12,
+    "moved_acpi_root_kib": 4,
+    "map_growth_kib": 4,
+    "net_loss_kib": 76
+  }
+}

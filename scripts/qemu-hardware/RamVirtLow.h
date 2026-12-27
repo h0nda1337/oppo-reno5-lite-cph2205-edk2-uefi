@@ -21,8 +21,8 @@ STATIC EFI_STATUS EFIAPI VirtLowRecord (OPPO_MEMORY_RANGE R, VOID *Context)
 }
 
 // Append virtual system RAM after the ordinary SLOT planner has succeeded.
-// Keep the original pin list and sweep unchanged. Input selects a consecutive
-// subset of fixed 10 MiB tails, never a base address or a byte length.
+// V1 keeps the original sweep. V2 always splits the same 18 cells.
+// Neither version takes a user-supplied base address or byte length.
 STATIC EFI_STATUS VirtLowWindows (
   CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff, CONST OPPO_EARLY_MEMORY_PLAN *Early,
   OPPO_ADDITIONAL_MEMORY_PLAN *Plan
@@ -36,11 +36,18 @@ STATIC EFI_STATUS VirtLowWindows (
       Bytes != 6) return EFI_ACCESS_DENIED;
   CONST UINT8 *Tag = Data;
   UINTN First = Tag[4], Count = Tag[5];
-  if (Tag[0] != 'Q' || Tag[1] != 'V' || Tag[2] != 'L' || Tag[3] != 1 ||
+  if (Tag[0] != 'Q' || Tag[1] != 'V' || Tag[2] != 'L') return EFI_ACCESS_DENIED;
+#ifdef OPPO_VIRT_LOW_GUARD
+  if (Tag[3] != 2 || First != 9 || Count != 18 ||
+      Plan->Count != 43 || Plan->TotalBytes != 4148980ULL * 1024 ||
+      Plan->Count > ARRAY_SIZE (Plan->Free) - 2 * Count) return EFI_ACCESS_DENIED;
+#else
+  if (Tag[3] != 1 ||
       (Count == 0 && First != 0) || First + Count > VIRT_LOW_COUNT ||
       (Count != 0 && Count != 17 && Count != 18 && Count != VIRT_LOW_COUNT) ||
       Plan->Count > ARRAY_SIZE (Plan->Free) - Count ||
       Plan->TotalBytes > MAX_UINT64 - Count * 10 * SIZE_1MB) return EFI_ACCESS_DENIED;
+#endif
   EFI_STATUS Status = OppoVisitLkFreePages (View, Handoff, Early, VirtLowRecord, &Matches, &Inventory);
   if (Status != EFI_SUCCESS || Matches != 1 || Inventory.FreeCount != 14 || Inventory.OwnerCount != 23)
     return EFI_ACCESS_DENIED;
@@ -51,9 +58,18 @@ STATIC EFI_STATUS VirtLowWindows (
       return EFI_ACCESS_DENIED;
   }
   for (UINTN I = First; I < First + Count; I++) {
+#ifdef OPPO_VIRT_LOW_GUARD
+    UINT64 Base = 0x57600000ULL + I * SIZE_16MB;
+    Plan->Free[Plan->Count++] = (OPPO_MEMORY_RANGE){Base, 5 * SIZE_1MB};
+    Plan->Free[Plan->Count++] = (OPPO_MEMORY_RANGE){
+      Base + 5 * SIZE_1MB + EFI_PAGE_SIZE, 5 * SIZE_1MB - EFI_PAGE_SIZE
+    };
+    Plan->TotalBytes += 10 * SIZE_1MB - EFI_PAGE_SIZE;
+#else
     OPPO_MEMORY_RANGE R = {0x57600000ULL + I * SIZE_16MB, 10 * SIZE_1MB};
     Plan->Free[Plan->Count++] = R;
     Plan->TotalBytes += R.Length;
+#endif
   }
   return EFI_SUCCESS;
 }

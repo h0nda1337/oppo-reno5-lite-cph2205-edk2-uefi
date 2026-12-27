@@ -1,0 +1,33 @@
+{
+  "scope": "Historical F.72 recovery and top-down model only. No new boot or RAM admission.",
+  "limits": "Managed pages and memblock operations are not a DMA or previous-owner trace.",
+  "recovery_managed_kib": {
+    "block": 509568,
+    "fragments": 184248,
+    "holes": 72
+  },
+  "archived_trace": {
+    "operations": 287,
+    "intersecting": 0
+  },
+  "model": {
+    "orders": 720,
+    "distinct": 2,
+    "matching_recovery": 360,
+    "changed_in_alternate": [
+      "CONN",
+      "WiFi"
+    ],
+    "masks_checked": 4,
+    "changed_orders": 0,
+    "gap_from_last_cell_kib": {
+      "CONN": 1245184,
+      "ADSP": 204800,
+      "SCP": 475136,
+      "SSPM": 748480,
+      "SSMR": 5046272,
+      "WiFi": 1261568
+    }
+  },
+  "added_kib": 0
+}

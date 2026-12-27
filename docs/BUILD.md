@@ -1040,6 +1040,30 @@ El [selector C](../scripts/qemu-hardware/RamVirtLow.h) se copia exclusivamente e
 
 El [ejecutor](../scripts/run_ram_low_windows.py) comprueba cada matriz contra su control, exige los mismos archivos de Linux en cada serie y observa el reinicio del invitado por QMP. La huella del FD puede cambiar al recompilar. Una sola huella debe cubrir los 31 intentos por EFI de la misma serie. Los mapas completos, trazas y archivos de arranque permanecen fuera de Git.
 
+## Franjas con una página excluida
+
+Para revisar las [cuentas publicadas](HARDWARE_VALIDATION.md#dieciocho-páginas-excluidas-en-qemu) basta con Python y los archivos del repositorio. El último comando de este bloque ejecuta las pruebas de selectores, límites, contadores y controles negativos.
+
+```bash
+python3 -B scripts/inspect_low_recovery.py --verify
+python3 -B scripts/run_ram_low_guards.py --verify
+python3 -B scripts/run_ram_guard_watch.py --verify
+python3 -B -m unittest discover -s scripts -p 'test_ram_low_guards.py'
+```
+
+Para repetir los arranques se necesita el FD de control del [ensayo anterior](#umbral-de-4-gib-en-ram-baja), su `IMAGE` y el entorno del [observador TCG](#accesos-de-audit-en-qemu). Los tres FD adicionales solo funcionan en la máquina virtual. Se usan directorios distintos y un árbol sintético idéntico. El observador compara sus entradas con las del ensayo local para admitir una recompilación con una huella distinta y detectar cualquier cambio entre ambos ensayos.
+
+```bash
+bash scripts/test_virt_low_windows.sh
+python3 -B scripts/build_ram_virt.py slot --low-guards
+out=.build/ram-virt/guard-all
+python3 -B scripts/run_ram_low_guards.py "$IMAGE" --jobs 2 > "$out/controls.json"
+python3 -B scripts/run_ram_guard_watch.py "$IMAGE" .build/ram-virt/qemu-plugin.h \
+  --comparison "$out/controls.json" > "$out/watch.json"
+```
+
+Con `python3 -B scripts/inspect_low_recovery.py --capture "$CAPTURE"` se contrasta la captura privada del recovery F.72, incluida la intersección de cada operación de `memblock` con el bloque. La verificación pública recalcula la geometría, las páginas gestionadas y los 720 órdenes. Solo conserva el recuento agregado de operaciones.
+
 ## Coste de SWIOTLB en Linux directo
 
 El [ejecutor de 30 arranques](../scripts/run_ram_swiotlb.py) utiliza las dependencias del [ensayo de presupuesto](#presupuesto-de-ram-con-linux-directo). El kernel y el archivo de inicio se cotejan con las huellas de referencia. No se prepara ningún medio para la placa.

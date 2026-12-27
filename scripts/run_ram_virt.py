@@ -6,6 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import shutil
 import socket
 import struct
 import subprocess
@@ -14,6 +15,7 @@ import time
 
 from build_ram_virt import OUT, ROOT, check_virtual_entry
 import inspect_lk_memory as lk
+from ram_virt_guards import Guard
 from ram_virt_fixture import make_handoff
 from test_ram_handoff_qemu import qmp_command, qmp_reply
 
@@ -116,8 +118,8 @@ def wait_report(guest, local, profile):
     return wait_payload(guest, local, FRAME, PIXELS, decode)
 
 
-def wait_payload(guest, local, address, size, decode, *, timeout=180, uart_stop=None):
-    """Poll only the virtual framebuffer and require a real guest reset."""
+def wait_payload(guest, local, address, size, decode, *, timeout=180, uart_stop=None, observe_map=None):
+    """Read the virtual display, optional map metadata and require a real guest reset."""
     path, raw, uart = local / 'qmp', local / 'pixels', local / 'serial'
     if not (0x76520000 <= address < address + size <= 0x76520000 + STRIDE * 2400):
         raise ValueError('Outside simulated display')
@@ -147,12 +149,14 @@ def wait_payload(guest, local, address, size, decode, *, timeout=180, uart_stop=
                         raise RuntimeError('Virtual framebuffer capture failed')
                     decoded = decode(raw.read_bytes())
                     if decoded is not None:
+                        if observe_map is not None:
+                            decoded = observe_map(s, local, decoded)
                         break
                 time.sleep(1)
             else:
                 raise RuntimeError('Timeout waiting for Linux counters')
             # Do not accept a process timeout, monitor quit or host stop as a guest reset.
-            sock.settimeout(85)
+            sock.settimeout(150 if uart_stop else 85)
             while packet := s.readline():
                 event = json.loads(packet)
                 if event.get('event') == 'SHUTDOWN':
@@ -167,7 +171,7 @@ def capture(media, profile):
     return boot_guest(media, mode, reference(profile)[1], lambda g, buf: wait_report(g, buf, profile))
 
 
-def boot_guest(media, mode, expected, reader, *, verbose=False, low_windows=None):
+def boot_guest(media, mode, expected, reader, *, verbose=False, low_windows=None, guard_watch=None):
     """Use the approved kernel for this mode and the exact archive of this experiment."""
     if mode not in ('slot', 'edge', 'audit') or ROOT not in OUT.resolve().parents:
         raise ValueError('Invalid QEMU build or profile')
@@ -177,7 +181,7 @@ def boot_guest(media, mode, expected, reader, *, verbose=False, low_windows=None
     if low_windows is not None:
         if mode != 'slot' or verbose:
             raise ValueError('Low windows require plain virtual SLOT')
-        directory = OUT / 'low-windows'
+        directory = OUT / (low_windows.value if isinstance(low_windows, Guard) else 'low-windows')
     if ROOT not in directory.resolve().parents:
         raise ValueError('Virtual FD outside build tree')
     image = directory / f'{mode}-qemu-only.fd'
@@ -197,6 +201,12 @@ def boot_guest(media, mode, expected, reader, *, verbose=False, low_windows=None
         (work / 'virtual.fd').write_bytes(firmware)
         cmd = [QEMU, '-machine', MACHINE, *ARGS, '-kernel', 'virtual.fd', *LOADER,
                '-serial', f'file:{local}/serial', '-qmp', f'unix:{local}/qmp,server=on,wait=off']
+        if guard_watch is not None:
+            if low_windows != Guard.ALL or guard_watch.resolve() != media.resolve():
+                raise ValueError('The guard observer requires its own full-pin replay')
+            shutil.copyfile(guard_watch / 'observer.so', work / 'observer.so')
+            cmd[cmd.index('-accel') + 1] = 'tcg,thread=single'
+            cmd.extend(['-plugin', './observer.so,fixture=guard,probe=0'])
         with subprocess.Popen(cmd, cwd=work) as guest:
             try:
                 lines = reader(guest, local)
@@ -205,6 +215,10 @@ def boot_guest(media, mode, expected, reader, *, verbose=False, low_windows=None
             finally:
                 if guest.poll() is None:
                     guest.kill()
+        if guard_watch is not None:
+            for name in ('watch.tsv', 'guard.tsv'):
+                with (guard_watch / name).open('xb') as save:
+                    save.write((work / name).read_bytes())
         return lines, (local / 'serial').read_text().splitlines(), hashes
 
 

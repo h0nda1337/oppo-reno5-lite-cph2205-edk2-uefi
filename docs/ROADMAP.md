@@ -32,6 +32,8 @@
 
 **Umbral intermedio de 4 GiB, 25 de diciembre.** A MATCH le faltan 170 048 KiB para ese hito. En [dos series de QEMU](HARDWARE_VALIDATION.md#el-umbral-de-4-gib-en-ram-baja), 18 franjas consecutivas de 10 MiB bastaron en las 14 posiciones simuladas. El margen mínimo con EDK2 fue de 1 620 KiB. La prueba de 31 franjas chocó con una página de servicios de arranque y se detuvo. Comprobar el uso previo por SSPM, ADSP y SSMR antes de considerar los intervalos en la placa. Se mantiene el objetivo de 5 746 096 KiB.
 
+**Separación de franjas, 26 de diciembre.** [En QEMU](HARDWARE_VALIDATION.md#dieciocho-páginas-excluidas-en-qemu) se mantuvieron apartadas 18 páginas y se comprobaron los 915 148 KiB del barrido ampliado. Quedaron 3 592 KiB sobre 4 GiB. En el recovery F.72 histórico los 36 fragmentos eran memoria gestionada. Todavía hay que aclarar el uso anterior a EFI por los coprocesadores. El mapa físico sigue igual.
+
 **Alcance de SLOT.** Los [registros históricos del módem](HARDWARE_VALIDATION.md#memoria-del-módem-en-dos-modos-de-arranque) revelan una superposición de 77 376 KiB entre las franjas de recovery y la parte de MD1 sin devolución registrada en dos inicios de Android. Se conserva el requisito de modo recovery y cabeceras vacías. El aislamiento de conectividad sigue pendiente.
 
 **Simulación de la entrega de memoria.** Las [tablas de EL1 y EL2](HARDWARE_VALIDATION.md#tablas-de-traducción-en-el1-y-el2) coincidieron en 7 042 traducciones con AUDIT v2. Por separado, el [ensayo bajo carga](HARDWARE_VALIDATION.md#migración-de-memoria-bajo-carga-en-qemu) permitió que Linux trasladara datos de un proceso y entregara 400 MiB a un consumidor virtual. Validar la propiedad de la memoria en el OPPO sigue pendiente.

@@ -6,6 +6,10 @@ La fase 2 optimizará MSDC1 una vez validada la primera. Los nuevos intentos de
 WinPE y Windows 11 ARM64 quedan suspendidos hasta completar ambas fases.
 [Roadmap y criterios de aceptación](docs/ROADMAP.md)
 
+**26 de diciembre de 2026 · El margen sobre 4 GiB en QEMU**
+
+Linux gestionó **4 197 896 KiB** con [18 páginas excluidas y dos patrones de prueba](docs/HARDWARE_VALIDATION.md#dieciocho-páginas-excluidas-en-qemu). Quedaron 3 592 KiB de margen. El observador vio accesos a las 36 páginas vecinas y ninguno a las excluidas. En el **OPPO**, [MATCH](docs/HARDWARE_VALIDATION.md#match-en-el-cph2205) sigue en **4 024 256 KiB**. Para cruzar el mismo umbral en la placa faltan 170 048 KiB y comprobar quién usa esas direcciones antes de EFI.
+
 > **25 de diciembre de 2026 · De `PC` para `X0`** 💌
 >
 > *En `0x40080000` me diste la dirección de un árbol. Cuando volvimos a vernos

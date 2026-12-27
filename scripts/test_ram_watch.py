@@ -11,13 +11,18 @@ import ram_watch_checks as watch
 import run_ram_watch as run
 
 
-def summary(accepted=True, extra=()):
+def summary(accepted=True, extra=(), *, guarded=False):
     base = watch.FIRST
     if accepted:
         lines = ['stages 1 5 5 1', 'status 0 0 0 0 21201', 'words' + ' 93555200' * 4 + ' 52922880']
         active = [(watch.FDT, 1, 0, 0), (watch.FRAME, 0, 1, 0), (watch.DISK, 24, 0, 0)]
-        active += [(s, 2, 2, 2048) for s in watch.b.TAILS]
-        active += [(s, 18, 2, 2560) for s in watch.Geometry('slot').pins]
+        if guarded:
+            lines[2] = 'words' + ' 117138944' * 5
+            pins = watch.Geometry('slot', low_windows=watch.Guard.ALL).pins
+        else:
+            active += [(s, 2, 2, 2048) for s in watch.b.TAILS]
+            pins = watch.Geometry('slot').pins
+        active += [(s, 18, 2, 2560) for s in pins]
     else:
         lines = ['stages 0 0 0 1', 'status 0 0 0 0 0', 'words 0 0 0 0 0']
         active = [(watch.SEC, 1, 1, 0), (watch.FDT, 1, 0, 0)]

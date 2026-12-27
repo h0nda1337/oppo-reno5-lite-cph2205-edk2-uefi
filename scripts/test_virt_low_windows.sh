@@ -9,7 +9,8 @@ from pathlib import Path
 import sys
 sys.path.insert(0, "scripts")
 from ram_virt_fixture import make_handoff
-for name, tag in (("default", None), ("matrix", (0, 0))):
+from ram_virt_guards import Guard
+for name, tag in (("default", None), ("matrix", (0, 0)), ("guarded", Guard.ALL)):
     path = Path(sys.argv[1]) / name
     path.mkdir(exist_ok=True)
     make_handoff(path, low_windows=tag)
@@ -23,10 +24,18 @@ sources=("$libs/OppoMemoryPlanLib/LkMemoryLab.c" "$libs/OppoMemoryPlanLib/LkInve
          "$libs/OppoMemoryPlanLib/OppoMemoryPlanLib.c" "$libs/OppoHandoffLib/OppoHandoffLib.c"
          "$libs/OppoFdtLib/OppoFdtLib.c" "$libs/OppoPlatformLib/OppoPlatformLib.c"
          scripts/test_virt_low_windows.c)
-args=("$out/default/handoff.dtb" "$out/matrix/handoff.dtb")
-gcc "${flags[@]}" -I"$inc/X64" -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer \
-  "${sources[@]}" -o "$out/host"
-"$out/host" "${args[@]}"
-aarch64-linux-gnu-gcc "${flags[@]}" -I"$inc/AArch64" -O2 -mstrict-align -static \
-  "${sources[@]}" -o "$out/arm64"
-qemu-aarch64 "$out/arm64" "${args[@]}"
+for variant in matrix guarded; do
+  extra=()
+  other=guarded
+  if [[ $variant == guarded ]]; then
+    extra=(-DOPPO_VIRT_LOW_GUARD)
+    other=matrix
+  fi
+  args=("$out/default/handoff.dtb" "$out/$variant/handoff.dtb" "$out/$other/handoff.dtb")
+  gcc "${flags[@]}" "${extra[@]}" -I"$inc/X64" -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer \
+    "${sources[@]}" -o "$out/host"
+  "$out/host" "${args[@]}"
+  aarch64-linux-gnu-gcc "${flags[@]}" "${extra[@]}" -I"$inc/AArch64" -O2 -mstrict-align -static \
+    "${sources[@]}" -o "$out/arm64"
+  qemu-aarch64 "$out/arm64" "${args[@]}"
+done

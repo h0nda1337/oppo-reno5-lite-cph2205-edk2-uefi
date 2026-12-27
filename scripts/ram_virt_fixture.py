@@ -5,6 +5,7 @@ import struct
 import subprocess
 
 import inspect_lk_memory as lk
+from ram_virt_guards import Guard, MIDDLE, separate
 import linux_map_types as types
 
 TEMPLATE = Path(__file__).resolve().parent / 'qemu-hardware/lk-synthetic.dts'
@@ -96,7 +97,9 @@ EXTEND = '''
 
 
 def low_ranges(window):
-    """Select whole tails in the single synthetic LK block, skipping six MiB per cell."""
+    """Select synthetic tails, optionally separating the 18 fixed cells with page holes."""
+    if isinstance(window, Guard):
+        return separate(low_ranges(MIDDLE))
     if not isinstance(window, tuple) or len(window) != 2 or not all(type(i) is int for i in window):
         raise ValueError('Invalid virtual range selector')
     first, count = window
@@ -116,8 +119,10 @@ def make_handoff(work, *, low_windows=None):
     source += EXTEND + nodes + '\n};\n'
     if low_windows is not None:
         low_ranges(low_windows)
-        first, count = low_windows
-        source += f'&{{/chosen}} {{ oppo-lab,virt-low-windows = [51 56 4c 01 {first:02x} {count:02x}]; }};\n'
+        guarded = isinstance(low_windows, Guard)
+        first, count = MIDDLE if guarded else low_windows
+        tag = f'51 56 4c {2 if guarded else 1:02x} {first:02x} {count:02x}'
+        source += f'&{{/chosen}} {{ oppo-lab,virt-low-windows = [{tag}]; }};\n'
     (work / 'handoff.dts').write_text(source)
     subprocess.run(['dtc', '-Wno-unique_unit_address', '-Wno-unit_address_vs_reg',
                     '-Wno-unit_address_format', '-Wno-status_is_string',

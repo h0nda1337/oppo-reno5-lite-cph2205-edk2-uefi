@@ -90,7 +90,22 @@ def efi_rows(log):
     return address, size, rows
 
 
-def efi_map(log, shape, pre_start):
+def map_allocation(address, size, capacity=None):
+    used = round_out([(address, address + size)])
+    require(KIB(used) == 8 and not subtract(used, [HIGH]), 'Unexpected memory map location')
+    if capacity is None:
+        return used
+    # Optional arm64 efi_boot_memmap header. The final map size alone does
+    # not include the unused descriptor slots at the end of the allocation.
+    require(type(address) is int and address % PAGE == 64 and type(size) is int and size % 48 == 0
+            and type(capacity) is int and 0 < size <= capacity <= 3 * PAGE - 64
+            and capacity % 48 == 0, 'Invalid map capacity')
+    allocated = round_out([(address - 40, address + capacity)])
+    require(not subtract(allocated, [HIGH]), 'Map allocation outside high memory')
+    return allocated
+
+
+def efi_map(log, shape, pre_start, *, capacity=None):
     address, size, rows = efi_rows(log)
     same(select(rows, 'E'), shape.covered, 'Linux EFI map')
     same(select(rows, 'E', ids=[0], flags=9), FIXED, 'Linux fixed reservations')
@@ -99,10 +114,9 @@ def efi_map(log, shape, pre_start):
         same(select(rows, 'E', ids=[n]), select(pre_start, 'E', ids=[n]), 'runtime lifetime')
     runtime = select(rows, 'E', ids=[5, 6])
     acpi = select(pre_start, 'E', ids=[9])
-    memmap = round_out([(address, address + size)])
+    memmap = map_allocation(address, size, capacity)
     acpi_root = int(once(r'efi: ACPI 2\.0=(0x[0-9a-f]+)', log), 16)
     same(round_out([(acpi_root, acpi_root + 1)]), acpi, 'installed ACPI')
-    require(KIB(memmap) == 8 and not subtract(memmap, [HIGH]), 'Unexpected memory map location')
     same(select(rows, 'E', ids=[9]), disjoint(acpi + memmap), 'ACPI reclaim and map buffer')
     general = select(rows, 'E', ids=[1, 2, 3, 4, 7])
     same(general + runtime + acpi + memmap, shape.system, 'EFI system RAM')
@@ -137,11 +151,11 @@ def category(name, iomem):
     return [(int(a, 16), int(last, 16) + 1)]
 
 
-def inspect(data, uart, mode, length, *, low_windows=None):
+def inspect(data, uart, mode, length, *, low_windows=None, capacity=None):
     log, info, iomem, mem, rsv, pfn = split_report(data)
     pre_start = decode(uart)[1][5]
     shape = Geometry(mode, low_windows=low_windows)
-    general, runtime, acpi, memmap, efi = efi_map(log, shape, pre_start)
+    general, runtime, acpi, memmap, efi = efi_map(log, shape, pre_start, capacity=capacity)
     counts = linux_counts(log, info, length)
     present, total = counts['present_kib'], counts['memtotal_kib']
     memory = blocks(mem)

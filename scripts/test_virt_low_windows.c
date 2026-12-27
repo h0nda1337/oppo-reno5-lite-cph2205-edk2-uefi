@@ -45,6 +45,39 @@ static void test_fixture(const char *path, int tagged)
   assert(size == 6);
   UINT8 *tag = raw + ((const UINT8 *)data - view.Data);
   unsigned accepted = 0;
+#ifdef OPPO_VIRT_LOW_GUARD
+  for (unsigned count = 0; count <= 32; ++count) {
+    for (unsigned first = 0; first <= 32; ++first) {
+      tag[4] = first;
+      tag[5] = count;
+      if (first != 9 || count != 18) {
+        denied(base);
+        continue;
+      }
+      p = base;
+      assert(VirtLowWindows(&view, &handoff, &early, &p) == EFI_SUCCESS);
+      assert(p.Count == 79 && p.TotalBytes == base.TotalBytes + 184248ULL * 1024);
+      assert(!memcmp(p.Free, base.Free, base.Count * sizeof *base.Free));
+      for (unsigned i = 0; i < count; ++i) {
+        UINT64 start = 0x60600000ULL + i * SIZE_16MB;
+        OPPO_MEMORY_RANGE left = p.Free[base.Count + 2 * i], right = p.Free[base.Count + 2 * i + 1];
+        assert(left.Base == start && left.Length == 5 * SIZE_1MB);
+        assert(right.Base == left.Base + left.Length + 4096 && right.Length == 5 * SIZE_1MB - 4096);
+        assert(right.Base + right.Length == start + 10 * SIZE_1MB);
+      }
+      ++accepted;
+    }
+  }
+  assert(accepted == 1);
+  tag[4] = 9;
+  tag[5] = 18;
+  p = base;
+  p.Count--;
+  denied(p);
+  p = base;
+  p.TotalBytes -= 4096;
+  denied(p);
+#else
   for (unsigned count = 0; count <= 32; ++count) {
     for (unsigned first = 0; first <= 32; ++first) {
       tag[4] = first;
@@ -71,6 +104,7 @@ static void test_fixture(const char *path, int tagged)
   tag[5] = 17;
   denied(base);
   tag[4] = 0;
+#endif
   for (unsigned i = 0; i < 4; ++i) {
     tag[i] ^= 1;
     denied(base);
@@ -105,9 +139,14 @@ static void test_fixture(const char *path, int tagged)
 
 int main(int argc, char **argv)
 {
-  assert(argc == 3);
+  assert(argc == 4);
   test_fixture(argv[1], 0);
   test_fixture(argv[2], 1);
-  puts("Virtual low memory: 31 selectors accepted. Range, tag and inventory controls passed.");
+  test_fixture(argv[3], 0);
+#ifdef OPPO_VIRT_LOW_GUARD
+  puts("Virtual low memory v2 passed with 36 fragments and 18 gaps.");
+#else
+  puts("Virtual low memory v1 passed with 31 selectors.");
+#endif
   return 0;
 }
