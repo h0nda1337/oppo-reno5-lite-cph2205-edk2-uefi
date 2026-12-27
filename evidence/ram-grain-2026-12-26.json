@@ -1,0 +1,690 @@
+{
+  "platform": "QEMU 10.0.13 TCG",
+  "cpu": "cortex-a55,cntfrq=13000000",
+  "ram_mib": 6144,
+  "linux": "6.12.117",
+  "sha256": {
+    "LINUX.EFI": "d55ff2639b77eeb05e52d9ec63f6da4ca9ee54f0fbe68fd2569d29c06080509e",
+    "INITRD.GZ": "6a07f519a80ffc1e8a179b9d1d3589cf7e4872bbfa13faa5c6aa1460e653faa8",
+    "native_fd": "97fa3c61c52cd4457e20fc1910a160b9901d53a57d0af13aa1de243071bd950f",
+    "synthetic_fdt": "e53f9c68a5890b34c1c502f6ce57ff010fe3a1bb1c7364390d12e33b290e933e",
+    "entry_el1": "356a463d4e18ad52c521b8c9ca353542c5d137b486e860155ac50e537c4699c1",
+    "qemu_source": "6a0888e806c2ffc0c5f0733e974f9aea55491950d3c47c98669c8b236dde59ae",
+    "plugin_header": "ceca12f3ba448340b38223617b1c66d7b92e0e0d78687d1e108c42287542836e",
+    "observer": "1d88b3cfa94b620919c796662460871cf4eaa07aea7bcc0783ff100b811e6a2d",
+    "machine": {
+      "oppo-ram.inc": "fdf2ddb3add1f50d2640ee2398eba128ee321fc43e3126942a70498fe7db1dde",
+      "ram-devices.h": "c2d2477d59a524b99f27a7ffa36a37978e898ae80de0fe67fcbb9bab70e170bb",
+      "rails.h": "e83becaa6cfba8b09cbad9b10e4d00a456ef1fe39a9a08a228288ac871567e76",
+      "sd-reader.h": "a11d76ae718587c25c7e7f13ee412881e4298ac7a394449af9263a19ce7fcda8",
+      "board.dtsi": "c1992c98b23ebbfe60ca82a4005c5ea613e95228c8f6f10b0dd111e00a52d09e"
+    }
+  },
+  "summary": {
+    "boots": 6,
+    "linux_boots": 5,
+    "traced_boots": 2,
+    "memtotal_kib": 4199936,
+    "delta_4g_total_kib": 5632,
+    "delta_match_kib": 175680
+  },
+  "cases": {
+    "plain": {
+      "intids": 288,
+      "efi_index": 1,
+      "case": "ok",
+      "efi": {
+        "key": 535,
+        "size": 4800,
+        "capacity": 6480,
+        "stride": 48,
+        "rsdp": "0x19fd0e000",
+        "full_granules_kib": 4220352,
+        "fixed_kib": 137420,
+        "hidden_kib": 409840,
+        "efi_fnv32": "D710A29E",
+        "excluded_rounding_kib": 80
+      },
+      "acpi": {
+        "rsdp": "0x19fd0e000",
+        "bytes": 1528,
+        "cpus": 8,
+        "psci": "smc",
+        "gic_version": 3,
+        "sha256": "6bfd65d13df4b1442a64fc33fb53bd745bde28db962c58ad8ddf5aa6b422e519"
+      },
+      "shutdown": "guest-reset",
+      "media": {
+        "MMIO": {
+          "reads": 1675973,
+          "writes": 89214,
+          "wdt": 1,
+          "plane": 1,
+          "pads": 31,
+          "clocks": 3
+        },
+        "RAILS": {
+          "transfers": 29,
+          "updates": 5,
+          "restored": 1,
+          "vmch_good": 1,
+          "vmc_good": 1,
+          "reg5": 192,
+          "reg9": 170,
+          "reg11": 192,
+          "reg12": 64,
+          "reg15": 42
+        },
+        "MSDC": {
+          "commands": 11111,
+          "narrow": 4,
+          "wide": 11093,
+          "done": 11097,
+          "beyond": 4,
+          "words": 1420416,
+          "width": 4,
+          "cfg": 139,
+          "last": 17,
+          "crc": 0
+        },
+        "gicd_typer2_read_as_zero": 1,
+        "volume": {
+          "distinct": 11076,
+          "required": {
+            "metadata": 5,
+            "LINUX.EFI": 10153,
+            "INITRD.GZ": 768
+          },
+          "observed": {
+            "metadata": 5,
+            "LINUX.EFI": 10153,
+            "INITRD.GZ": 768
+          },
+          "other": 150
+        }
+      },
+      "screen": [
+        "LINUX GRAIN KIB N 100 P 64",
+        "EFI 4220584 L 1486584 H 2734000",
+        "MEM 4199936 L 1486464 H 2713472",
+        "PFN 98304 USE 65624 BAD 0",
+        "RSV 1567232 NONE 524288",
+        "PRESENT 4360128 BOOT 161664",
+        "RT 2112 ACPI 12 LK 240",
+        "RD 384 INIT 1088 SW 8192",
+        "CMA 0 TAIL 317440 SLOT 36864",
+        "CPU 1 FREE 4186240 M 1BFFF9040",
+        "EFI D710A29E PFN 5F8C97A1",
+        "RESET IN 60 SECONDS"
+      ],
+      "linux": {
+        "descriptors": 100,
+        "page_kib": 64,
+        "pfns": 98304,
+        "managed_pfns": 65624,
+        "outside_efi": 0,
+        "reserved_kib": 1567232,
+        "nopage_kib": 524288,
+        "efi_kib": 4220584,
+        "memtotal_kib": 4199936,
+        "low_kib": 1486464,
+        "high_kib": 2713472,
+        "memfree_kib": 4186240,
+        "present_kib": 4360128,
+        "boot_reserved_kib": 161664,
+        "boot_released_kib": 1472,
+        "swiotlb_kib": 8192,
+        "efi_minus_managed_kib": 20648,
+        "delta_match_kib": 175680,
+        "delta_4g_total_kib": 5632,
+        "delta_4g_free_kib": -8064,
+        "map_address": "0x1bfff9040",
+        "map_fnv32": "D710A29E",
+        "pfn_fnv32": "5F8C97A1"
+      }
+    },
+    "watched": {
+      "intids": 288,
+      "efi_index": 1,
+      "case": "ok",
+      "efi": {
+        "key": 535,
+        "size": 4800,
+        "capacity": 6480,
+        "stride": 48,
+        "rsdp": "0x19fd0e000",
+        "full_granules_kib": 4220352,
+        "fixed_kib": 137420,
+        "hidden_kib": 409840,
+        "efi_fnv32": "D710A29E",
+        "excluded_rounding_kib": 80
+      },
+      "acpi": {
+        "rsdp": "0x19fd0e000",
+        "bytes": 1528,
+        "cpus": 8,
+        "psci": "smc",
+        "gic_version": 3,
+        "sha256": "6bfd65d13df4b1442a64fc33fb53bd745bde28db962c58ad8ddf5aa6b422e519"
+      },
+      "shutdown": "guest-reset",
+      "media": {
+        "MMIO": {
+          "reads": 1675973,
+          "writes": 89214,
+          "wdt": 1,
+          "plane": 1,
+          "pads": 31,
+          "clocks": 3
+        },
+        "RAILS": {
+          "transfers": 29,
+          "updates": 5,
+          "restored": 1,
+          "vmch_good": 1,
+          "vmc_good": 1,
+          "reg5": 192,
+          "reg9": 170,
+          "reg11": 192,
+          "reg12": 64,
+          "reg15": 42
+        },
+        "MSDC": {
+          "commands": 11111,
+          "narrow": 4,
+          "wide": 11093,
+          "done": 11097,
+          "beyond": 4,
+          "words": 1420416,
+          "width": 4,
+          "cfg": 139,
+          "last": 17,
+          "crc": 0
+        },
+        "gicd_typer2_read_as_zero": 1,
+        "volume": {
+          "distinct": 11076,
+          "required": {
+            "metadata": 5,
+            "LINUX.EFI": 10153,
+            "INITRD.GZ": 768
+          },
+          "observed": {
+            "metadata": 5,
+            "LINUX.EFI": 10153,
+            "INITRD.GZ": 768
+          },
+          "other": 150
+        }
+      },
+      "screen": [
+        "LINUX GRAIN KIB N 100 P 64",
+        "EFI 4220584 L 1486584 H 2734000",
+        "MEM 4199936 L 1486464 H 2713472",
+        "PFN 98304 USE 65624 BAD 0",
+        "RSV 1567232 NONE 524288",
+        "PRESENT 4360128 BOOT 161664",
+        "RT 2112 ACPI 12 LK 240",
+        "RD 384 INIT 1088 SW 8192",
+        "CMA 0 TAIL 317440 SLOT 36864",
+        "CPU 1 FREE 4186240 M 1BFFF9040",
+        "EFI D710A29E PFN 5F8C97A1",
+        "RESET IN 60 SECONDS"
+      ],
+      "linux": {
+        "descriptors": 100,
+        "page_kib": 64,
+        "pfns": 98304,
+        "managed_pfns": 65624,
+        "outside_efi": 0,
+        "reserved_kib": 1567232,
+        "nopage_kib": 524288,
+        "efi_kib": 4220584,
+        "memtotal_kib": 4199936,
+        "low_kib": 1486464,
+        "high_kib": 2713472,
+        "memfree_kib": 4186240,
+        "present_kib": 4360128,
+        "boot_reserved_kib": 161664,
+        "boot_released_kib": 1472,
+        "swiotlb_kib": 8192,
+        "efi_minus_managed_kib": 20648,
+        "delta_match_kib": 175680,
+        "delta_4g_total_kib": 5632,
+        "delta_4g_free_kib": -8064,
+        "map_address": "0x1bfff9040",
+        "map_fnv32": "D710A29E",
+        "pfn_fnv32": "5F8C97A1"
+      },
+      "observer": {
+        "loads": 703399292,
+        "stores": 248505601,
+        "mmio": 1767099,
+        "split": 2658,
+        "invalid": 0,
+        "read_kib": 746656,
+        "written_kib": 762968,
+        "both_kib": 746076,
+        "swept_pages_read_and_written": 182725,
+        "fdt_read_kib": 20,
+        "framebuffer_written_kib": 10200,
+        "excluded_rounding_touched_kib": 0
+      }
+    },
+    "expanded": {
+      "intids": 512,
+      "efi_index": 1,
+      "case": "ok",
+      "efi": {
+        "key": 537,
+        "size": 4608,
+        "capacity": 6288,
+        "stride": 48,
+        "rsdp": "0x19fc03000",
+        "full_granules_kib": 4220352,
+        "fixed_kib": 137420,
+        "hidden_kib": 409840,
+        "efi_fnv32": "54E4E52C",
+        "excluded_rounding_kib": 80
+      },
+      "acpi": {
+        "rsdp": "0x19fc03000",
+        "bytes": 1528,
+        "cpus": 8,
+        "psci": "smc",
+        "gic_version": 3,
+        "sha256": "4b9f8a66371d601839693b04177b41ba4aa661b05a24ef591f853c73489ff0b7"
+      },
+      "shutdown": "guest-reset",
+      "media": {
+        "MMIO": {
+          "reads": 1675973,
+          "writes": 89214,
+          "wdt": 1,
+          "plane": 1,
+          "pads": 31,
+          "clocks": 3
+        },
+        "RAILS": {
+          "transfers": 29,
+          "updates": 5,
+          "restored": 1,
+          "vmch_good": 1,
+          "vmc_good": 1,
+          "reg5": 192,
+          "reg9": 170,
+          "reg11": 192,
+          "reg12": 64,
+          "reg15": 42
+        },
+        "MSDC": {
+          "commands": 11111,
+          "narrow": 4,
+          "wide": 11093,
+          "done": 11097,
+          "beyond": 4,
+          "words": 1420416,
+          "width": 4,
+          "cfg": 139,
+          "last": 17,
+          "crc": 0
+        },
+        "gicd_typer2_read_as_zero": 1,
+        "volume": {
+          "distinct": 11076,
+          "required": {
+            "metadata": 5,
+            "LINUX.EFI": 10153,
+            "INITRD.GZ": 768
+          },
+          "observed": {
+            "metadata": 5,
+            "LINUX.EFI": 10153,
+            "INITRD.GZ": 768
+          },
+          "other": 150
+        }
+      },
+      "screen": [
+        "LINUX GRAIN KIB N 96 P 64",
+        "EFI 4220584 L 1486584 H 2734000",
+        "MEM 4199936 L 1486464 H 2713472",
+        "PFN 98304 USE 65624 BAD 0",
+        "RSV 1567232 NONE 524288",
+        "PRESENT 4360128 BOOT 161664",
+        "RT 2112 ACPI 12 LK 240",
+        "RD 384 INIT 1088 SW 8192",
+        "CMA 0 TAIL 317440 SLOT 36864",
+        "CPU 1 FREE 4186240 M 1BFFF9040",
+        "EFI 54E4E52C PFN 55B26C3D",
+        "RESET IN 60 SECONDS"
+      ],
+      "linux": {
+        "descriptors": 96,
+        "page_kib": 64,
+        "pfns": 98304,
+        "managed_pfns": 65624,
+        "outside_efi": 0,
+        "reserved_kib": 1567232,
+        "nopage_kib": 524288,
+        "efi_kib": 4220584,
+        "memtotal_kib": 4199936,
+        "low_kib": 1486464,
+        "high_kib": 2713472,
+        "memfree_kib": 4186240,
+        "present_kib": 4360128,
+        "boot_reserved_kib": 161664,
+        "boot_released_kib": 1472,
+        "swiotlb_kib": 8192,
+        "efi_minus_managed_kib": 20648,
+        "delta_match_kib": 175680,
+        "delta_4g_total_kib": 5632,
+        "delta_4g_free_kib": -8064,
+        "map_address": "0x1bfff9040",
+        "map_fnv32": "54E4E52C",
+        "pfn_fnv32": "55B26C3D"
+      }
+    },
+    "late": {
+      "intids": 512,
+      "efi_index": 16,
+      "case": "ok",
+      "efi": {
+        "key": 538,
+        "size": 4608,
+        "capacity": 6288,
+        "stride": 48,
+        "rsdp": "0x19fc03000",
+        "full_granules_kib": 4220352,
+        "fixed_kib": 137420,
+        "hidden_kib": 409840,
+        "efi_fnv32": "C65AB528",
+        "excluded_rounding_kib": 80
+      },
+      "acpi": {
+        "rsdp": "0x19fc03000",
+        "bytes": 1528,
+        "cpus": 8,
+        "psci": "smc",
+        "gic_version": 3,
+        "sha256": "4b9f8a66371d601839693b04177b41ba4aa661b05a24ef591f853c73489ff0b7"
+      },
+      "shutdown": "guest-reset",
+      "media": {
+        "MMIO": {
+          "reads": 1675973,
+          "writes": 89214,
+          "wdt": 1,
+          "plane": 1,
+          "pads": 31,
+          "clocks": 3
+        },
+        "RAILS": {
+          "transfers": 29,
+          "updates": 5,
+          "restored": 1,
+          "vmch_good": 1,
+          "vmc_good": 1,
+          "reg5": 192,
+          "reg9": 170,
+          "reg11": 192,
+          "reg12": 64,
+          "reg15": 42
+        },
+        "MSDC": {
+          "commands": 11111,
+          "narrow": 4,
+          "wide": 11093,
+          "done": 11097,
+          "beyond": 4,
+          "words": 1420416,
+          "width": 4,
+          "cfg": 139,
+          "last": 17,
+          "crc": 0
+        },
+        "gicd_typer2_read_as_zero": 1,
+        "volume": {
+          "distinct": 11076,
+          "required": {
+            "metadata": 6,
+            "LINUX.EFI": 10153,
+            "INITRD.GZ": 768
+          },
+          "observed": {
+            "metadata": 6,
+            "LINUX.EFI": 10153,
+            "INITRD.GZ": 768
+          },
+          "other": 149
+        }
+      },
+      "screen": [
+        "LINUX GRAIN KIB N 96 P 64",
+        "EFI 4220584 L 1486584 H 2734000",
+        "MEM 4199936 L 1486464 H 2713472",
+        "PFN 98304 USE 65624 BAD 0",
+        "RSV 1567232 NONE 524288",
+        "PRESENT 4360128 BOOT 161664",
+        "RT 2112 ACPI 12 LK 240",
+        "RD 384 INIT 1088 SW 8192",
+        "CMA 0 TAIL 317440 SLOT 36864",
+        "CPU 1 FREE 4186240 M 1BFFF9040",
+        "EFI C65AB528 PFN 55B26C3D",
+        "RESET IN 60 SECONDS"
+      ],
+      "linux": {
+        "descriptors": 96,
+        "page_kib": 64,
+        "pfns": 98304,
+        "managed_pfns": 65624,
+        "outside_efi": 0,
+        "reserved_kib": 1567232,
+        "nopage_kib": 524288,
+        "efi_kib": 4220584,
+        "memtotal_kib": 4199936,
+        "low_kib": 1486464,
+        "high_kib": 2713472,
+        "memfree_kib": 4186240,
+        "present_kib": 4360128,
+        "boot_reserved_kib": 161664,
+        "boot_released_kib": 1472,
+        "swiotlb_kib": 8192,
+        "efi_minus_managed_kib": 20648,
+        "delta_match_kib": 175680,
+        "delta_4g_total_kib": 5632,
+        "delta_4g_free_kib": -8064,
+        "map_address": "0x1bfff9040",
+        "map_fnv32": "C65AB528",
+        "pfn_fnv32": "55B26C3D"
+      }
+    },
+    "late_watched": {
+      "intids": 512,
+      "efi_index": 16,
+      "case": "ok",
+      "efi": {
+        "key": 538,
+        "size": 4608,
+        "capacity": 6288,
+        "stride": 48,
+        "rsdp": "0x19fc03000",
+        "full_granules_kib": 4220352,
+        "fixed_kib": 137420,
+        "hidden_kib": 409840,
+        "efi_fnv32": "C65AB528",
+        "excluded_rounding_kib": 80
+      },
+      "acpi": {
+        "rsdp": "0x19fc03000",
+        "bytes": 1528,
+        "cpus": 8,
+        "psci": "smc",
+        "gic_version": 3,
+        "sha256": "4b9f8a66371d601839693b04177b41ba4aa661b05a24ef591f853c73489ff0b7"
+      },
+      "shutdown": "guest-reset",
+      "media": {
+        "MMIO": {
+          "reads": 1675973,
+          "writes": 89214,
+          "wdt": 1,
+          "plane": 1,
+          "pads": 31,
+          "clocks": 3
+        },
+        "RAILS": {
+          "transfers": 29,
+          "updates": 5,
+          "restored": 1,
+          "vmch_good": 1,
+          "vmc_good": 1,
+          "reg5": 192,
+          "reg9": 170,
+          "reg11": 192,
+          "reg12": 64,
+          "reg15": 42
+        },
+        "MSDC": {
+          "commands": 11111,
+          "narrow": 4,
+          "wide": 11093,
+          "done": 11097,
+          "beyond": 4,
+          "words": 1420416,
+          "width": 4,
+          "cfg": 139,
+          "last": 17,
+          "crc": 0
+        },
+        "gicd_typer2_read_as_zero": 1,
+        "volume": {
+          "distinct": 11076,
+          "required": {
+            "metadata": 6,
+            "LINUX.EFI": 10153,
+            "INITRD.GZ": 768
+          },
+          "observed": {
+            "metadata": 6,
+            "LINUX.EFI": 10153,
+            "INITRD.GZ": 768
+          },
+          "other": 149
+        }
+      },
+      "screen": [
+        "LINUX GRAIN KIB N 96 P 64",
+        "EFI 4220584 L 1486584 H 2734000",
+        "MEM 4199936 L 1486464 H 2713472",
+        "PFN 98304 USE 65624 BAD 0",
+        "RSV 1567232 NONE 524288",
+        "PRESENT 4360128 BOOT 161664",
+        "RT 2112 ACPI 12 LK 240",
+        "RD 384 INIT 1088 SW 8192",
+        "CMA 0 TAIL 317440 SLOT 36864",
+        "CPU 1 FREE 4186240 M 1BFFF9040",
+        "EFI C65AB528 PFN 55B26C3D",
+        "RESET IN 60 SECONDS"
+      ],
+      "linux": {
+        "descriptors": 96,
+        "page_kib": 64,
+        "pfns": 98304,
+        "managed_pfns": 65624,
+        "outside_efi": 0,
+        "reserved_kib": 1567232,
+        "nopage_kib": 524288,
+        "efi_kib": 4220584,
+        "memtotal_kib": 4199936,
+        "low_kib": 1486464,
+        "high_kib": 2713472,
+        "memfree_kib": 4186240,
+        "present_kib": 4360128,
+        "boot_reserved_kib": 161664,
+        "boot_released_kib": 1472,
+        "swiotlb_kib": 8192,
+        "efi_minus_managed_kib": 20648,
+        "delta_match_kib": 175680,
+        "delta_4g_total_kib": 5632,
+        "delta_4g_free_kib": -8064,
+        "map_address": "0x1bfff9040",
+        "map_fnv32": "C65AB528",
+        "pfn_fnv32": "55B26C3D"
+      },
+      "observer": {
+        "loads": 703349704,
+        "stores": 248496468,
+        "mmio": 1768541,
+        "split": 2595,
+        "invalid": 0,
+        "read_kib": 746644,
+        "written_kib": 762952,
+        "both_kib": 746064,
+        "swept_pages_read_and_written": 182725,
+        "fdt_read_kib": 20,
+        "framebuffer_written_kib": 10200,
+        "excluded_rounding_touched_kib": 0
+      }
+    },
+    "data-crc": {
+      "intids": 288,
+      "efi_index": 1,
+      "case": "data-crc",
+      "shutdown": "guest-reset",
+      "media": {
+        "MMIO": {
+          "reads": 1011,
+          "writes": 478,
+          "wdt": 1,
+          "plane": 1,
+          "pads": 31,
+          "clocks": 3
+        },
+        "RAILS": {
+          "transfers": 29,
+          "updates": 5,
+          "restored": 1,
+          "vmch_good": 1,
+          "vmc_good": 1,
+          "reg5": 192,
+          "reg9": 170,
+          "reg11": 192,
+          "reg12": 64,
+          "reg15": 42
+        },
+        "MSDC": {
+          "commands": 19,
+          "narrow": 4,
+          "wide": 1,
+          "done": 5,
+          "beyond": 2,
+          "words": 640,
+          "width": 4,
+          "cfg": 139,
+          "last": 17,
+          "crc": 1
+        },
+        "gicd_typer2_read_as_zero": 0,
+        "volume": {
+          "distinct": 2,
+          "required": {
+            "metadata": 5,
+            "LINUX.EFI": 10153,
+            "INITRD.GZ": 768
+          },
+          "observed": {
+            "metadata": 1,
+            "LINUX.EFI": 0,
+            "INITRD.GZ": 0
+          },
+          "other": 1
+        }
+      },
+      "stopped": [
+        "SD PROFILE=SUCCESS BOARD=SUCCESS INIT=CRC ERROR PUBLISH=NOT STARTED",
+        "SD FAST=CRC ERROR WIDTH=4 CLOCK=13000000 MAX=25000000 SAMPLES=0"
+      ]
+    }
+  }
+}

@@ -1087,6 +1087,36 @@ python3 -B scripts/run_ram_guard_watch.py "$IMAGE" .build/ram-virt/qemu-plugin.h
 
 Con `python3 -B scripts/inspect_low_recovery.py --capture "$CAPTURE"` se contrasta la captura privada del recovery F.72, incluida la intersección de cada operación de `memblock` con el bloque. La verificación pública recalcula la geometría, las páginas gestionadas y los 720 órdenes. Solo conserva el recuento agregado de operaciones.
 
+## Linux con páginas de 64 KiB sobre SLOT
+
+**GRAIN, 26 de diciembre de 2026.** Este perfil prepara un kernel de diagnóstico para medir la memoria que Linux gestiona sin admitir franjas nuevas. El kernel no ofrece almacenamiento, red ni módulos. El firmware lee la microSD antes de iniciar Linux. El perfil de arranque normal y AUDIT mantienen su configuración.
+
+Para las pruebas locales se usaron GCC cruzado 14.2 de Debian, las cabeceras de EDK2 y una copia limpia del [código Linux 6.12.117](https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.117.tar.xz). Comparar el archivo con la [lista de sumas del proyecto Linux](https://cdn.kernel.org/pub/linux/kernel/v6.x/sha256sums.asc). Definir `SRC` como la raíz de las fuentes extraídas, `TOOLS` como carpeta de trabajo en un sistema de archivos Linux y `EDK2_SOURCE` como la ruta a EDK2 con BaseTools ya compilado. Para la simulación, usar los dos ejecutables `vm` y `vm512` de [AUDIT](#el-firmware-nativo-de-audit-en-qemu) y [PLACE](#comparación-de-place-con-288-y-512-identificadores) y la cabecera `header` de QEMU 10.0.13.
+
+```bash
+export EDK2_HEADERS="$EDK2_SOURCE"
+grain=$(mktemp -d "$TOOLS/grain.XXXXXXXX")
+mkdir "$grain/build" "$grain/card"
+bash scripts/test_linux_grain.sh
+python3 -B -m unittest discover -s scripts -p 'test_linux_grain.py'
+python3 -B scripts/run_ram_grain.py --verify
+bash scripts/build_linux_grain.sh "$SRC" "$grain/build"
+image="$grain/build/arch/arm64/boot/Image"
+bash scripts/prepare_linux_grain.sh "$image" "$grain/card"
+(
+  export EDK2_SOURCE
+  export NATIVE_{SD_BOOT,SD_POWER,SD_FAST_READ,EXTRA_MEMORY,OS_RAM,SD_ACPI_BOOT}_LAB=1
+  export NATIVE_{LINUX_RAM,LINUX_TAIL,LINUX_HIGH,LINUX_RANK,LINUX_EDGE,LINUX_SLOT,LINUX_GRAIN}_LAB=1
+  bash scripts/build_native_firmware.sh
+)
+fd=.build/native/sd-linux-grain-lab/OPPONATIVE.fd
+python3 -B scripts/run_ram_grain.py "$vm" "$vm512" "$fd" "$grain/card" "$header" > "$grain/qemu.json"
+```
+
+El [constructor](../scripts/build_linux_grain.sh) parte de `tinyconfig`. La configuración de referencia tiene SHA-256 `dd0dceb05a2c7e944ff2b4fe38ff660a8afdb907d886f602bdac3c3b5935fca9`. Dos compilaciones desde directorios vacíos produjeron el mismo `Image`. La [preparación de la tarjeta simulada](../scripts/prepare_linux_grain.sh) utiliza ese binario exacto. Deja el ejecutable de trabajo `init` fuera de `EFI/OPPO/GRAIN/`. El simulador usa solo `LINUX.EFI` e `INITRD.GZ`. Ninguno de estos pasos accede a un teléfono.
+
+El [ejecutor](../scripts/run_ram_grain.py) fija las huellas del FD y ambos archivos. Comprueba cinco arranques de Linux y un fallo de lectura. `--verify` revisa el [registro guardado](../evidence/ram-grain-2026-12-26.json) y las huellas locales del modelo. Para repetir la captura de descriptores y la traza se necesitan los dos ejecutables. Los recuentos de accesos pueden variar. Las parejas con y sin observador deben conservar el mismo resultado. `python3 -B scripts/linux_ram_grain.py` lee las doce filas de la pantalla por la entrada estándar y comprueba las cuentas sin iniciar QEMU.
+
 ## Cuatro GiB en un proceso de Linux
 
 El [informe de la carga](HARDWARE_VALIDATION.md#cuatro-gib-en-un-proceso-de-linux) se comprueba sin QEMU, con la geometría pública y los contadores guardados. Los registros de cada acceso se vuelven a generar al repetir los arranques.

@@ -175,7 +175,7 @@ def prepare(work, program, native, root, header, *, archive=audit.ARCHIVE):
     return version, hashes, sectors
 
 
-def read_console(stream, local, scenario, panel_check):
+def read_console(stream, local, scenario, panel_check, *, profile='audit'):
     glyphs = font()
     deadline = time.monotonic() + 600
     sweep = False
@@ -189,25 +189,25 @@ def read_console(stream, local, scenario, panel_check):
             raise ValueError(panel[0])
         if panel[-1] == 'RESET IN 60 SECONDS' and '?' not in ''.join(panel):
             require(scenario == 'ok' and sweep and ready is not None, 'Unexpected Linux handoff')
-            media.check_screen(ready, scenario)
+            media.check_screen(ready, scenario, profile=profile)
             panel_check(panel)
             return panel, ready
         rows = log_text(pixels, glyphs)
-        if all(line in rows for line in media.BASE[:2]):
+        if all(line in rows for line in media.boot_rows(media.BASE[:2], profile)):
             sweep = True
         if media.READY in rows and ready is None:
             require(scenario == 'ok', 'Negative case reached ReadyToBoot')
             ready = rows
         if media.RESET in rows:
             require(scenario != 'ok' and sweep and ready is None, 'Premature firmware reset')
-            media.check_screen(rows, scenario)
+            media.check_screen(rows, scenario, profile=profile)
             return None, rows
         time.sleep(0.45)
     raise RuntimeError('Missing terminal screen')
 
 
 def launch(program, local, scenario, observer, *, panel_check=audit.accounting, load_plugin=None, shifted=False,
-           intid_plugin=None, region_plugin=None):
+           intid_plugin=None, region_plugin=None, grain_plugin=None, profile='audit', read_map=None):
     machine = MACHINE
     extra = []
     if observer:
@@ -228,6 +228,9 @@ def launch(program, local, scenario, observer, *, panel_check=audit.accounting, 
     if region_plugin is not None:
         require(not observer and scenario == 'ok', 'Observe MATCH separately from the firmware')
         extra += ['-plugin', str(region_plugin) + ',fixture=regions']
+    if grain_plugin is not None:
+        require(not extra and scenario == 'ok' and profile == 'grain', 'Use a separate GRAIN observer')
+        extra += ['-plugin', str(grain_plugin) + ',fixture=grain']
     level = 2 if scenario == 'el2' else 1
     cmd = [program, '-machine', machine, *OPTIONS, '-kernel', 'native.fd', *entry(level), '-S',
            '-d', 'guest_errors,unimp', '-qmp', f'unix:{local}/qmp,server=on,wait=off', *extra]
@@ -237,7 +240,10 @@ def launch(program, local, scenario, observer, *, panel_check=audit.accounting, 
             with socket.socket(socket.AF_UNIX) as sock, connect(guest, local, sock) as stream:
                 cpu = virt.qmp_command(stream, 'query-cpus-fast')['return']
                 require(len(cpu) == 8 and all(c['target'] == 'aarch64' for c in cpu), 'Wrong guest')
-                panel, debug = read_console(stream, local, scenario, panel_check)
+                panel, debug = read_console(stream, local, scenario, panel_check, profile=profile)
+                if read_map is not None:
+                    require(profile == 'grain' and panel, 'Need a complete GRAIN report')
+                    read_map(stream, local, panel)
                 reset = await_reset(stream, sock)
             require(guest.wait(timeout=30) == 0, 'Unexpected QEMU exit status')
         finally:

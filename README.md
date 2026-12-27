@@ -1,10 +1,15 @@
 # OPPO Reno5 Lite — EDK2 UEFI
 
 Port experimental de EDK2 para **OPPO Reno5 Lite CPH2205 / OP4F43L1**, proyecto
-20295, MediaTek MT6779 (Helio P95). La fase 1 consolida RAM, CPU, ACPI, UFS y USB.
-La fase 2 optimizará MSDC1 una vez validada la primera. Los nuevos intentos de
-WinPE y Windows 11 ARM64 quedan suspendidos hasta completar ambas fases.
+20295, MediaTek MT6779 (Helio P95). El trabajo activo se centra en la **velocidad
+y la latencia de lectura de la microSD**. La RAM queda en pausa tras superar
+4 GiB en el teléfono. WinPE y Windows 11 ARM64 siguen pendientes hasta completar
+la validación de la plataforma y de MSDC1.
 [Roadmap y criterios de aceptación](docs/ROADMAP.md)
+
+**26 de diciembre · El OPPO supera los 4 GiB de RAM gestionada por Linux**
+
+El [arranque físico de GRAIN](docs/HARDWARE_VALIDATION.md#grain-en-el-cph2205) dio **4 199 936 KiB de `MemTotal` (4 101,5 MiB)** y 4 186 240 KiB libres. El kernel reducido con páginas de 64 KiB recuperó 171,56 MiB frente a MATCH sin abrir nuevas franjas de RAM. Las doce líneas coincidieron con [dos arranques en QEMU](docs/HARDWARE_VALIDATION.md#grain-en-qemu-sobre-el-mapa-conservador). Fastboot confirmó la restauración del recovery F.72 y Android completó el arranque.
 
 **26 de diciembre · Un proceso escribe y lee 4 GiB en QEMU**
 

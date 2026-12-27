@@ -25,6 +25,9 @@
 #include <Library/OppoFdtLib.h>
 #include <Library/OppoFrameBufferLib.h>
 #include <Library/OppoMemoryPlanLib.h>
+#ifdef OPPO_LINUX_GRAIN_LAB
+#include <OppoGrainLab.h>
+#endif
 #if defined (OPPO_LINUX_PREFIX_LAB) || defined (OPPO_ISOLATION_PROBE)
 #include <OppoRamIsolation.h>
 #endif
@@ -386,6 +389,14 @@ STATIC VOID EFIAPI ContinueBoot (VOID *Context, VOID *Unused)
   for (Index = 0; Index < Plan->ProtectedCount; Index++) {
     OPPO_MEMORY_RANGE R = Plan->Protected[Index];
     EFI_MEMORY_TYPE Type = Plan->ProtectedType[Index];
+#ifdef OPPO_LINUX_GRAIN_LAB
+    // SEC still needs its original mappings. Do not expose the two partial
+    // Linux pages as usable or extend either reservation into an LK gap.
+    if (Type == EfiBootServicesData) {
+      BuildResourceDescriptorHob (EFI_RESOURCE_MEMORY_RESERVED, 0, R.Base, R.Length);
+      continue;
+    }
+#endif
     BuildResourceDescriptorHob (Type == EfiReservedMemoryType ? EFI_RESOURCE_MEMORY_RESERVED :
                                 EFI_RESOURCE_SYSTEM_MEMORY, Attributes, R.Base, R.Length);
     if (Type != EfiReservedMemoryType) BuildMemoryAllocationHob (R.Base, R.Length, Type);
@@ -585,6 +596,10 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
 #if defined (OPPO_LINUX_SLOT_LAB)
         STATIC CONST volatile CHAR8 SlotIdentity[] = "OPPO_SEC_LINUX_SLOT_PIN_V1";
         if (SlotIdentity[0] != 'O') Stop ();
+#ifdef OPPO_LINUX_GRAIN_LAB
+        STATIC CONST volatile CHAR8 GrainIdentity[] = "OPPO_SEC_LINUX_GRAIN_V1";
+        if (GrainIdentity[0] != 'O' || !OppoGrainBootData (&State.Handoff, &State.Plan)) Stop ();
+#endif
         Status = OppoPlanLkLinuxSlotMemory (&View, &State.Handoff, &State.Plan,
                    (CONST UINT8 *)(UINTN)OPPO_NATIVE_FD_BASE, 64, &State.Extra, &mLinuxTails);
 #elif defined (OPPO_LINUX_EDGE_LAB)

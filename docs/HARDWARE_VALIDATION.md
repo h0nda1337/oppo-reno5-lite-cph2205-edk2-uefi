@@ -1331,6 +1331,56 @@ Se repite la máscara de fallo del [24 de diciembre](#aislamiento-medido-en-el-c
 
 **Regreso a Android.** Había un 93 % de batería antes de la prueba y un 94 % al restaurar. Fastboot confirmó la escritura de la imagen original de recovery F.72 verificada localmente por SHA-256. ADB confirmó el arranque completo de ColorOS. No se releyó la partición ni se usó la microSD. [Reproducción en PC](BUILD.md#indicadores-de-spm-en-sec)
 
+### GRAIN en el CPH2205
+
+**26 de diciembre de 2026 · Placa física.** El Linux de diagnóstico arrancado por EDK2 superó por primera vez los **4 GiB de `MemTotal`** en este OPPO. La [transcripción](../evidence/linux-grain-cph2205-2026-12-26.txt) y los [contadores comprobados](../evidence/linux-grain-cph2205-2026-12-26.json) proceden de un arranque. Las doce líneas coinciden con los dos controles de [GRAIN en QEMU](#grain-en-qemu-sobre-el-mapa-conservador) con 512 identificadores y entrada EFI de índice 16, incluidas las firmas `C65AB528` y `55B26C3D`.
+
+| Medida en KiB | [MATCH](#match-en-el-cph2205) | GRAIN | Cambio |
+| --- | ---: | ---: | ---: |
+| Disponible para uso general en EFI | 4 220 824 | 4 220 584 | −240 |
+| Diferencia entre EFI general y `MemTotal` | 196 568 | 20 648 | −175 920 |
+| Gestionada bajo la dirección de 4 GiB | 1 421 288 | 1 486 464 | +65 176 |
+| Gestionada desde esa dirección | 2 602 968 | 2 713 472 | +110 504 |
+| `MemTotal` | 4 024 256 | **4 199 936** | **+175 680** |
+
+La ganancia neta de **171,5625 MiB** se obtuvo reduciendo el coste de Linux. Los 240 KiB de las dos entradas de LK dejaron de contar como EFI general. El kernel de diagnóstico mantiene una CPU en línea, usa páginas de 64 KiB, reduce el tamaño de la imagen y de las tablas de VFS, prescinde de controladores de almacenamiento y red y registra 8 MiB de SWIOTLB frente a los 64 MiB de MATCH. También cambia la configuración de CMA. Los 64 MiB de CMA de MATCH ya contaban como memoria gestionada. Estos dos arranques miden el efecto combinado.
+
+En la misma foto se ve `RAM GRAIN PASS` con 616 488 KiB bajos, 114 412 KiB altos y 0 KiB ocupados. El barrido de patrones de DXE cubrió 730 900 KiB. Después, Linux revisó los metadatos de 98 304 PFN y no encontró ninguna página gestionada fuera del mapa permitido. `MemFree` fue **4 186 240 KiB**. Queda pendiente medir una asignación privada de 4 GiB sobre la placa. Se mantienen las reservas de SSMR, SSPM y conectividad y las exclusiones del perfil SLOT. Faltan 1 546 160 KiB para la referencia de ColorOS.
+
+Fastboot confirmó la escritura del recovery F.72 desde el respaldo verificado. ADB confirmó el arranque completo de Android. Se retiraron los dos archivos temporales y se volvió a comprobar el resumen de `EFI/BOOT/BOOTAA64.EFI` de la tarjeta. La partición de recovery no se volvió a leer.
+
+### GRAIN en QEMU sobre el mapa conservador
+
+**26 de diciembre de 2026.** Con páginas de 64 KiB y un kernel reducido, los cinco arranques de Linux dieron **4 199 936 KiB de `MemTotal`**. Eso deja 5 632 KiB por encima de 4 GiB. `MemFree` al tomar la muestra fue de **4 186 240 KiB**, 8 064 KiB por debajo. Aquí se cuentan páginas. La [prueba de asignar 4 GiB a un proceso](#cuatro-gib-en-un-proceso-de-linux) usó otro mapa, exclusivo de QEMU.
+
+[Registro de las seis ejecuciones](../evidence/ram-grain-2026-12-26.json) · [Cómo repetirlas](BUILD.md#linux-con-páginas-de-64-kib-sobre-slot) · [Recuento independiente](../scripts/ram_grain_checks.py)
+
+| Controlador virtual y entrada EFI en FAT16 | Arranques de Linux | Descriptores | Firma EFI | Firma PFN |
+| --- | ---: | ---: | --- | --- |
+| 288 identificadores, índice 1 | 2 | 100 | `D710A29E` | `5F8C97A1` |
+| 512 identificadores, índice 1 | 1 | 96 | `54E4E52C` | `55B26C3D` |
+| 512 identificadores, índice 16 | 2 | 96 | `C65AB528` | `55B26C3D` |
+
+Se cambió la cantidad de identificadores del GIC y la ubicación de la carpeta EFI en la raíz. La configuración de 512 con la entrada tardía había reproducido el mapa físico de [MATCH](#match-en-el-cph2205). La nueva comparación muestra que el total por sí solo no identifica la distribución física. Las firmas FNV-1a de 32 bits resumen los campos impresos de los descriptores ordenados por dirección y la clase de cada PFN. Una coincidencia de estas firmas admite colisiones. En la simulación se contrastaron también las regiones, atributos y tablas de ACPI mediante lecturas independientes por QMP.
+
+**Alineación.** En una primera simulación con otro kernel de 64 KiB aparecieron 80 KiB adicionales al redondear los extremos de dos entradas de LK. Se descartó ese resultado. En GRAIN, SEC conserva el acceso original para el firmware y publica como reservados el ramdisk de 4 KiB y el árbol de 236 KiB. Ambos quedan fuera de la RAM de uso general. El diagnóstico comprueba sus bases, longitudes y tipos antes de construir los HOB. Los intervalos `[0x51c01000, 0x51c10000)` y `[0x5733b000, 0x57340000)` continúan ausentes. No se amplía ninguna reserva. El código de BDS consulta `TGran64` en la CPU de arranque antes de entrar en este perfil.
+
+| Del mapa a las páginas de Linux | KiB |
+| --- | ---: |
+| Regiones de SLOT, sin los dos buffers de LK | 4 222 708 |
+| Menos código y datos runtime, menos ACPI | 2 112 + 12 |
+| EFI general | 4 220 584 |
+| Páginas completas de 64 KiB contenidas en EFI general | 4 220 352 |
+| Linux bajo la dirección de 4 GiB | 1 486 464 |
+| Linux desde la dirección de 4 GiB | 2 713 472 |
+| `MemTotal` de Linux | 4 199 936 |
+
+El [proceso inicial](../scripts/qemu-hardware/linux-grain.c) agrupa las páginas EFI de 4 KiB en conjuntos de dieciséis. Rechaza cualquier PFN gestionado que contenga una sola página ajena a EFI general. Para los 6 GiB, `kpageflags` dio 65 624 PFN gestionados, 24 488 reservados y 8 192 ausentes. Este recuento distingue la representación de los huecos de la memoria presente de las zonas. Se cotejó con `zoneinfo`, `meminfo` y el mensaje de arranque. En KiB, `4 360 128 − 161 664 + 384 + 1 088 = 4 199 936`. Los dos últimos términos corresponden a la liberación del initrd y de las secciones de inicialización.
+
+El observador TCG registró accesos de lectura y escritura de la CPU en las 182 725 páginas de 4 KiB del barrido. Fuera del plan solo registró lecturas de 20 KiB del árbol y escrituras en 10 200 KiB de pantalla, medidas por cobertura de páginas. No hubo accesos de datos de CPU a los 80 KiB excluidos. Los accesos que atraviesan una página se contabilizan en ambos extremos. Se observaron 2 658 y 2 595 en las dos ejecuciones, todos clasificados. La traza no incluye lecturas de instrucciones ni DMA de hardware.
+
+En el sexto arranque se inyectó un error CRC de lectura. El modelo procesó 19 comandos de la tarjeta, no leyó ningún sector de los dos archivos y reinició antes de entrar a Linux. La consola final conservó las dos líneas de aprobación de plataforma y la de lectura de alimentación. Se ajustó el comprobador para esa posición de desplazamiento. El modelo de QEMU devolvió cero a la lectura de `GICD_TYPER2` en los cinco arranques de Linux, con el aviso de acceso no implementado que comprueba el ejecutor.
+
 ### Cuatro GiB en un proceso de Linux
 
 **26 de diciembre de 2026 · Solo QEMU.** Un `MemTotal` de 4 GiB incluye páginas que Linux ya utiliza. Para medir cuánto puede recibir un proceso, el [ensayo](../scripts/run_ram_four_gib.py) arranca el mismo kernel ARM64 y el mismo initrd sobre dos mapas. Linux mantiene una CPU en línea, 64 MiB de CMA, 64 MiB de SWIOTLB y cero intercambio. [Contadores y huellas](../evidence/ram-four-gib-2026-12-26.json) · [Reproducción](BUILD.md#cuatro-gib-en-un-proceso-de-linux)

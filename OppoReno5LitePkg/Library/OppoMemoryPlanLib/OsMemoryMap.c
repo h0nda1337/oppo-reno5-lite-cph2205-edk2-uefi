@@ -193,3 +193,82 @@ EFI_STATUS EFIAPI OppoCheckLinuxPrefixMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UIN
 {
   return CheckLinuxMap (Map, Bytes, Stride, Version, TRUE, Pinned, TRUE, TRUE);
 }
+
+#ifdef OPPO_LINUX_GRAIN_LAB
+#include <OppoGrainLab.h>
+
+// Reviewed SLOT system memory minus the old LK inputs. Only the 31 known
+// tails may be used in the low band. Ranges are half-open, in bytes.
+typedef struct { UINT64 Start; UINT64 End; } GRAIN_RANGE;
+
+STATIC BOOLEAN GrainWithin (CONST GRAIN_RANGE *List, UINTN Count, UINT64 Start, UINT64 End)
+{
+  for (UINTN I = 0; I < Count; I++)
+    if (List[I].Start <= Start && End <= List[I].End) return TRUE;
+  return FALSE;
+}
+
+STATIC BOOLEAN GrainSystem (UINT64 Start, UINT64 End)
+{
+  STATIC CONST GRAIN_RANGE Allowed[] = {
+    {0x40080000, 0x42c80000}, {0x43000000, 0x47000000}, {0x7fa41000, 0x7fac0000},
+    {0xbf600000, 0xbff00000}, {0xbff40000, 0xbff70000}, {0xbfff0000, 0xbffff000},
+    {0xc0000000, 0x1a6000000ULL}, {0x1bf000000ULL, 0x1bffff000ULL}
+  };
+  if (GrainWithin (Allowed, ARRAY_SIZE (Allowed), Start, End)) return TRUE;
+  for (UINTN I = 0; I < OPPO_RAM_TAIL_COUNT; I++) {
+    OPPO_MEMORY_RANGE R = OppoRamTail (I);
+    if (R.Base <= Start && End <= R.Base + R.Length) return TRUE;
+  }
+  return FALSE;
+}
+
+EFI_STATUS EFIAPI OppoValidateGrainMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN Bytes,
+                                        UINTN Stride, UINT32 Version)
+{
+  STATIC CONST GRAIN_RANGE Fixed[] = {
+    {0x47c80000, 0x47d80000}, {0x48a00000, 0x48c00000}, {0x76520000, 0x7e010000},
+    {0x7f800000, 0x7fa41000}, {0x7fac0000, 0x80000000}, {0xbff00000, 0xbff40000},
+    {0xbff70000, 0xbfff0000}, {0xbffff000, 0xc0000000}, {0x1bffff000ULL, 0x1c0000000ULL}
+  };
+  STATIC CONST GRAIN_RANGE Omitted[] = {
+    {OPPO_GRAIN_RD_BASE, OPPO_GRAIN_RD_BASE + OPPO_GRAIN_RD_BYTES},
+    {OPPO_GRAIN_DT_BASE, OPPO_GRAIN_DT_BASE + OPPO_GRAIN_DT_BYTES},
+    {OPPO_SSMR_BASE, OPPO_SSMR_BASE + OPPO_SSMR_SIZE}
+  };
+  OPPO_OS_MEMORY_TOTALS Totals;
+  EFI_STATUS Status = OppoCountOsMemory (Map, Bytes, Stride, Version, &Totals);
+  if (Status != EFI_SUCCESS) return Status;
+  // Disjoint descriptors + exact byte totals force complete coverage. Every
+  // connected WB component must also end on a full 64 KiB Linux boundary.
+  UINT64 System = 0, Reserved = 0, Hidden = 0;
+  CONST UINT64 Wb = EFI_MEMORY_WB | EFI_MEMORY_UC;
+  for (UINTN I = 0; I < Bytes; I += Stride) {
+    CONST EFI_MEMORY_DESCRIPTOR *D = (CONST VOID *)((CONST UINT8 *)Map + I);
+    UINT64 Start = D->PhysicalStart, Length = EFI_PAGES_TO_SIZE (D->NumberOfPages);
+    UINT64 End = Start + Length;
+    if (D->Type == EfiReservedMemoryType) {
+      if (D->Attribute == 0 && GrainWithin (Omitted, ARRAY_SIZE (Omitted), Start, End)) Hidden += Length;
+      else if (D->Attribute == Wb && GrainWithin (Fixed, ARRAY_SIZE (Fixed), Start, End)) Reserved += Length;
+      else return EFI_ACCESS_DENIED;
+    } else {
+      BOOLEAN Runtime = D->Type == EfiRuntimeServicesCode || D->Type == EfiRuntimeServicesData;
+      if ((D->Type > EfiConventionalMemory && D->Type != EfiACPIReclaimMemory) ||
+          D->Attribute != (Runtime ? Wb | EFI_MEMORY_RUNTIME : Wb) ||
+          (Runtime && ((Start | End) & (SIZE_64KB - 1))) ||
+          !GrainSystem (Start, End)) return EFI_ACCESS_DENIED;
+      System += Length;
+    }
+  }
+  return System == 4222708ULL * 1024 && Reserved == 137420ULL * 1024 &&
+         Hidden == OPPO_SSMR_SIZE + OPPO_GRAIN_RD_BYTES + OPPO_GRAIN_DT_BYTES ?
+         EFI_SUCCESS : EFI_ACCESS_DENIED;
+}
+
+EFI_STATUS EFIAPI OppoCheckLinuxGrainMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN Bytes,
+                                          UINTN Stride, UINT32 Version, BOOLEAN Pinned)
+{
+  EFI_STATUS Status = OppoCheckLinuxSlotMap (Map, Bytes, Stride, Version, Pinned);
+  return Status == EFI_SUCCESS ? OppoValidateGrainMap (Map, Bytes, Stride, Version) : Status;
+}
+#endif

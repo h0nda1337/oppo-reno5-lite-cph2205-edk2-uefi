@@ -40,7 +40,7 @@ def overlay(work, mode, *, traced=False, low_windows=False):
     replace(build, '.build/OppoNative', target, 2)
     replace(dsc, 'PcdGicDistributorBase|0x0c000000', 'PcdGicDistributorBase|0x08000000')
     replace(dsc, 'PcdGicRedistributorsBase|0x0c040000', 'PcdGicRedistributorsBase|0x080a0000')
-    replace(dsc, '-DOPPO_LINUX_EDGE_LAB', '-DOPPO_LINUX_EDGE_LAB -DOPPO_VIRT_REPLAY', 3)
+    replace(dsc, '-DOPPO_LINUX_EDGE_LAB', '-DOPPO_LINUX_EDGE_LAB -DOPPO_VIRT_REPLAY', 4)
     replace(pkg / 'OppoNative.fdf', '  INF OppoReno5LitePkg/Drivers/OppoSdDxe/OppoSdDxe.inf\n', '')
 
     # The QEMU loader alone supplies the x1 marker. Reject ordinary LK entry before
@@ -109,7 +109,7 @@ def overlay(work, mode, *, traced=False, low_windows=False):
         options = pkg / 'Include/OppoLinuxRamBoot.h'
         replace(options, 'acpi=force efi=debug maxcpus=1',
                 'acpi=force efi=debug memblock=debug earlycon=pl011,0x09000000 keep_bootcon '
-                'ignore_loglevel maxcpus=1', 8)
+                'ignore_loglevel maxcpus=1', 9)
     return build
 
 

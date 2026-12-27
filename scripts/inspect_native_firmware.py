@@ -74,6 +74,14 @@ LINUX_SLOT_OPTION = ' -- ram-slot\0'.encode('utf-16le')
 LINUX_SLOT_OPTIONS = (LINUX_SLOT_INITRD +
                       'acpi=force efi=debug maxcpus=1 rdinit=/init ro noresume console=tty0 quiet panic=15'
                       .encode('utf-16le') + LINUX_SLOT_OPTION)
+LINUX_GRAIN_SEC_MARKER = b'OPPO_SEC_LINUX_GRAIN_V1\0'
+LINUX_GRAIN_BDS_MARKER = b'OPPO_BDS_LINUX_GRAIN_V1\0'
+LINUX_GRAIN_PATH = '\\EFI\\OPPO\\GRAIN\\LINUX.EFI\0'.encode('utf-16le')
+LINUX_GRAIN_INITRD = 'initrd=\\EFI\\OPPO\\GRAIN\\INITRD.GZ '.encode('utf-16le')
+LINUX_GRAIN_OPTION = ' -- ram-grain\0'.encode('utf-16le')
+LINUX_GRAIN_OPTIONS = (LINUX_GRAIN_INITRD +
+                       'acpi=force efi=debug maxcpus=1 rdinit=/init ro console=tty0 quiet panic=15 '
+                       'dhash_entries=16384 ihash_entries=8192'.encode('utf-16le') + LINUX_GRAIN_OPTION)
 LINUX_AUDIT_ID = b'OPPO_BDS_LINUX_AUDIT_'
 LINUX_AUDIT_VENDOR = 'CPH2205 EDK2 Project\0'.encode('utf-16le')
 LINUX_AUDIT_BDS_MARKER = b'OPPO_BDS_LINUX_AUDIT_V2\0'
@@ -256,7 +264,7 @@ def require_entry_probe(raw, phase='handoff'):
     payload = raw[te['offset']:te['offset'] + te['size']]
     if (RAM_PAGE_SEC_MARKER in payload or OS_RAM_SEC_MARKER in payload or LINUX_TAIL_SEC_MARKER in payload or
             LINUX_HIGH_SEC_MARKER in payload or LINUX_RANK_SEC_MARKER in payload or
-            LINUX_SLOT_SEC_MARKER in payload or LINUX_EDGE_SEC_MARKER in payload or
+            LINUX_GRAIN_SEC_MARKER in payload or LINUX_SLOT_SEC_MARKER in payload or LINUX_EDGE_SEC_MARKER in payload or
             LINUX_PREFIX_SEC_MARKER in payload or
             any(marker in payload for marker, _ in SWEEP_MODES.values()) or
             payload.count(PROBE_MARKERS[phase]) != 1 or
@@ -267,7 +275,8 @@ def require_entry_probe(raw, phase='handoff'):
     bds = next(item for item in report['files'] if item.get('role') == 'original-bds')
     payload = raw[bds['offset']:bds['offset'] + bds['size']]
     if (LINUX_TAIL_BDS_MARKER in payload or LINUX_HIGH_BDS_MARKER in payload or LINUX_RANK_BDS_MARKER in payload or
-            LINUX_AUDIT_ID in payload or LINUX_SLOT_BDS_MARKER in payload or LINUX_EDGE_BDS_MARKER in payload or
+            LINUX_GRAIN_BDS_MARKER in payload or LINUX_AUDIT_ID in payload or
+            LINUX_SLOT_BDS_MARKER in payload or LINUX_EDGE_BDS_MARKER in payload or
             LINUX_PREFIX_BDS_MARKER in payload or
             any(marker in payload for _, marker in SWEEP_MODES.values())):
         raise ValueError('Short SEC probes cannot include a RAM sweep or Linux tail BDS')
@@ -286,6 +295,7 @@ def require_native_lab(raw):
     linux_high = payload.count(LINUX_HIGH_SEC_MARKER)
     linux_rank = payload.count(LINUX_RANK_SEC_MARKER)
     linux_slot = payload.count(LINUX_SLOT_SEC_MARKER)
+    grain = payload.count(LINUX_GRAIN_SEC_MARKER)
     linux_edge = payload.count(LINUX_EDGE_SEC_MARKER)
     linux_prefix = payload.count(LINUX_PREFIX_SEC_MARKER)
     if any(marker in payload for marker in PROBE_MARKERS.values()):
@@ -367,8 +377,10 @@ def require_native_lab(raw):
     if payload.count(LINUX_AUDIT_ID) != audit or (audit and payload.count(LINUX_AUDIT_VENDOR) != 1):
         raise ValueError('Require AUDIT v2 and its firmware vendor string')
     if (linux_slot > 1 or linux_slot + linux_edge + linux_prefix + linux_rank + linux_high > linux_tail or
-            payload.count(LINUX_SLOT_BDS_MARKER) != linux_slot or audit > linux_slot or
-            any(payload.count(marker) != linux_slot - audit for marker in
+            payload.count(LINUX_SLOT_BDS_MARKER) != linux_slot or audit + grain > linux_slot or
+            any(payload.count(marker) != grain for marker in
+                (LINUX_GRAIN_BDS_MARKER, LINUX_GRAIN_PATH, LINUX_GRAIN_INITRD, LINUX_GRAIN_OPTION, LINUX_GRAIN_OPTIONS)) or
+            any(payload.count(marker) != linux_slot - audit - grain for marker in
                 (LINUX_SLOT_PATH, LINUX_SLOT_INITRD, LINUX_SLOT_OPTION, LINUX_SLOT_OPTIONS)) or
             any(payload.count(marker) != audit for marker in
                 (LINUX_AUDIT_PATH, LINUX_AUDIT_INITRD, LINUX_AUDIT_OPTION, LINUX_AUDIT_OPTIONS))):
@@ -405,7 +417,8 @@ def require_native_lab(raw):
     report['sd_linux_tail_lab'] = bool(linux_tail)
     report['sd_linux_high_lab'] = bool(linux_high)
     report['sd_linux_rank_lab'] = bool(linux_rank)
-    report['sd_linux_slot_lab'] = bool(linux_slot and not audit)
+    report['sd_linux_slot_lab'] = bool(linux_slot and not audit and not grain)
+    report['sd_linux_grain_lab'] = bool(grain)
     report['sd_linux_audit_lab'] = bool(audit)
     report['sd_linux_edge_lab'] = bool(linux_edge)
     report['sd_linux_prefix_lab'] = bool(linux_prefix)

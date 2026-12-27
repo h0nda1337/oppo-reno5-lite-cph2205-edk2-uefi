@@ -1,0 +1,62 @@
+{
+  "scope": "Physical CPH2205 GRAIN. Photo transcription and separate recovery and SD receipts.",
+  "fd_sha256": "97fa3c61c52cd4457e20fc1910a160b9901d53a57d0af13aa1de243071bd950f",
+  "media_sha256": {
+    "LINUX.EFI": "d55ff2639b77eeb05e52d9ec63f6da4ca9ee54f0fbe68fd2569d29c06080509e",
+    "INITRD.GZ": "6a07f519a80ffc1e8a179b9d1d3589cf7e4872bbfa13faa5c6aa1460e653faa8"
+  },
+  "kernel": "6.12.117",
+  "config_sha256": "dd0dceb05a2c7e944ff2b4fe38ff660a8afdb907d886f602bdac3c3b5935fca9",
+  "linux_started": true,
+  "transcription": "linux-grain-cph2205-2026-12-26.txt",
+  "dxe": {
+    "pass": true,
+    "plan_kib": 730900,
+    "verified_low_kib": 616488,
+    "verified_high_kib": 114412,
+    "occupied_kib": 0
+  },
+  "counters": {
+    "descriptors": 96,
+    "page_kib": 64,
+    "pfns": 98304,
+    "managed_pfns": 65624,
+    "outside_efi": 0,
+    "reserved_kib": 1567232,
+    "nopage_kib": 524288,
+    "efi_kib": 4220584,
+    "memtotal_kib": 4199936,
+    "low_kib": 1486464,
+    "high_kib": 2713472,
+    "memfree_kib": 4186240,
+    "present_kib": 4360128,
+    "boot_reserved_kib": 161664,
+    "boot_released_kib": 1472,
+    "swiotlb_kib": 8192,
+    "efi_minus_managed_kib": 20648,
+    "delta_match_kib": 175680,
+    "delta_4g_total_kib": 5632,
+    "delta_4g_free_kib": -8064,
+    "map_address": "0x1bfff9040",
+    "map_fnv32": "C65AB528",
+    "pfn_fnv32": "55B26C3D"
+  },
+  "comparison": {
+    "control": "ram-grain-2026-12-26.json",
+    "matching_screens": [
+      "late",
+      "late_watched"
+    ],
+    "previous_phone": "linux-match-cph2205-2026-12-25.json",
+    "coloros_target_kib": 5746096,
+    "remaining_kib": 1546160
+  },
+  "limits": "The screen reports totals, two compact fingerprints and consistency checks. No physical QMP trace, raw map, 4 GiB process allocation or DMA measurement.",
+  "restore": {
+    "stock_recovery_write_acknowledged": true,
+    "partition_readback": false,
+    "android_boot_completed": true,
+    "temporary_files_removed": 2,
+    "sd_bootloader_digest_unchanged": true
+  }
+}

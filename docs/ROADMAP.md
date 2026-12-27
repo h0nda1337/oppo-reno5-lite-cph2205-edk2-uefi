@@ -1,6 +1,6 @@
 # Roadmap del OPPO Reno5 Lite CPH2205
 
-**Prioridad vigente desde el 8 de diciembre de 2026.** Consolidar el firmware UEFI nativo del MT6779, medirlo en el teléfono y, a continuación, optimizar la microSD. Las pruebas de arranque de Windows ARM64 quedan suspendidas hasta completar ambas fases. La Shell, los medios preparados y los resultados anteriores se conservan.
+**Prioridad del 26 de diciembre de 2026.** Adelantar la [optimización de MSDC1](#fase-2-optimización-de-msdc1) para medir caudal y latencia de la microSD. Mantener el perfil de cuatro bits a 13 MHz como referencia y vía de retorno. La fase 1 queda abierta. Se pausa la RAM tras [GRAIN en el teléfono](HARDWARE_VALIDATION.md#grain-en-el-cph2205), con 4 199 936 KiB gestionados por Linux y 1 546 160 KiB pendientes para igualar la referencia de ColorOS. Se conservan la Shell, los medios preparados y la suspensión de Windows ARM64 hasta completar ambas fases.
 
 ## Fase 1 · Consolidación de UEFI
 

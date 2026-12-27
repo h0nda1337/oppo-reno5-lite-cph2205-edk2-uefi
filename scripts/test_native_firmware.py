@@ -13,6 +13,7 @@ from inspect_native_firmware import (FD_BASE, FD_SIZE, FV_START, REQUIRED, inspe
     LINUX_RANK_SEC_MARKER, LINUX_RANK_BDS_MARKER, LINUX_RANK_PATH, LINUX_RANK_OPTIONS,
     LINUX_PREFIX_SEC_MARKER, LINUX_PREFIX_BDS_MARKER, LINUX_PREFIX_PATH, LINUX_PREFIX_OPTIONS,
     LINUX_SLOT_SEC_MARKER, LINUX_SLOT_BDS_MARKER, LINUX_SLOT_PATH, LINUX_SLOT_OPTIONS,
+    LINUX_GRAIN_SEC_MARKER, LINUX_GRAIN_BDS_MARKER, LINUX_GRAIN_PATH, LINUX_GRAIN_OPTIONS,
     LINUX_AUDIT_BDS_MARKER, LINUX_AUDIT_PATH, LINUX_AUDIT_OPTIONS, LINUX_AUDIT_VENDOR,
     LINUX_EDGE_SEC_MARKER, LINUX_EDGE_BDS_MARKER, LINUX_EDGE_PATH, LINUX_EDGE_OPTIONS,
     require_entry_probe, require_native_lab, SD_ACPI_BOOT_LAB_MARKER, DISPLAY_PROBE_MARKER, LK_MEMORY_PROBE_MARKER, ISOLATION_PROBE_MARKER, SPM_PROBE_MARKER)
@@ -93,7 +94,7 @@ def fixture(probe=False, mmu=False, lab=False, pcd_depex=b'\x06\x08', pcd_presen
     return raw
 
 
-def linux_tail_fixture(high=False, rank=False, prefix=False, edge=False, slot=False, audit=False, **overrides):
+def linux_tail_fixture(high=False, rank=False, prefix=False, edge=False, slot=False, audit=False, grain=False, **overrides):
     path = '\\EFI\\OPPO\\TAILS\\LINUX.EFI\0'.encode('utf-16le')
     options = 'initrd=\\EFI\\OPPO\\TAILS\\INITRD.GZ acpi=force -- ram-tails\0'.encode('utf-16le')
     params = dict(lab=True, sd=True, ram_sec=OS_RAM_SEC_MARKER + LINUX_TAIL_SEC_MARKER,
@@ -103,7 +104,7 @@ def linux_tail_fixture(high=False, rank=False, prefix=False, edge=False, slot=Fa
         params['ram_sec'] += LINUX_RANK_SEC_MARKER
         params['lab_marker'] = (params['lab_marker'].removesuffix(path + options) +
                                 LINUX_RANK_BDS_MARKER + LINUX_RANK_PATH + LINUX_RANK_OPTIONS)
-    if audit:
+    if audit or grain:
         slot = True
     if slot:
         params['ram_sec'] += LINUX_SLOT_SEC_MARKER
@@ -111,6 +112,10 @@ def linux_tail_fixture(high=False, rank=False, prefix=False, edge=False, slot=Fa
                                 LINUX_SLOT_BDS_MARKER + (LINUX_AUDIT_BDS_MARKER + LINUX_AUDIT_VENDOR + LINUX_AUDIT_PATH +
                                                          LINUX_AUDIT_OPTIONS if audit else
                                                          LINUX_SLOT_PATH + LINUX_SLOT_OPTIONS))
+    if grain:
+        params['ram_sec'] += LINUX_GRAIN_SEC_MARKER
+        params['lab_marker'] = (params['lab_marker'].removesuffix(LINUX_SLOT_PATH + LINUX_SLOT_OPTIONS) +
+                                LINUX_GRAIN_BDS_MARKER + LINUX_GRAIN_PATH + LINUX_GRAIN_OPTIONS)
     if edge:
         params['ram_sec'] += LINUX_EDGE_SEC_MARKER
         params['lab_marker'] = (params['lab_marker'].removesuffix(path + options) +
@@ -179,6 +184,19 @@ class NativeFirmwareTests(unittest.TestCase):
                        raw.replace(LINUX_AUDIT_VENDOR, old.ljust(len(LINUX_AUDIT_VENDOR), b'\0'))):
             with self.assertRaisesRegex(ValueError, 'AUDIT v2'):
                 require_native_lab(change)
+
+    def test_grain_requires_its_own_sec_bds_pair_and_command_line(self):
+        raw = linux_tail_fixture(grain=True)
+        report = require_native_lab(raw)
+        self.assertTrue(report['sd_linux_grain_lab'] and report['sd_linux_tail_lab'])
+        self.assertFalse(report['sd_linux_slot_lab'] or report['sd_linux_audit_lab'])
+        for marker in (LINUX_GRAIN_SEC_MARKER, LINUX_SLOT_SEC_MARKER, LINUX_SLOT_BDS_MARKER,
+                       LINUX_GRAIN_BDS_MARKER, LINUX_GRAIN_PATH, 'ram-grain'.encode('utf-16le'),
+                       'ihash_entries=8192'.encode('utf-16le'), 'maxcpus=1'.encode('utf-16le')):
+            with self.subTest(marker=marker), self.assertRaises(ValueError):
+                require_native_lab(raw.replace(marker, b'x' * len(marker)))
+        with self.assertRaises(ValueError):
+            require_native_lab(linux_tail_fixture(grain=True, audit=True))
 
     def test_slot_header_and_pins_are_indivisible(self):
         raw = linux_tail_fixture(slot=True)

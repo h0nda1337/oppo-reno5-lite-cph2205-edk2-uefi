@@ -27,6 +27,11 @@ int show_linux_ram(const char *report)
         !((var.red.offset == 16 && var.blue.offset == 0) ||
           (var.red.offset == 0 && var.blue.offset == 16)))
         goto out;
+#ifdef OPPO_LINUX_GRAIN_LAB
+    if (var.xres != 1080 || var.yres != 2400 || fix.line_length != 4352 ||
+        fix.smem_start != 0x76520000 || fix.smem_len < 10 * 1024 * 1024)
+        goto out;
+#endif
     size_t bytes = (uint64_t)fix.line_length * var.yres;
     if (!bytes || bytes > fix.smem_len || bytes > 256U * 1024 * 1024)
         goto out;

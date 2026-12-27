@@ -128,7 +128,14 @@ EFI_STATUS EFIAPI OppoCheckLinuxEdgeMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN
 EFI_STATUS EFIAPI OppoCheckLinuxSlotMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN Bytes,
                                         UINTN Stride, UINT32 Version, BOOLEAN Pinned);
 
-#if defined (OPPO_LINUX_SLOT_LAB)
+#if defined (OPPO_LINUX_GRAIN_LAB)
+/** Validate the complete GRAIN map independently of loader pin lifetimes. */
+EFI_STATUS EFIAPI OppoValidateGrainMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN Bytes,
+                                        UINTN Stride, UINT32 Version);
+EFI_STATUS EFIAPI OppoCheckLinuxGrainMap (CONST EFI_MEMORY_DESCRIPTOR *Map, UINTN Bytes,
+                                          UINTN Stride, UINT32 Version, BOOLEAN Pinned);
+#define OppoCheckPinnedLinuxMap  OppoCheckLinuxGrainMap
+#elif defined (OPPO_LINUX_SLOT_LAB)
 #define OppoCheckPinnedLinuxMap  OppoCheckLinuxSlotMap
 #elif defined (OPPO_LINUX_EDGE_LAB)
 #define OppoCheckPinnedLinuxMap  OppoCheckLinuxEdgeMap

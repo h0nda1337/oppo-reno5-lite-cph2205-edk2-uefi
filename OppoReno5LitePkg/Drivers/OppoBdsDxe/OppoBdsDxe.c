@@ -5,6 +5,9 @@
 **/
 #include <Uefi.h>
 #include <OppoRamPageLab.h>
+#ifdef OPPO_LINUX_GRAIN_LAB
+#include <OppoGrainLab.h>
+#endif
 #ifdef OPPO_LINUX_AUDIT_LAB
 #include "RamAudit.h"
 #endif
@@ -123,6 +126,12 @@ BOOLEAN OppoAuditIdentity (EFI_SYSTEM_TABLE *St, CONST OPPO_AUDIT_STATE *State)
 
 STATIC BOOLEAN LabIdentityValid (VOID)
 {
+#ifdef OPPO_LINUX_GRAIN_LAB
+  STATIC CONST volatile CHAR8 GrainIdentity[] = "OPPO_BDS_LINUX_GRAIN_V1";
+  UINT64 Mmfr0;
+  __asm__ volatile ("mrs %0, id_aa64mmfr0_el1" : "=r" (Mmfr0));
+  if (GrainIdentity[0] != 'O' || !OppoGrainCpu (Mmfr0)) return FALSE;
+#endif
 #ifdef OPPO_LINUX_AUDIT_LAB
   STATIC CONST volatile CHAR8 AuditIdentity[] = "OPPO_BDS_LINUX_AUDIT_V2";
   if (AuditIdentity[0] != 'O' || !FeaturePcdGet (PcdNativeLinuxTailLab)) return FALSE;
@@ -390,7 +399,11 @@ STATIC VOID EFIAPI Entry (EFI_BDS_ARCH_PROTOCOL *This)
     CONST CHAR8 *Label = "RAM AUDIT";
     if (!Error) Error = OppoAuditStage (gST, 1, &Sweep.LastAddress);
 #else
+#ifdef OPPO_LINUX_GRAIN_LAB
+    CONST CHAR8 *Label = "RAM GRAIN";
+#else
     CONST CHAR8 *Label = "RAM SLOT";
+#endif
 #endif
 #else
     CONST CHAR8 *Label = "RAM EDGE";
