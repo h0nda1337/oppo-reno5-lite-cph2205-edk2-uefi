@@ -1,0 +1,528 @@
+{
+  "date_local": "2026-12-26",
+  "platform": "CPH2205 ColorOS F.72 ARM64 4.19.191+",
+  "scope": "Read-only file access, 4 KiB pages, public FAT via FUSE, USB power, no root. No device clock, width or speed mode inferred.",
+  "test_file": "sources/boot.wim",
+  "bytes": 333251549,
+  "sha256": "3374274e84879a8bf68c9b62ff61283ee55be94e30519f9d24c4e387ed719545",
+  "sha256_repeat_equal": true,
+  "method": "sd_coloros_read.c, CLOCK_MONOTONIC_RAW around pread, QD1. wall_ns includes FNV-1a. Rates are medians of individual runs. Nearest-rank percentiles on pooled requests. Trials in time order within each group.",
+  "reader_source_sha256": "b536ac9c427e5a7f6e271c03b7ab44b32c337f2416c874b6ba398e97208a4de7",
+  "reader_binary_sha256": "6444802dc6d66c047ba595f2f52705102f84bca2e6583796223bbb062608e549",
+  "build": "Debian GCC 14.2.0 aarch64-linux-gnu-gcc -O2 -Wall -Wextra -Werror -static -s",
+  "order": [
+    "controls in pairs",
+    "5 x (prefix, random, sequential)",
+    "mixed cache exclusion",
+    "block size sweep",
+    "5 x sustained"
+  ],
+  "direct_qd1": {
+    "prefix": {
+      "size": 333251549,
+      "start_kib": 0,
+      "span_kib": 16384,
+      "block_kib": 64,
+      "count": 256,
+      "pattern": "seq",
+      "mode": "direct",
+      "fnv64": "fb3f35532042ae22",
+      "trials": [
+        {
+          "read_bytes": 16777216,
+          "read_ns": 955496538,
+          "wall_ns": 1077188538,
+          "p50_ns": 3300615,
+          "p95_ns": 3363154,
+          "p99_ns": 3421000,
+          "p100_ns": 117593693
+        },
+        {
+          "read_bytes": 16777216,
+          "read_ns": 839589244,
+          "wall_ns": 952610231,
+          "p50_ns": 3285385,
+          "p95_ns": 3386000,
+          "p99_ns": 3562384,
+          "p100_ns": 3636538
+        },
+        {
+          "read_bytes": 16777216,
+          "read_ns": 835154461,
+          "wall_ns": 944289308,
+          "p50_ns": 3267538,
+          "p95_ns": 3345000,
+          "p99_ns": 3362846,
+          "p100_ns": 3672154
+        },
+        {
+          "read_bytes": 16777216,
+          "read_ns": 839539533,
+          "wall_ns": 949690000,
+          "p50_ns": 3279923,
+          "p95_ns": 3364461,
+          "p99_ns": 3677693,
+          "p100_ns": 5091154
+        },
+        {
+          "read_bytes": 16777216,
+          "read_ns": 838466237,
+          "wall_ns": 954058769,
+          "p50_ns": 3289308,
+          "p95_ns": 3354923,
+          "p99_ns": 3385077,
+          "p100_ns": 3592000
+        }
+      ],
+      "requests": 1280,
+      "median_read_kib_s": 19515.46,
+      "median_with_fnv_kib_s": 17199.059,
+      "p50_ns": 3286307,
+      "p95_ns": 3360077,
+      "p99_ns": 3485000,
+      "p100_ns": 117593693
+    },
+    "random": {
+      "size": 333251549,
+      "start_kib": 81920,
+      "span_kib": 131072,
+      "block_kib": 4,
+      "count": 512,
+      "pattern": "rand",
+      "mode": "direct",
+      "fnv64": "101d07782e02b96d",
+      "trials": [
+        {
+          "read_bytes": 2097152,
+          "read_ns": 338891238,
+          "wall_ns": 348619231,
+          "p50_ns": 671077,
+          "p95_ns": 764615,
+          "p99_ns": 800385,
+          "p100_ns": 1043230
+        },
+        {
+          "read_bytes": 2097152,
+          "read_ns": 340968064,
+          "wall_ns": 350399000,
+          "p50_ns": 671769,
+          "p95_ns": 772000,
+          "p99_ns": 834231,
+          "p100_ns": 1040615
+        },
+        {
+          "read_bytes": 2097152,
+          "read_ns": 340090843,
+          "wall_ns": 349829307,
+          "p50_ns": 672615,
+          "p95_ns": 768615,
+          "p99_ns": 799384,
+          "p100_ns": 1282384
+        },
+        {
+          "read_bytes": 2097152,
+          "read_ns": 339794471,
+          "wall_ns": 349922615,
+          "p50_ns": 675000,
+          "p95_ns": 773692,
+          "p99_ns": 812231,
+          "p100_ns": 1050923
+        },
+        {
+          "read_bytes": 2097152,
+          "read_ns": 338680144,
+          "wall_ns": 348515308,
+          "p50_ns": 673153,
+          "p95_ns": 765846,
+          "p99_ns": 796077,
+          "p100_ns": 945692
+        }
+      ],
+      "requests": 2560,
+      "median_read_kib_s": 6027.173,
+      "median_with_fnv_kib_s": 5854.284,
+      "p50_ns": 672769,
+      "p95_ns": 768615,
+      "p99_ns": 809154,
+      "p100_ns": 1282384
+    },
+    "sequential": {
+      "size": 333251549,
+      "start_kib": 212992,
+      "span_kib": 65536,
+      "block_kib": 1024,
+      "count": 64,
+      "pattern": "seq",
+      "mode": "direct",
+      "fnv64": "d35b455f8701256e",
+      "trials": [
+        {
+          "read_bytes": 67108864,
+          "read_ns": 2993641151,
+          "wall_ns": 3547819538,
+          "p50_ns": 46797693,
+          "p95_ns": 46930923,
+          "p99_ns": 46966923,
+          "p100_ns": 46966923
+        },
+        {
+          "read_bytes": 67108864,
+          "read_ns": 2999405850,
+          "wall_ns": 3559772462,
+          "p50_ns": 46822770,
+          "p95_ns": 46931923,
+          "p99_ns": 51100538,
+          "p100_ns": 51100538
+        },
+        {
+          "read_bytes": 67108864,
+          "read_ns": 2988137159,
+          "wall_ns": 3542494693,
+          "p50_ns": 46700923,
+          "p95_ns": 46807769,
+          "p99_ns": 46880154,
+          "p100_ns": 46880154
+        },
+        {
+          "read_bytes": 67108864,
+          "read_ns": 2990519454,
+          "wall_ns": 3549015231,
+          "p50_ns": 46748231,
+          "p95_ns": 46856538,
+          "p99_ns": 46916077,
+          "p100_ns": 46916077
+        },
+        {
+          "read_bytes": 67108864,
+          "read_ns": 2990447611,
+          "wall_ns": 3546511308,
+          "p50_ns": 46724538,
+          "p95_ns": 46848923,
+          "p99_ns": 47007308,
+          "p100_ns": 47007308
+        }
+      ],
+      "requests": 320,
+      "median_read_kib_s": 21914.587,
+      "median_with_fnv_kib_s": 18472.191,
+      "p50_ns": 46757923,
+      "p95_ns": 46903615,
+      "p99_ns": 46966923,
+      "p100_ns": 51100538
+    },
+    "sustained": {
+      "size": 333251549,
+      "start_kib": 0,
+      "span_kib": 262144,
+      "block_kib": 1024,
+      "count": 256,
+      "pattern": "seq",
+      "mode": "direct",
+      "fnv64": "bf8c69c467db00e2",
+      "trials": [
+        {
+          "read_bytes": 268435456,
+          "read_ns": 12112809540,
+          "wall_ns": 14412031001,
+          "p50_ns": 46862307,
+          "p95_ns": 47056384,
+          "p99_ns": 47265154,
+          "p100_ns": 162249231
+        },
+        {
+          "read_bytes": 268435456,
+          "read_ns": 11986387459,
+          "wall_ns": 14252179154,
+          "p50_ns": 46813154,
+          "p95_ns": 46965000,
+          "p99_ns": 47069615,
+          "p100_ns": 47228307
+        },
+        {
+          "read_bytes": 268435456,
+          "read_ns": 11928153232,
+          "wall_ns": 13515106539,
+          "p50_ns": 46582539,
+          "p95_ns": 46932153,
+          "p99_ns": 47568615,
+          "p100_ns": 48467000
+        },
+        {
+          "read_bytes": 268435456,
+          "read_ns": 11939520845,
+          "wall_ns": 13648376924,
+          "p50_ns": 46670615,
+          "p95_ns": 46941077,
+          "p99_ns": 47066539,
+          "p100_ns": 47888000
+        },
+        {
+          "read_bytes": 268435456,
+          "read_ns": 11980064683,
+          "wall_ns": 14185853155,
+          "p50_ns": 46817615,
+          "p95_ns": 46975923,
+          "p99_ns": 47093539,
+          "p100_ns": 47169538
+        }
+      ],
+      "requests": 1280,
+      "median_read_kib_s": 21881.685,
+      "median_with_fnv_kib_s": 18479.255,
+      "p50_ns": 46792077,
+      "p95_ns": 46965769,
+      "p99_ns": 47169538,
+      "p100_ns": 162249231
+    }
+  },
+  "controls": [
+    {
+      "mode": "buffered",
+      "pattern": "seq",
+      "start_kib": 0,
+      "span_kib": 16384,
+      "block_kib": 64,
+      "count": 256,
+      "fnv64": "fb3f35532042ae22",
+      "trials": [
+        {
+          "read_bytes": 16908288,
+          "read_ns": 757502620,
+          "wall_ns": 893483538,
+          "p50_ns": 239538,
+          "p95_ns": 5072615,
+          "p99_ns": 5139307,
+          "p100_ns": 123470385
+        },
+        {
+          "read_bytes": 0,
+          "read_ns": 9797688,
+          "wall_ns": 64068923,
+          "p50_ns": 34539,
+          "p95_ns": 50539,
+          "p99_ns": 85077,
+          "p100_ns": 87923
+        }
+      ]
+    },
+    {
+      "mode": "buffered",
+      "pattern": "rand",
+      "start_kib": 81920,
+      "span_kib": 131072,
+      "block_kib": 4,
+      "count": 512,
+      "fnv64": "101d07782e02b96d",
+      "trials": [
+        {
+          "read_bytes": 2097152,
+          "read_ns": 347876145,
+          "wall_ns": 357228692,
+          "p50_ns": 688000,
+          "p95_ns": 780076,
+          "p99_ns": 878770,
+          "p100_ns": 1367615
+        },
+        {
+          "read_bytes": 0,
+          "read_ns": 2648226,
+          "wall_ns": 9545384,
+          "p50_ns": 5000,
+          "p95_ns": 6923,
+          "p99_ns": 9385,
+          "p100_ns": 44769
+        }
+      ]
+    },
+    {
+      "mode": "buffered",
+      "pattern": "seq",
+      "start_kib": 16384,
+      "span_kib": 65536,
+      "block_kib": 64,
+      "count": 1024,
+      "fnv64": "505e125535bad4c5",
+      "trials": [
+        {
+          "read_bytes": 67104768,
+          "read_ns": 2565617387,
+          "wall_ns": 3087819231,
+          "p50_ns": 240154,
+          "p95_ns": 5049308,
+          "p99_ns": 5199461,
+          "p100_ns": 5820077
+        },
+        {
+          "read_bytes": 0,
+          "read_ns": 44282314,
+          "wall_ns": 260383539,
+          "p50_ns": 46462,
+          "p95_ns": 52461,
+          "p99_ns": 85923,
+          "p100_ns": 161461
+        }
+      ]
+    },
+    {
+      "mode": "buffered",
+      "pattern": "seq",
+      "start_kib": 212992,
+      "span_kib": 65536,
+      "block_kib": 1024,
+      "count": 64,
+      "fnv64": "d35b455f8701256e",
+      "trials": [
+        {
+          "read_bytes": 67633152,
+          "read_ns": 2385327998,
+          "wall_ns": 2945147385,
+          "p50_ns": 36932692,
+          "p95_ns": 39663846,
+          "p99_ns": 48259846,
+          "p100_ns": 48259846
+        },
+        {
+          "read_bytes": 0,
+          "read_ns": 52046766,
+          "wall_ns": 271882000,
+          "p50_ns": 801539,
+          "p95_ns": 974308,
+          "p99_ns": 1014077,
+          "p100_ns": 1014077
+        }
+      ]
+    },
+    {
+      "mode": "direct",
+      "pattern": "seq",
+      "start_kib": 278528,
+      "span_kib": 16384,
+      "block_kib": 64,
+      "count": 256,
+      "fnv64": "d506e338c383e8b5",
+      "trials": [
+        {
+          "read_bytes": 16777216,
+          "read_ns": 841848690,
+          "wall_ns": 961657616,
+          "p50_ns": 3300154,
+          "p95_ns": 3368923,
+          "p99_ns": 3550769,
+          "p100_ns": 4013231
+        },
+        {
+          "read_bytes": 16777216,
+          "read_ns": 834323227,
+          "wall_ns": 942024077,
+          "p50_ns": 3259923,
+          "p95_ns": 3350154,
+          "p99_ns": 3368077,
+          "p100_ns": 3675308
+        }
+      ]
+    }
+  ],
+  "sweep_16_mib_direct_block_kib": {
+    "4": {
+      "read_bytes": 16777216,
+      "read_ns": 2188931005,
+      "wall_ns": 2269213692,
+      "p50_ns": 534230,
+      "p95_ns": 591077,
+      "p99_ns": 606539,
+      "p100_ns": 1020847
+    },
+    "8": {
+      "read_bytes": 16777216,
+      "read_ns": 1616500787,
+      "wall_ns": 1691811462,
+      "p50_ns": 764538,
+      "p95_ns": 954539,
+      "p99_ns": 1436076,
+      "p100_ns": 3302923
+    },
+    "16": {
+      "read_bytes": 16777216,
+      "read_ns": 1138148163,
+      "wall_ns": 1229951308,
+      "p50_ns": 1091231,
+      "p95_ns": 1213462,
+      "p99_ns": 1346077,
+      "p100_ns": 3657769
+    },
+    "32": {
+      "read_bytes": 16777216,
+      "read_ns": 929545994,
+      "wall_ns": 1023825154,
+      "p50_ns": 1802384,
+      "p95_ns": 1908462,
+      "p99_ns": 1994231,
+      "p100_ns": 2352000
+    },
+    "128": {
+      "read_bytes": 16777216,
+      "read_ns": 792169161,
+      "wall_ns": 919351000,
+      "p50_ns": 6168769,
+      "p95_ns": 6337231,
+      "p99_ns": 6531384,
+      "p100_ns": 7197154
+    },
+    "256": {
+      "read_bytes": 16777216,
+      "read_ns": 760164536,
+      "wall_ns": 884821307,
+      "p50_ns": 11878230,
+      "p95_ns": 11964847,
+      "p99_ns": 12154923,
+      "p100_ns": 12154923
+    },
+    "512": {
+      "read_bytes": 16777216,
+      "read_ns": 748222929,
+      "wall_ns": 878648615,
+      "p50_ns": 23349616,
+      "p95_ns": 23599923,
+      "p99_ns": 23600923,
+      "p100_ns": 23600923
+    },
+    "1024": {
+      "read_bytes": 16777216,
+      "read_ns": 746397616,
+      "wall_ns": 869869692,
+      "p50_ns": 46661539,
+      "p95_ns": 46830769,
+      "p99_ns": 46830769,
+      "p100_ns": 46830769
+    }
+  },
+  "mixed_cache_excluded": {
+    "size": 333251549,
+    "start_kib": 0,
+    "span_kib": 262144,
+    "block_kib": 1024,
+    "count": 256,
+    "pattern": "seq",
+    "mode": "evict",
+    "fnv64": "bf8c69c467db00e2",
+    "trials": [
+      {
+        "read_bytes": 131993600,
+        "read_ns": 5082250767,
+        "wall_ns": 6700544308,
+        "p50_ns": 1796538,
+        "p95_ns": 44810154,
+        "p99_ns": 47087385,
+        "p100_ns": 159347077
+      }
+    ],
+    "requests": 256,
+    "median_read_kib_s": 51580.296,
+    "median_with_fnv_kib_s": 39122.792,
+    "p50_ns": 1796538,
+    "p95_ns": 44810154,
+    "p99_ns": 47087385,
+    "p100_ns": 159347077
+  },
+  "limits": "mincore always reported all pages. DONTNEED did not ensure full I/O. Direct trials required read_bytes == requested bytes. Device-side caching remains possible. No write tests."
+}

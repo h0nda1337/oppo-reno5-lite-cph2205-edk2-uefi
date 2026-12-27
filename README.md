@@ -7,6 +7,10 @@ y la latencia de lectura de la microSD**. La RAM queda en pausa tras superar
 la validación de la plataforma y de MSDC1.
 [Roadmap y criterios de aceptación](docs/ROADMAP.md)
 
+**26 de diciembre · Cuánto tarda en responder la microSD en ColorOS**
+
+La [referencia física de ColorOS F.72](docs/MICROSD.md#referencia-de-coloros-f72) queda en **19,06 MiB/s** al leer 16 MiB en peticiones de 64 KiB y **21,37 MiB/s** en lecturas sostenidas de 256 MiB con peticiones de 1 MiB. En 2 560 lecturas aleatorias de 4 KiB, la mediana fue **0,673 ms** y el 95 % terminó en **0,769 ms** o menos. El objetivo es repetir esas cargas en UEFI con la misma tarjeta, comprobar las huellas y reducir la diferencia.
+
 **26 de diciembre · El OPPO supera los 4 GiB de RAM gestionada por Linux**
 
 El [arranque físico de GRAIN](docs/HARDWARE_VALIDATION.md#grain-en-el-cph2205) dio **4 199 936 KiB de `MemTotal` (4 101,5 MiB)** y 4 186 240 KiB libres. El kernel reducido con páginas de 64 KiB recuperó 171,56 MiB frente a MATCH sin abrir nuevas franjas de RAM. Las doce líneas coincidieron con [dos arranques en QEMU](docs/HARDWARE_VALIDATION.md#grain-en-qemu-sobre-el-mapa-conservador). Fastboot confirmó la restauración del recovery F.72 y Android completó el arranque.

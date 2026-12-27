@@ -84,6 +84,8 @@ La fase se cierra al registrar resultados físicos por componente y una regresi�
 
 ## Fase 2. Optimización de MSDC1
 
+**Meta medida en la tarjeta de pruebas.** Usar como referencia [ColorOS F.72 en el CPH2205](MICROSD.md#referencia-de-coloros-f72). Con una petición en curso, igualar o superar 19 515 KiB/s en los primeros 16 MiB con bloques de 64 KiB y 21 882 KiB/s en 256 MiB con bloques de 1 MiB. Para lecturas aleatorias de 4 KiB, buscar p50 ≤ 0,673 ms y p95 ≤ 0,769 ms. Comparar cinco pasadas con las mismas posiciones y huellas, excluyendo el coste de la huella del tiempo de cada petición. Conservar también el tiempo total, p99 y el máximo. Una mejora requiere integridad y estabilidad en la placa.
+
 **Punto de partida.** MSDC1 en `0x11240000`, fuente de 26 MHz, inicialización a unos 382 kHz y lectura inicial a 6,5 MHz. El perfil de cuatro bits a 13 MHz usa PIO y un CMD17 por sector de 512 bytes. En el OPPO se leyeron 16 MiB a **1141 KiB/s**. La tarjeta probada anunció 25 MHz en el CSD. Los selectores VMC/VMCH corresponden a 3,0 V. DMA, High Speed, UHS-I y tuning quedan pendientes. [Evidencia y referencias del lector](MICROSD.md)
 
 1. **Transferencias.** Atender peticiones multibloque de Block I/O con CMD18 y terminación CMD12 cuando corresponda. Medir FIFO, tiempos de espera y coste de PIO. Incorporar DMA tras verificar capacidades, alineación, direccionamiento del dispositivo, límites de buffers, mantenimiento de cachés y recuperación en transferencias parciales.

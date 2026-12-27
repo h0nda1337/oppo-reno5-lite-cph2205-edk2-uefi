@@ -1,13 +1,104 @@
 # microSD nativa: lectura física y arranque EFI experimental
 
 El lector propio de MSDC1 ya abrió aplicaciones EFI desde la microSD en el OPPO.
-Durante la fase 1 se conserva el perfil de cuatro bits a 13 MHz como referencia
-de regresión. La fase 2 estudiará CMD18/CMD12, DMA, negociación y tuning una vez
-validada la plataforma. Los intentos de Windows se retoman después de ambas fases.
+La prioridad actual es acercar el rendimiento a ColorOS. Se conserva el perfil
+de cuatro bits a 13 MHz como referencia de regresión mientras se estudian las
+lecturas multibloque, DMA y otros modos de reloj. Los intentos de Windows
+se retoman después de ambas fases.
 [Secuencia, modos y plan de benchmarks](ROADMAP.md#fase-2-optimización-de-msdc1)
 
 El plan de optimización parte de las implementaciones de PIO, `ReadBlocks` y el perfil de pads revisado.
 [OppoMsdcLib](../OppoReno5LitePkg/Library/OppoMsdcLib/OppoMsdcLib.c) · [OppoSdDxe](../OppoReno5LitePkg/Drivers/OppoSdDxe/OppoSdDxe.c) · [Perfil de pads](../evidence/native-sd-pad-profile.json)
+
+## Referencia de ColorOS F.72
+
+El 26 de diciembre de 2026 medimos en el CPH2205 la microSD de pruebas con
+`sources/boot.wim` de 333 251 549 bytes. El objetivo de UEFI es igualar **la
+lectura directa del mismo archivo** y su latencia con una petición en curso
+(QD1). Los [resultados por pasada](../evidence/msdc1-coloros-f72-2026-12-26.json)
+incluyen el SHA-256 del archivo, idéntico en dos comprobaciones, y FNV-1a de
+los bytes de cada carga. No se escribió en la tarjeta ni se reinició el OPPO.
+
+| Patrón y ventana | Petición | MiB/s de lectura | MiB/s con FNV | p50 (ms) | p95 (ms) | p99 (ms) | Máximo (ms) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Secuencial, primeros 16 MiB | 64 KiB | 19,058 | 16,796 | 3,286 | 3,360 | 3,485 | 117,594 |
+| Aleatorio, de 80 a 208 MiB | 4 KiB | 5,886 | 5,717 | 0,673 | 0,769 | 0,809 | 1,282 |
+| Secuencial, de 208 a 272 MiB | 1 MiB | 21,401 | 18,039 | 46,758 | 46,904 | 46,967 | 51,101 |
+| Sostenido, primeros 256 MiB | 1 MiB | 21,369 | 18,046 | 46,792 | 46,966 | 47,170 | 162,249 |
+
+La mediana de las cinco tasas aleatorias equivale a **1 507 lecturas/s**
+sin contar el cálculo de la huella. En la prueba sostenida se leyeron
+22,41 MB/s decimales. Cada tasa divide los bytes entre la suma de los
+tiempos de `pread` o entre el tiempo del bucle con huella. Los percentiles
+usan el rango más cercano superior entre todas las peticiones de las cinco
+pasadas. El primer acceso está incluido. Los dos máximos de más de 100 ms
+se conservan para comparar también el arranque de una lectura.
+
+### Método y controles
+
+El [lector ARM64](../scripts/sd_coloros_read.c) se ejecutó como usuario shell
+en ColorOS, con un archivo normal abierto para lectura. El reloj monotónico
+del teléfono mide cada petición. La salida por USB se produce una vez
+cerrado el archivo. El lector temporal en almacenamiento interno se verificó
+por SHA-256 y se retiró al terminar. No hubo acceso root, cambios de energía
+ni borrado global de cachés. El reloj, el modo de bus de Android y las
+cachés internas de la tarjeta no son observables con esta medición.
+
+- Las 20 pasadas principales usaron `O_DIRECT`. En todas, el incremento de
+  [`read_bytes` del proceso](https://man7.org/linux/man-pages/man5/proc_pid_io.5.html)
+  coincidió exactamente con los bytes solicitados. La ruta pública de
+  [Android usa FUSE](https://source.android.com/docs/core/storage/fuse-passthrough).
+  Esa coincidencia permite distinguir los aciertos de caché del sistema
+  observados aquí, sin inferir actividad eléctrica por cada petición.
+- En primera lectura normal de 64 MiB, el bucle con huella alcanzó 20,73
+  MiB/s con peticiones de 64 KiB y 21,73 MiB/s con peticiones de 1 MiB.
+  Al sumar solo los tiempos de lectura se obtienen 24,95 y 26,83 MiB/s.
+  Puede haber lectura anticipada durante el cálculo de la huella. La
+  repetición de ambas cargas registró cero bytes nuevos de almacenamiento.
+- `mincore` siempre indicó residencia completa. En otra pasada de 256 MiB,
+  [`POSIX_FADV_DONTNEED`](https://man7.org/linux/man-pages/man2/posix_fadvise.2.html)
+  dejó un resultado mixto de 131 993 600 bytes de E/S sobre 268 435 456.
+  Se excluyen sus 50,37 MiB/s aparentes. Un barrido directo adicional sobre
+  el mismo prefijo de 16 MiB pasó de 7,31 MiB/s con peticiones de 4 KiB a
+  20,20 MiB/s con 128 KiB y 21,44 MiB/s con 1 MiB.
+
+Para reproducir el patrón, compilar en Linux y ejecutar las cuatro órdenes
+de lectura en el dispositivo con el archivo de prueba en `"$WIM"`.
+Los parámetros numéricos son desplazamiento, extensión y petición en KiB
+y número de peticiones. Se alternaron las tres primeras cargas cinco veces
+y luego se hicieron cinco pasadas largas. El patrón aleatorio reparte 512
+peticiones de 4 KiB entre 512 franjas de 256 KiB. Usa xorshift32 con semilla
+`0x22056779`, elige una posición por franja y permuta su orden.
+
+```sh
+aarch64-linux-gnu-gcc -O2 -Wall -Wextra -Werror -static -s scripts/sd_coloros_read.c -o sd-read
+```
+
+```sh
+./sd-read "$WIM" 0 16384 64 256 seq direct
+./sd-read "$WIM" 81920 131072 4 512 rand direct
+./sd-read "$WIM" 212992 65536 1024 64 seq direct
+./sd-read "$WIM" 0 262144 1024 256 seq direct
+```
+
+Guardar cada salida JSON por separado en el anfitrión y pasar las cinco de
+una misma carga a [`sd_read_reference.py`](../scripts/sd_read_reference.py).
+El análisis rechaza diferencias de huella, geometría, cómputo de bytes
+directos o duración. Las pruebas del anfitrión usan archivos sintéticos.
+
+### Comparación con UEFI
+
+Al comparar con el lector nativo, incluir búsqueda y lectura en el tramo
+aleatorio y distinguir el coste del FNV. Exigir las mismas posiciones y
+huellas y cero errores de transferencia. El intento 24 midió 1 141 KiB/s
+con FNV sobre un WIM de otro tamaño. Hace falta repetir el control de un
+sector por comando en la tarjeta actual para atribuir una mejora al código.
+
+A 13 MHz y cuatro bits, el máximo aritmético antes de comandos y CRC es
+6,50 MB/s (6,20 MiB/s). Agrupar sectores puede reducir esperas dentro de
+ese límite. Igualar ColorOS en secuencial exige además un modo más rápido
+validado en la placa. Las [velocidades de bus SD](https://www.sdcard.org/developers/sd-standard-overview/bus-speed-default-speed-high-speed-uhs-sd-express/)
+son límites de señalización, distintos de las medidas de archivo.
 
 ## Evidencia y límites actuales
 
