@@ -33,6 +33,8 @@ SD_PACE_DRIVER = b'OPPO_MSDC_PACE_V1\0'
 SD_SEEK_FAT = b'OPPO_RO_FAT_SEEK_V1\0'
 SD_BURST_BDS = b'OPPO_BDS_SD_BURST_210S_V1\0'
 SD_BURST_DRIVER = b'OPPO_MSDC_BURST_V1\0'
+SD_BURST_DRIVER_V2 = b'OPPO_MSDC_BURST_V2\0'
+DISPLAY_HANDOFF = b'OPPO_SEC_DISPLAY_HANDOFF_V1\0'
 SD_BURST_TEST = b'OPPO_BURST_QD1_V1\0'
 BURST_MARKERS = (SD_BURST_BDS, SD_BURST_DRIVER, SD_BURST_TEST)
 PACE_MARKERS = (SD_PACE_BDS, SD_PACE_DRIVER, SD_SEEK_FAT)
@@ -278,7 +280,8 @@ def require_entry_probe(raw, phase='handoff'):
     sec = next(item for item in report['files'] if item.get('role') == 'original-sec')
     te = next(item for item in sec['sections'] if item['type'] == 0x12)
     payload = raw[te['offset']:te['offset'] + te['size']]
-    if (RAM_PAGE_SEC_MARKER in payload or OS_RAM_SEC_MARKER in payload or LINUX_TAIL_SEC_MARKER in payload or
+    if (DISPLAY_HANDOFF in raw or SD_BURST_DRIVER_V2 in raw or
+            RAM_PAGE_SEC_MARKER in payload or OS_RAM_SEC_MARKER in payload or LINUX_TAIL_SEC_MARKER in payload or
             LINUX_HIGH_SEC_MARKER in payload or LINUX_RANK_SEC_MARKER in payload or
             LINUX_GRAIN_SEC_MARKER in payload or LINUX_SLOT_SEC_MARKER in payload or LINUX_EDGE_SEC_MARKER in payload or
             LINUX_PREFIX_SEC_MARKER in payload or
@@ -305,6 +308,10 @@ def require_native_lab(raw):
     sec = next(item for item in report['files'] if item.get('role') == 'original-sec')
     te = next(item for item in sec['sections'] if item['type'] == 0x12)
     payload = raw[te['offset']:te['offset'] + te['size']]
+    handoff_count = raw.count(DISPLAY_HANDOFF)
+    if handoff_count > 1 or handoff_count != payload.count(DISPLAY_HANDOFF):
+        raise ValueError('Expected display handoff only in SEC')
+    report['display_handoff'] = bool(handoff_count)
     rate_sec = payload.count(SD_RATE_SEC)
     ram_sec = payload.count(RAM_PAGE_SEC_MARKER)
     sweep_sec = {mode: payload.count(marker) for mode, (marker, _) in SWEEP_MODES.items()}
@@ -380,13 +387,18 @@ def require_native_lab(raw):
                 SD_SEEK_FAT not in raw[images[0]['offset']:images[0]['offset'] + images[0]['size']]):
             raise ValueError('High Speed requires the clock lab, matching BDS, driver and indexed FAT')
     report['sd_pace_lab'] = bool(pace[0])
-    burst = [raw.count(x) for x in BURST_MARKERS]
+    v2 = raw.count(SD_BURST_DRIVER_V2)
+    if v2 and (not handoff_count or v2 != 1 or SD_BURST_DRIVER in raw):
+        raise ValueError('New FIFO path requires SEC display handoff and one driver version')
+    driver_id = SD_BURST_DRIVER_V2 if v2 else SD_BURST_DRIVER
+    burst = [raw.count(x) for x in (SD_BURST_BDS, driver_id, SD_BURST_TEST)]
     if any(burst):
         if (not pace[0] or burst != [1, 1, 1] or present[0] != SD_BURST_BDS or
                 SD_BURST_TEST not in payload or
-                SD_BURST_DRIVER not in raw[driver['offset']:driver['offset'] + driver['size']]):
+                driver_id not in raw[driver['offset']:driver['offset'] + driver['size']]):
             raise ValueError('Grouped FIFO reads require the isolated 210 second High Speed lab')
     report['sd_burst_lab'] = bool(burst[0])
+    report['sd_burst_receive_v2'] = bool(v2)
     ram_bds = payload.count(RAM_PAGE_BDS_MARKER)
     if (ram_sec != ram_bds or ram_sec > 1 or
             (ram_sec and (sd_present or acpi or install or cpu or start or combined or
@@ -423,6 +435,8 @@ def require_native_lab(raw):
     elif os_ram and (os_ram != 1 or ram_sec or sweep or not sd_present or
                      report['reset_request_after_seconds'] != 1800):
         raise ValueError('LK OS memory requires SD boot and the extended memory profile')
+    if handoff_count and (acpi or ram_sec or handoff):
+        raise ValueError('Unexpected display handoff during an isolated probe')
     report['ram_handoff_lab'] = handoff
     report['os_lk_ram_lab'] = bool(os_ram)
     if combined > 1 or (combined and (acpi or install or cpu or not sd_present or

@@ -64,6 +64,31 @@ int main(void)
   DebugPrint(DEBUG_INFO,"BEFORE VALIDATION");
   for(UINTN i=0;i<bytes;i++)assert(frame[i]==0xa5);
   assert(OppoDebugStart());
+  const char header[]="DISPLAY HANDOFF SUCCESS 12 TO 10\nGOP CTRL 000021FF PITCH 21FF1100\n";
+  memcpy(before,frame,bytes);
+  OppoDebugRecordDisplay(NULL,1,FALSE);
+  OppoDebugRecordDisplay(header,0,FALSE);
+  OppoDebugRecordDisplay(header,161,FALSE);
+  assert(memcmp(before,frame,bytes)==0);
+  OppoDebugRecordDisplay(header,sizeof(header)-1,TRUE);
+  assert(memcmp(before,frame,bytes)!=0);
+  memcpy(before,frame,bytes);
+  DebugPrint(DEBUG_INFO,"TEMPORARY TEXT\n");
+  assert(memcmp(before,frame,bytes)!=0);
+  assert(OppoDebugConstructor()==RETURN_SUCCESS && OppoDebugRestart());
+  assert(memcmp(before,frame,bytes)==0);
+  for (UINTN stable=0;stable<=1;stable++) {
+    assert(OppoDebugStart());
+    OppoDebugRecordDisplay(header,sizeof(header)-1,(BOOLEAN)stable);
+    assert(OppoDebugRestart());
+    memcpy(before,frame,bytes);
+    for (UINTN line=0;line<64;line++) DebugPrint(DEBUG_INFO,"AAAA\n");
+    UINTN p=(320+54*16)*OPPO_NATIVE_FB_STRIDE;
+    assert((memcmp(frame+p,before+p,6*16*OPPO_NATIVE_FB_STRIDE)!=0)==stable);
+    p+=6*16*OPPO_NATIVE_FB_STRIDE;
+    assert(memcmp(frame+p,before+p,16*OPPO_NATIVE_FB_STRIDE)!=0);
+  }
+  assert(OppoDebugStart() && OppoDebugRestart() && memcmp(before,frame,bytes)!=0);
   DebugPrint(DEBUG_INFO,"HELLO %u\n",123U);
   OPPO_BOOT_FLOW Flow={OPPO_BOOT_START_ACTIVE,EFI_SUCCESS,EFI_NOT_STARTED,EFI_SUCCESS,33ULL*1024*1024};
   memcpy(before,frame,bytes);
@@ -123,6 +148,7 @@ int main(void)
   DebugPrint(DEBUG_VERBOSE,"FILTERED");DebugPrint(DEBUG_INFO,NULL);
   assert(memcmp(before,frame,bytes)==0);
   memset(state,0,4096);DebugPrint(DEBUG_INFO,"INVALID STATE");
+  assert(!OppoDebugRestart());
   assert(memcmp(before,frame,bytes)==0);
   assert(OppoDebugStart());
   UINT8 clear[5]={1,2,3,4,5};DebugClearMemory(clear+1,3);

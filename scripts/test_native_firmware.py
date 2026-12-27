@@ -4,7 +4,7 @@ import struct
 import unittest
 from uuid import UUID
 
-from inspect_native_firmware import (SD_BURST_BDS, SD_BURST_DRIVER, SD_BURST_TEST,
+from inspect_native_firmware import (DISPLAY_HANDOFF, SD_BURST_DRIVER_V2, SD_BURST_BDS, SD_BURST_DRIVER, SD_BURST_TEST,
                                      SD_PACE_BDS, SD_PACE_DRIVER, SD_SEEK_FAT,
                                     SD_STREAM_BDS, SD_STREAM_DRIVER, SD_SMALL_FAT,
                                     SD_RATE_BDS, SD_RATE_SEC, SD_RATE_DRIVER, FD_BASE, FD_SIZE, FV_START, REQUIRED, inspect,
@@ -158,6 +158,28 @@ class NativeFirmwareTests(unittest.TestCase):
                         dict(ram_sec=OS_RAM_SEC_MARKER), dict(lab_marker=NATIVE_LAB_MARKER + SD_STREAM_BDS * 2)):
             with self.subTest(changed=changed), self.assertRaises(ValueError):
                 require_native_lab(fixture(**(args | changed)))
+
+    def test_display_handoff_and_v2_are_bound_to_their_executables(self):
+        driver = SD_STREAM_DRIVER + SD_RATE_DRIVER + SD_PACE_DRIVER
+        bds = SD_BURST_BDS + SD_STREAM_BDS + SD_RATE_BDS + SD_PACE_BDS + SD_BURST_TEST
+        base = dict(lab=True, sd=True, ram_sec=SD_RATE_SEC + DISPLAY_HANDOFF,
+                    sd_marker=driver + SD_BURST_DRIVER_V2, lab_marker=bds,
+                    fat_marker=SD_SMALL_FAT + SD_SEEK_FAT)
+        report = require_native_lab(fixture(**base))
+        self.assertTrue(report['sd_burst_receive_v2'] and report['display_handoff'])
+        self.assertTrue(require_native_lab(fixture(lab=True, ram_sec=DISPLAY_HANDOFF))['display_handoff'])
+        for change in (dict(ram_sec=SD_RATE_SEC), dict(sd_marker=driver + 2 * SD_BURST_DRIVER_V2),
+                       dict(sd_marker=driver + SD_BURST_DRIVER + SD_BURST_DRIVER_V2),
+                       dict(ram_sec=SD_RATE_SEC, lab_marker=bds + DISPLAY_HANDOFF),
+                       dict(ram_sec=SD_RATE_SEC + 2 * DISPLAY_HANDOFF),
+                       dict(sd_marker=driver, lab_marker=bds + SD_BURST_DRIVER_V2)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                require_native_lab(fixture(**(base | change)))
+        with self.assertRaises(ValueError):
+            require_entry_probe(fixture(display=True, ram_sec=DISPLAY_HANDOFF), 'display')
+        with self.assertRaises(ValueError):
+            require_native_lab(fixture(lab=True, ram_sec=DISPLAY_HANDOFF,
+                                       lab_marker=NATIVE_LAB_MARKER + ACPI_PROFILE_LAB_MARKER))
 
     def test_burst_ties_deadline_to_verified_pace_profile(self):
         bds = SD_STREAM_BDS + SD_RATE_BDS + SD_PACE_BDS

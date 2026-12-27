@@ -148,6 +148,12 @@ class StreamPolicyTest(unittest.TestCase):
         require_lab_manifest(pace, True, True)
         burst = pace | dict(sd_burst_lab=True, reset_request_after_seconds=210)
         require_lab_manifest(burst, True, True)
+        v2 = burst | dict(display_handoff=True, sd_burst_receive_v2=True)
+        require_lab_manifest(v2, True, True)
+        for bad in (dict(display_handoff=False), dict(display_handoff=1),
+                    dict(sd_burst_receive_v2=1), dict(sd_burst_lab=False, reset_request_after_seconds=90)):
+            with self.subTest(changed=bad), self.assertRaises(ValueError):
+                require_lab_manifest(v2 | bad, True, True)
         for bad in (dict(sd_pace_lab=False), dict(sd_burst_lab=1), dict(sd_rate_lab=False),
                     dict(sd_burst_lab=False), dict(reset_request_after_seconds=90),
                     dict(reset_request_after_seconds=300), dict(sd_linux_ram_lab=True)):
@@ -281,6 +287,52 @@ class StreamPolicyTest(unittest.TestCase):
         mean_us = sum(4e9 / rate for rate in series[1]['trials_read_millikib_s']) / 5
         self.assertAlmostEqual(sum(parts.values()), mean_us, delta=3)
 
+    def test_physical_burst_v2_and_display(self):
+        import compare_sd_reads as compare
+        source = (compare.REFERENCE.parent / 'msdc1-burst-v2-2026-12-26.json').read_bytes()
+        base = json.loads(compare.REFERENCE.read_bytes())
+        trial = json.loads(source)
+        result = compare.compare(trial, base)
+        self.assertEqual(trial['stage'], 30)
+        self.assertEqual(trial['receive_version'], 2)
+        self.assertEqual(trial['display'], dict(write=1, source_before='0x12', source_after='0x10',
+                         stable_40ms=True, gop_control='0x000021ff', gop_pitch='0x21ff1100',
+                         orange_state_visible_over_results=False))
+        self.assertTrue(all(trial['recovery'][k] for k in ('stock_write_acknowledged',
+                            'coloros_boot_verified', 'fallback_efi_unchanged')))
+        self.assertEqual([r['visible_rates_at_or_above_target'] for r in result.values()], [0, 5, 0, 0])
+        self.assertTrue(all(r['median_recomputed'] and r['extra_sectors'] == 0 for r in result.values()))
+        self.assertTrue(all(t < 0 for t in result['random']['latency_delta_ns'].values()))
+        self.assertEqual(trial['command_counts'], dict(cmd17=189, cmd18=9354, stop=9354, check=9354))
+        self.assertEqual(trial['long_reads'], 3200)
+        self.assertEqual(trial['grouped_words'], 443023872)
+        for row, phase in zip(trial['series'], trial['phase_us']):
+            mean_us = result[row['coloros_workload']]['mean_request_us']
+            self.assertAlmostEqual(sum(phase['grouped'].values()), mean_us, delta=3)
+        for k, v in (('phase_us', []), ('receive_version', 3), ('grouped_words', 1),
+                     ('largest_blocks', 0), ('long_reads', 3199), ('readings', [])):
+            with self.subTest(k=k), self.assertRaises(ValueError):
+                compare.compare(trial | {k: v}, base)
+        trial['series'][-1]['trials_read_millikib_s'][0] = None
+        with self.assertRaises(ValueError):
+            compare.compare(trial, base)
+
+    def test_phase_totals_derive_from_equal_sized_passes(self):
+        from compare_sd_reads import check_phases
+        row = dict(coloros_workload='random', label='R5', requests=2560, fnv64='synthetic',
+                   trials_read_millikib_s=[4000000, 8000000, 4000000, 8000000, 8000000])
+        ctrl = dict(coloros_workload='random', label='R48000', calls=512, fnv64='synthetic',
+                    outside_reader_mean_us=12, read_kib_s=4000)
+        parts = dict(first=400, data=580, stop=8, file=12)
+        grouped = dict(first=400, data=280, stop=8, file=12)
+        phase = dict(coloros_workload='random', control=parts, grouped=grouped)
+        trial = dict(readings=[None] * 5 + [ctrl], clock_hz=48000000, phase_us=[None, phase])
+        self.assertEqual(check_phases(trial, 4, 1, row), 700)
+        for target, key, bad in ((parts, 'file', 11), (ctrl, 'label', 'S48000'), (ctrl, 'calls', 256),
+                                 (grouped, 'stop', -1), (grouped, 'data', 0), (grouped, 'first', 403)):
+            with self.subTest(key=key), patch.dict(target, {key: bad}), self.assertRaises(ValueError):
+                check_phases(trial, 4, 1, row)
+
     def test_burst_rejects_invalid_comparisons(self):
         import compare_sd_reads as compare
         source = (compare.REFERENCE.parent / 'msdc1-burst-2026-12-26.json').read_bytes()
@@ -329,6 +381,35 @@ class StreamReportTest(unittest.TestCase):
 
     def check(self, rows=None, log=None, reason='guest-reset', small=True):
         return stream.check(rows or self.rows, reason, log or self.log, 'ok', ['1234', '5678'], small)
+
+    def test_handoff_agrees_with_independent_mmio(self):
+        banner = ['DISPLAY HANDOFF SUCCESS WRITE 1 SRC 12 TO 10 STABLE 1', 'GOP CTRL 000031FF PITCH 21FF1100']
+        stream.check_display(banner, {'plane': 1}, True)
+        for rows, write, enabled in ((banner, 0, True), (banner, 1, False), ([], 1, True),
+                                     (banner * 2, 1, True), (banner, 0, False),
+                                     ([banner[0][:-1] + '0', banner[1]], 1, True)):
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                stream.check_display(rows, {'plane': write}, enabled)
+
+    def test_rejected_handoff_keeps_the_benchmark(self):
+        banner = ['DISPLAY HANDOFF UNSUPPORTED WRITE 0 SRC 00 TO 00 STABLE 0',
+                  'GOP CTRL 00000000 PITCH 00000000']
+        stream.check_display(banner, {'plane': 0}, True, True)
+        for rows, write, enabled in ((banner, 1, True), (banner, 0, False), ([], 0, True),
+                                     (banner * 2, 0, True), (banner[:1], 0, True)):
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                stream.check_display(rows, {'plane': write}, enabled, True)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'board-lk.dtb'
+            key = b'mediatek,mt6779-disp_ovl0\x00'
+            for data in (b'', key[:-1], key * 2):
+                path.write_bytes(data)
+                with self.assertRaises(ValueError):
+                    stream.reject_display_tree(path.parent)
+                self.assertEqual(path.read_bytes(), data)
+            path.write_bytes(b'prefix' + key + b'end')
+            stream.reject_display_tree(path.parent)
+            self.assertEqual(path.read_bytes(), b'prefix' + key.replace(b'0', b'9') + b'end')
 
     def test_data_and_completion(self):
         self.assertEqual(self.check()['reads']['R18']['sectors'], 4096)

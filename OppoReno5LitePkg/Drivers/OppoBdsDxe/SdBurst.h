@@ -155,6 +155,12 @@ STATIC VOID BurstReport (CONST SD_SERIES *Series, CONST SD_MEASURE *Control,
             MeanUs (S->Payload, Hz, S->Requests), MeanUs (S->Stop, Hz, S->Requests),
             MeanUs (S->File, Hz, S->Requests)));
   }
+  for (UINT32 I = 2; I < SD_KINDS; I++) {
+    CONST SD_SERIES *S = &Series[I];
+    DEBUG ((DEBUG_INFO, "%a GROUP %Lu %Lu %Lu %Lu\n", Name[I],
+            MeanUs (S->Wait, Hz, S->Requests), MeanUs (S->Payload, Hz, S->Requests),
+            MeanUs (S->Stop, Hz, S->Requests), MeanUs (S->File, Hz, S->Requests)));
+  }
   DEBUG ((DEBUG_INFO, "GROUP WORDS %u LONG %u LARGEST %u\n",
           Counts->GroupedWords, Counts->LongReads, Counts->Largest));
 }

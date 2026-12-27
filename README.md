@@ -7,6 +7,10 @@ y la latencia de lectura de la microSD**. La RAM queda en pausa tras superar
 la validación de la plataforma y de MSDC1.
 [Roadmap y criterios de aceptación](docs/ROADMAP.md)
 
+**26 de diciembre · Pantalla de EDK2 y lectura de la microSD**
+
+[La entrega de pantalla](docs/DISPLAY_HANDOFF.md#comprobación-en-el-cph2205) retiró la capa amarilla heredada de LK al entrar en EDK2. Se pudieron leer las veinte pasadas de [BURST v2](docs/MICROSD.md#burst-v2-en-el-oppo-a-48-mhz). En 4 KiB aleatorios dio **6,403 MiB/s** y **0,621 ms** de mediana. En lectura sostenida alcanzó **19,484 MiB/s**, el **91,2 %** de ColorOS. Las cuatro huellas coincidieron.
+
 **26 de diciembre · Primera comparación de las cuatro cargas de ColorOS en el OPPO**
 
 [BURST a 48 MHz](docs/MICROSD.md#burst-en-el-oppo-a-48-mhz) superó la referencia en lecturas aleatorias de 4 KiB. Dio **6,388 MiB/s**, con mediana de **0,622 ms** y p95 de **0,731 ms**. En lectura sostenida alcanzó 19,337 de los 21,369 MiB/s de ColorOS. Las cuatro huellas coincidieron. Las mejoras se probaron en el diagnóstico de solo lectura.

@@ -14,7 +14,7 @@
 #include <Library/OppoBootLogLib.h>
 
 #define LOG_SIGNATURE 0x31474c4fU
-#define LOG_REVISION 3U
+#define LOG_REVISION 4U
 #define FLOW_SIGNATURE 0x31464c42U
 #define RESET_REPORT_TOP 1792U
 #define RESET_REPORT_HEIGHT 256U
@@ -36,6 +36,9 @@ typedef struct {
   UINT32 FlowSignature;
   OPPO_BOOT_FLOW Flow;
   OPPO_SD_FLOW Sd;
+  BOOLEAN DisplayStable, SdReport;
+  UINT32 DisplayBytes;
+  CHAR8 Display[160];
 } LOG_STATE;
 STATIC_ASSERT (sizeof (LOG_STATE) <= 4096, "Log state exceeds its reserved page");
 #ifndef OPPO_LOG_BOOT_API_ONLY
@@ -69,7 +72,10 @@ STATIC VOID Fill (LOG_STATE *S, EFI_GRAPHICS_OUTPUT_BLT_PIXEL Color,
 STATIC VOID NewLine (LOG_STATE *S)
 {
   S->Column = 0;
-  if (++S->Row == ROWS) {
+  // If SEC could not verify the change, keep the photographed y=1200
+  // band free of measurements. This does not edit the inherited surface.
+  if (++S->Row == 54 && S->SdReport && !S->DisplayStable) S->Row = 60;
+  if (S->Row == ROWS) {
     Fill (S, (EFI_GRAPHICS_OUTPUT_BLT_PIXEL){0,0,0,0}, 0, FIRST_ROW,
           COLUMNS * CELL_WIDTH, ROWS * CELL_HEIGHT);
     S->Row = 0;
@@ -196,6 +202,33 @@ STATIC LOG_STATE *ReadyState (VOID)
   if (!mReady) mReady = (BOOLEAN)(State () != NULL);
 #endif
   return mReady ? State () : NULL;
+}
+
+VOID EFIAPI OppoDebugRecordDisplay (CONST CHAR8 *Message, UINTN Bytes, BOOLEAN Stable)
+{
+  LOG_STATE *S = ReadyState ();
+  if (S == NULL || S->Busy || Message == NULL || !Bytes || Bytes > sizeof (S->Display)) return;
+  S->Busy = 1; MemoryFence ();
+  for (UINTN I = 0; I < Bytes; ++I) S->Display[I] = Message[I];
+  S->DisplayBytes = (UINT32)Bytes;
+  S->DisplayStable = Stable;
+  Write (S, S->Display, Bytes, DEBUG_INFO);
+  S->Busy = 0; MemoryFence ();
+}
+
+BOOLEAN EFIAPI OppoDebugRestart (VOID)
+{
+  LOG_STATE *S = ReadyState ();
+  if (S == NULL || S->Busy || S->DisplayBytes > sizeof (S->Display)) return FALSE;
+  S->Busy = 1; MemoryFence ();
+  Fill (S, (EFI_GRAPHICS_OUTPUT_BLT_PIXEL){0,0,0,0}, 0, FIRST_ROW,
+        COLUMNS * CELL_WIDTH, ROWS * CELL_HEIGHT);
+  S->Column = S->Row = 0;
+  S->SdReport = TRUE;
+  Write (S, "OPPO ORIGINAL SEC/DXE DISPLAY LOG\n", 34, DEBUG_INFO);
+  Write (S, S->Display, S->DisplayBytes, DEBUG_INFO);
+  S->Busy = 0; MemoryFence ();
+  return TRUE;
 }
 
 VOID EFIAPI OppoDebugRecordBootFlow (CONST OPPO_BOOT_FLOW *Flow)

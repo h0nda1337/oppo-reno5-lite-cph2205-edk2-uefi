@@ -3,11 +3,18 @@
 #ifndef OPPO_MSDC_LIB_H
 #define OPPO_MSDC_LIB_H
 #include <Uefi.h>
+
+#define OPPO_SD_DATA_DONE    (1U << 12)
+#define OPPO_SD_DATA_TIMEOUT (1U << 14)
+#define OPPO_SD_DATA_CRC     (1U << 15)
+#define OPPO_SD_DATA_EVENTS  (OPPO_SD_DATA_DONE | OPPO_SD_DATA_TIMEOUT | OPPO_SD_DATA_CRC)
+typedef struct OPPO_MSDC OPPO_MSDC;
 #ifdef OPPO_SD_STREAM_LAB
 #define OPPO_SD_BATCH_BLOCKS 128U
 #ifdef OPPO_SD_BURST_LAB
 #define OPPO_SD_LONG_BLOCKS 1024U
-typedef VOID (*OPPO_SD_DRAIN)(UINT8 *Destination, UINT32 Words);
+// The grouped receiver reads INT/FIFO/RXDATA only. The caller owns W1C.
+typedef EFI_STATUS (*OPPO_SD_DRAIN)(OPPO_MSDC *Card, UINT8 *Destination, UINT32 Bytes);
 typedef UINT64 (EFIAPI *OPPO_SD_TICKS)(VOID);
 #endif
 typedef struct {
@@ -49,7 +56,7 @@ typedef struct {
 #endif
 } OPPO_SD_RATE;
 #endif
-typedef struct {
+struct OPPO_MSDC {
   OPPO_MSDC_IO Io;
   UINT64 Blocks;
   // Opaque identity retained only in RAM to distinguish media across Reset.
@@ -74,7 +81,7 @@ typedef struct {
 #endif
 #endif
 #endif
-} OPPO_MSDC;
+};
 EFI_STATUS OppoMsdcInitialize (OPPO_MSDC *Card, CONST OPPO_MSDC_IO *Io);
 EFI_STATUS OppoMsdcRead (OPPO_MSDC *Card, UINT64 Lba, UINTN Blocks, VOID *Buffer);
 /* Opt-in default-speed SDR: SCR/ACMD6 negotiation, 4 bits at 13 MHz from the

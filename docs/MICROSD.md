@@ -1,8 +1,8 @@
 # microSD nativa: lectura física y arranque EFI experimental
 
 El lector propio de MSDC1 ya abrió aplicaciones EFI desde la microSD en el OPPO.
-Con [BURST a 48 MHz](#burst-en-el-oppo-a-48-mhz) superó a ColorOS en las
-lecturas aleatorias de 4 KiB de la tarjeta de pruebas y llegó al 90,5 % de
+Con [BURST v2 a 48 MHz](#burst-v2-en-el-oppo-a-48-mhz) superó a ColorOS en las
+lecturas aleatorias de 4 KiB de la tarjeta de pruebas y llegó al 91,2 % de
 su velocidad sostenida. Queda por igualar la velocidad y el tiempo de
 respuesta secuenciales. Los intentos de Windows siguen en pausa.
 [Secuencia, modos y plan de benchmarks](ROADMAP.md#fase-2-optimización-de-msdc1)
@@ -544,6 +544,102 @@ los valores antes de redondearlos a milisegundos.
 
 ```sh
 python3 scripts/compare_sd_reads.py evidence/msdc1-burst-2026-12-26.json
+```
+
+## BURST v2 en el OPPO a 48 MHz
+
+**26 de diciembre de 2026.** En el [segundo arranque de BURST](../evidence/msdc1-burst-v2-2026-12-26.json)
+se pudieron leer las veinte tasas individuales, incluidos los cinco
+resultados de `RUN L`. La comparación usa la misma tarjeta, el mismo
+`boot.wim` y las cuatro cargas de [ColorOS F.72](#referencia-de-coloros-f72).
+Las tasas son medianas de cinco pasadas sin el cálculo de la huella.
+Los tiempos son los percentiles conjuntos de las peticiones de EDK2.
+
+| Carga | EDK2 MiB/s | ColorOS MiB/s | Proporción | p50 ms | p95 ms | p99 ms | Máx. ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| S · Prefijo | 18,338 | 19,058 | 96,2 % | 3,402 | 3,437 | 3,440 | 3,670 |
+| R · Aleatorio | 6,403 | 5,886 | 108,8 % | 0,621 | 0,731 | 0,780 | 1,064 |
+| W · Ventana | 19,480 | 21,401 | 91,0 % | 51,329 | 51,432 | 52,200 | 52,393 |
+| L · Sostenido | 19,484 | 21,369 | 91,2 % | 51,331 | 51,432 | 51,437 | 51,438 |
+
+Las cinco pasadas aleatorias de 4 KiB superaron la mediana de velocidad de
+ColorOS. En esa carga el p50 fue 52 µs menor, el p95 fue 38 µs menor y
+el p99 fue 30 µs menor. Ninguna de las quince pasadas secuenciales alcanzó
+su mediana de referencia. La mejora sostenida frente a la primera versión
+fue de 19,337 a 19,484 MiB/s. Es una comparación entre dos arranques con
+cambios simultáneos en la recepción y en la composición de pantalla.
+No permite aislar el efecto de cada cambio.
+
+| Media por petición, µs | Hasta el primer dato | Datos | Cierre | Archivo |
+| --- | ---: | ---: | ---: | ---: |
+| Prefijo de 64 KiB, control | 212 | 3771 | 8 | 6 |
+| Prefijo de 64 KiB, agrupado | 213 | 3181 | 8 | 6 |
+| Aleatorio de 4 KiB, control | 512 | 237 | 8 | 12 |
+| Aleatorio de 4 KiB, agrupado | 390 | 199 | 8 | 12 |
+| Ventana de 1 MiB por petición | 714 | 50559 | 16 | 40 |
+| Sostenido de 1 MiB por petición | 717 | 50567 | 16 | 23 |
+
+En la lectura sostenida, cada petición tardó en promedio 51,324 ms.
+Para alcanzar los 21,369 MiB/s de ColorOS se necesitan unos 46,797 ms
+por MiB. Solo la entrega de datos tarda 50,567 ms. Incluso eliminando
+el resto de las fases quedaría una brecha de 3,770 ms. Para orientar
+la próxima prueba interesa medir si la FIFO obliga a pausar el reloj
+durante una transferencia.
+
+Las cuatro huellas coincidieron con ColorOS. Se contaron 9354 CMD18,
+9354 paradas y 9354 comprobaciones de estado, con cero fallos registrados,
+3200 lecturas de 512 KiB y cero sectores adicionales en las series.
+El firmware indicó `STAGE 30`, retorno a 13 MHz y restauración del
+selector. Fastboot confirmó la escritura de la copia de recovery F.72.
+ADB verificó el arranque de ColorOS y las huellas originales de
+`BOOTAA64.EFI` y `boot.wim`. No se releyó la partición de recovery.
+
+### Qué mide la segunda versión
+
+En [la ruta de recepción](../OppoReno5LitePkg/Drivers/OppoSdDxe/SdFifo.h)
+cada transferencia agrupada lleva una barrera al entrar y otra al salir.
+Las lecturas volátiles de estado, ocupación y datos son de 32 bits y están
+en el mismo periférico MSDC1, en una región de tipo Device-nGnRnE. La
+[guía de Arm](https://developer.arm.com/-/media/Arm%20Developer%20Community/PDF/Learn%20the%20Architecture/Armv8-A%20memory%20model%20guide.pdf?revision=58b1dd0a-3800-4218-b21a-f95a0332034c#page=17)
+describe el orden de acceso a un mismo dispositivo. EDK2 fija el atributo
+en [MAIR](https://github.com/tianocore/edk2/blob/b03a21a63e3bd001f52c527e5a57feddb53a690b/MdePkg/Include/AArch64/AArch64Mmu.h#L14)
+y lo aplica en [la tabla de traducción](https://github.com/tianocore/edk2/blob/b03a21a63e3bd001f52c527e5a57feddb53a690b/UefiCpuPkg/Library/ArmMmuLib/AArch64/ArmMmuLibCore.c#L98-L99).
+En el binario AArch64 se comprobaron cargas individuales desde la FIFO.
+Las escrituras por pares se dirigen al búfer en RAM cuando está alineado.
+La variante mantiene PIO, los controles de PACE, el límite por falta de
+progreso, la comprobación de CRC al final, CMD12 y CMD13.
+
+Las filas `W GROUP` y `L GROUP` añaden los promedios de las peticiones de
+1 MiB. Para cada carga, el comparador reconstruye la duración media a
+partir del recíproco de cada una de las cinco tasas. Verifica la suma
+de fases con margen para el redondeo de los cuatro tiempos. Los valores
+de `CTRL` siguen correspondiendo a una sola pasada a 48 MHz.
+
+### Pruebas de la segunda versión en PC
+
+Se comprobaron 500 combinaciones de tamaño y alineación, los errores
+de FIFO, CRC tardío y falta de progreso, y los 16 casos del modelo BURST.
+Se probó además el rechazo de un descriptor de pantalla distinto al de
+la placa. En ese arranque QEMU registró cero escrituras al selector de
+capas y el lector completó las veinte pasadas. La comprobación de pantalla
+se documenta en [la entrega a EDK2](DISPLAY_HANDOFF.md#entrega-de-pantalla-al-entrar-en-edk2).
+
+Con varias máquinas y compilaciones en paralelo hubo esperas agotadas al
+capturar la pantalla y lecturas que alcanzaron el límite de 165 segundos
+en la etapa 29. Se conservaron esos intentos por separado y se repitieron
+los casos completos con el medio sintético en memoria, sin ampliar los
+límites del firmware. Los tiempos de QEMU no se usan como medidas de la
+tarjeta física.
+
+```sh
+bash scripts/test_display_probe.sh
+bash scripts/test_debug_log.sh
+python3 scripts/run_sd_stream.py "$MODELO_BURST/build/qemu-system-aarch64" \
+  .build/native/sd-burst-lab/OPPONATIVE.fd --case ok --reject-display
+```
+
+```sh
+python3 scripts/compare_sd_reads.py evidence/msdc1-burst-v2-2026-12-26.json
 ```
 
 ## Evidencia y límites actuales

@@ -244,7 +244,7 @@ STATIC EFI_STATUS EFIAPI Reset (EFI_BLOCK_IO_PROTOCOL *This, BOOLEAN Extended)
 #ifdef OPPO_SD_BURST_LAB
 STATIC EFI_STATUS EFIAPI SelectBurst (VOID)
 {
-  STATIC CONST volatile CHAR8 BurstId[] = "OPPO_MSDC_BURST_V1";
+  STATIC CONST volatile CHAR8 BurstId[] = "OPPO_MSDC_BURST_V2";
   if (BurstId[0] != 'O' || mStatus.Publish != EFI_SUCCESS || !mStatus.Streaming ||
       !mStatus.Rate.HighVerified || mCard.Ticks != GetPerformanceCounter) return EFI_UNSUPPORTED;
   EFI_TPL Old = gBS->RaiseTPL (TPL_CALLBACK);

@@ -94,6 +94,8 @@ La fase se cierra al registrar resultados físicos por componente y una regresi�
 
 **Cuarto avance físico.** [BURST](MICROSD.md#burst-en-el-oppo-a-48-mhz) superó el objetivo aleatorio de 4 KiB. Las cinco pasadas dieron una mediana de 6 541 KiB/s, p50 de 0,622 ms y p95 de 0,731 ms. El prefijo alcanzó el 95,6 % de la referencia y el tramo sostenido el 90,5 %. Queda reducir el tiempo de transferencia secuencial manteniendo la latencia aleatoria y las cuatro huellas. El aviso heredado tapó dos filas en parte y el inicio de una tasa individual.
 
+**Quinto avance físico.** [BURST v2](MICROSD.md#burst-v2-en-el-oppo-a-48-mhz) dejó las veinte tasas legibles. Las cinco pasadas aleatorias superaron la velocidad de referencia, con p50 de 0,621 ms y p95 de 0,731 ms. Se alcanzó el 96,2 % en el prefijo y el 91,2 % en la lectura sostenida. El tiempo de entrega de datos aún excede el presupuesto por MiB de ColorOS.
+
 **Punto de partida.** MSDC1 en `0x11240000`, fuente de 26 MHz, inicialización a unos 382 kHz y lectura inicial a 6,5 MHz. El perfil de cuatro bits a 13 MHz usa PIO y un CMD17 por sector de 512 bytes. En el OPPO se leyeron 16 MiB a **1141 KiB/s**. La tarjeta probada anunció 25 MHz en el CSD. Los selectores VMC/VMCH corresponden a 3,0 V. DMA, UHS-I y tuning quedan pendientes. [Evidencia y referencias del lector](MICROSD.md)
 
 1. **Transferencias.** Atender peticiones multibloque de Block I/O con CMD18 y terminación CMD12 cuando corresponda. Medir FIFO, tiempos de espera y coste de PIO. Incorporar DMA tras verificar capacidades, alineación, direccionamiento del dispositivo, límites de buffers, mantenimiento de cachés y recuperación en transferencias parciales.
@@ -252,11 +254,10 @@ validación independiente; su funcionamiento no se presumirá por compartir SoC.
 - [x] Validar una referencia oficial ARM64 independiente en PC: ejecuta `ver`
   en una VM EL1 con SMC. En la prueba física 35 muestra logo y
   `IRQL_NOT_LESS_OR_EQUAL`, indicando `ntoskrnl.exe`; causa aún sin aislar.
-- [ ] Identificar y limpiar la presentación Orange State heredada al entrar
-  en UEFI, conservando el estado de desbloqueo.
-  La sonda física 36 identificó dos superficies; la limpieza condicionada del 37
-  compiló y pasó los modelos de PC, pero en la prueba física el aviso siguió
-  visible y Windows terminó en `SYSTEM_PTE_MISUSE`. Escritura efectiva sin capturar.
+- [x] Retirar la capa Orange State heredada al entrar en EDK2 sin cambiar
+  el estado de desbloqueo. [Confirmado en el OPPO con BURST v2](DISPLAY_HANDOFF.md#comprobación-en-el-cph2205).
+  El selector pasó de `0x12` a `0x10` y el informe volvió a ser legible.
+  Queda comprobar por separado la presentación durante el arranque de Windows.
 - [x] Probar una copia diagnóstica de la referencia oficial (38): `ver` y
   CrashControl comprobados en VM; en el OPPO repite `SYSTEM_PTE_MISUSE` con
   filas numéricas parcialmente ocultas. No hay cuatro parámetros completos.

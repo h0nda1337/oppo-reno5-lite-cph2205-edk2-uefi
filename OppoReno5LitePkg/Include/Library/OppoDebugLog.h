@@ -5,6 +5,10 @@
 /* Call only after the native framebuffer and the entire pool were validated.
  * Initializes one reserved RAM page; no persistent storage is accessed. */
 BOOLEAN EFIAPI OppoDebugStart (VOID);
+/* Retain only the bounded SEC display report when the SD benchmark clears
+ * the log. The saved bytes are rendered literally, never as a format string. */
+VOID EFIAPI OppoDebugRecordDisplay (CONST CHAR8 *Message, UINTN Bytes, BOOLEAN Stable);
+BOOLEAN EFIAPI OppoDebugRestart (VOID);
 #define OPPO_BOOT_BEFORE_LOAD 1U
 #define OPPO_BOOT_LOAD_RETURNED 2U
 #define OPPO_BOOT_START_ACTIVE 3U

@@ -418,15 +418,53 @@ STATIC UINT32 Fences, Synthetic, Words;
 STATIC BOOLEAN BadSample;
 STATIC UINT64 EFIAPI Tick(VOID) { return M.Reads+M.Writes+M.Delay; }
 STATIC VOID MemoryFence(VOID) { Fences++; }
-STATIC UINT32 NextWord(VOID)
+STATIC UINT32 ReceiveRegister(UINT32 Offset)
 {
   assert(Fences&1);
+  assert(Offset==0x0c || Offset==0x14 || Offset==0x1c);
+  if (Offset!=0x1c) return Read(&M,Offset);
   if (Synthetic) return 0x76543210U + Words++;
   UINT32 Value=Read(&M,0x1c);
   return BadSample && M.Position==M.Length ? Value^1 : Value;
 }
-#define SD_FIFO_WORD() NextWord()
+#define SD_FIFO_REG(Offset) ReceiveRegister(Offset)
 #include "../OppoReno5LitePkg/Drivers/OppoSdDxe/SdFifo.h"
+
+STATIC VOID ReceiveScenarios(VOID)
+{
+  UINT8 Data[520];
+  OPPO_MSDC C={.Io={&M,Read,Write,Delay},.Ticks=Tick};
+  // Counts need not be multiples of four. Consume only full words.
+  for(UINT32 bytes=4;bytes<=128;bytes++) for(UINT32 off=1;off<=4;off++) {
+    M=(MODEL){.Opcode=18,.Sector=7,.CardWidth=1,.Length=512,.EmptyFirst=TRUE,
+              .Granule=bytes,.EarlyDone=off&1};
+    memset(&C.Counts,0,sizeof(C.Counts));
+    C.FirstWord=Fences=0;
+    memset(Data,0xee,sizeof(Data));
+    assert(SdDrain(&C,Data+off,512)==EFI_SUCCESS);
+    assert(Fences==2 && M.Writes==0 && C.FirstWord && C.LastInterrupt==(1U<<12));
+    assert(M.Position==512 && M.Delay==1 && C.Counts.GroupedWords==128 && C.Counts.FifoEmpty==1);
+    assert(C.Counts.FifoDrains==(128+bytes/4-1)/(bytes/4));
+    assert(Data[off-1]==0xee && Data[off+512]==0xee);
+    for(UINT32 i=0;i<512;i++) assert(Data[off+i]==Pattern(7,i));
+  }
+  for(UINT32 i=0;i<5;i++) {
+    M=(MODEL){.Opcode=18,.Sector=7,.CardWidth=1,.Length=i==2?516:512,
+              .Granule=i==0?3:60,.Fault=i==1?5:i==3?9:0,.EarlyDone=i==3};
+    if(i==4) M.Interrupt=(1U<<12)|(1U<<14)|(1U<<15);
+    memset(&C.Counts,0,sizeof(C.Counts));
+    Fences=0;
+    memset(Data,0xcc,sizeof(Data));
+    EFI_STATUS status=SdDrain(&C,Data+4,512);
+    assert(status==(i<2?EFI_TIMEOUT:i==2?EFI_DEVICE_ERROR:EFI_CRC_ERROR));
+    assert(Fences==2 && !M.Writes && M.Position<=512 && C.Counts.GroupedWords*4==M.Position);
+    assert(Data[3]==0xcc && Data[516]==0xcc);
+    if(i<2) assert(M.Delay==100000 && M.Position==(i==0?0:512));
+    if(i==3) assert(M.Position==512 && (C.LastInterrupt&(1U<<15)));
+    if(i==4) assert(M.Position==0);
+  }
+  puts("Receive loop: 500 count/alignment cases and 5 short, late, excess or stalled transfers passed.");
+}
 
 STATIC VOID BurstScenarios(VOID)
 {
@@ -437,7 +475,9 @@ STATIC VOID BurstScenarios(VOID)
   for(UINT32 Count=1; Count<=32; Count++) for(UINT32 Off=1; Off<=4; Off++) {
     memset(Data,0x68,144);
     Words=Fences=0;
-    SdDrain(Data+Off, Count);
+    MemoryFence();
+    SdCopyWords(Data+Off, Count);
+    MemoryFence();
     assert(Fences==2 && Words==Count && Data[Off-1]==0x68 && Data[Off+4*Count]==0x68);
     for(UINT32 I=0; I<Count; I++) {
       UINT32 V;
@@ -446,6 +486,10 @@ STATIC VOID BurstScenarios(VOID)
     }
   }
   Synthetic=0;
+  memset(&C,0,sizeof(C));
+  assert(SdDrain(&C,Data,0)==EFI_BAD_BUFFER_SIZE);
+  assert(SdDrain(&C,Data,5)==EFI_BAD_BUFFER_SIZE);
+  assert(SdDrain(&C,Data,1024*512+4)==EFI_BAD_BUFFER_SIZE);
   STATIC CONST UINT32 Faults[]={0,3,4,9,12,13,0,0};
   STATIC CONST EFI_STATUS Results[]={EFI_SUCCESS,EFI_CRC_ERROR,EFI_TIMEOUT,EFI_CRC_ERROR,
                                     EFI_DEVICE_ERROR,EFI_TIMEOUT,EFI_SUCCESS,EFI_COMPROMISED_DATA};
@@ -465,7 +509,9 @@ STATIC VOID BurstScenarios(VOID)
     R.Msdc.Rate^=1;
     BadSample=S==7;
     C.Ticks=Tick;
+    Fences=0;
     EFI_STATUS Status=OppoMsdcBurst(&C,&Top,&R,SdDrain);
+    assert(Fences==2);
     if (!BadSample) {
       assert(Status==EFI_SUCCESS && C.Drain==SdDrain && C.Counts.GroupedWords==512);
       assert(OppoMsdcBurst(&C,&Top,&R,SdDrain)==EFI_ALREADY_STARTED);
@@ -478,6 +524,7 @@ STATIC VOID BurstScenarios(VOID)
       UINT32 Offset=S==6 ? 1 : 4;
       memset(Data,0xa2,sizeof(Data));
       Status=OppoMsdcRead(&C,19,2049,Data+Offset);
+      assert(Fences==(Status==EFI_SUCCESS ? 8U : 4U));
       if (Status==EFI_SUCCESS) {
         assert(M.Batches==Old+2 && C.Counts.LongReads==2 && C.Counts.Largest==1024);
         assert(C.Counts.GroupedWords==512+2049*128 && C.Counts.ToFirst && C.Counts.Payload && C.Counts.Finish);
@@ -499,6 +546,7 @@ STATIC VOID BurstScenarios(VOID)
 int main(void)
 {
 #ifdef OPPO_SD_BURST_LAB
+  ReceiveScenarios();
   BurstScenarios();
 #endif
 #ifdef OPPO_SD_PACE_LAB

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
 #ifndef OPPO_DISPLAY_PROBE_H
 #define OPPO_DISPLAY_PROBE_H
-#include <Library/OppoFdtLib.h>
+#include <Library/OppoHandoffLib.h>
 
 typedef EFI_STATUS (EFIAPI *OPPO_DISPLAY_READ32)(VOID *Context, UINT64 Address, UINT32 *Value);
 typedef EFI_STATUS (EFIAPI *OPPO_DISPLAY_WRITE32)(VOID *Context, UINT64 Address, UINT32 Value);
@@ -17,12 +17,16 @@ typedef struct { UINT32 ClockGate; OPPO_DISPLAY_BANK Banks[3]; } OPPO_DISPLAY_SN
 EFI_STATUS OppoDisplayReadSnapshot (CONST OPPO_FDT_VIEW *View, OPPO_DISPLAY_READ32 Read,
                                     VOID *Context, OPPO_DISPLAY_SNAPSHOT *Output);
 
-typedef struct { BOOLEAN Attempted; UINT32 Before, After; } OPPO_DISPLAY_CLEAN_RESULT;
-/* Optional SD boot handoff only. Revalidates all bindings and the observed
- * two-surface configuration. Changes only OVL0 SRC_CON bit1, preserving its LC
- * input and the entire OVL0_2L GOP configuration; no pixel or storage writes.
- * A failed layout match performs no writes. Physical visual effect is unproven. */
-EFI_STATUS OppoDisplayHideInherited (CONST OPPO_FDT_VIEW *View, OPPO_DISPLAY_READ32 Read,
-                                     OPPO_DISPLAY_WRITE32 Write, VOID *Context,
+typedef EFI_STATUS (EFIAPI *OPPO_DISPLAY_SETTLE)(VOID *Context, UINT32 Milliseconds);
+typedef struct {
+  BOOLEAN Attempted, Stable;
+  UINT32 Before, After, Control, Pitch;
+} OPPO_DISPLAY_CLEAN_RESULT;
+/* After LK, before DXE. Validate the reservation, bindings and both active
+ * surfaces twice. Only OVL0 SRC_CON bit1 can change. Check LC and the GOP
+ * again after 40 ms. A changed profile never triggers a second write. */
+EFI_STATUS OppoDisplayHideInherited (CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff,
+                                     OPPO_DISPLAY_READ32 Read, OPPO_DISPLAY_WRITE32 Write,
+                                     OPPO_DISPLAY_SETTLE Settle, VOID *Context,
                                      OPPO_DISPLAY_CLEAN_RESULT *Result);
 #endif

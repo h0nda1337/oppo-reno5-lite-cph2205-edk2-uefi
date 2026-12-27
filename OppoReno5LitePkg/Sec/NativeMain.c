@@ -33,8 +33,8 @@
 #endif
 #ifdef OPPO_ISOLATION_PROBE
 #include <Library/OppoGlyphs.h>
-#include <Library/PrintLib.h>
 #endif
+#include <Library/PrintLib.h>
 #ifdef OPPO_SPM_PROBE
 #include <OppoSpmObservation.h>
 #endif
@@ -269,13 +269,41 @@ STATIC EFI_STATUS EFIAPI DisplayRead (VOID *Context, UINT64 Address, UINT32 *Val
 STATIC EFI_STATUS EFIAPI DisplayWrite (VOID *Context, UINT64 Address, UINT32 Value)
 {
   (VOID)Context;
-  // The SD handoff may only disable the observed inherited layer, never replace
+  // The EDK2 handoff may only disable the observed inherited layer, never replace
   // framebuffer addresses, pitch, formats, clocks, timing or lock state.
   if (Address != 0x1400802c || Value != 0x10) return EFI_INVALID_PARAMETER;
   MemoryFence ();
   *(volatile UINT32 *)(UINTN)Address = Value;
   MemoryFence ();
   return EFI_SUCCESS;
+}
+
+STATIC EFI_STATUS EFIAPI DisplaySettle (VOID *Context, UINT32 Milliseconds)
+{
+  UINT64 Frequency = *(CONST UINT64 *)Context;
+  UINT64 Ticks = (Frequency * Milliseconds + 999) / 1000;
+  UINT64 Start = ArmReadCntPct ();
+  // Before DXE timer services. Never spin forever on a stalled counter.
+  for (UINT32 I = 0; I < 100000000U; ++I) {
+    if (ArmReadCntPct () - Start >= Ticks) return EFI_SUCCESS;
+    CpuPause ();
+  }
+  return EFI_TIMEOUT;
+}
+
+STATIC VOID TakeDisplay (CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff, UINT64 Frequency)
+{
+  STATIC CONST volatile CHAR8 Identity[] = "OPPO_SEC_DISPLAY_HANDOFF_V1";
+  if (Identity[0] != 'O') return;
+  OPPO_DISPLAY_CLEAN_RESULT Clean = {0};
+  CHAR8 Message[160];
+  EFI_STATUS Status = Frequency == 0 || Frequency > 1000000000ULL ? EFI_UNSUPPORTED :
+    OppoDisplayHideInherited (View, Handoff, DisplayRead, DisplayWrite, DisplaySettle, &Frequency, &Clean);
+  UINTN Bytes = AsciiSPrint (Message, sizeof (Message),
+    "DISPLAY HANDOFF %r WRITE %u SRC %02x TO %02x STABLE %u\nGOP CTRL %08x PITCH %08x\n",
+    Status, (UINT32)Clean.Attempted, Clean.Before, Clean.After, (UINT32)Clean.Stable,
+    Clean.Control, Clean.Pitch);
+  OppoDebugRecordDisplay (Message, Bytes, Clean.Stable);
 }
 
 STATIC VOID DisplayProfile (CONST OPPO_FDT_VIEW *View)
@@ -746,12 +774,14 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
     EntryProbe (Entry);
   }
   if (FeaturePcdGet (PcdNativeEntryProbe)) EntryProbe (Entry);
-  if (FeaturePcdGet (PcdNativeSdBootLab)) {
-    OPPO_DISPLAY_CLEAN_RESULT Clean;
-    EFI_STATUS CleanStatus = OppoDisplayHideInherited (&View, DisplayRead, DisplayWrite, NULL, &Clean);
-    DEBUG ((DEBUG_INFO, "DISPLAY HANDOFF CLEAN=%r WRITE=%u SRC=%08x TO=%08x\n",
-            CleanStatus, (UINT32)Clean.Attempted, Clean.Before, Clean.After));
-  }
+  // Entry, LK and display probes stop above. Keep other dedicated probes
+  // observational. Normal Shell and SD paths own the display after LK.
+  if (!FeaturePcdGet (PcdNativeEntryProbe) && !FeaturePcdGet (PcdNativeDisplayProbe) &&
+      !FeaturePcdGet (PcdNativeLkMemoryProbe) && !FeaturePcdGet (PcdNativeMmuProbe) &&
+      !FeaturePcdGet (PcdNativeRamPageLab) &&
+      !FeaturePcdGet (PcdNativeRamHandoffLab) && !FeaturePcdGet (PcdNativeAcpiProfileLab) &&
+      !FeaturePcdGet (PcdNativeCpuStartLab))
+    TakeDisplay (&View, &State.Handoff, Entry->CounterFrequency);
   SwitchStack (ContinueBoot, &State, NULL,
                (VOID *)(UINTN)(State.Plan.Pool.Base + State.Plan.Pool.Length));
   Stop ();

@@ -63,6 +63,7 @@
   gOppoNativeTokenSpaceGuid.PcdNativeDisplayProbe
   gOppoNativeTokenSpaceGuid.PcdNativeAcpiProfileLab
   gOppoNativeTokenSpaceGuid.PcdNativeAcpiInstallLab
+  gOppoNativeTokenSpaceGuid.PcdNativeCpuStartLab
   gOppoNativeTokenSpaceGuid.PcdNativeCpuProfileLab
   gOppoNativeTokenSpaceGuid.PcdNativeSdAcpiBootLab
   gOppoNativeTokenSpaceGuid.PcdNativeSdFastReadLab

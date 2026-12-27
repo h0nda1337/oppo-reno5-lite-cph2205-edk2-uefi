@@ -1,9 +1,9 @@
 # Pantalla heredada y Orange State
 
-El GOP propio utiliza el framebuffer reservado que entrega LK. El aviso Orange
-State permanece visible sobre Windows en las fotos del intento 35. Eso no
-demuestra que sea parte del framebuffer que utiliza GOP; hay que comprobar las
-superficies de composición activas antes de modificar la presentación.
+El GOP propio utiliza el framebuffer reservado que entrega LK. En el intento
+35 el aviso Orange State seguía visible sobre Windows. En el diagnóstico
+[BURST v2](#comprobación-en-el-cph2205) se confirmó que EDK2 puede retirar
+la capa heredada y mantener la principal en el teléfono.
 
 ## Sonda de lectura SEC (36)
 
@@ -80,7 +80,64 @@ de Windows. Después se restauró el recovery original y se comprobaron por
 SHA-256 los 681 archivos originales de la tarjeta; Android quedó al 100 %.
 El medio oficial de prueba se conserva separado. Véase [el resultado físico y la restauración](../evidence/display-clean-boot-lab-37-validation.json).
 
-Las comprobaciones de PC se ejecutan con:
+## Entrega de pantalla al entrar en EDK2
+
+En BURST el aviso heredado cubrió parte de `RUN L` y los tiempos de `CTRL`.
+La variante de lectura nunca pasaba por la limpieza del intento 37. La Shell
+también quedaba fuera de esa ruta. Además, el filtro anterior exigía el valor
+completo de `L_PITCH` y una única variante de control de la superficie principal.
+
+La referencia física de [BloodRose, kernel 17](https://github.com/h0nda1337/bloodrose-cph2205/blob/4478cc85f62c22d146e6702debb10cdec03e7d59/proof/verified-milestones-2026-12-21.json#L333-L355)
+en CPH2205 documenta el logo limpio y cero píxeles modificados en la segunda
+superficie. Se revisaron [los formatos observados](https://github.com/h0nda1337/bloodrose-cph2205/blob/4478cc85f62c22d146e6702debb10cdec03e7d59/diagnostics/bringup-2026-12-21/kernel-reference/cph2205-display-takeover-03/profile.h#L54-L99)
+y [la segunda comprobación](https://github.com/h0nda1337/bloodrose-cph2205/blob/4478cc85f62c22d146e6702debb10cdec03e7d59/diagnostics/bringup-2026-12-21/kernel-reference/cph2205-display-takeover-03/control.h#L139-L154).
+La implementación SEC es propia. Los
+[bits de selección de fuentes](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/misc/mediatek/video/mt6779/dispsys/ddp_reg_ovl.h#L109-L115) y el
+[campo de bytes por línea](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/misc/mediatek/video/mt6779/dispsys/ddp_reg_ovl.h#L149-L158) corresponden al contrato MT6779.
+
+### Qué cambia
+
+1. LK presenta su aviso normalmente. Tras validar el arranque, SEC comprueba la
+   reserva que cubre las dos superficies, el FDT, los relojes y las capas
+   activas. La Shell y las variantes SD hacen esta entrega antes de DXE.
+   Las sondas aisladas de entrada, MMU, pantalla, inventario, memoria, ACPI y
+   CPU conservan su comportamiento de observación de pantalla.
+2. Se aceptan los dos controles conocidos de la principal, `0x21ff` y
+   `0x31ff`, y exactamente 4352 bytes por línea en los 16 bits bajos. Los
+   bits superiores también deben permanecer constantes. El resto del perfil
+   activo se coteja con la observación 36. Se comprueba dos veces y se vuelve
+   a leer el registro de fuentes justo antes de cambiarlo.
+3. Solo se permite escribir `0x10` en `0x1400802c` si se leyó `0x12`. Esto retira
+   L1 y mantiene LC. Si L1 ya está desactivada se comprueba el estado sin
+   escribir. Se lee el resultado de inmediato y se verifica el perfil restante
+   tras 40 ms. Cualquier discrepancia detiene la operación, sin reintentos.
+   La rutina no lee ni escribe la memoria de píxeles, ni modifica LK, el
+   estado de bloqueo, los relojes o las direcciones del panel.
+4. `DISPLAY HANDOFF` y `GOP CTRL` sobreviven a la limpieza del registro antes
+   de la prueba SD. `WRITE` indica que se intentó escribir y `STABLE` que el
+   perfil seguía siendo el esperado en la segunda comprobación. Si falta esa
+   confirmación, el informe SD reserva las filas 54 a 59 para que el aviso
+   heredado no tape resultados. La prueba visual sigue siendo independiente.
+
+### Comprobación en el CPH2205
+
+En la [prueba física de BURST v2](../evidence/msdc1-burst-v2-2026-12-26.json) del 26 de
+diciembre de 2026 se obtuvo este resultado al entrar en EDK2.
+
+```text
+DISPLAY HANDOFF SUCCESS WRITE 1 SRC 12 TO 10 STABLE 1
+GOP CTRL 000021FF PITCH 21FF1100
+```
+
+El control de la capa principal era `0x21ff`. La foto del resultado muestra
+la imagen principal activa y las filas `RUN L` y `CTRL` completas, sin el
+aviso amarillo superpuesto. En el arranque anterior esas filas quedaron
+parcialmente ocultas. La selección de capas la hace EDK2 después de LK.
+El aviso de LK antes de la entrega y el estado de desbloqueo se conservan.
+El resultado corresponde al diagnóstico SD. La Shell se compiló por
+separado y Windows sigue pendiente de prueba.
+
+### Reproducción de la prueba en PC
 
 ```console
 EDK2_HEADERS=/ruta/a/edk2 bash scripts/test_display_probe.sh

@@ -9,6 +9,8 @@ typedef struct {
   UINT32 Reads, FailAt, Writes, SourceReads;
   BOOLEAN AllGated, Captured, Changed, Race, BadReadback, WriteError;
   UINT64 BadAddress;
+  BOOLEAN Waited, Recovery, Reassert, Stalled;
+  UINT32 Pitch, OnlyAfter, Flip;
 } MODEL;
 static EFI_STATUS EFIAPI read32(VOID *context, UINT64 address, UINT32 *value)
 {
@@ -27,7 +29,7 @@ static EFI_STATUS EFIAPI read32(VOID *context, UINT64 address, UINT32 *value)
           *value=bank==0 ? (m->Changed ? 0x10U : 0x12U) : 1U;
           if (bank==0) {
             m->SourceReads++;
-            if (m->Race && m->SourceReads==2) *value^=1;
+            if (m->Race && m->SourceReads==3) *value^=1;
             if (m->BadReadback && m->Changed) *value^=1;
           }
           break;
@@ -36,6 +38,7 @@ static EFI_STATUS EFIAPI read32(VOID *context, UINT64 address, UINT32 *value)
         case 0x020: *value=0x09600438; break;
         default:
           if (bank==0) {
+            assert(!m->Changed);
             switch(offset) {
               case 0x050: *value=0x21ff; break;
               case 0xf60: *value=0x76f16000; break;
@@ -46,17 +49,18 @@ static EFI_STATUS EFIAPI read32(VOID *context, UINT64 address, UINT32 *value)
             }
           } else {
             switch(offset) {
-              case 0x030: *value=0x31ff; break;
+              case 0x030: *value=m->Recovery?0x21ff:0x31ff; break;
               case 0xf40: *value=0x76520000; break;
               case 0x038: *value=0x09600438; break;
               case 0x03c: *value=0; break;
-              case 0x044: *value=0x21ff1100; break;
+              case 0x044: *value=m->Pitch?m->Pitch:0x21ff1100; break;
               default: *value=0; break;
             }
           }
       }
     }
-    if (address==m->BadAddress) *value^=address==0x14000100 ? (1U<<20) : 1U;
+    if (address==m->BadAddress && m->Reads>m->OnlyAfter)
+      *value^=m->Flip?m->Flip:(address==0x14000100 ? (1U<<20) : 1U);
     return EFI_SUCCESS;
   }
   if (address == 0x14000100) { *value = m->AllGated ? 0x700000U : 0x400000U; return EFI_SUCCESS; }
@@ -89,44 +93,111 @@ static EFI_STATUS EFIAPI write32(VOID *context, UINT64 address, UINT32 value)
 {
   MODEL *m=context;
   assert(m->Captured && address==0x1400802c && value==0x10 && !m->Changed);
+  assert(m->SourceReads==3 && m->Writes==0);
   m->Writes++;
   if (m->WriteError) return EFI_WRITE_PROTECTED;
   m->Changed=TRUE;
   return EFI_SUCCESS;
 }
 
+static EFI_STATUS EFIAPI settle(VOID *context, UINT32 ms)
+{
+  MODEL *m=context;
+  assert(ms==40 && m->Changed && m->SourceReads==4 && !m->Waited);
+  m->Waited=TRUE;
+  if(m->Reassert) m->Changed=FALSE;
+  return m->Stalled ? EFI_TIMEOUT : EFI_SUCCESS;
+}
+
+static OPPO_BOOT_HANDOFF reserved(void)
+{
+  OPPO_BOOT_HANDOFF h={0};
+  h.NativePanelFound=h.NativeFramebufferPresent=h.NativeFramebufferCoveredByReservation=TRUE;
+  h.NativeFramebuffer.Base=0x76520000;
+  h.NativeFramebuffer.Length=(4352U+4320U)*2400U;
+  return h;
+}
+
+static EFI_STATUS take(OPPO_FDT_VIEW *view, MODEL *m, OPPO_DISPLAY_CLEAN_RESULT *result)
+{
+  OPPO_BOOT_HANDOFF h=reserved();
+  return OppoDisplayHideInherited(view,&h,read32,write32,settle,m,result);
+}
+
 static void cleanup_checks(OPPO_FDT_VIEW *view)
 {
   OPPO_DISPLAY_CLEAN_RESULT result;
   MODEL m={.Captured=TRUE};
-  assert(OppoDisplayHideInherited(view,read32,write32,&m,&result)==EFI_SUCCESS);
-  assert(m.Reads==23 && m.Writes==1 && result.Attempted && result.Before==0x12 && result.After==0x10);
+  assert(take(view,&m,&result)==EFI_SUCCESS);
+  assert(m.Reads==60 && m.Writes==1 && result.Attempted && result.Before==0x12 && result.After==0x10);
+  assert(result.Stable && result.Control==0x31ff && result.Pitch==0x21ff1100 && m.Waited);
   OPPO_DISPLAY_SNAPSHOT after;
   assert(OppoDisplayReadSnapshot(view,read32,&m,&after)==EFI_SUCCESS);
   assert(after.Banks[0].Sources==0x10 && after.Banks[1].Sources==1);
   assert(after.Banks[1].Layers[0].Address==0x76520000 && after.Banks[1].Layers[0].Pitch==0x21ff1100);
+  for(UINT32 fmt=0;fmt<2;fmt++) for(UINT32 flags=0;flags<4;flags++) {
+    UINT32 pitch=(flags*0x55550000U)|4352U;
+    m=(MODEL){.Captured=TRUE,.Recovery=fmt,.Pitch=pitch};
+    assert(take(view,&m,&result)==EFI_SUCCESS && m.Writes==1 && result.Stable && m.Waited);
+    assert(result.Control==(fmt ? 0x21ffU : 0x31ffU) && result.Pitch==pitch);
+  }
+  m=(MODEL){.Captured=TRUE,.Changed=TRUE};
+  assert(take(view,&m,&result)==EFI_SUCCESS && result.Stable && !result.Attempted);
+  assert(result.Before==0x10 && result.After==0x10 && m.Writes==0 && m.Reads==50 && m.Waited);
+  for(UINT32 i=0;i<6;i++) {
+    OPPO_BOOT_HANDOFF h=reserved();
+    if (i==0) h.NativeFramebuffer.Length--;
+    if (i==1) h.NativeFramebuffer.Base++;
+    if (i==2) h.NativeFramebuffer.Length=MAX_UINT64;
+    if (i==3) h.NativeFramebufferCoveredByReservation=FALSE;
+    if (i==4) h.NativeFramebufferPresent=FALSE;
+    if (i==5) h.NativePanelFound=FALSE;
+    m=(MODEL){.Captured=TRUE};
+    assert(OppoDisplayHideInherited(view,&h,read32,write32,settle,&m,&result)==EFI_UNSUPPORTED);
+    assert(!result.Attempted && !result.Stable && !m.Reads && !m.Writes);
+  }
+  OPPO_BOOT_HANDOFF h=reserved();
+  assert(OppoDisplayHideInherited(view,&h,read32,write32,NULL,&m,&result)==EFI_INVALID_PARAMETER);
+  assert(OppoDisplayHideInherited(view,NULL,read32,write32,settle,&m,&result)==EFI_INVALID_PARAMETER);
+  assert(take(view,&m,NULL)==EFI_INVALID_PARAMETER && !m.Reads && !m.Writes);
   UINT64 critical[]={0x14000100,0x1400800c,0x1400802c,0x14008324,0x14008024,0x14008020,
                      0x14008050,0x14008f60,0x14008058,0x1400805c,0x14008064,
                      0x1400900c,0x1400902c,0x14009324,0x14009024,0x14009020,
                      0x14009030,0x14009f40,0x14009038,0x1400903c,0x14009044};
   for (UINTN i=0;i<sizeof(critical)/sizeof(critical[0]);i++) {
     m=(MODEL){.Captured=TRUE,.BadAddress=critical[i]};
-    assert(OppoDisplayHideInherited(view,read32,write32,&m,&result)==EFI_UNSUPPORTED);
-    assert(m.Writes==0 && !result.Attempted);
+    assert(take(view,&m,&result)==EFI_UNSUPPORTED);
+    assert(m.Writes==0 && !result.Attempted && !result.Stable);
+    m=(MODEL){.Captured=TRUE,.BadAddress=critical[i],.OnlyAfter=21};
+    assert(EFI_ERROR(take(view,&m,&result)) && m.Writes==0 && !result.Attempted && !result.Stable);
+    if (i>=6 && i<=10) continue; // Retired layer must not be sampled again.
+    m=(MODEL){.Captured=TRUE,.BadAddress=critical[i],.OnlyAfter=44};
+    assert(EFI_ERROR(take(view,&m,&result)) && m.Writes==1 && !result.Stable && m.Waited);
   }
-  for (UINT32 i=1;i<=23;i++) {
+  for (UINT32 i=1;i<=60;i++) {
     m=(MODEL){.Captured=TRUE,.FailAt=i};
-    assert(OppoDisplayHideInherited(view,read32,write32,&m,&result)==EFI_DEVICE_ERROR);
-    assert(m.Writes==(i==23 ? 1U : 0U));
+    assert(take(view,&m,&result)==EFI_DEVICE_ERROR && !result.Stable);
+    assert(m.Writes==(i>=44 ? 1U : 0U) && m.Reads==i);
+  }
+  for (UINT32 i=0;i<2;i++) {
+    // Each value individually fits a measured profile, but the pair changed.
+    m=(MODEL){.Captured=TRUE,.BadAddress=i?0x14009030:0x14009044,.OnlyAfter=21,.Flip=i?0x1000:0x10000};
+    assert(take(view,&m,&result)==EFI_ABORTED && !m.Writes);
+    m.OnlyAfter=44; m.Reads=m.SourceReads=0;
+    assert(take(view,&m,&result)==EFI_DEVICE_ERROR && m.Writes==1 && !result.Stable);
   }
   m=(MODEL){.Captured=TRUE,.Race=TRUE};
-  assert(OppoDisplayHideInherited(view,read32,write32,&m,&result)==EFI_ABORTED && m.Writes==0);
+  assert(take(view,&m,&result)==EFI_ABORTED && m.Writes==0);
   m=(MODEL){.Captured=TRUE,.WriteError=TRUE};
-  assert(OppoDisplayHideInherited(view,read32,write32,&m,&result)==EFI_WRITE_PROTECTED && m.Writes==1 && !m.Changed);
+  assert(take(view,&m,&result)==EFI_WRITE_PROTECTED && m.Writes==1 && !m.Changed);
   m=(MODEL){.Captured=TRUE,.BadReadback=TRUE};
-  assert(OppoDisplayHideInherited(view,read32,write32,&m,&result)==EFI_DEVICE_ERROR && m.Writes==1);
+  assert(take(view,&m,&result)==EFI_DEVICE_ERROR && m.Writes==1 && !m.Waited);
+  m=(MODEL){.Captured=TRUE,.Reassert=TRUE};
+  assert(take(view,&m,&result)==EFI_DEVICE_ERROR && m.Writes==1 && m.Waited && !result.Stable);
+  m=(MODEL){.Captured=TRUE,.Stalled=TRUE};
+  assert(take(view,&m,&result)==EFI_TIMEOUT && m.Writes==1 && m.Waited && !result.Stable);
   m=(MODEL){0};
-  assert(OppoDisplayHideInherited(view,read32,write32,&m,&result)==EFI_UNSUPPORTED && m.Writes==0);
+  assert(take(view,&m,&result)==EFI_UNSUPPORTED && m.Writes==0);
 }
 
 static void checks(const char *file)
@@ -163,6 +234,8 @@ static void checks(const char *file)
     model=(MODEL){0}; memset(&snapshot,0xff,sizeof(snapshot));
     assert(OppoDisplayReadSnapshot(&altered,read32,&model,&snapshot)==EFI_UNSUPPORTED);
     assert(model.Reads==0 && memcmp(&snapshot,&zero,sizeof(zero))==0);
+    OPPO_DISPLAY_CLEAN_RESULT result;
+    assert(take(&altered,&model,&result)==EFI_UNSUPPORTED && !model.Reads && !model.Writes);
   }
   model=(MODEL){0};
   assert(OppoDisplayReadSnapshot(NULL,read32,&model,&snapshot)==EFI_INVALID_PARAMETER && model.Reads==0);
@@ -174,5 +247,5 @@ int main(int argc,char **argv)
 {
   assert(argc==2 || argc==3);
   checks(argv[1]); if(argc==3) checks(argv[2]);
-  puts("Display observer: invalid bindings perform no reads; gated banks/disabled layers skipped; 31 read failures clear output. Model only; no display hardware written.");
+  puts("Display observer: invalid bindings perform no reads; gated banks/disabled layers skipped; two accepted primary formats, all 60 handoff faults, races and delayed readback validated. Host model only.");
 }

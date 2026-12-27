@@ -273,7 +273,7 @@ VOID OppoSdReadLab (EFI_HANDLE Parent)
 #ifdef OPPO_SD_STREAM_LAB
   // SEC already validated and started this log. Give short failures and
   // successful measurements the same space instead of wrapping mid-report.
-  if (!OppoDebugStart ()) return;
+  if (!OppoDebugRestart ()) return;
 #endif
   Status = gBS->LocateProtocol (&gOppoSdStatusProtocolGuid, NULL, (VOID **)&Sd);
   DEBUG ((DEBUG_INFO, "SD read-only lab; status protocol: %r\n", Status));

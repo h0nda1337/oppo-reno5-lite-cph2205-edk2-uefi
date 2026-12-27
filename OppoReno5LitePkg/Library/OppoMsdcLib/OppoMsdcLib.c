@@ -24,11 +24,11 @@
 #define CMD_READY (1U << 8)
 #define CMD_TIMEOUT (1U << 9)
 #define CMD_CRC   (1U << 10)
-#define DATA_DONE (1U << 12)
-#define DATA_TIMEOUT (1U << 14)
-#define DATA_CRC  (1U << 15)
+#define DATA_DONE OPPO_SD_DATA_DONE
+#define DATA_TIMEOUT OPPO_SD_DATA_TIMEOUT
+#define DATA_CRC  OPPO_SD_DATA_CRC
 #define CMD_EVENTS (CMD_READY | CMD_TIMEOUT | CMD_CRC)
-#define DATA_EVENTS (DATA_DONE | DATA_TIMEOUT | DATA_CRC)
+#define DATA_EVENTS OPPO_SD_DATA_EVENTS
 #define FIFO_CLEAR (1U << 31)
 #define R1_ERRORS 0xfff98008U
 
@@ -121,13 +121,15 @@ STATIC EFI_STATUS ReadData (OPPO_MSDC *C, UINT8 *Destination, UINT32 Bytes)
 {
   UINT32 Copied = 0;
   BOOLEAN Done = FALSE;
-  UINT32 Limit = 100000;
 #ifdef OPPO_SD_BURST_LAB
-  // Each successful drain consumes at least one word. Preserve the original
-  // finite stall allowance even for a 512 KiB read with one word per poll.
-  if (C->Drain && Bytes > OPPO_SD_BATCH_BLOCKS * 512U) Limit += Bytes / 4;
+  if (C->Stream && C->Drain) {
+    C->LastInterrupt = 0;
+    EFI_STATUS Status = C->Drain (C, Destination, Bytes);
+    if (C->LastInterrupt & DATA_EVENTS) Wr (C, INT, C->LastInterrupt & DATA_EVENTS);
+    return Status;
+  }
 #endif
-  for (UINT32 Poll = 0; Poll < Limit; Poll++) {
+  for (UINT32 Poll = 0; Poll < 100000; Poll++) {
     UINT32 Events = Rd (C, INT) & DATA_EVENTS;
     C->LastInterrupt = Events;
     if (Events & (DATA_TIMEOUT | DATA_CRC)) {
@@ -142,13 +144,6 @@ STATIC EFI_STATUS ReadData (OPPO_MSDC *C, UINT8 *Destination, UINT32 Bytes)
       if (Available > 128 || Available > Bytes - Copied) return EFI_DEVICE_ERROR;
 #ifdef OPPO_SD_BURST_LAB
       if (Progress && !Copied && C->Ticks) C->FirstWord = C->Ticks ();
-      if (Progress && C->Drain) {
-        UINT32 Words = Available >> 2;
-        C->Drain (Destination + Copied, Words);
-        C->Counts.GroupedWords += Words;
-        Copied += Words * 4;
-        Available &= 3;
-      }
 #endif
       if (Progress) C->Counts.FifoDrains++;
       else if (Copied != Bytes) C->Counts.FifoEmpty++;

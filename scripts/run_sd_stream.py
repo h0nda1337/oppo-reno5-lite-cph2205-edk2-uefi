@@ -45,6 +45,15 @@ def rate_tree(work):
             machine.types.check_layout(data)['fdt_rounded_kib'] == 236, 'Invalid clock lab tree')
 
 
+def reject_display_tree(work):
+    """Change exactly one binding on the verified, temporary QEMU fixture."""
+    path = work / 'board-lk.dtb'
+    data = path.read_bytes()
+    key = b'mediatek,mt6779-disp_ovl0\0'
+    require(data.count(key) == 1, 'Ambiguous synthetic OVL0 binding')
+    path.write_bytes(data.replace(key, key.replace(b'ovl0', b'ovl9')))
+
+
 def positions():
     state = 0x22056779
 
@@ -119,6 +128,11 @@ def boot(program, work, case, burst=False):
                 cmd, cwd=here, env=env, stdout=log, stderr=log) as guest:
             try:
                 with socket.socket(socket.AF_UNIX) as sock, machine.connect(guest, here, sock) as stream:
+                    # A 9 MiB screen dump can queue behind the longest FIFO
+                    # workload on a busy host. This is only the QMP socket
+                    # timeout. The guest deadline and reset checks stay fixed.
+                    if burst:
+                        sock.settimeout(90)
                     qmp = machine.virt.qmp_command
                     cpus = qmp(stream, 'query-cpus-fast')['return']
                     require(len(cpus) == 8 and all(c['target'] == 'aarch64' for c in cpus), 'Wrong CPU')
@@ -322,7 +336,21 @@ def check_burst(rows, case, report, expected):
             require(words == (512 if case == 'burst-sample' else 0), 'Unexpected grouped reads')
 
 
-def check(rows, reason, log, case, expected, small, rate_lab=False, pace_lab=False, burst_lab=False):
+def check_display(rows, mmio, handoff, reject_display=False):
+    """The synthetic two-plane profile must agree with SEC even after log reset."""
+    require(not reject_display or handoff, 'No handoff to reject')
+    require(mmio['plane'] == int(handoff and not reject_display), 'Unexpected display source write')
+    expected = ['DISPLAY HANDOFF SUCCESS WRITE 1 SRC 12 TO 10 STABLE 1',
+                'GOP CTRL 000031FF PITCH 21FF1100'] if handoff else []
+    if reject_display:
+        expected = ['DISPLAY HANDOFF UNSUPPORTED WRITE 0 SRC 00 TO 00 STABLE 0',
+                    'GOP CTRL 00000000 PITCH 00000000']
+    require([r for r in rows if r.startswith(('DISPLAY HANDOFF ', 'GOP CTRL '))] == expected,
+            'Missing or ambiguous SEC display result')
+
+
+def check(rows, reason, log, case, expected, small, rate_lab=False, pace_lab=False, burst_lab=False,
+          display_handoff=False, receive_v2=False, reject_display=False):
     require(reason == 'guest-reset', 'Missing guest reset')
     require(not any('STARTIMAGE' in r or 'READYTOBOOT' in r for r in rows), 'Unexpected OS launch')
     report = {}
@@ -351,6 +379,16 @@ def check(rows, reason, log, case, expected, small, rate_lab=False, pace_lab=Fal
                 all(re.fullmatch(r'0|[1-9]\d{0,9}', x) for x in values), 'Unknown QEMU event')
         report[name] = dict(zip(columns[name].split(), map(int, values), strict=True))
     require(report.keys() == columns.keys() and coverage is not None, 'Incomplete report')
+    check_display(rows, report['MMIO'], display_handoff, reject_display)
+    if receive_v2:
+        require(burst_lab and display_handoff, 'Wrong receive profile')
+        if case != 'one-bit':
+            for key in 'WL':
+                times = [r.split()[2:] for r in rows if r.startswith(key + ' GROUP ')]
+                require(len(times) == 1 and len(times[0]) == 4 and all(t.isdecimal() for t in times[0]),
+                        'Missing receive timings')
+                done = case in ('ok', 'alt', 'msdc400', 'restore-stuck')
+                require((int(times[0][1]) > 0) == done, 'Unexpected long transfer timing')
     s = report['STREAM']
     require(not s['pending'] and s['batches'] == s['stops'] and s['largest'] <= (1024 if burst_lab else 128),
             'Unterminated or oversized transfer')
@@ -410,10 +448,11 @@ def check(rows, reason, log, case, expected, small, rate_lab=False, pace_lab=Fal
     return dict(case=case, reset=reason, distinct_sectors=coverage, **report)
 
 
-def run(program, native, cases=None, jobs=1):
+def run(program, native, cases=None, jobs=1, reject_display=False):
     firmware = native.read_bytes()
     report = require_native_lab(firmware)
     require(report['sd_stream_read_only_lab'], 'Expected the isolated stream variant')
+    require(not reject_display or report['display_handoff'], 'Expected the SEC handoff profile')
     small = report['sd_stream_small_fat']
     rate_lab = report['sd_rate_lab']
     pace_lab = report['sd_pace_lab']
@@ -430,6 +469,8 @@ def run(program, native, cases=None, jobs=1):
         (work / 'native.fd').write_bytes(firmware)
         machine.build.verified(work / 'native.fd', report['fd_sha256'])
         (rate_tree if rate_lab else machine.board_tree)(work)
+        if reject_display:
+            reject_display_tree(work)
         machine.tables.build_entry(work)
         disk(work)
         expected = [digest(range(4096)), digest(positions())]
@@ -438,11 +479,14 @@ def run(program, native, cases=None, jobs=1):
 
         def one(case):
             rows, reason, log = boot(program, work, case, burst_lab)
-            return check(rows, reason, log, case, expected, small, rate_lab, pace_lab, burst_lab)
+            return check(rows, reason, log, case, expected, small, rate_lab, pace_lab, burst_lab,
+                         report['display_handoff'], report['sd_burst_receive_v2'], reject_display)
 
         with ThreadPoolExecutor(max_workers=jobs) as pool:
             results = list(pool.map(one, cases))
         return dict(version=version, fd_sha256=report['fd_sha256'], small_fat=small,
+                    display_handoff=report['display_handoff'], reject_display=reject_display,
+                    receive_v2=report['sd_burst_receive_v2'],
                     expected_fnv=expected, runs=results, rate_lab=rate_lab, pace_lab=pace_lab, burst_lab=burst_lab)
 
 
@@ -452,5 +496,7 @@ if __name__ == '__main__':
     p.add_argument('fd', type=Path)
     p.add_argument('--case', action='append', choices=sorted(set(CASES + RATE_CASES + BURST_CASES)))
     p.add_argument('--jobs', type=int, default=1, choices=range(1, 8))
+    p.add_argument('--reject-display', action='store_true',
+                   help='Use an incompatible synthetic OVL0 binding and require zero source writes')
     args = p.parse_args()
-    print(json.dumps(run(args.qemu.resolve(), args.fd.resolve(), args.case, args.jobs), indent=2))
+    print(json.dumps(run(args.qemu.resolve(), args.fd.resolve(), args.case, args.jobs, args.reject_display), indent=2))

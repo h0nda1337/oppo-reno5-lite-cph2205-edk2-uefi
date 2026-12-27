@@ -21,7 +21,8 @@ ISOLATED_MODES = ('sd_stream_read_only_lab', 'acpi_profile_read_only_lab', 'acpi
 EXCLUSIVE_MODES = (*ISOLATED_MODES, 'sd_acpi_boot_lab', *SWEEP_MODES, 'ram_handoff_lab')
 PINNED_MODES = ('sd_linux_high_lab', 'sd_linux_rank_lab', 'sd_linux_prefix_lab',
                 'sd_linux_edge_lab', 'sd_linux_slot_lab', 'sd_linux_audit_lab', 'sd_linux_grain_lab')
-LAB_MODES = (*EXCLUSIVE_MODES, 'sd_stream_small_fat', 'sd_rate_lab', 'sd_pace_lab', 'sd_burst_lab', 'os_lk_ram_lab', 'sd_linux_ram_lab', 'sd_linux_tail_lab', *PINNED_MODES)
+LAB_MODES = (*EXCLUSIVE_MODES, 'sd_stream_small_fat', 'sd_rate_lab', 'sd_pace_lab', 'sd_burst_lab',
+             'display_handoff', 'sd_burst_receive_v2', 'os_lk_ram_lab', 'sd_linux_ram_lab', 'sd_linux_tail_lab', *PINNED_MODES)
 
 
 def require_lab_manifest(manifest, explicit_lab, direct_entry):
@@ -31,6 +32,10 @@ def require_lab_manifest(manifest, explicit_lab, direct_entry):
             manifest.get('reset_request_after_seconds') not in (90, 210, 300, 1800) or
             (bool(manifest.get('sd_burst_lab')) != (manifest['reset_request_after_seconds'] == 210)) or
             (manifest.get('sd_burst_lab') and not manifest.get('sd_pace_lab')) or
+            (manifest.get('sd_burst_receive_v2') and
+             not (manifest.get('display_handoff') and manifest.get('sd_burst_lab'))) or
+            (manifest.get('display_handoff') and any(manifest.get(mode) for mode in
+                (*ISOLATED_MODES[1:], *SWEEP_MODES, 'ram_handoff_lab'))) or
             (any(manifest.get(mode) for mode in SWEEP_MODES) !=
              (manifest['reset_request_after_seconds'] == 300)) or
             manifest.get('kernel_transport') != 'gzip' or

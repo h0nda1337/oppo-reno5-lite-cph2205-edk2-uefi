@@ -31,6 +31,35 @@ def direct_rates(ref, block, count):
     return [round(block * count * 10**12 / t['read_ns']) for t in trials]
 
 
+def check_phases(test, block, index, row):
+    """Check independent rounded means against elapsed time over all requests."""
+    key = row['coloros_workload']
+    phases = test['phase_us'][index]
+    require(phases['coloros_workload'] == key, key + ' phase order')
+
+    def validate(parts, limit):
+        # Four durations rounded independently to the nearest microsecond.
+        # Reader bookkeeping between transfers can be outside these phases.
+        require(isinstance(parts, dict) and set(parts) == {'first', 'data', 'stop', 'file'} and
+                all(type(v) is int and v >= 0 for v in parts.values()) and
+                parts['first'] > 0 and parts['data'] > 0 and sum(parts.values()) <= limit + 2,
+                key + ' phase timing')
+
+    if index < 2:
+        ctrl = test['readings'][4 + index]
+        require(ctrl['coloros_workload'] == key and ctrl['label'] ==
+                row['label'][0] + str(test['clock_hz'] // 1000) and
+                ctrl['fnv64'] == row['fnv64'] and ctrl['calls'] * 5 == row['requests'] and
+                ctrl['read_kib_s'] > 0, key + ' control workload')
+        # Controls report truncated integer KiB/s, so this bounds the mean from above.
+        validate(phases['control'], block * 10**6 / ctrl['read_kib_s'])
+        require(ctrl['outside_reader_mean_us'] == phases['control']['file'], key + ' file timing')
+    # Equal request counts per pass. Rates are rounded in milli-KiB/s.
+    rates = row['trials_read_millikib_s']
+    validate(phases['grouped'], statistics.mean(block * 10**9 / (v - 0.5) for v in rates))
+    return round(statistics.mean(block * 10**9 / v for v in rates), 3)
+
+
 def compare(test, baseline):
     require(test['coloros_reference'] == REFERENCE.name and baseline['sha256_repeat_equal'] and
             test['sha256_equal_before_after'] and all(test[k] == baseline[k]
@@ -43,8 +72,16 @@ def compare(test, baseline):
     require(test['bus_width'] == 4 and 0 < test['clock_hz'] <= 50000000 and
             test['timer_hz'] == 13000000, 'unexpected bus or counter')
     require(len(test['series']) == len(LOADS), 'missing workloads')
+    version = test.get('receive_version', 1)
+    require(version in (1, 2), 'unknown receive version')
+    if version == 2:
+        require(len(test['phase_us']) == len(LOADS) and len(test['readings']) == 6 and
+                test['largest_blocks'] == 1024 and test['long_reads'] >= 3200 and
+                cmd['cmd18'] >= test['long_reads'] + 6144 and
+                test['grouped_words'] >= 512 + 128 * sum(r['sectors'] for r in test['series']),
+                'incomplete grouped counts')
     result = {}
-    for row, (label, key, start, span, block, count, pattern) in zip(test['series'], LOADS):
+    for index, (row, (label, key, start, span, block, count, pattern)) in enumerate(zip(test['series'], LOADS)):
         ref = baseline['direct_qd1'][key]
         require((ref['start_kib'], ref['span_kib'], ref['block_kib'], ref['count'],
                  ref['pattern'], ref['mode']) == (start, span, block, count, pattern, 'direct') and
@@ -65,7 +102,7 @@ def compare(test, baseline):
         if len(visible) == 5:
             require(raw == statistics.median(rates), key + ' median')
         else:
-            require(label == 'L5' and len(visible) == 4 and rates[0] is None and
+            require(version == 1 and label == 'L5' and len(visible) == 4 and rates[0] is None and
                     row.get('first_rate_visible_suffix') == '803629' and test.get('obscured') and
                     any(statistics.median(visible + [v]) == raw
                         for v in range(803629, test['clock_hz'] * test['bus_width'] * 1000 // 8192 + 1,
@@ -91,6 +128,8 @@ def compare(test, baseline):
             'latency_delta_ns': {p: v - ref['p' + p + '_ns']
                                  for p, v in zip(('50', '95', '99', '100'), quantiles)},
         }
+        if version == 2:
+            result[key]['mean_request_us'] = check_phases(test, block, index, row)
     return result
 
 

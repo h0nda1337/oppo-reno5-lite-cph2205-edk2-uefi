@@ -2,6 +2,7 @@
   SPDX-License-Identifier: BSD-2-Clause
 **/
 #include "DisplayProbe.h"
+#include <OppoNativeProfile.h>
 
 STATIC BOOLEAN Match (CONST OPPO_FDT_VIEW *View, CONST CHAR8 *Path, CONST CHAR8 *Name,
                       CONST VOID *Expected, UINT32 Size)
@@ -31,8 +32,8 @@ STATIC BOOLEAN Binding (CONST OPPO_FDT_VIEW *View, CONST CHAR8 *Path,
     (Match (View, Path, "status", "okay", 5) || Match (View, Path, "status", "ok", 3));
 }
 
-EFI_STATUS OppoDisplayReadSnapshot (CONST OPPO_FDT_VIEW *View, OPPO_DISPLAY_READ32 Read,
-                                    VOID *Context, OPPO_DISPLAY_SNAPSHOT *Output)
+STATIC EFI_STATUS SnapshotDisplay (CONST OPPO_FDT_VIEW *View, OPPO_DISPLAY_READ32 Read,
+                                   VOID *Context, OPPO_DISPLAY_SNAPSHOT *Output, BOOLEAN Handoff)
 {
   STATIC CONST UINT8 Two[] = {0,0,0,2};
   STATIC CONST CHAR8 *Paths[] = {"/soc/disp_ovl0@14008000", "/soc/disp_ovl0_2l@14009000",
@@ -57,6 +58,7 @@ EFI_STATUS OppoDisplayReadSnapshot (CONST OPPO_FDT_VIEW *View, OPPO_DISPLAY_READ
     if (!Binding (View, Paths[B], Compatible[B], CompatibleBytes[B], 0x14008000U + B*0x1000U))
       return EFI_UNSUPPORTED;
   if (Read (Context, 0x14000100, &Candidate.ClockGate) != EFI_SUCCESS) return EFI_DEVICE_ERROR;
+  if (Handoff && (Candidate.ClockGate & 0x00700000U) != 0x00400000U) return EFI_UNSUPPORTED;
   for (UINT32 B = 0; B < 3; B++) {
     OPPO_DISPLAY_BANK *Bank = &Candidate.Banks[B];
     Bank->Base = 0x14008000U + B*0x1000U;
@@ -66,6 +68,10 @@ EFI_STATUS OppoDisplayReadSnapshot (CONST OPPO_FDT_VIEW *View, OPPO_DISPLAY_READ
     UINT32 *Values[] = {&Bank->Enable, &Bank->Sources, &Bank->Extended, &Bank->DataPath, &Bank->Roi};
     for (UINT32 I = 0; I < ARRAY_SIZE (GlobalOffsets); I++)
       if (Read (Context, Bank->Base + GlobalOffsets[I], Values[I]) != EFI_SUCCESS) return EFI_DEVICE_ERROR;
+    // A handoff never needs register reads from an unexpected layer.
+    if (Handoff && (Bank->Extended != 0 ||
+        (B == 0 ? (Bank->Sources != 0x12 && Bank->Sources != 0x10) : Bank->Sources != 1)))
+      return EFI_UNSUPPORTED;
     if ((Bank->Enable & 1U) == 0) continue;
     for (UINT32 L = 0; L < 7; L++) {
       OPPO_DISPLAY_LAYER *Layer = &Bank->Layers[L];
@@ -86,8 +92,48 @@ EFI_STATUS OppoDisplayReadSnapshot (CONST OPPO_FDT_VIEW *View, OPPO_DISPLAY_READ
   return EFI_SUCCESS;
 }
 
-EFI_STATUS OppoDisplayHideInherited (CONST OPPO_FDT_VIEW *View, OPPO_DISPLAY_READ32 Read,
-                                     OPPO_DISPLAY_WRITE32 Write, VOID *Context,
+EFI_STATUS OppoDisplayReadSnapshot (CONST OPPO_FDT_VIEW *View, OPPO_DISPLAY_READ32 Read,
+                                    VOID *Context, OPPO_DISPLAY_SNAPSHOT *Output)
+{
+  return SnapshotDisplay (View, Read, Context, Output, FALSE);
+}
+
+// Both layouts were measured on CPH2205. The low half of L_PITCH is the
+// stride. Require the entire primary control and pitch to stay unchanged
+// throughout the handoff, including the bits we do not interpret.
+STATIC BOOLEAN KnownComposition (CONST OPPO_DISPLAY_SNAPSHOT *S, UINT32 Sources)
+{
+  CONST OPPO_DISPLAY_BANK *Overlay = &S->Banks[0], *Gop = &S->Banks[1];
+  CONST OPPO_DISPLAY_LAYER *Inherited = &Overlay->Layers[1], *Main = &Gop->Layers[0];
+  if (Overlay->ClockOff || Gop->ClockOff || S->Banks[2].ClockOff != 1 ||
+      Overlay->Enable != 1 || Gop->Enable != 1 ||
+      Overlay->Sources != Sources || Gop->Sources != 1 ||
+      Overlay->Extended != 0 || Gop->Extended != 0 ||
+      Overlay->DataPath != 0x07000001 || Gop->DataPath != 0x07000001 ||
+      Overlay->Roi != 0x09600438 || Gop->Roi != 0x09600438 ||
+      !Main->Enabled || Main->Address != OPPO_NATIVE_FB_BASE ||
+      (Main->Control != 0x31ff && Main->Control != 0x21ff) ||
+      (Main->Pitch & 0xffffU) != OPPO_NATIVE_FB_STRIDE ||
+      Main->Size != 0x09600438 || Main->Offset != 0)
+    return FALSE;
+  if (Sources == 0x10) return !Inherited->Enabled;
+  return Sources == 0x12 && Inherited->Enabled &&
+         Inherited->Address == OPPO_NATIVE_FB_BASE + OPPO_NATIVE_FB_STRIDE * OPPO_NATIVE_FB_HEIGHT &&
+         Inherited->Control == 0x21ff && Inherited->Pitch == 0x21ff10e0 &&
+         Inherited->Size == 0x09600438 && Inherited->Offset == 0;
+}
+
+STATIC BOOLEAN Unchanged (CONST OPPO_DISPLAY_SNAPSHOT *S, CONST OPPO_DISPLAY_CLEAN_RESULT *Result,
+                          UINT32 Sources)
+{
+  CONST OPPO_DISPLAY_LAYER *Main = &S->Banks[1].Layers[0];
+  return KnownComposition (S, Sources) && Main->Control == Result->Control &&
+         Main->Pitch == Result->Pitch;
+}
+
+EFI_STATUS OppoDisplayHideInherited (CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff,
+                                     OPPO_DISPLAY_READ32 Read, OPPO_DISPLAY_WRITE32 Write,
+                                     OPPO_DISPLAY_SETTLE Settle, VOID *Context,
                                      OPPO_DISPLAY_CLEAN_RESULT *Result)
 {
   OPPO_DISPLAY_SNAPSHOT Snapshot;
@@ -95,29 +141,39 @@ EFI_STATUS OppoDisplayHideInherited (CONST OPPO_FDT_VIEW *View, OPPO_DISPLAY_REA
   UINT32 Current;
   if (Result == NULL) return EFI_INVALID_PARAMETER;
   *Result = Empty;
-  if (Read == NULL || Write == NULL) return EFI_INVALID_PARAMETER;
-  EFI_STATUS Status = OppoDisplayReadSnapshot (View, Read, Context, &Snapshot);
-  if (EFI_ERROR (Status)) return Status;
-  CONST OPPO_DISPLAY_BANK *Overlay = &Snapshot.Banks[0], *Gop = &Snapshot.Banks[1];
-  CONST OPPO_DISPLAY_LAYER *Inherited = &Overlay->Layers[1], *Main = &Gop->Layers[0];
-  // Exact physical phase36 profile. Unknown routing/formats/layers are untouched.
-  if (Overlay->ClockOff || Gop->ClockOff || Snapshot.Banks[2].ClockOff != 1 ||
-      Overlay->Enable != 1 || Gop->Enable != 1 ||
-      Overlay->Sources != 0x12 || Gop->Sources != 1 || Overlay->Extended != 0 || Gop->Extended != 0 ||
-      Overlay->DataPath != 0x07000001 || Gop->DataPath != 0x07000001 ||
-      Overlay->Roi != 0x09600438 || Gop->Roi != 0x09600438 ||
-      !Inherited->Enabled || Inherited->Address != 0x76f16000 || Inherited->Control != 0x21ff ||
-      Inherited->Pitch != 0x21ff10e0 || Inherited->Size != 0x09600438 || Inherited->Offset != 0 ||
-      !Main->Enabled || Main->Address != 0x76520000 || Main->Control != 0x31ff ||
-      Main->Pitch != 0x21ff1100 || Main->Size != 0x09600438 || Main->Offset != 0)
+  if (View == NULL || Handoff == NULL || Read == NULL || Write == NULL || Settle == NULL)
+    return EFI_INVALID_PARAMETER;
+  // LK reserves both surfaces consecutively. Neither is mapped or sampled here.
+  if (!Handoff->NativePanelFound || !Handoff->NativeFramebufferPresent ||
+      !Handoff->NativeFramebufferCoveredByReservation ||
+      Handoff->NativeFramebuffer.Base != OPPO_NATIVE_FB_BASE ||
+      Handoff->NativeFramebuffer.Length < (OPPO_NATIVE_FB_STRIDE + OPPO_NATIVE_FB_WIDTH * 4U) * OPPO_NATIVE_FB_HEIGHT ||
+      Handoff->NativeFramebuffer.Length > OPPO_NATIVE_DRAM_END - OPPO_NATIVE_FB_BASE)
     return EFI_UNSUPPORTED;
-  // Check again immediately before the one permitted register change.
+
+  EFI_STATUS Status = SnapshotDisplay (View, Read, Context, &Snapshot, TRUE);
+  if (Status != EFI_SUCCESS) return Status;
+  Result->Before = Snapshot.Banks[0].Sources;
+  Result->Control = Snapshot.Banks[1].Layers[0].Control;
+  Result->Pitch = Snapshot.Banks[1].Layers[0].Pitch;
+  if (!KnownComposition (&Snapshot, Result->Before)) return EFI_UNSUPPORTED;
+  Status = SnapshotDisplay (View, Read, Context, &Snapshot, TRUE);
+  if (Status != EFI_SUCCESS) return Status;
+  if (!Unchanged (&Snapshot, Result, Result->Before)) return EFI_ABORTED;
+
   if (Read (Context, 0x1400802c, &Current) != EFI_SUCCESS) return EFI_DEVICE_ERROR;
-  if (Current != Overlay->Sources) return EFI_ABORTED;
-  Result->Before = Current;
-  Result->Attempted = TRUE;
-  Status = Write (Context, 0x1400802c, Current & ~2U);
-  if (EFI_ERROR (Status)) return Status;
-  if (Read (Context, 0x1400802c, &Result->After) != EFI_SUCCESS) return EFI_DEVICE_ERROR;
-  return Result->After == (Current & ~2U) ? EFI_SUCCESS : EFI_DEVICE_ERROR;
+  if (Current != Result->Before) return EFI_ABORTED;
+  if (Current == 0x12) {
+    Result->Attempted = TRUE;
+    Status = Write (Context, 0x1400802c, 0x10);
+    if (Status != EFI_SUCCESS) return Status;
+  }
+  if (Read (Context, 0x1400802c, &Result->After) != EFI_SUCCESS || Result->After != 0x10)
+    return EFI_DEVICE_ERROR;
+  Status = Settle (Context, 40);
+  if (Status != EFI_SUCCESS) return Status;
+  Status = SnapshotDisplay (View, Read, Context, &Snapshot, TRUE);
+  if (Status != EFI_SUCCESS) return Status;
+  Result->Stable = Unchanged (&Snapshot, Result, 0x10);
+  return Result->Stable ? EFI_SUCCESS : EFI_DEVICE_ERROR;
 }
