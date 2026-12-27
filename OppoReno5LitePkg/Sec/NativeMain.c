@@ -32,6 +32,9 @@
 #include <Library/OppoGlyphs.h>
 #include <Library/PrintLib.h>
 #endif
+#ifdef OPPO_SPM_PROBE
+#include <OppoSpmObservation.h>
+#endif
 #include <Library/OppoHandoffLib.h>
 #include "DisplayProbe.h"
 
@@ -114,7 +117,12 @@ STATIC VOID IsolationReport (CONST CHAR8 *Text)
 {
   EFI_GRAPHICS_OUTPUT_BLT_PIXEL Color = {0, 0, 0, 0};
   UINTN Column = 0, Line = 0;
-  OppoFbBlt (&mMarker, &Color, sizeof (Color), EfiBltVideoFill, 0, 0, 0, 840, OPPO_NATIVE_FB_WIDTH, 600, 0);
+#ifdef OPPO_SPM_PROBE
+  CONST UINTN Top = 700;
+#else
+  CONST UINTN Top = 840;
+#endif
+  OppoFbBlt (&mMarker, &Color, sizeof (Color), EfiBltVideoFill, 0, 0, 0, Top, OPPO_NATIVE_FB_WIDTH, 600, 0);
   Color.Red = Color.Green = Color.Blue = 255;
   while (*Text && Line < 12) {
     CHAR8 C = *Text++;
@@ -127,13 +135,49 @@ STATIC VOID IsolationReport (CONST CHAR8 *Text)
         for (UINTN X = 0; X < 5; X++)
           if (Glyph->Rows[Y] & (1U << (4 - X)))
             OppoFbBlt (&mMarker, &Color, sizeof (Color), EfiBltVideoFill, 0, 0,
-                       Column * 30 + X * 5, 840 + Line * 50 + Y * 5, 5, 5, 0);
+                       Column * 30 + X * 5, Top + Line * 50 + Y * 5, 5, 5, 0);
     }
     Column++;
   }
   MemoryFence ();
 }
 
+#ifdef OPPO_SPM_PROBE
+STATIC VOID ObserveSpm (CONST OPPO_SEC_ENTRY_CONTEXT *Entry, CONST OPPO_FDT_VIEW *View,
+                        CONST BOOT_STATE *State)
+{
+  OPPO_LK_LOW_REVIEW Low;
+  OPPO_SPM_OBSERVATION O = {0};
+  STATIC CHAR8 Report[512];
+  UINT32 Late = 0;
+  UINT64 Frequency = Entry->CounterFrequency;
+  if (Frequency < OPPO_SPM_HZ || Frequency > 1000000000ULL ||
+      OppoReviewLkLow (View, &State->Handoff, &State->Plan, &Low) != EFI_SUCCESS ||
+      Low.Low[6] != 509568ULL * 1024) {
+    IsolationReport ("LK SPM BINDINGS REJECTED\nNO SPM SAMPLES\nRESET IN 60 SECONDS");
+    return;
+  }
+  UINT64 Start = ArmReadCntPct ();
+  for (UINTN I = 0; I < OPPO_SPM_SAMPLES; ++I) {
+    UINT64 Target = Frequency * I / OPPO_SPM_HZ;
+    while (ArmReadCntPct () - Start < Target) CpuPause ();
+    OppoSampleSpm (&O);
+    if (ArmReadCntPct () - Start >= Frequency * (I + 1) / OPPO_SPM_HZ) ++Late;
+  }
+  AsciiSPrint (Report, sizeof (Report),
+    "LK SPM N %u HZ %u LATE %u\nR13 %08x %08x\nQ0  %08x %08x\n"
+    "Q1  %08x %08x\nQ2  %08x %08x\nQ3  %08x %08x\n"
+    "CLK %u APS %u STATE %u\nWAKE %u BOX %u CHG %u\n"
+    "DSP %u SCP %u CONN %u MD %u\nISO %02x AND %02x CHG %02x BAD %u\n"
+    "LOW KIB %Lu ADDED 0\nRESET IN 60 SECONDS",
+    O.Samples, OPPO_SPM_HZ, Late, O.Any[0], O.All[0], O.Any[1], O.All[1],
+    O.Any[2], O.All[2], O.Any[3], O.All[3], O.Any[4], O.All[4],
+    O.Clock, O.Apsrc, O.State, O.Wake, O.Mailbox, O.Changes,
+    O.Dsp, O.Scp, O.Conn, O.Modem, O.FaultAny, O.FaultAll, O.IsolationChanges,
+    O.Invalid, Low.Low[6] / 1024);
+  IsolationReport (Report);
+}
+#else
 STATIC VOID ObserveIsolation (CONST OPPO_SEC_ENTRY_CONTEXT *Entry, CONST OPPO_FDT_VIEW *View,
                               CONST BOOT_STATE *State)
 {
@@ -168,12 +212,15 @@ STATIC VOID ObserveIsolation (CONST OPPO_SEC_ENTRY_CONTEXT *Entry, CONST OPPO_FD
   IsolationReport (Report);
 }
 #endif
+#endif
 
 STATIC VOID EntryProbe (CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
 {
   // Each build retains only its selected marker. Packaging rejects other modes.
   if (FeaturePcdGet (PcdNativeLkMemoryProbe)) {
-#ifdef OPPO_ISOLATION_PROBE
+#ifdef OPPO_SPM_PROBE
+    STATIC CONST volatile CHAR8 Identity[] = "OPPO_SEC_LK_SPM_RO_60S_V1";
+#elif defined (OPPO_ISOLATION_PROBE)
     STATIC CONST volatile CHAR8 Identity[] = "OPPO_SEC_LK_ISOLATION_RO_60S_V1";
 #else
     STATIC CONST volatile CHAR8 Identity[] = "OPPO_SEC_LK_MEMORY_INVENTORY_V1";
@@ -666,10 +713,14 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
               Consumers.HighGapBytes / 1024, Consumers.SsmrBytes / 1024));
     }
 #endif
+#ifdef OPPO_SPM_PROBE
+    ObserveSpm (Entry, &View, &State);
+#else
 #ifdef OPPO_ISOLATION_PROBE
     ObserveIsolation (Entry, &View, &State);
 #endif
     DEBUG ((DEBUG_INFO, "LK END INVENTORY. NO HIGH PAGE MAPPED OR ACCESSED\n"));
+#endif
     EntryProbe (Entry);
   }
   if (FeaturePcdGet (PcdNativeDisplayProbe)) {

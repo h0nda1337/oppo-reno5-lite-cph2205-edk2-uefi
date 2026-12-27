@@ -1,0 +1,61 @@
+{
+  "scope": "CPH2205 F.72. Native recovery SEC before DXE. Status indicators only, no DMA attribution.",
+  "fd_sha256": "a96462a05574dedcf0a19a81a1f0abc1cd80e21293c5ea4884538867a7942a2c",
+  "transcription": "lk-spm-cph2205-2026-12-26.txt",
+  "measured": {
+    "scope": "Early recovery SEC. Sequential status samples, no address or DMA attribution.",
+    "samples": 257,
+    "target_hz": 128,
+    "late_samples": 0,
+    "invalid_samples": 0,
+    "changed_steps": 0,
+    "masks": {
+      "R13": {
+        "any": "0x80000800",
+        "all": "0x80000800"
+      },
+      "Q0": {
+        "any": "0x00000000",
+        "all": "0x00000000"
+      },
+      "Q1": {
+        "any": "0x00000000",
+        "all": "0x00000000"
+      },
+      "Q2": {
+        "any": "0x00000000",
+        "all": "0x00000000"
+      },
+      "Q3": {
+        "any": "0x00000000",
+        "all": "0x00000000"
+      }
+    },
+    "nonzero_samples": {
+      "sspm_srcclkena": 0,
+      "sspm_apsrc": 0,
+      "sspm_state": 257,
+      "sspm_wake": 0,
+      "sspm_mailbox_state": 0,
+      "adsp_requests": 0,
+      "scp_requests": 0,
+      "conn_requests": 0,
+      "modem_requests": 0
+    },
+    "isolation": {
+      "fault_any": "0x70",
+      "fault_all": "0x70",
+      "changed_words": "0x00"
+    },
+    "lk_block_kib": 509568,
+    "mapped_or_tested_kib": 0
+  },
+  "restore": {
+    "stock_recovery_write_acknowledged": true,
+    "partition_readback": false,
+    "android_boot_completed": true,
+    "battery_percent": 94,
+    "sd_files_written": 0
+  },
+  "transcription_note": "The inherited LK warning crosses the LOW and RESET labels. Labels and spacing follow the SEC format. The numeric fields are legible."
+}

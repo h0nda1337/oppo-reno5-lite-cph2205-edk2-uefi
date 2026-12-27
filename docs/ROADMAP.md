@@ -34,6 +34,8 @@
 
 **Separación de franjas, 26 de diciembre.** [En QEMU](HARDWARE_VALIDATION.md#dieciocho-páginas-excluidas-en-qemu) se mantuvieron apartadas 18 páginas y se comprobaron los 915 148 KiB del barrido ampliado. Quedaron 3 592 KiB sobre 4 GiB. En el recovery F.72 histórico los 36 fragmentos eran memoria gestionada. Todavía hay que aclarar el uso anterior a EFI por los coprocesadores. El mapa físico sigue igual.
 
+**Indicadores del 26 de diciembre.** Las [257 muestras de SPM en el OPPO](HARDWARE_VALIDATION.md#indicadores-de-spm-en-sec) mantuvieron el bit de estado de SSPM a uno y la máscara de fallo de aislamiento en `0x70`. El siguiente paso es identificar direcciones y propietarios antes de ceder páginas a Linux. La lectura conserva las exclusiones.
+
 **Alcance de SLOT.** Los [registros históricos del módem](HARDWARE_VALIDATION.md#memoria-del-módem-en-dos-modos-de-arranque) revelan una superposición de 77 376 KiB entre las franjas de recovery y la parte de MD1 sin devolución registrada en dos inicios de Android. Se conserva el requisito de modo recovery y cabeceras vacías. El aislamiento de conectividad sigue pendiente.
 
 **Simulación de la entrega de memoria.** Las [tablas de EL1 y EL2](HARDWARE_VALIDATION.md#tablas-de-traducción-en-el1-y-el2) coincidieron en 7 042 traducciones con AUDIT v2. Por separado, el [ensayo bajo carga](HARDWARE_VALIDATION.md#migración-de-memoria-bajo-carga-en-qemu) permitió que Linux trasladara datos de un proceso y entregara 400 MiB a un consumidor virtual. Validar la propiedad de la memoria en el OPPO sigue pendiente.

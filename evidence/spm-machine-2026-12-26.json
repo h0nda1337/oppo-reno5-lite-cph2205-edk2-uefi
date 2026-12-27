@@ -1,0 +1,150 @@
+{
+  "scope": "QEMU only. Scripted MT6779 indicators, no physical state or DMA model.",
+  "inputs": {
+    "native_fd": "a96462a05574dedcf0a19a81a1f0abc1cd80e21293c5ea4884538867a7942a2c",
+    "synthetic_tree": "e53f9c68a5890b34c1c502f6ce57ff010fe3a1bb1c7364390d12e33b290e933e",
+    "entry_el1": "356a463d4e18ad52c521b8c9ca353542c5d137b486e860155ac50e537c4699c1",
+    "qemu_source": "6a0888e806c2ffc0c5f0733e974f9aea55491950d3c47c98669c8b236dde59ae",
+    "register_model": "e7ddb6332af9756c64e928c41ca0bc56f99d3749bce03044993a06234fdf74b4"
+  },
+  "cases": {
+    "steady": {
+      "entry_el": 1,
+      "exit": "guest-reset",
+      "status_reads": 3341,
+      "binding_rejected": false,
+      "late_samples": 0,
+      "changed_steps": 0,
+      "invalid_samples": 0,
+      "counts": {
+        "sspm_srcclkena": 257,
+        "sspm_apsrc": 0,
+        "sspm_state": 257,
+        "sspm_wake": 0,
+        "sspm_mailbox_state": 0,
+        "adsp_requests": 0,
+        "scp_requests": 0,
+        "conn_requests": 0,
+        "modem_requests": 0
+      },
+      "masks": {
+        "R13": {
+          "any": "0x80000840",
+          "all": "0x80000840"
+        },
+        "Q0": {
+          "any": "0x00000000",
+          "all": "0x00000000"
+        },
+        "Q1": {
+          "any": "0x00000000",
+          "all": "0x00000000"
+        },
+        "Q2": {
+          "any": "0x00000000",
+          "all": "0x00000000"
+        },
+        "Q3": {
+          "any": "0x00000000",
+          "all": "0x00000000"
+        }
+      },
+      "fault_any": "0x00",
+      "added_kib": 0
+    },
+    "pulse": {
+      "entry_el": 2,
+      "exit": "guest-reset",
+      "status_reads": 3341,
+      "binding_rejected": false,
+      "late_samples": 0,
+      "changed_steps": 256,
+      "invalid_samples": 0,
+      "counts": {
+        "sspm_srcclkena": 255,
+        "sspm_apsrc": 2,
+        "sspm_state": 255,
+        "sspm_wake": 128,
+        "sspm_mailbox_state": 128,
+        "adsp_requests": 128,
+        "scp_requests": 128,
+        "conn_requests": 128,
+        "modem_requests": 128
+      },
+      "masks": {
+        "R13": {
+          "any": "0x800008c0",
+          "all": "0x80000000"
+        },
+        "Q0": {
+          "any": "0x00080004",
+          "all": "0x00000000"
+        },
+        "Q1": {
+          "any": "0x00000808",
+          "all": "0x00000000"
+        },
+        "Q2": {
+          "any": "0x00080000",
+          "all": "0x00000000"
+        },
+        "Q3": {
+          "any": "0x01000000",
+          "all": "0x00000000"
+        }
+      },
+      "fault_any": "0x10",
+      "added_kib": 0
+    },
+    "bad": {
+      "entry_el": 1,
+      "exit": "guest-reset",
+      "status_reads": 3341,
+      "binding_rejected": false,
+      "late_samples": 0,
+      "changed_steps": 2,
+      "invalid_samples": 1,
+      "counts": {
+        "sspm_srcclkena": 257,
+        "sspm_apsrc": 0,
+        "sspm_state": 257,
+        "sspm_wake": 0,
+        "sspm_mailbox_state": 0,
+        "adsp_requests": 1,
+        "scp_requests": 1,
+        "conn_requests": 0,
+        "modem_requests": 0
+      },
+      "masks": {
+        "R13": {
+          "any": "0x80000840",
+          "all": "0x80000840"
+        },
+        "Q0": {
+          "any": "0x00000000",
+          "all": "0x00000000"
+        },
+        "Q1": {
+          "any": "0x00000fff",
+          "all": "0x00000000"
+        },
+        "Q2": {
+          "any": "0x00000000",
+          "all": "0x00000000"
+        },
+        "Q3": {
+          "any": "0x00000000",
+          "all": "0x00000000"
+        }
+      },
+      "fault_any": "0x00",
+      "added_kib": 0
+    },
+    "reject": {
+      "entry_el": 2,
+      "exit": "guest-reset",
+      "status_reads": 0,
+      "binding_rejected": true
+    }
+  }
+}

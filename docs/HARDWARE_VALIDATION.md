@@ -1290,6 +1290,47 @@ En QEMU ejecutamos Linux 6.12.117 con una CPU activa y 6 GiB. Se conservaron 64 
 
 **Alcance.** Al contemplar [las ubicaciones anteriores a EFI](#solicitudes-que-alcanzan-los-ocho-intervalos-bajos), las nuevas franjas admiten solapamientos con 7 440 inicios posibles de SSPM, 7 922 de ADSP y 21 de SSMR. Son posibilidades independientes. Ninguna página queda libre de las tres por este cálculo. La prueba aporta **0 KiB nuevos al mapa del OPPO**.
 
+### Indicadores de SPM en SEC
+
+**26 de diciembre de 2026 · Preparación en PC.** La pregunta es si hay solicitudes visibles de los coprocesadores entre la entrega de LK y el arranque de los controladores. El [firmware de diagnóstico](../OppoReno5LitePkg/Include/OppoSpmObservation.h) se detiene en SEC. Comprueba el perfil de recovery, las referencias del árbol a SPM y a infraestructura, y el bloque de 509 568 KiB de LK. Conserva las exclusiones y no hace un barrido de RAM. Tampoco inicia DXE, microSD ni Linux.
+
+Se toman 257 muestras desde la inicial hasta la de dos segundos, con una cadencia objetivo de 128 Hz. En cada una se leen los ocho registros de aislamiento y cinco de estado. Se publican el OR y el AND de los bits elegidos. Las lecturas son consecutivas y pueden perder pulsos entre muestras. El muestreo no escribe en esos registros. El arranque mantiene el manejo habitual del temporizador de vigilancia, la salida de pantalla y la solicitud de reinicio.
+
+| Campo del panel | Interpretación |
+| --- | --- |
+| `CLK`, `APS`, `STATE` | Muestras con los bits 6, 7 y 11 de `R13` activos, respectivamente |
+| `WAKE`, `BOX` | Actividad en los bits 16 a 19 de `Q2` y en el bit 24 de `Q3`. Solo se consulta el indicador del buzón |
+| `DSP`, `SCP`, `CONN`, `MD` | Muestras con al menos un bit en los grupos 6 a 11 y 0 a 5 de `Q1`, y 14 a 19 y 0 a 13 de `Q0` |
+| `CHG` junto a `BOX` | Transiciones en cualquiera de las cinco palabras enmascaradas, como máximo 256 |
+| `ISO`, `AND`, `CHG` junto a `BAD` | Fallos de aislamiento en alguna muestra, fallos en todas y registros de aislamiento que cambiaron frente a la primera muestra |
+| `BAD`, `LATE` | Muestras con alguna de las cinco palabras crudas a unos o las cinco a cero, y muestras terminadas al alcanzar o pasar el siguiente plazo |
+
+El [mapa de SPM](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/base/power/spm/mt6779/mtk_spm_reg.h#L89-L94) sitúa `R13` y `Q0` a `Q3` en los desplazamientos `0x110` a `0x120` desde `0x10006000`. Se contrastaron los [bits de R13](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/base/power/spm/mt6779/pcm_def.h#L147-L178), los [campos de solicitud](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/base/power/spm/mt6779/mtk_spm_reg.h#L1087-L1178), las [lecturas del controlador](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/base/power/spm/mt6779/mtk_spm_internal.c#L140-L151) y la [agrupación por consumidor](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/235dfa346382bc864a73f37d2753cd491a072570/drivers/misc/mediatek/base/power/spm/mt6779/mtk_spm_utils.c#L157-L179) con las fuentes de OPPO para MT6779. Esta referencia identifica indicadores de energía. Ninguno lleva una dirección de RAM.
+
+**[Cuatro arranques de QEMU](../evidence/spm-machine-2026-12-26.json)** usaron el FD nativo de la prueba. El [modelo](../scripts/qemu-hardware/native-ram/oppo-spm.inc) exige el orden y ancho de cada acceso y las tres operaciones previas del temporizador de vigilancia. El lector decodifica el panel del framebuffer y espera el reinicio del invitado.
+
+| Caso | Entrada | Lecturas de estado | Resultado |
+| --- | --- | ---: | --- |
+| Estable | EL1 | 3 341 | `CLK` y `STATE` en las 257 muestras, cero transiciones |
+| Pulsos | EL2 | 3 341 | Dos muestras con `APS`, 128 con `WAKE`, 256 transiciones y un cambio de aislamiento `0x10` |
+| Lectura a unos | EL1 | 3 341 | Una muestra inválida en `Q1` y dos transiciones |
+| Árbol incompatible | EL2 | 0 | Se rechazó el enlace antes de la primera muestra |
+
+Las cuatro máquinas reiniciaron. En una primera ejecución, leer el framebuffer durante el muestreo coincidió con 133 muestras tardías por caso válido. Con la primera lectura de pantalla a partir de los cinco segundos, los tres casos válidos dieron `LATE 0`. También se comprobaron 160 posiciones de bit en el host con ASan y UBSan y en ARM64 emulado. El análisis estático de esa compilación estimó 12 368 bytes de pila de SEC sobre 16 384.
+
+**CPH2205, ColorOS F.72, 26 de diciembre.** El OPPO ejecutó el mismo FD que la simulación. En la [transcripción](../evidence/lk-spm-cph2205-2026-12-26.txt), el aviso de LK se superpone a las etiquetas de las dos últimas filas. Se restituyeron las etiquetas y los espacios según el formato de SEC. Las cifras se distinguen en la foto. El [resultado decodificado](../evidence/lk-spm-cph2205-2026-12-26.json) conserva las 257 muestras en los contadores, sin retrasos ni lecturas inválidas según los controles del panel.
+
+| Lectura física | Resultado en las 257 muestras |
+| --- | --- |
+| `R13` enmascarado | `0x80000800` en OR y AND. Permanecieron activos los bits 31 (`DDR_EN_STATE`) y 11 (`SSPM_STATE`) |
+| `Q0` a `Q3` enmascarados | OR y AND a cero. Tampoco se observaron solicitudes de reloj ni de fuente del procesador de aplicaciones en los bits 6 y 7 de `R13` |
+| Aislamiento | `ISO 70 AND 70 CHG 00`. Fallaron EN, ACK y EN2 en cada muestra. Ninguna de las ocho palabras cambió durante esta lectura |
+| Memoria | LK enumeró 509 568 KiB en el bloque estudiado. SEC añadió y probó 0 KiB de ese bloque |
+
+Se repite la máscara de fallo del [24 de diciembre](#aislamiento-medido-en-el-cph2205). El nuevo panel resume las comprobaciones y no permite comparar cada bit crudo entre los dos arranques. El estado de SSPM no indica dónde lee o escribe. La ausencia de solicitudes observadas tampoco descarta DMA. Se conservan las exclusiones del bloque bajo y de los 182 400 KiB de prefijos. Sigue vigente el [resultado de MATCH](#match-en-el-cph2205) de 4 024 256 KiB. Esta vez no se arrancó Linux.
+
+**Regreso a Android.** Había un 93 % de batería antes de la prueba y un 94 % al restaurar. Fastboot confirmó la escritura de la imagen original de recovery F.72 verificada localmente por SHA-256. ADB confirmó el arranque completo de ColorOS. No se releyó la partición ni se usó la microSD. [Reproducción en PC](BUILD.md#indicadores-de-spm-en-sec)
+
 ### Dieciocho páginas excluidas en QEMU
 
 **26 de diciembre de 2026.** [Cuatro arranques](../evidence/ram-low-guards-2026-12-26.json) comparan la posición intermedia de 18 franjas con tres variantes que separan cada franja en dos. Se usó una CPU virtual, el mismo kernel y el mismo initrd. Los cuatro invitados reiniciaron por sí mismos. [Reproducción](BUILD.md#franjas-con-una-página-excluida)

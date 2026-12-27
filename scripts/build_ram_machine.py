@@ -67,7 +67,7 @@ def skip_blobs(source):
     rules.write_text('unpack_edk2_blobs = false\n' + rules.read_text())
 
 
-def stage(source, model=TEMPLATE, *, phone_intids=False):
+def stage(source, model=TEMPLATE, *, phone_intids=False, spm=False):
     board = source / 'hw/arm/virt.c'
     devices = source / 'configs/devices/aarch64-softmmu/default.mak'
     verified(board, VIRT)
@@ -76,14 +76,17 @@ def stage(source, model=TEMPLATE, *, phone_intids=False):
     source_text = changes(board.read_text())
     board.write_text(intid_variant(source_text) if phone_intids else source_text)
     devices.write_text('CONFIG_ARM_VIRT=y\nCONFIG_GENERIC_LOADER=y\n')
-    for name in FILES:
-        src, dst = model / name, board.with_name(name)
+    for name in (('oppo-spm.inc',) if spm else FILES):
+        src = model / name
+        dst = board.with_name('oppo-ram.inc' if spm else name)
         if src.is_symlink() or not src.is_file() or dst.is_symlink() or dst.exists():
             raise ValueError(f'Unexpected model path: {name}')
         shutil.copyfile(src, dst)
 
 
-def build(archive, out, jobs, *, phone_intids=False):
+def build(archive, out, jobs, *, phone_intids=False, spm=False):
+    if phone_intids and spm:
+        raise ValueError('The status fixture has no INTID variant')
     if not 1 <= jobs <= 32:
         raise ValueError('Use between 1 and 32 build jobs')
     verified(archive, PIN)
@@ -94,7 +97,7 @@ def build(archive, out, jobs, *, phone_intids=False):
     source = out / 'qemu-10.0.13'
     target = out / 'build'
     target.mkdir()
-    stage(source, phone_intids=phone_intids)
+    stage(source, phone_intids=phone_intids, spm=spm)
     subprocess.run([source / 'configure', *OPTIONS], cwd=target, check=True)
     subprocess.run(['ninja', '-j', str(jobs), 'qemu-system-aarch64'], cwd=target, check=True)
     program = target / 'qemu-system-aarch64'
@@ -106,7 +109,9 @@ if __name__ == '__main__':
     parser.add_argument('archive', type=Path, help='Debian qemu_10.0.13+ds.orig.tar.xz')
     parser.add_argument('out', type=Path, help='New build directory on the tool volume')
     parser.add_argument('-j', type=int, default=6)
-    parser.add_argument('--phone-intids', action='store_true',
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument('--phone-intids', action='store_true',
                         help='Model 512 standard GIC IDs instead of the original 288 for RAM comparisons')
+    variants.add_argument('--spm', action='store_true', help='Use the isolated SEC status fixture without SD')
     args = parser.parse_args()
-    build(args.archive.absolute(), args.out.absolute(), args.j, phone_intids=args.phone_intids)
+    build(args.archive.absolute(), args.out.absolute(), args.j, phone_intids=args.phone_intids, spm=args.spm)

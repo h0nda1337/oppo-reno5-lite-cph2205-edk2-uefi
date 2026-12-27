@@ -17,6 +17,7 @@
   DEFINE OPPO_MMU_PROBE = FALSE
   DEFINE OPPO_LK_MEMORY_PROBE = FALSE
   DEFINE OPPO_ISOLATION_PROBE = FALSE
+  DEFINE OPPO_SPM_PROBE = FALSE
   DEFINE OPPO_RAM_PAGE_LAB = FALSE
   DEFINE OPPO_RAM_GAP_LAB = FALSE
   DEFINE OPPO_RAM_TAIL_LAB = FALSE
@@ -53,11 +54,18 @@
     !error The kernel workspace requires the full Linux edge profile
   !endif
 !endif
+!if $(OPPO_SPM_PROBE) == TRUE && $(OPPO_ISOLATION_PROBE) != TRUE
+  !error SPM sampling requires the isolated LK observation path
+!endif
 !if $(OPPO_ISOLATION_PROBE) == TRUE
   !if $(OPPO_LK_MEMORY_PROBE) != TRUE || $(OPPO_SD_READ_LAB) == TRUE || $(OPPO_RAM_PAGE_LAB) == TRUE
     !error Read-only isolation observation requires only the LK inventory
   !endif
+  !if $(OPPO_SPM_PROBE) == TRUE
+  GCC:*_*_*_CC_FLAGS = -fno-jump-tables -DOPPO_LK_CONSUMER_INVENTORY -DOPPO_ISOLATION_PROBE -DOPPO_SPM_PROBE
+  !else
   GCC:*_*_*_CC_FLAGS = -fno-jump-tables -DOPPO_LK_CONSUMER_INVENTORY -DOPPO_ISOLATION_PROBE
+  !endif
 !elseif $(OPPO_LINUX_EDGE_LAB) == TRUE
   !if $(OPPO_LINUX_PREFIX_LAB) == TRUE || $(OPPO_LINUX_RANK_LAB) != TRUE || $(OPPO_LINUX_HIGH_LAB) != TRUE
     !error The edge profile requires the high and rank labs without the prefix lab

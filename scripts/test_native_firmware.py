@@ -15,7 +15,7 @@ from inspect_native_firmware import (FD_BASE, FD_SIZE, FV_START, REQUIRED, inspe
     LINUX_SLOT_SEC_MARKER, LINUX_SLOT_BDS_MARKER, LINUX_SLOT_PATH, LINUX_SLOT_OPTIONS,
     LINUX_AUDIT_BDS_MARKER, LINUX_AUDIT_PATH, LINUX_AUDIT_OPTIONS, LINUX_AUDIT_VENDOR,
     LINUX_EDGE_SEC_MARKER, LINUX_EDGE_BDS_MARKER, LINUX_EDGE_PATH, LINUX_EDGE_OPTIONS,
-    require_entry_probe, require_native_lab, SD_ACPI_BOOT_LAB_MARKER, DISPLAY_PROBE_MARKER, LK_MEMORY_PROBE_MARKER, ISOLATION_PROBE_MARKER)
+    require_entry_probe, require_native_lab, SD_ACPI_BOOT_LAB_MARKER, DISPLAY_PROBE_MARKER, LK_MEMORY_PROBE_MARKER, ISOLATION_PROBE_MARKER, SPM_PROBE_MARKER)
 
 
 def pe_fixture():
@@ -400,6 +400,19 @@ class NativeFirmwareTests(unittest.TestCase):
                 require_native_lab(fixture(lab=True, ram_sec=sec, lab_marker=bds, sd=sd))
         with self.assertRaises(ValueError):
             require_entry_probe(fixture(memory=True, ram_sec=RAM_PAGE_SEC_MARKER), 'memory')
+
+    def test_spm_uses_its_own_isolated_entry(self):
+        target = fixture(ram_sec=SPM_PROBE_MARKER)
+        require_entry_probe(target, 'spm')
+        for name in ('memory', 'display', 'isolation', 'mmu', 'handoff'):
+            with self.assertRaises(ValueError):
+                require_entry_probe(target, name)
+        for other in ({'probe': True}, {'memory': True}, {'mmu': True}, {'display': True}, {'sd': True}):
+            with self.assertRaises(ValueError):
+                require_entry_probe(fixture(ram_sec=SPM_PROBE_MARKER, **other), 'spm')
+        for marker in (ISOLATION_PROBE_MARKER, SPM_PROBE_MARKER, LK_MEMORY_PROBE_MARKER):
+            with self.assertRaises(ValueError):
+                require_entry_probe(fixture(ram_sec=SPM_PROBE_MARKER + marker), 'spm')
 
     def test_isolation_probe_only_reads_the_inventory(self):
         isolated = dict(ram_sec=ISOLATION_PROBE_MARKER)

@@ -181,6 +181,11 @@ class NativeProbeTests(unittest.TestCase):
         require_native_probe(dict(manifest,probe_stage='display'),True,True)
         isolated = dict(manifest, probe_stage='isolation', reset_request_after_seconds=60)
         require_native_probe(isolated, True, True)
+        spm = dict(isolated, probe_stage='spm')
+        require_native_probe(spm, True, True)
+        for explicit, direct, seconds in [(False, True, 60), (True, False, 60), (True, True, 10)]:
+            with self.assertRaises(ValueError):
+                require_native_probe(dict(spm, reset_request_after_seconds=seconds), explicit, direct)
         for invalid in [dict(isolated, reset_request_after_seconds=10), dict(isolated, probe_stage='memory')]:
             with self.assertRaises(ValueError):
                 require_native_probe(invalid, True, True)

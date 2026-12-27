@@ -512,6 +512,29 @@ bash scripts/test_linux_cma_cycle.sh "$KERNEL" "$HEADERS" --memory-mib 6400 --sm
 
 Cada comando compila dos módulos exclusivos del invitado, prepara siete árboles de prueba y guarda los registros de consola y `results.json` en un directorio nuevo de `.build/hardware/cma-cycle.*/guest.*`. Para comparar ambas máquinas con las mismas imágenes, usar el directorio `cma-cycle.*` del primer comando como `FIXTURE` al ejecutar `python3 -B scripts/test_linux_cma_cycle.py "$KERNEL" "$FIXTURE" --memory-mib 6400 --smp 8`. La función `summarize` exige las mismas huellas de AAVMF, kernel, initramfs y las dos aplicaciones EFI en los informes comparados. Los binarios se usan exclusivamente en QEMU.
 
+## Indicadores de SPM en SEC
+
+El [ensayo de SPM](HARDWARE_VALIDATION.md#indicadores-de-spm-en-sec) se reproduce en la PC con el entorno de [AUDIT en QEMU](#el-firmware-nativo-de-audit-en-qemu). Definir `TOOLS` en el volumen de trabajo, con el archivo fuente de Debian verificado y una ruta `spm-machine` nueva. Este modelo prescinde del disco y de Linux.
+
+```bash
+export EDK2_SOURCE="$PWD/third_party/edk2" EDK2_HEADERS="$PWD/third_party/edk2"
+bash scripts/test_ram_isolation.sh
+bash scripts/test_spm_observation.sh
+python3 -B -m unittest discover -s scripts -p 'test_spm_screen.py'
+NATIVE_LK_MEMORY_PROBE=1 NATIVE_SPM_PROBE=1 bash scripts/build_native_firmware.sh
+out=.build/native/lk-spm-probe
+sec="$EDK2_SOURCE/.build/OppoNative/RELEASE_GCC/AARCH64/OppoReno5LitePkg/Sec/OppoSec/DEBUG/OppoSec.dll"
+aarch64-linux-gnu-objdump -d "$sec" > "$out/sec.dis"
+python3 -B scripts/check_sec_stack.py "$out/sec.dis"
+lab="$TOOLS/spm-machine"
+python3 -B scripts/build_ram_machine.py --spm "$TOOLS/qemu_10.0.13+ds.orig.tar.xz" "$lab" -j 6
+python3 -B scripts/run_spm_machine.py "$lab/build/qemu-system-aarch64" "$out/OPPONATIVE.fd" --jobs 2
+```
+
+El constructor limita el perfil de SPM a la entrada de inventario. Selecciona por sí mismo las lecturas de aislamiento. El inspector exige un único marcador de fase, `spm`, y un plazo de 60 segundos. La reconstrucción local puede cambiar la huella del FD. Comparar los cuatro casos con el [registro](../evidence/spm-machine-2026-12-26.json).
+
+Para revisar una transcripción, ejecutar `python3 -B scripts/inspect_spm_screen.py < panel.txt` con las doce líneas de `LK SPM` a `RESET` en mayúsculas. El lector comprueba máscaras, recuentos y coherencia entre columnas. Para contrastar la foto del OPPO, usar `python3 -B scripts/inspect_spm_screen.py < evidence/lk-spm-cph2205-2026-12-26.txt` y comparar con el campo `measured` del [registro físico](../evidence/lk-spm-cph2205-2026-12-26.json). Conservar `BAD` y `LATE` incluso si hay incidencias. La pantalla de rechazo tiene tres líneas y se registra aparte. Ninguno de estos pasos modifica el OPPO.
+
 ## Lectura de aislamiento y límites del segundo banco
 
 El perfil de inventario toma cinco muestras de sólo lectura de los ocho registros de aislamiento, separadas por medio segundo. No genera memoria adicional para DXE. Se detiene en SEC y solicita un reinicio a los 60 segundos. En PC se puede validar la transcripción y reproducir las mutaciones de registros y FDT.
