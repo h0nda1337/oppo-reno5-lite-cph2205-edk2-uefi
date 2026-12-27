@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause
- * OPPO WinPE 43. Standalone ARM64 user-mode probe. No device or disk I/O.
+ * OPPO WinPE 43 / 44. Standalone ARM64 user-mode probe. No device or disk I/O.
  * Keep a visible console stripe separate from the GDI window and the title.
  */
 #define WIN32_LEAN_AND_MEAN
@@ -11,7 +11,12 @@ static LINE title, version, init, total, available, geometry, cells, input, driv
 static ULONGLONG deadline;
 static UINT secondsLeft, cellResult;
 static BOOL keyRequested, haveMemory;
+#ifdef OPPO_PE44
+static LINE pages;
+#define PROBE_LABEL L"PE44"
+#else
 static HFONT normalFont, largeFont;
+#endif
 static int unit;
 
 static void add(LINE *line, const WCHAR *s)
@@ -52,7 +57,11 @@ static BOOL sameRect(const SMALL_RECT *a, const SMALL_RECT *b)
  * of visible pixels. The observer must look for the blue/white stripe. */
 static UINT checkCells(HANDLE out)
 {
+#ifdef OPPO_PE44
+    static const WCHAR marker[] = L" PE44  /  WINPE CONSOLE  /  Aa 09 ";
+#else
     static const WCHAR marker[] = L" PE43  /  WINPE CONSOLE  /  Aa 09 ";
+#endif
     enum { N = ARRAYSIZE(marker) - 1 };
     CHAR_INFO put[N], got[N];
     CONSOLE_SCREEN_BUFFER_INFO info;
@@ -88,7 +97,12 @@ static void snapshot(void)
     GetSystemInfo(&sys);
     mem.dwLength = sizeof(mem);
     haveMemory = GlobalMemoryStatusEx(&mem);
+#ifdef OPPO_PE44
+    // Keep the RAM count clear of the camera cutout.
+    add(&title, PROBE_LABEL L"   WINPE ARM64       ");
+#else
     add(&title, L"PE43  ");
+#endif
     if (haveMemory) {
         number(&total, mem.ullTotalPhys / 1048576);
         add(&total, L" MiB");
@@ -104,9 +118,16 @@ static void snapshot(void)
         add(&total, L"Sin lectura");
         add(&available, L"GlobalMemoryStatusEx fallo");
     }
+#ifdef OPPO_PE44
+    add(&pages, L"PAGINA ");
+    number(&pages, sys.dwPageSize);
+    add(&pages, L" B    CPU ");
+    number(&pages, sys.dwNumberOfProcessors);
+#else
     number(&geometry, sys.dwPageSize);
     add(&geometry, L" B/pag   CPU ");
     number(&geometry, sys.dwNumberOfProcessors);
+#endif
     add(&title, L"P=");
     number(&title, sys.dwPageSize);
     add(&init, L"WPEINIT=");
@@ -128,7 +149,11 @@ static void snapshot(void)
     add(&title, keyRequested ? L" KEY V " : L" AUTO ");
     add(&title, version.chars);
     SetConsoleTitleW(title.chars);
+#ifdef OPPO_PE44
+    add(&cells, cellResult == 0 ? L"CELDAS OK" : L"CELDAS ERR ");
+#else
     add(&cells, cellResult == 0 ? L"Celdas verificadas" : L"Error de consola ");
+#endif
     if (cellResult) number(&cells, cellResult);
     add(&action, keyRequested ? L"Tecla V recibida   /   ver" : L"Inicio automatico   /   ver");
     DWORD masks = GetLogicalDrives();
@@ -156,10 +181,17 @@ static void devices(void)
     for (UINT i = 0; i < got; ++i)
         if (list[i].dwType == RIM_TYPEKEYBOARD) ++count;
     number(&input, count);
+#ifdef OPPO_PE44
+    add(&input, L"    RAW ");
+#else
     add(&input, L"    Raw Input ");
+#endif
     number(&input, got);
 }
 
+#ifdef OPPO_PE44
+#include "Panel44.h"
+#else
 static HFONT makeFont(int height, int weight)
 {
     return CreateFontW(-height, 0, 0, 0, weight, FALSE, FALSE, FALSE,
@@ -208,6 +240,7 @@ static void draw(HWND wnd)
     label(dc, r, 73, muted, FALSE, timer.chars);
     EndPaint(wnd, &ps);
 }
+#endif
 
 static LRESULT CALLBACK panel(HWND wnd, UINT msg, WPARAM wp, LPARAM lp)
 {
@@ -228,8 +261,12 @@ static LRESULT CALLBACK panel(HWND wnd, UINT msg, WPARAM wp, LPARAM lp)
             return 0;
         }
         secondsLeft = (UINT)((deadline - now + 999) / 1000);
+#ifdef OPPO_PE44
+        refresh(wnd);
+#else
         if (secondsLeft % 5 == 0) devices();
         InvalidateRect(wnd, NULL, FALSE);
+#endif
         return 0;
     }
     case WM_CLOSE:
@@ -247,16 +284,30 @@ static UINT run(void)
     int w = GetSystemMetrics(SM_CXSCREEN);
     int h = GetSystemMetrics(SM_CYSCREEN);
     if (w < 400 || h < 360) return 30;
+#ifdef OPPO_PE44
+    unit = min(w / PanelWidth, (h - 40) / PanelHeight);
+    if (unit < 1) return 31;
+    int pw = unit * PanelWidth, ph = unit * PanelHeight;
+#else
     unit = min(w / 26, h / 25);
     int pw = min(w, unit * 29), ph = unit * 20;
     normalFont = makeFont(unit, FW_NORMAL);
     largeFont = makeFont(2 * unit, FW_BOLD);
     if (!normalFont || !largeFont) return 31;
+#endif
     wc.lpfnWndProc = panel;
     wc.hInstance = GetModuleHandleW(NULL);
+#ifdef OPPO_PE44
+    wc.lpszClassName = L"OppoPe44";
+#else
     wc.lpszClassName = L"OppoPe43";
+#endif
     if (!RegisterClassW(&wc)) return 32;
+#ifdef OPPO_PE44
+    HWND wnd = CreateWindowExW(WS_EX_TOPMOST, wc.lpszClassName, L"WinPE 44",
+#else
     HWND wnd = CreateWindowExW(WS_EX_TOPMOST, wc.lpszClassName, L"WinPE 43",
+#endif
         WS_POPUP, (w - pw) / 2, min(h / 3, h - ph - unit / 2), pw, ph,
         NULL, NULL, wc.hInstance, NULL);
     if (!wnd) return 33;
@@ -275,8 +326,10 @@ static UINT run(void)
     }
     KillTimer(wnd, 1);
     DestroyWindow(wnd);
+#ifndef OPPO_PE44
     DeleteObject(normalFont);
     DeleteObject(largeFont);
+#endif
     return status < 0 ? 35 : (UINT)msg.wParam;
 }
 

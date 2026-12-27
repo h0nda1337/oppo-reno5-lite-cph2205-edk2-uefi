@@ -2148,3 +2148,121 @@ demostrar una lectura independiente después del traspaso de UEFI. El
 y el [orden de carga del controlador de arranque](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/specifying-driver-load-order)
 definen dos comprobaciones distintas. El [inicio de WinPE en RAM](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/winpe-intro?view=windows-11)
 permite probar gráficos y comandos sin que ese volumen esté disponible.
+
+### WinPE ARM64 con panel de bloques (44)
+
+Se conservó la imagen de recovery del [43](#winpe-arm64-con-grain-y-dma-43).
+Por eso, antes del logotipo, EDK2 sigue identificando sus mediciones con
+`PE43`. El cambio está en el WIM. El panel de Windows se identifica con
+`OPPO / 44`. El mapa de RAM, la selección de reloj, el piloto y la lectura
+del WIM tienen las mismas comprobaciones que en el 43.
+
+[Panel44.h](../scripts/winpe/Panel44.h) dibuja cada trazo como un rectángulo
+con `FillRect`, la misma operación que ya hacía visible el fondo. El panel
+prescinde de la selección de fuentes y de `DrawText`. Cada segundo actualiza
+la cuenta atrás y cada cinco vuelve a consultar los dispositivos Raw Input.
+La RAM y las letras de unidad corresponden al momento en que se abre el
+panel. La cifra grande trunca a MiB. La línea siguiente conserva los KiB.
+`CELDAS OK` significa que se leyeron los caracteres y atributos escritos en
+el búfer de consola. La visibilidad de esa fila se comprueba con una foto.
+
+#### Preparación privada del 44
+
+En Windows, con las rutas de salida y de las cabeceras de Visual C++ ya
+definidas, compilar la variante ARM64 con LLVM y el SDK de Windows.
+
+```powershell
+.\scripts\winpe\build_probe.ps1 -Output $Bin -VcInclude $VcInclude -Pixels
+```
+
+En el entorno con Python y `wimlib-imagex`, indicar la carpeta `Media` del
+42, el ejecutable generado y una carpeta de salida nueva.
+
+```bash
+python3 scripts/winpe/prepare.py "$MEDIA42" "$BIN/OppoPe44.exe" "$OUT44" --pixels
+```
+
+La herramienta rechaza el ejecutable del panel equivocado. La copia conserva
+los 89 archivos del medio y cambia solo `sources/boot.wim`. Dentro del WIM
+cambia `startnet.cmd` y se añade `OppoPe44.exe`. Se verifican las rutas,
+los enlaces y los dos archivos extraídos de la copia. Omitir ambas opciones
+de variante permite reproducir el 43.
+
+#### Pruebas virtuales del 44
+
+Dos arranques en EL1 directo del modelo CPH2205, con ocho Cortex-A76 o
+bien ocho Cortex-A55 virtuales, llegaron al panel. Windows mostró
+4 220 592 KiB en ambos, con páginas de 4096 bytes, `WPEINIT=0` y solo
+`X:`. El modelo registró 692 transferencias DMA completas por arranque.
+El reloj de QEMU no sirve para medir el rendimiento del lector físico.
+
+En dos arranques aparte, con la placa virtual genérica y AAVMF, se probó
+el panel sin teclado y con un teclado USB virtual. En el segundo, `V`
+ejecutó de nuevo `ver`, la etiqueta cambió de `AUTO VER` a `V / VER` y
+la cuenta volvió a 120 segundos. Los cuatro invitados terminaron al pedir
+el reinicio. La prueba de la tecla solo corresponde a la máquina virtual.
+
+Un tercer arranque en la placa genérica comprobó el prompt. Después de
+`V`, se envió `F2` al teclado virtual. En `X:\Windows\System32` se
+escribieron `echo pe44` y `ver`. La consola respondió con `pe44` y
+`10.0.26100.1`. Se cerró el ensayo con `wpeutil reboot`.
+
+En un cuarto arranque genérico se conectó además un segundo disco, una
+imagen FAT16 de 32 MiB en solo lectura por `usb-storage`. Contenía un
+archivo `PE44.TXT` con un código aleatorio ausente del WIM. El panel pasó
+de `X:` a `C: X:`. Tras `F2`, `type C:\PE44.TXT` devolvió el código esperado.
+El SHA-256 de la imagen fue idéntico antes y después. Este control comprueba
+que el panel detecta otra unidad cuando la pila USB tiene un host compatible.
+
+Para repetir el control de entrada con una imagen GPT de prueba y el WIM
+privado del 44, usar QEMU AArch64 `virt` con GICv3 y ACPI, un Cortex-A76 con
+`has_el2=off`, 4096 MiB de RAM, `ramfb` y AAVMF con una copia privada de las
+variables. Conectar la imagen de arranque en solo lectura por
+`virtio-blk-pci`. Comparar el arranque sin periféricos con otro que añada
+`-device qemu-xhci -device usb-kbd`. En el panel, `F2` abre la consola
+y cancela la cuenta atrás. El reinicio del invitado se puede solicitar con `wpeutil reboot`.
+
+#### Resultado físico del 44
+
+El CPH2205 completó el barrido GRAIN de 730 900 KiB y llegó a WinPE. En
+el firmware se leyeron los primeros 16 MiB del WIM a **21 858 KiB/s**
+(21,346 MiB/s), a 48 MHz y cuatro bits. La huella `F4643C435693D360`
+coincide con el prefijo del WIM preparado en la PC. Se observaron 34
+inicios, 34 finalizaciones y 34 guardas DMA, incluido el piloto. En el
+modelo se registraron 33 en este punto. No se exige el mismo reparto
+de lecturas entre dos disposiciones FAT diferentes.
+
+El [recuento de UEFI](../OppoReno5LitePkg/Library/OppoMemoryPlanLib/OsMemoryMap.c)
+dio **4 220 592 KiB** (4,025 GiB) de memoria general. Había 1 486 584 KiB
+por debajo de la dirección de 4 GiB y 2 734 008 KiB a partir de ella.
+`FREE` indicaba 4 204 636 KiB convencionales. El mensaje `ConvertPages` señala el intervalo
+`0x10000000–0x10340fff`. Coincide con la base solicitada por `BOOTAA64.EFI`
+y los `0x341000` bytes de su imagen. Esa base queda por debajo del inicio
+de la RAM del OPPO en `0x40000000`. El [cargador de EDK2](https://github.com/tianocore/edk2/blob/b03a21a63e3bd001f52c527e5a57feddb53a690b/MdeModulePkg/Core/Dxe/Image/Image.c#L678-L711)
+vuelve a intentarlo en una dirección disponible. Aquí `LoadImage` devolvió
+`SUCCESS` y WinPE abrió su ventana. El mismo aviso aparece en el modelo que
+sí muestra el texto.
+
+El panel ocupó la posición y el tamaño esperados. Faltaron incluso las
+líneas y la barra de tiempo. El título no permite transcribir con fiabilidad
+la memoria física de Windows, las unidades o los dispositivos de entrada.
+La [inspección del cuarto byte de cada píxel](DISPLAY_HANDOFF.md#por-qué-se-investiga-la-opacidad)
+separa lo observado en la pantalla de la prueba de composición en QEMU.
+
+El OPPO volvió solo a ColorOS. Fastboot confirmó la escritura del recovery
+F.72 y ADB el arranque completo con batería al 100 %. Se repuso el WIM del
+42 y se verificaron los 89 archivos del medio, incluidos el WIM y
+`BOOTAA64.EFI`, y los respaldos anteriores. No se leyó de vuelta la
+partición recovery. Se retiró la carpeta temporal vacía del 44.
+
+#### Qué falta para una sesión interactiva
+
+El [árbol de la placa](HARDWARE_VALIDATION.md#recursos-de-placa-que-condicionan-los-controladores)
+describe un controlador xHCI y cambio de rol OTG. La prueba virtual usa
+un xHCI emulado. En el teléfono falta verificar el rol host, la alimentación
+del periférico y la enumeración de un teclado real. Para la microSD, la
+primera evidencia útil después de salir de UEFI sería leer desde Windows
+un archivo de referencia del medio físico y contrastar su contenido.
+La lectura previa de EDK2 y la unidad de RAM `X:` no cubren esa prueba.
+
+[Mediciones y límites del intento 44](../evidence/winpe-pixel-lab-44.json)

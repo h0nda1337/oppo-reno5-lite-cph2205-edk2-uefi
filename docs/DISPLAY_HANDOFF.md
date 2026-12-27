@@ -134,8 +134,56 @@ la imagen principal activa y las filas `RUN L` y `CTRL` completas, sin el
 aviso amarillo superpuesto. En el arranque anterior esas filas quedaron
 parcialmente ocultas. La selección de capas la hace EDK2 después de LK.
 El aviso de LK antes de la entrega y el estado de desbloqueo se conservan.
-El resultado corresponde al diagnóstico SD. La Shell se compiló por
-separado y Windows sigue pendiente de prueba.
+El resultado de BURST v2 corresponde al diagnóstico SD. La Shell se
+compiló por separado. Después, el [arranque de WinPE 43](MICROSD.md#winpe-arm64-con-grain-y-dma-43)
+mostró el fondo de Windows y una ventana sin el aviso amarillo encima.
+El cuerpo de la ventana seguía vacío. La prueba del [panel de bloques](MICROSD.md#winpe-arm64-con-panel-de-bloques-44)
+mantiene el mismo traspaso de pantalla y solo cambia la aplicación y su inicio.
+
+#### Por qué se investiga la opacidad
+
+En el 44 quedaron oscuros el área cliente del terminal y el panel, incluidas
+las letras, las divisiones y la barra dibujadas sin fuentes. Sí aparecieron
+el marco, la barra de título y el fondo azul. Es posible comprobar si se
+perderían exactamente esas zonas al mezclar la imagen como si tuviera alfa.
+
+Se leyó el framebuffer de dos invitados CPH2205 en QEMU, sin convertirlo a
+RGB. Se tomaron dos muestras por arranque, al detectar el panel y al menos
+ocho segundos después. Cada fila tiene 4352 bytes, de los que 4320 son
+visibles. Las coordenadas comienzan en cero y excluyen el extremo superior
+de cada intervalo. Las cuatro muestras dieron el mismo resultado.
+
+| Región | X | Y | Píxeles | Colores RGB | Cuarto byte |
+| --- | --- | --- | ---: | ---: | --- |
+| Panel completo | [30, 1050) | [800, 2060) | 1 285 200 | 5 | Todos 0 |
+| Interior de consola | [65, 980) | [85, 521) | 398 940 | 62 | Todos 0 |
+| Muestra del fondo | [66, 1010) | [2210, 2320) | 103 840 | 1 | Todos 255 |
+
+El [formato GOP de UEFI](https://uefi.org/specs/UEFI/2.10/12_Protocols_Console_Support.html#efi-graphics-output-protocol)
+reserva el cuarto byte. [Microsoft describe cómo GDI puede dejar ese byte a cero](https://devblogs.microsoft.com/oldnewthing/20210915-00/?p=105687).
+La foto del CPH2205 muestra `L_CON=0x21ff` y `L_PITCH=0x21ff1100`.
+En los [campos de control del MT6779](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/misc/mediatek/video/mt6779/dispsys/ddp_reg_ovl.h#L119-L125)
+está habilitado `AEN`, con alfa constante 255. El
+[bit 28 de L_PITCH](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/misc/mediatek/video/mt6779/dispsys/ddp_reg_ovl.h#L149-L158)
+está a cero. El [controlador DRM de MediaTek](https://github.com/torvalds/linux/blob/24f91aae050e10d3744a75bb3c93d357dd54f44e/drivers/gpu/drm/mediatek/mtk_disp_ovl.c)
+identifica la mezcla constante como la forma de ignorar el alfa del píxel.
+Con una mezcla por píxel sobre negro se perderían los cinco colores del
+panel y el contenido de la consola. El fondo azul se conservaría.
+
+Los píxeles se midieron en los invitados. En el teléfono solo se observaron
+los registros anteriores al cargador y la imagen visible. Una comparación
+en el CPH2205 con el mismo WIM y un único cambio en la mezcla permitiría
+contrastar esta explicación.
+
+Para repetir el recuento, usar QEMU con la placa CPH2205, entrada directa
+en EL1, `virtualization=on`, `has_el2=off` y la imagen privada del 44.
+Una vez visible la ventana, guardar con `pmemsave` los 10 444 800 bytes
+desde la base del framebuffer GOP en un archivo privado. Repetir tras al
+menos ocho segundos y ejecutar el análisis local.
+
+```bash
+python3 scripts/winpe/check_pixels.py initial.gop panel.gop
+```
 
 ### Reproducción de la prueba en PC
 

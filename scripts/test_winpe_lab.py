@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-"""Host-only checks for the PE43 media audit and simulator transcript."""
+"""Host-only checks for the PE43/44 media audit and shared firmware transcript."""
 import copy
 from pathlib import Path
 import struct
@@ -8,7 +8,7 @@ import unittest
 from unittest import mock
 
 import run_winpe_lab as lab
-from winpe import inventory, prepare as media
+from winpe import check_pixels, inventory, prepare as media
 
 
 class MediaTests(unittest.TestCase):
@@ -25,6 +25,21 @@ class MediaTests(unittest.TestCase):
                 changed = data.copy()
                 changed[i] ^= 7
                 media.console_image(changed)
+
+    def test_rectangle_panel_and_startnet_are_paired(self):
+        with mock.patch.object(media, 'console_image'):
+            for pixels, path in ((False, media.PROBE), (True, media.PIXELS)):
+                marker = (Path(path).stem + '\0').encode('utf-16le')
+                probe, batch = media.panel(marker, pixels)
+                self.assertEqual(probe, path)
+                self.assertEqual(batch.count(Path(path).name), 1)
+                self.assertIn('OPPO PE44' if pixels else 'OPPO PE43', batch)
+                other = media.PROBE if pixels else media.PIXELS
+                for wrong in (b'', marker + (Path(other).stem + '\0').encode('utf-16le')):
+                    with self.assertRaises(ValueError):
+                        media.panel(wrong, pixels)
+                with self.assertRaises(ValueError):
+                    media.panel(marker, not pixels)
 
     def test_medium_identity(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -62,16 +77,47 @@ class MediaTests(unittest.TestCase):
         a = {str(i): {} for i in range(17532)}
         a[media.START] = dict(hash=['old'], links=1, acl=['boot'])
         b = {**a, media.START: dict(a[media.START], hash=['new']), media.PROBE: dict(links=1)}
-        def audit(right, groups=()):
+        def audit(right, groups=(), probe=media.PROBE):
             with mock.patch.object(media, 'inventory', side_effect=[(a, ()), (right, groups)]):
-                return media.audit('original', 'trial')
+                return media.audit('original', 'trial', probe)
         self.assertEqual(audit(b), (17533, 17534))
+        pixels = b.copy()
+        pixels[media.PIXELS] = pixels.pop(media.PROBE)
+        self.assertEqual(audit(pixels, probe=media.PIXELS), (17533, 17534))
+        with self.assertRaises(ValueError):
+            audit(pixels)
+        with self.assertRaises(ValueError):
+            audit(b, probe=media.PIXELS)
+        unknown = pixels.copy()
+        unknown['other.exe'] = unknown.pop(media.PIXELS)
+        with self.assertRaises(ValueError):
+            audit(unknown, probe='other.exe')
         for change in ({media.START: a[media.START]}, {media.START: dict(b[media.START], acl=[])},
                        {'1': dict(hash=['changed'])}, {'extra': {}}, {media.PROBE: dict(links=2)}):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 audit({**b, **change})
         with self.assertRaises(ValueError):
             audit(b, (('1', '2'),))
+
+
+class FrameTests(unittest.TestCase):
+    def test_reserved_byte_is_independent_of_color(self):
+        data = bytearray(check_pixels.HEIGHT * check_pixels.STRIDE)
+        for y, high in enumerate((0, 127, 255)):
+            offset = (y + 6) * check_pixels.STRIDE + 4 * (check_pixels.WIDTH - 1)
+            data[offset:offset + 4] = bytes((41, 27, 15, high))
+            data[offset + 4:offset + 8] = bytes((99, 0, 0, 255))
+        rect = (1079, 6, 1080, 9)
+        self.assertEqual(check_pixels.region(data, rect),
+                         dict(xyxy=list(rect), pixels=3, rgb_colors=1,
+                              reserved_zero=1, reserved_full=1))
+        for wrong in ((1079, 6, 1081, 9), (1, 0, 1, 1), (0, 2399, 2, 2401)):
+            with self.assertRaises(ValueError):
+                check_pixels.region(data, wrong)
+
+    def test_reject_converted_or_short_frame(self):
+        with self.assertRaises(ValueError):
+            check_pixels.region(b'PNG', check_pixels.REGIONS['panel'])
 
 
 class TranscriptTests(unittest.TestCase):

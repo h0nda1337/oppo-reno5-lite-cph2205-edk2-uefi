@@ -1,11 +1,13 @@
 # OPPO Reno5 Lite — EDK2 UEFI
 
 Port experimental de EDK2 para **OPPO Reno5 Lite CPH2205 / OP4F43L1**, proyecto
-20295, MediaTek MT6779 (Helio P95). **WinPE ARM64 arrancó desde la microSD**
-con el mapa de GRAIN y lectura a 48 MHz. En el [intento 43](docs/MICROSD.md#winpe-arm64-con-grain-y-dma-43)
-se vieron el título de consola y el fondo del panel Win32. Quedan por hacer
-legibles las cifras de RAM en el OPPO y verificar la entrada y el acceso
-al medio desde Windows. Se mantienen en pausa la ampliación de RAM y la
+20295, MediaTek MT6779 (Helio P95). **WinPE ARM64 arrancó desde la microSD**.
+En el [intento 44](docs/MICROSD.md#winpe-arm64-con-panel-de-bloques-44)
+UEFI contó 4 220 592 KiB de RAM general y leyó 16 MiB del WIM a 21 858 KiB/s
+con DMA a 48 MHz. El OPPO mostró las ventanas con el interior oscuro.
+Se investiga la [mezcla de píxeles](docs/DISPLAY_HANDOFF.md#por-qué-se-investiga-la-opacidad).
+Queda por leer la RAM que reconoce Windows y probar la entrada y el acceso
+al medio desde WinPE. Se mantienen en pausa la ampliación de RAM y la
 optimización del lector.
 [Roadmap y criterios de aceptación](docs/ROADMAP.md)
 
@@ -255,7 +257,7 @@ Véase
 | Primer plan de memoria propio | HOBs, cambio de pila y MMU/cachés alcanzados por la prueba corta; mapa de RAM completo pendiente |
 | Arranque temporal con `fastboot boot` | Transferencia completada; fallo de LK y retorno a Android; sin ejecución de RAM demostrada |
 | Opción adicional en el menú de Fastbootd | Diseño propuesto; sin implementar |
-| microSD y cargador ARM64 | FAT, carga EFI y Windows Boot Manager observados; cuatro bits a 13 MHz, 16 MiB a 1141 KiB/s y 2100 MiB libres antes del cargador. Con ACPI, `SYSTEM_PTE_MISUSE` (32) y después `IO1_INITIALIZATION_FAILED` con WIM diagnóstico (33); WinPE completo pendiente |
+| microSD y cargador ARM64 | FAT, carga EFI y WinPE desde la tarjeta física. Lectura a cuatro bits, 48 MHz y DMA en UEFI. Pendiente el acceso desde Windows con su propio controlador |
 | Logo original y BGRT | Extractor y biblioteca comprobados en PC; presentación del logo en UEFI y Windows pendiente |
 
 Los respaldos de Android y la recuperación MediaTek ya se obtuvieron durante el

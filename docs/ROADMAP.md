@@ -1,6 +1,6 @@
 # Roadmap del OPPO Reno5 Lite CPH2205
 
-**Prioridad del 27 de diciembre de 2026.** Continuar con [WinPE ARM64 desde microSD](#winpe-y-windows-arm64) tras el [intento 43](MICROSD.md#winpe-arm64-con-grain-y-dma-43). La optimización de MSDC1 queda en pausa tras [BURST con DMA](MICROSD.md#burst-con-recepción-dma-a-48-mhz). Conservar cuatro bits a 13 MHz como referencia. La fase 1 sigue abierta. La RAM sigue en pausa tras [GRAIN en el teléfono](HARDWARE_VALIDATION.md#grain-en-el-cph2205), con 4 199 936 KiB gestionados por Linux y 1 546 160 KiB pendientes para igualar la referencia de ColorOS.
+**Prioridad del 27 de diciembre de 2026.** Continuar con [WinPE ARM64 desde microSD](#winpe-y-windows-arm64) tras el [intento 44](MICROSD.md#winpe-arm64-con-panel-de-bloques-44). La optimización de MSDC1 queda en pausa tras [BURST con DMA](MICROSD.md#burst-con-recepción-dma-a-48-mhz). Conservar cuatro bits a 13 MHz como referencia. La fase 1 sigue abierta. La RAM sigue en pausa tras [GRAIN en el teléfono](HARDWARE_VALIDATION.md#grain-en-el-cph2205), con 4 199 936 KiB gestionados por Linux y 1 546 160 KiB pendientes para igualar la referencia de ColorOS.
 
 ## Fase 1 · Consolidación de UEFI
 
@@ -115,10 +115,16 @@ Agrupar pruebas físicas compatibles. Cuando haga falta el teléfono, preguntar 
 
 Retomar primero WinPE con consola, entrada, comando verificable y arranque repetible. Después, Windows 11 ARM64 hasta escritorio utilizable y nuevo arranque. Evaluar los medios en función del soporte físico validado, empezando por la microSD ya probada. Tras `ExitBootServices()`, Windows requiere sus propios controladores de almacenamiento, USB, entrada y otros dispositivos, además de ACPI y los servicios runtime aplicables. La aceleración PowerVR y la integración con el menú Fastbootd conservan sus antecedentes. Antes de trabajar en ese menú se avisará al propietario.
 
-El [43](MICROSD.md#winpe-arm64-con-grain-y-dma-43) ya llevó la aplicación de diagnóstico al
-OPPO con GRAIN y la ruta rápida de la microSD. El título y el fondo de la
-ventana aparecieron. La próxima prueba debe mostrar la cifra de Windows
-aunque el cuerpo de texto no se pinte.
+El [44](MICROSD.md#winpe-arm64-con-panel-de-bloques-44) confirmó en el OPPO las
+cifras de UEFI y la lectura rápida. La consola y el panel siguieron sin texto
+visible, incluso al dibujar los caracteres con rectángulos. Comprobar la
+[opacidad del plano de GOP](DISPLAY_HANDOFF.md#por-qué-se-investiga-la-opacidad)
+con el mismo WIM y contrastar la RAM que lee Windows con el mapa de UEFI.
+
+La misma imagen de WinPE en la placa virtual genérica permitió escribir
+`ver` mediante un teclado USB y leer un volumen USB de prueba. En el OPPO
+falta validar el rol host y probar un controlador de almacenamiento que
+siga funcionando cuando Windows tome el control.
 
 Para el escritorio completo quedan tres pruebas que el panel por sí solo
 no cubre.

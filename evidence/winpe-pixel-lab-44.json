@@ -1,0 +1,236 @@
+{
+  "schema_version": 1,
+  "attempt": 44,
+  "scope": "CPH2205 WinPE ARM64 diagnostics with rectangle glyphs",
+  "native_fd_sha256": "acf44f609550fd7c287c3f761a66dee5a737e2af41bfd8f11795d194c4810316",
+  "firmware_from_attempt": 43,
+  "firmware_display_prefix": "PE43",
+  "media": {
+    "source_wim": "3374274e84879a8bf68c9b62ff61283ee55be94e30519f9d24c4e387ed719545",
+    "trial_wim": "db4ea4a46b6fad5ed6b0338c9f9e3fea2dabb5df24f5f090bff83c41fc16bca3",
+    "trial_bytes": 334448539,
+    "startup_sha256": "c75bc7d49432ea096ade51b8f1069d8180129cb222dfc772949765afc4b00f38",
+    "probe_sha256": "cea8dd32b51f481a516b927248b8831ba2a9d51f58043b29e68df82ef44ba439",
+    "files": 89,
+    "old_paths": 17533,
+    "new_paths": 17534,
+    "changed": [
+      "/Windows/System32/startnet.cmd"
+    ],
+    "added": [
+      "/Windows/System32/OppoPe44.exe"
+    ]
+  },
+  "qemu": {
+    "cph2205": {
+      "version": "10.0.13",
+      "qemu_sha256": "95a53428cc1b322af79c5b2e2326e002682d59e396d12df69b561531499efd68",
+      "entry": "EL1 direct",
+      "guest_build": "10.0.26100.1",
+      "prefix_fnv64": "F4643C435693D360",
+      "sd_mhz": 48,
+      "dma_at_check": 33,
+      "efi_general_kib": 4220592,
+      "efi_low_kib": 1486584,
+      "efi_high_kib": 2734008,
+      "efi_conventional_kib": 4204776,
+      "physical_total_kib": 4220592,
+      "page_bytes": 4096,
+      "processors": 8,
+      "letters": [
+        "X:"
+      ],
+      "wpeinit": 0,
+      "console_cells_match": true,
+      "keyboards": 0,
+      "raw_input_devices": 0,
+      "dma_issued": 692,
+      "dma_stopped": 692,
+      "dma_restored": 692,
+      "dma_blocks": 704980,
+      "clean_exit": true,
+      "runs": [
+        {
+          "cpu": "Cortex-A76",
+          "available_kib": 3497136
+        },
+        {
+          "cpu": "Cortex-A55",
+          "available_kib": 3498548
+        }
+      ],
+      "framebuffer_experiment": {
+        "replica_boot_cpus": [
+          "Cortex-A76",
+          "Cortex-A55"
+        ],
+        "sampling": "Read the guest GOP after the panel appeared and again at least 8 s later, 4 captures total. No alpha mixture simulated by the board.",
+        "width": 1080,
+        "height": 2400,
+        "stride_bytes": 4352,
+        "regions_identical_counts": {
+          "panel": {
+            "xyxy": [
+              30,
+              800,
+              1050,
+              2060
+            ],
+            "pixels": 1285200,
+            "rgb_colors": 5,
+            "reserved_zero": 1285200,
+            "reserved_full": 0
+          },
+          "console": {
+            "xyxy": [
+              65,
+              85,
+              980,
+              521
+            ],
+            "pixels": 398940,
+            "rgb_colors": 62,
+            "reserved_zero": 398940,
+            "reserved_full": 0
+          },
+          "desktop": {
+            "xyxy": [
+              66,
+              2210,
+              1010,
+              2320
+            ],
+            "pixels": 103840,
+            "rgb_colors": 1,
+            "reserved_zero": 0,
+            "reserved_full": 103840
+          }
+        }
+      }
+    },
+    "virt": {
+      "firmware": "AAVMF",
+      "runs": [
+        {
+          "usb_keyboard": true,
+          "keyboards": 1,
+          "raw_input_devices": 1,
+          "key": "V",
+          "ver_after_key": "10.0.26100.1",
+          "clean_exit": true,
+          "letters": [
+            "X:"
+          ]
+        },
+        {
+          "usb_keyboard": false,
+          "keyboards": 0,
+          "raw_input_devices": 0,
+          "key": null,
+          "ver_auto": "10.0.26100.1",
+          "clean_exit": true,
+          "letters": [
+            "X:"
+          ]
+        },
+        {
+          "usb_keyboard": true,
+          "key": "V",
+          "console_opened_with": "F2",
+          "typed": [
+            "echo pe44",
+            "ver",
+            "wpeutil reboot"
+          ],
+          "visible_output": [
+            "pe44",
+            "Microsoft Windows [Version 10.0.26100.1]"
+          ],
+          "clean_exit": true
+        },
+        {
+          "usb_keyboard": true,
+          "keyboards": 1,
+          "raw_input_devices": 1,
+          "key": "V",
+          "console_opened_with": "F2",
+          "letters": [
+            "C:",
+            "X:"
+          ],
+          "usb_image": "32 MiB FAT16, USB mass storage, read-only",
+          "image_sha256_before_and_after": "3957b6d703eb8a916a9001564094877573de749258f081ba72c4749040a0979f",
+          "typed_read": "type c:\\pe44.txt",
+          "output_matched_separate_file": true,
+          "clean_exit": true
+        }
+      ],
+      "version": "10.0.13",
+      "boot_disk": "read-only virtio-blk-pci",
+      "usb_host": "emulated xHCI when present"
+    },
+    "limits": [
+      "Virtual clock, throughput and keyboard behavior do not measure the phone.",
+      "The unchanged firmware was tested against synthetic failure cases in attempt 43.",
+      "One preliminary capture with virtualization off did not reach the gate within 43 seconds. Use the documented direct EL1 profile."
+    ]
+  },
+  "phone": {
+    "observed_date": "2026-12-27",
+    "device": "CPH2205",
+    "firmware": "ColorOS F.72",
+    "temporary_recovery_sha256": "a0f2386c694a7d9dfe3be54d70ad72aee61ddaa4277c934177b8183c80140308",
+    "basis": "Two owner photographs, automatic restart reported and ADB return",
+    "evidence": {
+      "grain_pass": true,
+      "grain_plan_kib": 730900,
+      "grain_verified_low_kib": 616488,
+      "grain_verified_high_kib": 114412,
+      "occupied_kib": 0,
+      "display_handoff": "SUCCESS WRITE 1 SRC 12 TO 10 STABLE 1",
+      "gop_ctrl": "000021FF",
+      "gop_pitch": "21FF1100",
+      "sd_width": 4,
+      "sd_hz": 48000000,
+      "dma_pilot": true,
+      "prefix_mib": 16,
+      "prefix_fnv64": "F4643C435693D360",
+      "dma_at_check": {
+        "initiated": 34,
+        "done": 34,
+        "guard": 34
+      },
+      "read_gate": "SUCCESS CMD 0 INT 00000000",
+      "load_image": "SUCCESS",
+      "winpe_console_frame_visible": true,
+      "dark_panel_rectangle_visible": true,
+      "console_body_legible": false,
+      "panel_shapes_visible": false,
+      "automatic_restart_reported": true,
+      "android_returned": true
+    },
+    "direct_measurements": {
+      "physical_total_kib": null,
+      "wim_read_kib_per_s": 21858,
+      "efi_general_kib": 4220592,
+      "efi_low_kib": 1486584,
+      "efi_high_kib": 2734008,
+      "efi_conventional_kib": 4204636
+    },
+    "limits": [
+      "The measured read covers the WIM prefix in EDK2. Native Windows storage and keyboard remain unverified.",
+      "The title cannot establish Windows memory. The pixel bytes were measured in virtual machines only."
+    ],
+    "restore": {
+      "recovery": "F.72",
+      "fastboot_write_acknowledged": true,
+      "partition": "recovery",
+      "additional_phone_partitions_flashed": false,
+      "recovery_readback_performed": false,
+      "coloros_boot_completed": true,
+      "previous_wim_and_fallback_sha256_verified": true,
+      "verified_media_files": 89,
+      "final_battery_percent": 100
+    }
+  }
+}

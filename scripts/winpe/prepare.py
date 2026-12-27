@@ -15,6 +15,7 @@ BASE = '3374274e84879a8bf68c9b62ff61283ee55be94e30519f9d24c4e387ed719545'
 MEDIA = 'f2c28de1d14263dffedabd16365c42309758bce4abeaa2934a58c96a065c0ac5'
 START = '/Windows/System32/startnet.cmd'
 PROBE = '/Windows/System32/OppoPe43.exe'
+PIXELS = '/Windows/System32/OppoPe44.exe'
 
 
 def require(condition, message):
@@ -67,28 +68,40 @@ def inventory(path):
     return result, {tuple(sorted(group)) for group in groups.values()}
 
 
-def audit(before, after):
+def audit(before, after, probe=PROBE):
     a, links = inventory(before)
     b, updated = inventory(after)
-    require(len(a) == 17533 and set(b) == set(a) | {PROBE} and PROBE not in a, 'WIM paths')
-    require(links == updated and b[PROBE]['links'] == b[START]['links'] == 1, 'hard links')
+    require(len(a) == 17533 and set(b) == set(a) | {probe} and probe not in a and probe in (PROBE, PIXELS), 'WIM paths')
+    require(links == updated and b[probe]['links'] == b[START]['links'] == 1, 'hard links')
     require({n for n in a if a[n] != b[n]} == {START}, 'unexpected WIM file change')
     require(a[START]['hash'] != b[START]['hash'] and a[START]['acl'] == b[START]['acl'], 'startup file')
     return len(a), len(b)
 
 
-def prepare(source, exe, out, tool):
+def panel(data, pixels):
+    console_image(data)
+    probe = PIXELS if pixels else PROBE
+    for name in (PROBE, PIXELS):
+        marker = (Path(name).stem + '\0').encode('utf-16le')
+        require((marker in data) == (name == probe), 'probe build and selected panel differ')
+    batch = Path(__file__).with_name('startnet.cmd').read_text(encoding='ascii')
+    if pixels:
+        batch = batch.replace('PE43', 'PE44').replace('OppoPe43.exe', 'OppoPe44.exe')
+        require(batch.count('OppoPe44.exe') == 1 and 'PE43' not in batch, 'startup panel')
+    return probe, batch
+
+
+def prepare(source, exe, out, tool, pixels=False):
     require(not out.exists() and not out.is_relative_to(source) and '"' not in str(out)
             and '\n' not in str(out) and '\r' not in str(out), 'output must be a new separate directory')
     baseline = manifest(source)
     require(len(baseline) == 89 and media_digest(baseline) == MEDIA and digest(source / WIM) == BASE,
             'expected the verified PE42 medium')
-    console_image(exe.read_bytes())
-    batch = Path(__file__).with_name('startnet.cmd').read_text(encoding='ascii')
+    probe, batch = panel(exe.read_bytes(), pixels)
     out.mkdir(parents=True)
     startup = out / 'startnet.cmd'
     startup.write_bytes(batch.replace('\n', '\r\n').encode('ascii'))
-    app = out / 'OppoPe43.exe'
+    app = out / Path(probe).name
     shutil.copyfile(exe, app)
     media = out / 'Media'
     shutil.copytree(source, media)
@@ -104,12 +117,12 @@ def prepare(source, exe, out, tool):
 
     run('verify-source', 'verify', source / WIM)
     before = run('before', 'dir', source / WIM, '1', '--detailed')
-    changes = f'add "{startup}" "{START}"\nadd "{app}" "{PROBE}"\n'
+    changes = f'add "{startup}" "{START}"\nadd "{app}" "{probe}"\n'
     run('update', 'update', copy, '1', '--check', commands=changes.encode())
     run('verify-copy', 'verify', copy)
     after = run('after', 'dir', copy, '1', '--detailed')
-    old_count, new_count = audit(before, after)
-    for filename, local in ((START, startup), (PROBE, app)):
+    old_count, new_count = audit(before, after, probe)
+    for filename, local in ((START, startup), (probe, app)):
         check = run(local.stem, 'extract', copy, '1', filename, '--to-stdout')
         require(check.read_bytes() == local.read_bytes(), 'embedded file mismatch')
     active = manifest(media)
@@ -117,7 +130,7 @@ def prepare(source, exe, out, tool):
             if a != b] == [WIM] and digest(source / WIM) == BASE, 'media comparison')
     record = dict(source_wim=BASE, trial_wim=digest(copy), trial_bytes=copy.stat().st_size,
                   startup_sha256=digest(startup), probe_sha256=digest(app), files=len(active),
-                  old_paths=old_count, new_paths=new_count, changed=[START], added=[PROBE])
+                  old_paths=old_count, new_paths=new_count, changed=[START], added=[probe])
     (out / 'manifest.json').write_text(json.dumps(active, indent=2) + '\n')
     (out / 'prepared.json').write_text(json.dumps(record, indent=2) + '\n')
     return record
@@ -129,5 +142,6 @@ if __name__ == '__main__':
     parser.add_argument('exe', type=Path)
     parser.add_argument('out', type=Path)
     parser.add_argument('--tool', default='wimlib-imagex')
+    parser.add_argument('--pixels', action='store_true', help='Use the rectangle-only PE44 build')
     args = parser.parse_args()
-    print(json.dumps(prepare(args.source.resolve(), args.exe.resolve(), args.out.resolve(), args.tool)))
+    print(json.dumps(prepare(args.source.resolve(), args.exe.resolve(), args.out.resolve(), args.tool, args.pixels)))
