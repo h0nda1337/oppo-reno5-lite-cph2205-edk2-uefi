@@ -6,14 +6,20 @@
 #error Guarded pins require virtual SLOT
 #endif
 
-// All 31 old tails are now held with the original five pins and 36 new pieces.
+// Hold all 31 old tails with the original five pins and all new pieces.
 // Match their original plan before calling the same HOB, EFI, GCD, MMU and
 // pattern checks. The normal pre-StartImage check and release still run.
 STATIC CONST CHAR8 *VirtVerifyPinnedRam (
   EFI_SYSTEM_TABLE *St, CONST OPPO_ADDITIONAL_MEMORY_PLAN *Plan, OPPO_RAM_SWEEP_RESULT *Result
   )
 {
+#ifdef OPPO_VIRT_PLAN_LIMIT
+  STATIC_ASSERT (ARRAY_SIZE (mPins) == 5 + 58 + OPPO_RAM_TAIL_COUNT, "Incomplete virtual pins");
+  CONST UINT64 ExpectedLow = 913332ULL * 1024;
+#else
   STATIC_ASSERT (ARRAY_SIZE (mPins) == 5 + 36 + OPPO_RAM_TAIL_COUNT, "Incomplete virtual pins");
+  CONST UINT64 ExpectedLow = 800736ULL * 1024;
+#endif
   EFI_CPU_ARCH_PROTOCOL *Cpu;
   *Result = (OPPO_RAM_SWEEP_RESULT){0};
   if (!Plan || Plan->Count != OPPO_RAM_TAIL_COUNT ||
@@ -42,7 +48,7 @@ STATIC CONST CHAR8 *VirtVerifyPinnedRam (
     }
     mSweepRuns[I] = R;
   }
-  if (Low != 800736ULL * 1024 || High != 114412ULL * 1024) return "virtual total";
+  if (Low != ExpectedLow || High != 114412ULL * 1024) return "virtual total";
   CONST CHAR8 *Failure = VerifySweepMappings (St, ARRAY_SIZE (mPins), &gOppoRamSweepPlanGuid, Result);
   if (!Failure) Failure = SweepPatterns (Cpu, ARRAY_SIZE (mPins), Result);
   if (!Failure && (Result->VerifiedLowBytes != Low || Result->VerifiedHighBytes != High ||

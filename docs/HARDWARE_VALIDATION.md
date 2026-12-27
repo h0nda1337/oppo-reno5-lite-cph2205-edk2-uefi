@@ -1331,6 +1331,39 @@ Se repite la máscara de fallo del [24 de diciembre](#aislamiento-medido-en-el-c
 
 **Regreso a Android.** Había un 93 % de batería antes de la prueba y un 94 % al restaurar. Fastboot confirmó la escritura de la imagen original de recovery F.72 verificada localmente por SHA-256. ADB confirmó el arranque completo de ColorOS. No se releyó la partición ni se usó la microSD. [Reproducción en PC](BUILD.md#indicadores-de-spm-en-sec)
 
+### Cuatro GiB en un proceso de Linux
+
+**26 de diciembre de 2026 · Solo QEMU.** Un `MemTotal` de 4 GiB incluye páginas que Linux ya utiliza. Para medir cuánto puede recibir un proceso, el [ensayo](../scripts/run_ram_four_gib.py) arranca el mismo kernel ARM64 y el mismo initrd sobre dos mapas. Linux mantiene una CPU en línea, 64 MiB de CMA, 64 MiB de SWIOTLB y cero intercambio. [Contadores y huellas](../evidence/ram-four-gib-2026-12-26.json) · [Reproducción](BUILD.md#cuatro-gib-en-un-proceso-de-linux)
+
+| Medida en KiB | 18 franjas | 29 franjas |
+| --- | ---: | ---: |
+| Memoria añadida al perfil SLOT por el modelo | 184 248 | 296 844 |
+| Memoria EFI de uso general | 4 405 068 | 4 517 664 |
+| `MemTotal` de Linux | 4 197 896 | 4 308 224 |
+| Diferencia respecto a 4 194 304 | +3 592 | +113 920 |
+| `MemFree` antes de asignar, sin complementos | 4 163 572 | 4 272 380 |
+| Asignación comprobada | 0 | 4 194 304 |
+
+**Control de admisión.** En la copia virtual de PID 1 se pidió una asignación anónima privada de 4 GiB y se redujo de 256 a 64 MiB el margen libre exigido antes de empezar. El intervalo permitido de `MemTotal` pasó a 4 259 840–4 350 000 KiB. Con 18 franjas fallaron ambos criterios. Faltaban 30 732 KiB libres incluso para la asignación sola. El invitado devolvió `END 1` antes de `mmap`. El perfil habitual de 3,5 GiB conserva su margen y sus límites.
+
+**Límite de la tabla.** El selector virtual `QVL` de versión 3 abarca las 29 franjas interiores de 10 MiB, separadas por pasos de 16 MiB. Desde `0x58600000` hasta el extremo exclusivo `0x75000000`, cada franja deja fuera una página de 4 KiB situada a 5 MiB del comienzo. Los 58 fragmentos más las 43 entradas iniciales ocupan los **101 puestos del plan de SEC**. El mapa EFI final consta de **157 descriptores**. Las dos cifras cuentan estructuras distintas. Los 11 pares extra aportaron 112 596 KiB a EFI y 110 328 KiB a Linux frente a las 18 franjas. Los 2 268 KiB restantes se retuvieron en el arranque. De los 4 308 224 KiB gestionados, 1 718 132 estaban bajo la dirección de 4 GiB y 2 590 092 a partir de ella.
+
+**Del firmware al proceso.** SEC mantuvo 94 intervalos ocupados hasta el barrido. DXE verificó 913 332 KiB bajos y 114 412 KiB altos. En cada una de las dos ejecuciones instrumentadas, el primer observador comprobó los patrones y la relectura final de 131 551 232 palabras de 64 bits. Registró accesos a las 58 páginas vecinas de los huecos y ninguno de datos de CPU a las 29 páginas excluidas hasta el reinicio. De los 1 027 744 KiB del barrido, Linux retuvo 57 896 y gestionó 969 848. El proceso recibió 931 356 y 927 260 KiB de esa parte en las dos ejecuciones. En ambas utilizó todos los fragmentos nuevos.
+
+El proceso escribió una función de cada dirección virtual, leyó el valor y repitió la operación con el complemento. El segundo observador verificó **1 073 741 824 escrituras y otras tantas lecturas** por ejecución, de ocho bytes cada una. Los dos patrones conservaron el orden virtual a físico en las 1 048 576 páginas distintas. Se contrastaron cuatro lecturas de `pagemap`, cinco de `kpageflags` y las comprobaciones de residencia de `mincore`. El tramo virtual estaba vacío antes de escribir y después de liberarlo.
+
+| Asignación de 4 GiB | Bajo 4 GiB en KiB | Desde 4 GiB en KiB | `MemFree` tras verificar en KiB | `MemAvailable` en KiB |
+| --- | ---: | ---: | ---: | ---: |
+| Sin complementos, según Linux | 1 666 984 | 2 527 320 | 57 396 | 0 |
+| Observadores, primera | 1 667 992 | 2 526 312 | 58 476 | 0 |
+| Observadores, segunda | 1 667 992 | 2 526 312 | 57 612 | 0 |
+
+A los diez segundos de liberar la asignación, la suma de las listas libres del asignador y las listas por CPU superó en 16 KiB el valor previo en las tres ejecuciones. Los contadores se leen de forma sucesiva. Los cuatro invitados de la tabla y del registro reiniciaron. El margen bajo presión impide tratar el resultado como una recomendación de uso sostenido.
+
+**Repetibilidad.** En la preparación y las comprobaciones posteriores hubo tres intentos sin observadores en que el invitado salió sin entregar el informe de Linux. La fila sin complementos recoge el primero de tres arranques consecutivos que sí terminaron. En una serie de cinco arranques adicionales se reprodujo uno de esos tres fallos. En ese caso la salida de firmware llegó a `END`, sin panel de resultados de Linux. Otros diez ensayos con consola temprana PL011 activada terminaron con `END 0`. Cambiar la consola modifica el firmware y los tiempos. La causa de los fallos sigue abierta.
+
+**Límite físico.** En el modelo posterior a las exclusiones, ninguna de las seis solicitudes cabe sobre los fragmentos. Reponer una página permite 80 inicios de SSPM y reponer las 29 permite 2 320. Antes de esas exclusiones podrían cruzar los fragmentos 6 960 ubicaciones de SSPM, 7 583 de ADSP y 21 de SSMR. Los observadores de CPU de QEMU no miden el DMA de la placa. El OPPO conserva el [mapa físico de MATCH](#match-en-el-cph2205) y [el resultado de BANK](#bank-en-el-cph2205).
+
 ### Dieciocho páginas excluidas en QEMU
 
 **26 de diciembre de 2026.** [Cuatro arranques](../evidence/ram-low-guards-2026-12-26.json) comparan la posición intermedia de 18 franjas con tres variantes que separan cada franja en dos. Se usó una CPU virtual, el mismo kernel y el mismo initrd. Los cuatro invitados reiniciaron por sí mismos. [Reproducción](BUILD.md#franjas-con-una-página-excluida)

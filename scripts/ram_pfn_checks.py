@@ -21,7 +21,7 @@ def pair(line):
     return int(a, 16), int(c, 16)
 
 
-def ordered(rows):
+def ordered(rows, *, kib=load.KIB):
     """Each pair gives the first frame and length of a maximal ascending run."""
     intervals = []
     for row in rows:
@@ -30,7 +30,7 @@ def ordered(rows):
         require(FIRST <= first < last <= STOP, 'PFN run outside the virtual DRAM')
         require(not intervals or intervals[-1][1] != first * pa.PAGE, 'Unmerged PFN run')
         intervals.append((first * pa.PAGE, last * pa.PAGE))
-    require(b.KIB(lk.disjoint(intervals)) == load.KIB, 'Expected the whole allocation exactly once')
+    require(kib in (load.KIB, load.FOUR) and b.KIB(lk.disjoint(intervals)) == kib, 'Expected the whole allocation exactly once')
     return intervals
 
 
@@ -58,14 +58,14 @@ def flags(rows, baseline):
     return private
 
 
-def snapshot(lines, phase, baseline, host):
-    start, check, middle, end = (f'MAP{phase}', f'CHECKED {load.PAGES}', f'FLAGS{phase}', f'ENDMAP{phase}')
+def snapshot(lines, phase, baseline, host, *, kib=load.KIB):
+    start, check, middle, end = (f'MAP{phase}', f'CHECKED {kib // 4}', f'FLAGS{phase}', f'ENDMAP{phase}')
     require(lines and lines[0] == start and lines.count(end) == 1 and
             lines.count(middle) == 1 and check in lines, 'Missing PFN phase')
     a, z = lines.index(middle), lines.index(end)
     require(a >= 2 and a < z and lines[a-1] == check, 'PFN frame count or order')
     if phase in (1, 2):
-        require(ordered(lines[1:a-1]) == host, 'VA-to-PFN order differs from TCG')
+        require(ordered(lines[1:a-1], kib=kib) == host, 'VA-to-PFN order differs from reference')
     else:
         require(a == 2, 'Unexpected PFN before writing or after unmap')
     private = flags(lines[a+1:z], baseline)
@@ -74,39 +74,47 @@ def snapshot(lines, phase, baseline, host):
     return private, lines[z+1:]
 
 
-def examine(text, order, transactions, total):
-    """Return plain load telemetry and an independent physical/virtual comparison."""
+def mapping_snapshots(text, host, total, *, kib=load.KIB):
+    """Check every guest snapshot against the supplied ordered reference frames."""
     require(text.endswith('\n') and text.count('\nLOAD ') == 1, 'Missing load information')
     meta, events = text.split('\nLOAD ')
     data = meta + '\n'
     baseline = pa.page_runs(pa.split_report(data)[-1])
     managed = baseline[0]
     require(b.KIB(managed) == total, 'Managed PFNs differ from MemTotal')
-    host = ordered(order)
-    same(host, load.used_ranges(transactions), 'guest, TCG mapping and physical coverage')
     require(not lk.subtract(host, managed), 'Page outside managed memory')
     metadata = ['LOAD ' + events.splitlines()[0]]
     rest = events.splitlines()[1:]
     mapped = []
     for phase, count in enumerate((2, 2, 3, 1)):
         metadata.extend(rest[:count])
-        anon, rest = snapshot(rest[count:], phase, baseline, host)
+        anon, rest = snapshot(rest[count:], phase, baseline, host, kib=kib)
         mapped.append(b.KIB(lk.intersect(host, anon)))
-    guest = load.parse_guest(metadata + rest, total)
-    result = dict(virtual_pages_per_snapshot=load.PAGES, pagemap_snapshots=4, kpageflags_snapshots=5,
+    guest = load.parse_guest(metadata + rest, total, kib=kib)
+    return data, guest, mapped
+
+
+def examine(text, order, transactions, total, *, kib=load.KIB):
+    """Return plain load telemetry and an independent physical/virtual comparison."""
+    host = ordered(order, kib=kib)
+    same(host, load.used_ranges(transactions, kib=kib), 'guest, TCG mapping and physical coverage')
+    data, guest, mapped = mapping_snapshots(text, host, total, kib=kib)
+    result = dict(virtual_pages_per_snapshot=kib // 4, pagemap_snapshots=4, kpageflags_snapshots=5,
                   flag_pages_per_snapshot=STOP-FIRST, identical_va_to_pfn_passes=2, ordered_runs=len(host),
                   mapped_anonymous_in_tcg_frames_kib=mapped, before_and_after_window_empty=True,
                   stable_page_classes=True)
     return data, guest, result
 
 
-def breakdown(areas, transactions, *, callers=None):
+def breakdown(areas, transactions, *, callers=None, kib=load.KIB):
     """Within the firmware sweep, distinguish kernel reservations and pages picked by the allocator."""
-    used = load.used_ranges(transactions)
+    used = load.used_ranges(transactions, kib=kib)
     pins = dict(zip(load.PINS, [[p] for p in Geometry('slot').pins], strict=True))
     groups = dict(**pins, tails=b.TAILS)
+    if kib == load.FOUR:
+        groups['fragments'] = load.low_ranges(load.Guard.LIMIT)
     targets = lk.disjoint([s for group in groups.values() for s in group])
-    require(b.KIB(targets) == 730900, 'Wrong firmware lab size')
+    require(b.KIB(targets) == (1027744 if kib == load.FOUR else 730900), 'Wrong firmware lab size')
     groups['total'] = targets
     primary = ['runtime', 'memmap', 'acpi', 'swiotlb', 'code', 'rw', 'orphan']
     out = {}

@@ -29,45 +29,52 @@ PIECES = low_ranges(Guard.ALL)
 GAPS = lk.subtract(CELLS, PIECES)
 
 
-def coverage(available, requests):
+def coverage(available, requests, *, pieces=None):
     """Compare explicit starts and unions in physical coordinates."""
+    pieces = PIECES if pieces is None else pieces
     blocked = lk.subtract(ck.DRAM, available)
     reached = {}
     for request in requests:
         possible = lk.possible_allocations(available, [request.window], request.size, request.alignment)
-        count, areas = owners.by_start(request, blocked, PIECES)
-        same(lk.intersect(possible, PIECES), areas, 'request envelope')
+        count, areas = owners.by_start(request, blocked, pieces)
+        same(lk.intersect(possible, pieces), areas, 'request envelope')
         if count:
             reached[owners.LABELS[request.name]] = dict(starts=count, kib=KIB(areas))
     return reached
 
 
-def check_geometry(tree=None):
+def check_geometry(tree=None, *, limit=False):
     """Separate a pre-existing client from a new request that obeys the published holes."""
+    plan = Guard.LIMIT if limit else Guard.ALL
+    cells = low_ranges((0, 31))[1:-1] if limit else CELLS
+    pieces = low_ranges(plan) if limit else PIECES
+    gaps = lk.subtract(cells, pieces) if limit else GAPS
+    n = 29 if limit else 18
+    added = 10236 * n
     barriers, requests = windows.layout_inputs(tree)
-    same(GAPS, [(a + 5 * MIB, a + 5 * MIB + PAGE) for a, _ in CELLS], 'one-page holes')
-    require(len(PIECES) == 36 and KIB(PIECES) == 184248 and KIB(GAPS) == 72, 'Unexpected middle cells')
+    same(gaps, [(a + 5 * MIB, a + 5 * MIB + PAGE) for a, _ in cells], 'one-page holes')
+    require(len(pieces) == 2 * n and KIB(pieces) == added and KIB(gaps) == 4 * n, 'Unexpected split cells')
     before = lk.subtract(ck.DRAM, barriers)
-    masks = lk.subtract([windows.BLOCK], PIECES)
+    masks = lk.subtract([windows.BLOCK], pieces)
     allowed = lk.subtract(before, masks + ck.SSMR)
-    prior = coverage(before, requests)
-    require(set(prior) == {'SSPM', 'ADSP', 'SSMR'} and all(v['kib'] == 184248 for v in prior.values()),
+    prior = coverage(before, requests, pieces=pieces)
+    require(set(prior) == {'SSPM', 'ADSP', 'SSMR'} and all(v['kib'] == added for v in prior.values()),
             'Do not infer prior inactivity from later placement')
-    system = Geometry('slot', low_windows=Guard.ALL).system
-    later = coverage(allowed, requests)
-    require(not later and not coverage(system, requests), 'Request can touch a piece')
-    full = coverage(lk.merge_ranges(allowed + GAPS), requests)
-    require(full == {'SSPM': dict(starts=1440, kib=184248)}, 'Unexpected continuous placement')
+    system = Geometry('slot', low_windows=plan).system
+    later = coverage(allowed, requests, pieces=pieces)
+    require(not later and not coverage(system, requests, pieces=pieces), 'Request can touch a piece')
+    full = coverage(lk.merge_ranges(allowed + gaps), requests, pieces=pieces)
+    require(full == {'SSPM': dict(starts=80 * n, kib=added)}, 'Unexpected continuous placement')
     sspm, = [r for r in requests if r.name == lk.SSPM_NAME]
-    for i, gap in enumerate(GAPS):
+    for i, gap in enumerate(gaps):
         available = lk.merge_ranges(allowed + [gap])
         reachable = lk.possible_allocations(available, [sspm.window], sspm.size, sspm.alignment)
-        same(lk.intersect(reachable, PIECES), PIECES[2*i:2*i+2], 'restored pair')
-        require(coverage(available, [sspm]) == {'SSPM': dict(starts=80, kib=10236)}, 'Hole control')
-    return dict(first=hex(CELLS[0][0]), end_exclusive=hex(CELLS[-1][1]), cells=len(CELLS),
-                fragments=len(PIECES), added_kib=KIB(PIECES), missing_pages=len(GAPS),
+        same(lk.intersect(reachable, pieces), pieces[2*i:2*i+2], 'restored pair')
+        require(coverage(available, [sspm], pieces=pieces) == {'SSPM': dict(starts=80, kib=10236)}, 'Hole control')
+    return dict(first=hex(cells[0][0]), end_exclusive=hex(cells[-1][1]), cells=len(cells),
+                fragments=len(pieces), added_kib=KIB(pieces), missing_pages=len(gaps),
                 possible_before=prior, possible_after=later, all_holes_restored=full,
-                single_hole_tests=len(GAPS), starts_per_restored_hole=80)
+                single_hole_tests=len(gaps), starts_per_restored_hole=80)
 
 
 def header(data, address, size):
@@ -103,7 +110,7 @@ def boot(work, kernel, payload, which):
 
 
 def analyze(data, uart, length, which, capacity):
-    require(which in (MIDDLE, Guard.ALL), 'Unexpected boot')
+    require(which in (MIDDLE, Guard.ALL, Guard.LIMIT), 'Unexpected boot')
     trace = ck.check_trace(uart, 'slot', low_windows=which)
     stats, areas = pages.inspect(data, uart, 'slot', length, low_windows=which, capacity=capacity)
     rows = ck.decode(uart)[1][2]
@@ -111,11 +118,12 @@ def analyze(data, uart, length, which, capacity):
     added = low_ranges(which)
     counts = windows.verify_pages(added, areas['managed'], stats['linux'], 1421288, 4024256)
     # Check each hole in both the firmware tables and the kernel's page classification.
-    gaps = [] if which == MIDDLE else GAPS
+    holes = lk.subtract(low_ranges((0, 31))[1:-1], added) if which == Guard.LIMIT else GAPS
+    gaps = [] if which == MIDDLE else holes
     for label, intervals in (('GCD', ck.select(rows, 'G', ids=[0], flags=0)),
                              ('translation', ck.select(rows, 'M', ids=[256])),
                              ('reserved PFN', pages.page_runs(pages.split_report(data)[-1])[pages.RESERVED])):
-        same(lk.intersect(GAPS, intervals), gaps, label)
+        same(lk.intersect(holes, intervals), gaps, label)
     require(not lk.intersect(areas['normal'], gaps), 'A withheld page is in memblock normal RAM')
     row = dict(**counts, pin_count=len(pins), pinned_kib=KIB(pins), map_capacity_bytes=capacity,
                verified_kib=trace['sweep_low_kib'] + trace['sweep_high_kib'],

@@ -1,0 +1,1116 @@
+{
+  "scope": "QEMU only. One Linux CPU online. Two observers watch the same replay.",
+  "limits": "Anonymous allocation under pressure. No device, DMA or stability conclusion.",
+  "qemu": "QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)",
+  "plugin_header": "ceca12f3ba448340b38223617b1c66d7b92e0e0d78687d1e108c42287542836e",
+  "sources": {
+    "ram-watch.c": "3bd51b1ac57eb71a31d4401b33baad13b0534ac249828ddae3a2cad9519601fb",
+    "ram-pattern-capture.h": "8ceb6ec8dd2e7a8d90e2b7c0cbbcc80728a944c70551342fe296bcd95da520f0",
+    "ram-guard-post.h": "aea4df06a90728cfa1f992efb79eafa5c152867f26e188e3a27eb78801af7a97",
+    "ram-load-watch.c": "46f0195e8f376b660ef9b0fa1af5443ab6f2517f0254923c243eace7b79c4126",
+    "virt-load.c": "b170186ccc70517b8c22402473f4d7a40a97242092b5801189d981eb53cfacc1",
+    "virt-load-state.h": "44dc010d30fe30023419f939205b5d763ec4f252d3b893053c705aff33a4b798"
+  },
+  "initrd_bytes": 339968,
+  "inputs": {
+    "control": {
+      "LINUX.EFI": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+      "INITRD.GZ": "8790e81d2ca2ccf27cb6d8e2e31844ec623c08a6fad6395e393825b06285db08",
+      "synthetic_fdt": "21f039c8320116ffe022872258831154167a48434898014047d36c47a6689a30",
+      "qemu_only_fd": "fd5e02484b1bcb28c809041b535ca46dc5c7311bf89f431e8ff79c2bc1835b68"
+    },
+    "limit": {
+      "LINUX.EFI": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+      "INITRD.GZ": "8790e81d2ca2ccf27cb6d8e2e31844ec623c08a6fad6395e393825b06285db08",
+      "synthetic_fdt": "b79c0a58f4a18b800c6b691a8a3304aa03d22ea127214a7f766c75d9f6436625",
+      "qemu_only_fd": "a817270c45e860dd8d3a4ba04eca4d110e3cc8b93779446a26755d3dc3cf9146"
+    }
+  },
+  "geometry": {
+    "first": "0x58600000",
+    "end_exclusive": "0x75000000",
+    "cells": 29,
+    "fragments": 58,
+    "added_kib": 296844,
+    "missing_pages": 29,
+    "possible_before": {
+      "SSPM": {
+        "starts": 6960,
+        "kib": 296844
+      },
+      "ADSP": {
+        "starts": 7583,
+        "kib": 296844
+      },
+      "SSMR": {
+        "starts": 21,
+        "kib": 296844
+      }
+    },
+    "possible_after": {},
+    "all_holes_restored": {
+      "SSPM": {
+        "starts": 2320,
+        "kib": 296844
+      }
+    },
+    "single_hole_tests": 29,
+    "starts_per_restored_hole": 80
+  },
+  "control": {
+    "boot": {
+      "memtotal_kib": 4197896,
+      "low_kib": 1605536,
+      "cost_kib": 10608,
+      "margin_kib": 3592,
+      "pin_count": 72,
+      "pinned_kib": 915148,
+      "map_capacity_bytes": 8304,
+      "verified_kib": 915148,
+      "excluded_pages": 18,
+      "efi": {
+        "descriptors": 138,
+        "map_bytes": 6624,
+        "map_pages_kib": 12,
+        "general_kib": 4405068,
+        "low_kib": 1671072,
+        "high_kib": 2733996,
+        "runtime_kib": 2112,
+        "tables_kib": 4
+      },
+      "linux": {
+        "present_kib": 4544616,
+        "boot_reserved_kib": 350188,
+        "cma_kib": 65536,
+        "initrd_freed_kib": 332,
+        "init_freed_kib": 3136,
+        "memtotal_kib": 4197896
+      },
+      "pages": {
+        "normal_kib": 4405084,
+        "nomap_kib": 139532,
+        "reserved_pages_kib": 272724,
+        "cma_managed_kib": 65536,
+        "reserved_normal_kib": 207188,
+        "managed_kib": 4197896,
+        "reserved_outside_present_kib": 10136,
+        "nopage_kib": 1736704,
+        "regions_128mib": 41,
+        "normal_windows_2mib": 2156
+      },
+      "efi_minus_memtotal": {
+        "swiotlb_kib": 65536,
+        "kernel_code_kib": 29888,
+        "kernel_data_kib": 4864,
+        "partial_page_kib": 0,
+        "other_reserved_kib": 106884,
+        "total_kib": 207172
+      }
+    },
+    "before_kib": {
+      "total": 4197896,
+      "free": 4163572,
+      "available": 4087116,
+      "anonymous": 3172,
+      "tables": 20,
+      "swap": 0,
+      "cma": 65536,
+      "free_cma": 64000,
+      "per_cpu": 8696,
+      "buddy": 4163556
+    },
+    "refused_before_mmap": true,
+    "guest_reset": true
+  },
+  "plain": {
+    "boot": {
+      "memtotal_kib": 4308224,
+      "low_kib": 1718132,
+      "cost_kib": 12876,
+      "margin_kib": 113920,
+      "pin_count": 94,
+      "pinned_kib": 1027744,
+      "map_capacity_bytes": 9216,
+      "verified_kib": 1027744,
+      "excluded_pages": 29,
+      "efi": {
+        "descriptors": 157,
+        "map_bytes": 7536,
+        "map_pages_kib": 12,
+        "general_kib": 4517664,
+        "low_kib": 1783668,
+        "high_kib": 2733996,
+        "runtime_kib": 2112,
+        "tables_kib": 4
+      },
+      "linux": {
+        "present_kib": 4657212,
+        "boot_reserved_kib": 352456,
+        "cma_kib": 65536,
+        "initrd_freed_kib": 332,
+        "init_freed_kib": 3136,
+        "memtotal_kib": 4308224
+      },
+      "pages": {
+        "normal_kib": 4517680,
+        "nomap_kib": 139532,
+        "reserved_pages_kib": 274992,
+        "cma_managed_kib": 65536,
+        "reserved_normal_kib": 209456,
+        "managed_kib": 4308224,
+        "reserved_outside_present_kib": 10180,
+        "nopage_kib": 1624064,
+        "regions_128mib": 42,
+        "normal_windows_2mib": 2211
+      },
+      "efi_minus_memtotal": {
+        "swiotlb_kib": 65536,
+        "kernel_code_kib": 29888,
+        "kernel_data_kib": 4864,
+        "partial_page_kib": 0,
+        "other_reserved_kib": 109152,
+        "total_kib": 209440
+      }
+    },
+    "guest": {
+      "allocated_kib": 4194304,
+      "resident_pages_each_pass": 1048576,
+      "completed_patterns": 2,
+      "initial_free_lists_kib": 4280960,
+      "final_free_lists_kib": 4280976,
+      "before_minus_after_kib": -16,
+      "counters_kib": {
+        "before": {
+          "total": 4308224,
+          "free": 4272380,
+          "available": 4195932,
+          "anonymous": 3172,
+          "tables": 20,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 62464,
+          "per_cpu": 8612,
+          "buddy": 4272348
+        },
+        "filled": {
+          "total": 4308224,
+          "free": 57396,
+          "available": 0,
+          "anonymous": 4197500,
+          "tables": 8272,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 14968,
+          "per_cpu": 21068,
+          "buddy": 57396
+        },
+        "verified": {
+          "total": 4308224,
+          "free": 57396,
+          "available": 0,
+          "anonymous": 4197500,
+          "tables": 8272,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 14968,
+          "per_cpu": 21068,
+          "buddy": 57396
+        },
+        "released": {
+          "total": 4308224,
+          "free": 4232384,
+          "available": 4155956,
+          "anonymous": 3220,
+          "tables": 108,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 55272,
+          "per_cpu": 48568,
+          "buddy": 4232408
+        },
+        "after_1s": {
+          "total": 4308224,
+          "free": 4232408,
+          "available": 4155980,
+          "anonymous": 3196,
+          "tables": 64,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 55272,
+          "per_cpu": 48568,
+          "buddy": 4232408
+        },
+        "after_2s": {
+          "total": 4308224,
+          "free": 4232408,
+          "available": 4155980,
+          "anonymous": 3196,
+          "tables": 64,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 55272,
+          "per_cpu": 48568,
+          "buddy": 4232408
+        },
+        "after_3s": {
+          "total": 4308224,
+          "free": 4232408,
+          "available": 4155980,
+          "anonymous": 3196,
+          "tables": 64,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 55272,
+          "per_cpu": 48568,
+          "buddy": 4232408
+        },
+        "after_4s": {
+          "total": 4308224,
+          "free": 4232408,
+          "available": 4155980,
+          "anonymous": 3196,
+          "tables": 64,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 55272,
+          "per_cpu": 48568,
+          "buddy": 4232408
+        },
+        "after_5s": {
+          "total": 4308224,
+          "free": 4232408,
+          "available": 4155980,
+          "anonymous": 3196,
+          "tables": 64,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 55272,
+          "per_cpu": 48568,
+          "buddy": 4232408
+        },
+        "after_6s": {
+          "total": 4308224,
+          "free": 4232408,
+          "available": 4155980,
+          "anonymous": 3196,
+          "tables": 64,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 55272,
+          "per_cpu": 48568,
+          "buddy": 4232408
+        },
+        "after_7s": {
+          "total": 4308224,
+          "free": 4232408,
+          "available": 4155980,
+          "anonymous": 3196,
+          "tables": 64,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 55272,
+          "per_cpu": 48568,
+          "buddy": 4232408
+        },
+        "after_8s": {
+          "total": 4308224,
+          "free": 4232408,
+          "available": 4155980,
+          "anonymous": 3196,
+          "tables": 64,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 55272,
+          "per_cpu": 48568,
+          "buddy": 4232408
+        },
+        "after_9s": {
+          "total": 4308224,
+          "free": 4232408,
+          "available": 4155980,
+          "anonymous": 3196,
+          "tables": 64,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 55272,
+          "per_cpu": 48568,
+          "buddy": 4232408
+        },
+        "after_10s": {
+          "total": 4308224,
+          "free": 4232408,
+          "available": 4155980,
+          "anonymous": 3196,
+          "tables": 64,
+          "swap": 0,
+          "cma": 65536,
+          "free_cma": 55272,
+          "per_cpu": 48568,
+          "buddy": 4232408
+        }
+      }
+    },
+    "guest_reset": true,
+    "ordered_runs": 2396,
+    "below_4g_kib": 1666984,
+    "fragments_kib": 296844,
+    "mapped_anonymous_in_guest_frames_kib": [
+      0,
+      4194304,
+      4194304,
+      0
+    ]
+  },
+  "runs": [
+    {
+      "boot": {
+        "memtotal_kib": 4308224,
+        "low_kib": 1718132,
+        "cost_kib": 12876,
+        "margin_kib": 113920,
+        "pin_count": 94,
+        "pinned_kib": 1027744,
+        "map_capacity_bytes": 9216,
+        "verified_kib": 1027744,
+        "excluded_pages": 29,
+        "efi": {
+          "descriptors": 157,
+          "map_bytes": 7536,
+          "map_pages_kib": 12,
+          "general_kib": 4517664,
+          "low_kib": 1783668,
+          "high_kib": 2733996,
+          "runtime_kib": 2112,
+          "tables_kib": 4
+        },
+        "linux": {
+          "present_kib": 4657212,
+          "boot_reserved_kib": 352456,
+          "cma_kib": 65536,
+          "initrd_freed_kib": 332,
+          "init_freed_kib": 3136,
+          "memtotal_kib": 4308224
+        },
+        "pages": {
+          "normal_kib": 4517680,
+          "nomap_kib": 139532,
+          "reserved_pages_kib": 274992,
+          "cma_managed_kib": 65536,
+          "reserved_normal_kib": 209456,
+          "managed_kib": 4308224,
+          "reserved_outside_present_kib": 10180,
+          "nopage_kib": 1624064,
+          "regions_128mib": 42,
+          "normal_windows_2mib": 2211
+        },
+        "efi_minus_memtotal": {
+          "swiotlb_kib": 65536,
+          "kernel_code_kib": 29888,
+          "kernel_data_kib": 4864,
+          "partial_page_kib": 0,
+          "other_reserved_kib": 109152,
+          "total_kib": 209440
+        }
+      },
+      "guest_reset": true,
+      "guest": {
+        "allocated_kib": 4194304,
+        "resident_pages_each_pass": 1048576,
+        "completed_patterns": 2,
+        "initial_free_lists_kib": 4281076,
+        "final_free_lists_kib": 4281092,
+        "before_minus_after_kib": -16,
+        "counters_kib": {
+          "before": {
+            "total": 4308224,
+            "free": 4275992,
+            "available": 4199556,
+            "anonymous": 3196,
+            "tables": 64,
+            "swap": 0,
+            "cma": 65536,
+            "free_cma": 62464,
+            "per_cpu": 5128,
+            "buddy": 4275948
+          },
+          "filled": {
+            "total": 4308224,
+            "free": 58476,
+            "available": 0,
+            "anonymous": 4197500,
+            "tables": 8272,
+            "swap": 0,
+            "cma": 65536,
+            "free_cma": 14964,
+            "per_cpu": 20104,
+            "buddy": 58476
+          },
+          "verified": {
+            "total": 4308224,
+            "free": 58476,
+            "available": 0,
+            "anonymous": 4197500,
+            "tables": 8272,
+            "swap": 0,
+            "cma": 65536,
+            "free_cma": 14964,
+            "per_cpu": 20104,
+            "buddy": 58476
+          },
+          "released": {
+            "total": 4308224,
+            "free": 4234144,
+            "available": 4157708,
+            "anonymous": 3196,
+            "tables": 64,
+            "swap": 0,
+            "cma": 65536,
+            "free_cma": 55248,
+            "per_cpu": 46948,
+            "buddy": 4234144
+          },
+          "after_1s": {
+            "total": 4308224,
+            "free": 4234144,
+            "available": 4157708,
+            "anonymous": 3196,
+            "tables": 64,
+            "swap": 0,
+            "cma": 65536,
+            "free_cma": 55248,
+            "per_cpu": 46948,
+            "buddy": 4234144
+          },
+          "after_2s": {
+            "total": 4308224,
+            "free": 4234144,
+            "available": 4157708,
+            "anonymous": 3196,
+            "tables": 64,
+            "swap": 0,
+            "cma": 65536,
+            "free_cma": 55248,
+            "per_cpu": 46948,
+            "buddy": 4234144
+          },
+          "after_3s": {
+            "total": 4308224,
+            "free": 4234144,
+            "available": 4157708,
+            "anonymous": 3196,
+            "tables": 64,
+            "swap": 0,
+            "cma": 65536,
+            "free_cma": 55248,
+            "per_cpu": 46948,
+            "buddy": 4234144
+          },
+          "after_4s": {
+            "total": 4308224,
+            "free": 4234144,
+            "available": 4157708,
+            "anonymous": 3196,
+            "tables": 64,
+            "swap": 0,
+            "cma": 65536,
+            "free_cma": 55248,
+            "per_cpu": 46948,
+            "buddy": 4234144
+          },
+          "after_5s": {
+            "total": 4308224,
+            "free": 4234144,
+            "available": 4157708,
+            "anonymous": 3196,
+            "tables": 64,
+            "swap": 0,
+            "cma": 65536,
+            "free_cma": 55248,
+            "per_cpu": 46948,
+            "buddy": 4234144
+          },
+          "after_6s": {
+            "total": 4308224,
+            "free": 4234144,
+            "available": 4157708,
+            "anonymous": 3196,
+            "tables": 64,
+            "swap": 0,
+            "cma": 65536,
+            "free_cma": 55248,
+            "per_cpu": 46948,
+            "buddy": 4234144
+          },
+          "after_7s": {
+            "total": 4308224,
+            "free": 4234144,
+            "available": 4157708,
+            "anonymous": 3196,
+            "tables": 64,
+            "swap": 0,
+            "cma": 65536,
+            "free_cma": 55248,
+            "per_cpu": 46948,
+            "buddy": 4234144
+          },
+          "after_8s": {
+            "total": 4308224,
+            "free": 4234144,
+            "available": 4157708,
+            "anonymous": 3196,
+            "tables": 64,
+            "swap": 0,
+            "cma": 65536,
+            "free_cma": 55248,
+            "per_cpu": 46948,
+            "buddy": 4234144
+          },
+          "after_9s": {
+            "total": 4308224,
+            "free": 4234144,
+            "available": 4157708,
+            "anonymous": 3196,
+            "tables": 64,
+            "swap": 0,
+            "cma": 65536,
+            "free_cma": 55248,
+            "per_cpu": 46948,
+            "buddy": 4234144
+          },
+          "after_10s": {
+            "total": 4308224,
+            "free": 4234144,
+            "available": 4157708,
+            "anonymous": 3196,
+            "tables": 64,
+            "swap": 0,
+            "cma": 65536,
+            "free_cma": 55248,
+            "per_cpu": 46948,
+            "buddy": 4234144
+          }
+        }
+      },
+      "cpu": {
+        "distinct_dram_pages": 1048576,
+        "stores": 1073741824,
+        "loads": 1073741824,
+        "below_4g_kib": 1667992,
+        "above_4g_kib": 2526312,
+        "pre_start_efi_kib": {
+          "loader_code": 0,
+          "loader_data": 65536,
+          "boot_code": 6812,
+          "boot_data": 316,
+          "conventional": 4121640
+        },
+        "previously_held_kib": {
+          "slot": 36864,
+          "rank": 262144,
+          "gap": 26216,
+          "edge_low": 40,
+          "edge_high": 0,
+          "fragments": 296844
+        },
+        "tail_kib": 309248
+      },
+      "page_checks": {
+        "virtual_pages_per_snapshot": 1048576,
+        "pagemap_snapshots": 4,
+        "kpageflags_snapshots": 5,
+        "flag_pages_per_snapshot": 1572864,
+        "identical_va_to_pfn_passes": 2,
+        "ordered_runs": 2395,
+        "mapped_anonymous_in_tcg_frames_kib": [
+          0,
+          4194304,
+          4194304,
+          0
+        ],
+        "before_and_after_window_empty": true,
+        "stable_page_classes": true
+      },
+      "firmware_sweep_kib": {
+        "slot": {
+          "region": 36864,
+          "held": 0,
+          "owners": {},
+          "managed": 36864,
+          "load": 36864,
+          "managed_outside_load": 0
+        },
+        "rank": {
+          "region": 262144,
+          "held": 0,
+          "owners": {},
+          "managed": 262144,
+          "load": 262144,
+          "managed_outside_load": 0
+        },
+        "gap": {
+          "region": 98304,
+          "held": 42944,
+          "owners": {
+            "code": 29888,
+            "rw": 4864,
+            "other": 8192
+          },
+          "managed": 55360,
+          "load": 26216,
+          "managed_outside_load": 29144
+        },
+        "edge_low": {
+          "region": 40,
+          "held": 0,
+          "owners": {},
+          "managed": 40,
+          "load": 40,
+          "managed_outside_load": 0
+        },
+        "edge_high": {
+          "region": 16108,
+          "held": 14952,
+          "owners": {
+            "memmap": 12,
+            "other": 14940
+          },
+          "managed": 1156,
+          "load": 0,
+          "managed_outside_load": 1156
+        },
+        "tails": {
+          "region": 317440,
+          "held": 0,
+          "owners": {},
+          "managed": 317440,
+          "load": 309248,
+          "managed_outside_load": 8192
+        },
+        "fragments": {
+          "region": 296844,
+          "held": 0,
+          "owners": {},
+          "managed": 296844,
+          "load": 296844,
+          "managed_outside_load": 0
+        },
+        "total": {
+          "region": 1027744,
+          "held": 57896,
+          "owners": {
+            "memmap": 12,
+            "code": 29888,
+            "rw": 4864,
+            "other": 23132
+          },
+          "managed": 969848,
+          "load": 931356,
+          "managed_outside_load": 38492
+        }
+      },
+      "firmware": {
+        "total_pages": 1572864,
+        "sweep_pages": 256936,
+        "paired_words": 131551232,
+        "final_pin_words": 131551232,
+        "tails_kib": 0,
+        "pins_kib": 1027744,
+        "reads_kib": 1106644,
+        "writes_kib": 1121584,
+        "display_writes_kib": 10200,
+        "disk_reads_kib": 37032,
+        "disk_writes_kib": 0,
+        "absent_kib": 1735436,
+        "absent_accesses": 0,
+        "log_accesses": 0,
+        "ramdisk_accesses": 0
+      },
+      "holes": {
+        "untouched_pages": 29,
+        "adjacent_pages": 58,
+        "final_marker_bytes": 16,
+        "late_reads_observed": true,
+        "late_writes_observed": true,
+        "late_hole_reads": 0,
+        "late_hole_writes": 0
+      },
+      "late_loads": 2531041203,
+      "late_stores": 1754755749
+    },
+    {
+      "boot": {
+        "memtotal_kib": 4308224,
+        "low_kib": 1718132,
+        "cost_kib": 12876,
+        "margin_kib": 113920,
+        "pin_count": 94,
+        "pinned_kib": 1027744,
+        "map_capacity_bytes": 9216,
+        "verified_kib": 1027744,
+        "excluded_pages": 29,
+        "efi": {
+          "descriptors": 157,
+          "map_bytes": 7536,
+          "map_pages_kib": 12,
+          "general_kib": 4517664,
+          "low_kib": 1783668,
+          "high_kib": 2733996,
+          "runtime_kib": 2112,
+          "tables_kib": 4
+        },
+        "linux": {
+          "present_kib": 4657212,
+          "boot_reserved_kib": 352456,
+          "cma_kib": 65536,
+          "initrd_freed_kib": 332,
+          "init_freed_kib": 3136,
+          "memtotal_kib": 4308224
+        },
+        "pages": {
+          "normal_kib": 4517680,
+          "nomap_kib": 139532,
+          "reserved_pages_kib": 274992,
+          "cma_managed_kib": 65536,
+          "reserved_normal_kib": 209456,
+          "managed_kib": 4308224,
+          "reserved_outside_present_kib": 10180,
+          "nopage_kib": 1624064,
+          "regions_128mib": 42,
+          "normal_windows_2mib": 2211
+        },
+        "efi_minus_memtotal": {
+          "swiotlb_kib": 65536,
+          "kernel_code_kib": 29888,
+          "kernel_data_kib": 4864,
+          "partial_page_kib": 0,
+          "other_reserved_kib": 109152,
+          "total_kib": 209440
+        }
+      },
+      "guest_reset": true,
+      "guest": {
+        "allocated_kib": 4194304,
+        "resident_pages_each_pass": 1048576,
+        "completed_patterns": 2,
+        "initial_free_lists_kib": 4281064,
+        "final_free_lists_kib": 4281080,
+        "before_minus_after_kib": -16,
+        "counters_kib": {
+          "before": {
+            "total": 4308224,
+            "free": 4273572,
+            "available": 4197136,
+            "anonymous": 3196,
+            "tables": 64,
+            "swap": 0,
+            "cma": 65536,
+            "free_cma": 62464,
+            "per_cpu": 7492,
+            "buddy": 4273572
+          },
+          "filled": {
+            "total": 4308224,
+            "free": 57612,
+            "available": 0,
+            "anonymous": 4197500,
+            "tables": 8272,
+            "swap": 0,
+            "cma": 65536,
+            "free_cma": 14980,
+            "per_cpu": 20956,
+            "buddy": 57612
+          },
+          "verified": {
+            "total": 4308224,
+            "free": 57612,
+            "available": 0,
+            "anonymous": 4197500,
+            "tables": 8272,
+            "swap": 0,
+            "cma": 65536,
+            "free_cma": 14980,
+            "per_cpu": 20956,
+            "buddy": 57612
+          },
+          "released": {
+            "total": 4308224,
+            "free": 4229004,
+            "available": 4152568,
+            "anonymous": 3196,
+            "tables": 64,
+            "swap": 0,
+            "cma": 65536,
+            "free_cma": 55032,
+            "per_cpu": 52076,
+            "buddy": 4229004
+          },
+          "after_1s": {
+            "total": 4308224,
+            "free": 4229004,
+            "available": 4152568,
+            "anonymous": 3196,
+            "tables": 64,
+            "swap": 0,
+            "cma": 65536,
+            "free_cma": 55032,
+            "per_cpu": 52076,
+            "buddy": 4229004
+          },
+          "after_2s": {
+            "total": 4308224,
+            "free": 4229004,
+            "available": 4152568,
+            "anonymous": 3196,
+            "tables": 64,
+            "swap": 0,
+            "cma": 65536,
+            "free_cma": 55032,
+            "per_cpu": 52076,
+            "buddy": 4229004
+          },
+          "after_3s": {
+            "total": 4308224,
+            "free": 4229004,
+            "available": 4152568,
+            "anonymous": 3196,
+            "tables": 64,
+            "swap": 0,
+            "cma": 65536,
+            "free_cma": 55032,
+            "per_cpu": 52076,
+            "buddy": 4229004
+          },
+          "after_4s": {
+            "total": 4308224,
+            "free": 4229004,
+            "available": 4152568,
+            "anonymous": 3196,
+            "tables": 64,
+            "swap": 0,
+            "cma": 65536,
+            "free_cma": 55032,
+            "per_cpu": 52076,
+            "buddy": 4229004
+          },
+          "after_5s": {
+            "total": 4308224,
+            "free": 4229004,
+            "available": 4152568,
+            "anonymous": 3196,
+            "tables": 64,
+            "swap": 0,
+            "cma": 65536,
+            "free_cma": 55032,
+            "per_cpu": 52076,
+            "buddy": 4229004
+          },
+          "after_6s": {
+            "total": 4308224,
+            "free": 4229004,
+            "available": 4152568,
+            "anonymous": 3196,
+            "tables": 64,
+            "swap": 0,
+            "cma": 65536,
+            "free_cma": 55032,
+            "per_cpu": 52076,
+            "buddy": 4229004
+          },
+          "after_7s": {
+            "total": 4308224,
+            "free": 4229004,
+            "available": 4152568,
+            "anonymous": 3196,
+            "tables": 64,
+            "swap": 0,
+            "cma": 65536,
+            "free_cma": 55032,
+            "per_cpu": 52076,
+            "buddy": 4229004
+          },
+          "after_8s": {
+            "total": 4308224,
+            "free": 4229004,
+            "available": 4152568,
+            "anonymous": 3196,
+            "tables": 64,
+            "swap": 0,
+            "cma": 65536,
+            "free_cma": 55032,
+            "per_cpu": 52076,
+            "buddy": 4229004
+          },
+          "after_9s": {
+            "total": 4308224,
+            "free": 4229004,
+            "available": 4152568,
+            "anonymous": 3196,
+            "tables": 64,
+            "swap": 0,
+            "cma": 65536,
+            "free_cma": 55032,
+            "per_cpu": 52076,
+            "buddy": 4229004
+          },
+          "after_10s": {
+            "total": 4308224,
+            "free": 4229004,
+            "available": 4152568,
+            "anonymous": 3196,
+            "tables": 64,
+            "swap": 0,
+            "cma": 65536,
+            "free_cma": 55032,
+            "per_cpu": 52076,
+            "buddy": 4229004
+          }
+        }
+      },
+      "cpu": {
+        "distinct_dram_pages": 1048576,
+        "stores": 1073741824,
+        "loads": 1073741824,
+        "below_4g_kib": 1667992,
+        "above_4g_kib": 2526312,
+        "pre_start_efi_kib": {
+          "loader_code": 0,
+          "loader_data": 65536,
+          "boot_code": 6812,
+          "boot_data": 316,
+          "conventional": 4121640
+        },
+        "previously_held_kib": {
+          "slot": 36864,
+          "rank": 262144,
+          "gap": 22120,
+          "edge_low": 40,
+          "edge_high": 0,
+          "fragments": 296844
+        },
+        "tail_kib": 309248
+      },
+      "page_checks": {
+        "virtual_pages_per_snapshot": 1048576,
+        "pagemap_snapshots": 4,
+        "kpageflags_snapshots": 5,
+        "flag_pages_per_snapshot": 1572864,
+        "identical_va_to_pfn_passes": 2,
+        "ordered_runs": 2394,
+        "mapped_anonymous_in_tcg_frames_kib": [
+          0,
+          4194304,
+          4194304,
+          0
+        ],
+        "before_and_after_window_empty": true,
+        "stable_page_classes": true
+      },
+      "firmware_sweep_kib": {
+        "slot": {
+          "region": 36864,
+          "held": 0,
+          "owners": {},
+          "managed": 36864,
+          "load": 36864,
+          "managed_outside_load": 0
+        },
+        "rank": {
+          "region": 262144,
+          "held": 0,
+          "owners": {},
+          "managed": 262144,
+          "load": 262144,
+          "managed_outside_load": 0
+        },
+        "gap": {
+          "region": 98304,
+          "held": 42944,
+          "owners": {
+            "code": 29888,
+            "rw": 4864,
+            "other": 8192
+          },
+          "managed": 55360,
+          "load": 22120,
+          "managed_outside_load": 33240
+        },
+        "edge_low": {
+          "region": 40,
+          "held": 0,
+          "owners": {},
+          "managed": 40,
+          "load": 40,
+          "managed_outside_load": 0
+        },
+        "edge_high": {
+          "region": 16108,
+          "held": 14952,
+          "owners": {
+            "memmap": 12,
+            "other": 14940
+          },
+          "managed": 1156,
+          "load": 0,
+          "managed_outside_load": 1156
+        },
+        "tails": {
+          "region": 317440,
+          "held": 0,
+          "owners": {},
+          "managed": 317440,
+          "load": 309248,
+          "managed_outside_load": 8192
+        },
+        "fragments": {
+          "region": 296844,
+          "held": 0,
+          "owners": {},
+          "managed": 296844,
+          "load": 296844,
+          "managed_outside_load": 0
+        },
+        "total": {
+          "region": 1027744,
+          "held": 57896,
+          "owners": {
+            "memmap": 12,
+            "code": 29888,
+            "rw": 4864,
+            "other": 23132
+          },
+          "managed": 969848,
+          "load": 927260,
+          "managed_outside_load": 42588
+        }
+      },
+      "firmware": {
+        "total_pages": 1572864,
+        "sweep_pages": 256936,
+        "paired_words": 131551232,
+        "final_pin_words": 131551232,
+        "tails_kib": 0,
+        "pins_kib": 1027744,
+        "reads_kib": 1106644,
+        "writes_kib": 1121584,
+        "display_writes_kib": 10200,
+        "disk_reads_kib": 37032,
+        "disk_writes_kib": 0,
+        "absent_kib": 1735436,
+        "absent_accesses": 0,
+        "log_accesses": 0,
+        "ramdisk_accesses": 0
+      },
+      "holes": {
+        "untouched_pages": 29,
+        "adjacent_pages": 58,
+        "final_marker_bytes": 16,
+        "late_reads_observed": true,
+        "late_writes_observed": true,
+        "late_hole_reads": 0,
+        "late_hole_writes": 0
+      },
+      "late_loads": 2530653090,
+      "late_stores": 1754542909
+    }
+  ]
+}

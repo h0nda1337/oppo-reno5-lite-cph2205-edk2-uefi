@@ -22,7 +22,7 @@ import run_ram_watch as watch
 RECORD = EVIDENCE / 'ram-guard-watch-2026-12-26.json'
 
 
-def plugin(work, header):
+def plugin(work, header, *, limit=False):
     """Keep the archived AUDIT observer intact. Specialize its private copy for this larger sweep."""
     files = {}
     for name in ('ram-watch.c', 'ram-pattern-capture.h', 'ram-guard-post.h'):
@@ -30,7 +30,11 @@ def plugin(work, header):
         shutil.copyfile(watch.SOURCE.with_name(name), dst)
         files[name] = virt.digest(dst.read_bytes())
     source = work / 'ram-watch.c'
-    replace(work / 'ram-pattern-capture.h', '730900u * 1024u', '915148u * 1024u')
+    kib = 1027744 if limit else 915148
+    replace(work / 'ram-pattern-capture.h', '730900u * 1024u', f'{kib}u * 1024u')
+    if limit:
+        replace(work / 'ram-guard-post.h', 'GAP0 UINT64_C(0x60b00000)', 'GAP0 UINT64_C(0x58b00000)')
+        replace(work / 'ram-guard-post.h', '#define N_GAPS 18', '#define N_GAPS 29')
     replace(source, 'fixture=audit', 'fixture=guard')
     replace(source, '#include "ram-pattern-capture.h"',
             '#include "ram-pattern-capture.h"\n#include "ram-guard-post.h"')
@@ -53,11 +57,12 @@ def observations(work):
     return dict(sweep=early, **check_gaps(late))
 
 
-def check_gaps(lines):
-    require(len(lines) == 2 and lines[0] == 'before 18 36', 'Missing holes or neighbor counts')
+def check_gaps(lines, *, limit=False):
+    count = 29 if limit else 18
+    require(len(lines) == 2 and lines[0] == f'before {count} {2 * count}', 'Missing holes or neighbor counts')
     require(re.fullmatch(r'after [1-9][0-9]{0,11} [1-9][0-9]{0,11} 65535 0 0', lines[1]),
             'Late coverage, report marker or access to a missing page')
-    return dict(untouched_pages=18, adjacent_pages=36, final_marker_bytes=16,
+    return dict(untouched_pages=count, adjacent_pages=2 * count, final_marker_bytes=16,
                 late_reads_observed=True, late_writes_observed=True,
                 late_hole_reads=0, late_hole_writes=0)
 

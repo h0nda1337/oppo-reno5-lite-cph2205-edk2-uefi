@@ -185,9 +185,12 @@ if __name__ == '__main__':
     layouts = parser.add_mutually_exclusive_group()
     layouts.add_argument('--low-windows', action='store_true', help='separate QEMU-only low memory study')
     layouts.add_argument('--low-guards', action='store_true', help='build three virtual pin controls')
+    layouts.add_argument('--plan-limit', action='store_true', help='virtual SLOT with all 101 plan entries')
     args = parser.parse_args()
-    if args.low_guards:
-        for guard in Guard:
+    if args.plan_limit:
+        build_firmware(args.profile, traced=args.trace, low_windows=Guard.LIMIT)
+    elif args.low_guards:
+        for guard in (Guard.OPEN, Guard.NEW, Guard.ALL):
             build_firmware(args.profile, traced=args.trace, low_windows=guard)
     else:
         build_firmware(args.profile, traced=args.trace, low_windows=args.low_windows)

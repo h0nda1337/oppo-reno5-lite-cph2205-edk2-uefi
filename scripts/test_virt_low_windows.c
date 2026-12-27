@@ -46,20 +46,27 @@ static void test_fixture(const char *path, int tagged)
   UINT8 *tag = raw + ((const UINT8 *)data - view.Data);
   unsigned accepted = 0;
 #ifdef OPPO_VIRT_LOW_GUARD
+#ifdef OPPO_VIRT_PLAN_LIMIT
+  const unsigned valid_first = 1, valid_count = 29, entries = 101, kib = 296844;
+  const UINT64 origin = 0x58600000ULL;
+#else
+  const unsigned valid_first = 9, valid_count = 18, entries = 79, kib = 184248;
+  const UINT64 origin = 0x60600000ULL;
+#endif
   for (unsigned count = 0; count <= 32; ++count) {
     for (unsigned first = 0; first <= 32; ++first) {
       tag[4] = first;
       tag[5] = count;
-      if (first != 9 || count != 18) {
+      if (first != valid_first || count != valid_count) {
         denied(base);
         continue;
       }
       p = base;
       assert(VirtLowWindows(&view, &handoff, &early, &p) == EFI_SUCCESS);
-      assert(p.Count == 79 && p.TotalBytes == base.TotalBytes + 184248ULL * 1024);
+      assert(p.Count == entries && p.TotalBytes == base.TotalBytes + kib * 1024ULL);
       assert(!memcmp(p.Free, base.Free, base.Count * sizeof *base.Free));
       for (unsigned i = 0; i < count; ++i) {
-        UINT64 start = 0x60600000ULL + i * SIZE_16MB;
+        UINT64 start = origin + i * SIZE_16MB;
         OPPO_MEMORY_RANGE left = p.Free[base.Count + 2 * i], right = p.Free[base.Count + 2 * i + 1];
         assert(left.Base == start && left.Length == 5 * SIZE_1MB);
         assert(right.Base == left.Base + left.Length + 4096 && right.Length == 5 * SIZE_1MB - 4096);
@@ -69,8 +76,8 @@ static void test_fixture(const char *path, int tagged)
     }
   }
   assert(accepted == 1);
-  tag[4] = 9;
-  tag[5] = 18;
+  tag[4] = valid_first;
+  tag[5] = valid_count;
   p = base;
   p.Count--;
   denied(p);
@@ -139,11 +146,14 @@ static void test_fixture(const char *path, int tagged)
 
 int main(int argc, char **argv)
 {
-  assert(argc == 4);
+  assert(argc == 5);
   test_fixture(argv[1], 0);
   test_fixture(argv[2], 1);
   test_fixture(argv[3], 0);
-#ifdef OPPO_VIRT_LOW_GUARD
+  test_fixture(argv[4], 0);
+#if defined(OPPO_VIRT_PLAN_LIMIT)
+  puts("Virtual low memory v3 passed with all 101 entries, 58 fragments and 29 gaps.");
+#elif defined(OPPO_VIRT_LOW_GUARD)
   puts("Virtual low memory v2 passed with 36 fragments and 18 gaps.");
 #else
   puts("Virtual low memory v1 passed with 31 selectors.");

@@ -171,7 +171,8 @@ def capture(media, profile):
     return boot_guest(media, mode, reference(profile)[1], lambda g, buf: wait_report(g, buf, profile))
 
 
-def boot_guest(media, mode, expected, reader, *, verbose=False, low_windows=None, guard_watch=None):
+def boot_guest(media, mode, expected, reader, *, verbose=False, low_windows=None,
+               guard_watch=None, load_watch=None):
     """Use the approved kernel for this mode and the exact archive of this experiment."""
     if mode not in ('slot', 'edge', 'audit') or ROOT not in OUT.resolve().parents:
         raise ValueError('Invalid QEMU build or profile')
@@ -201,12 +202,21 @@ def boot_guest(media, mode, expected, reader, *, verbose=False, low_windows=None
         (work / 'virtual.fd').write_bytes(firmware)
         cmd = [QEMU, '-machine', MACHINE, *ARGS, '-kernel', 'virtual.fd', *LOADER,
                '-serial', f'file:{local}/serial', '-qmp', f'unix:{local}/qmp,server=on,wait=off']
-        if guard_watch is not None:
-            if low_windows != Guard.ALL or guard_watch.resolve() != media.resolve():
-                raise ValueError('The guard observer requires its own full-pin replay')
-            shutil.copyfile(guard_watch / 'observer.so', work / 'observer.so')
+        observe = guard_watch is not None or load_watch is not None
+        if observe:
+            if load_watch is not None:
+                if guard_watch is not None or low_windows != Guard.LIMIT or load_watch.resolve() != media.resolve():
+                    raise ValueError('The 4 GiB observer requires the dedicated plan-limit replay')
+                fixture, outputs = 'load', ('load.tsv', 'order.tsv', 'watch.tsv', 'guard.tsv')
+                shutil.copyfile(media / 'guard.so', work / 'guard.so')
+                cmd.extend(['-plugin', './guard.so,fixture=guard,probe=0'])
+            else:
+                if low_windows != Guard.ALL or guard_watch.resolve() != media.resolve():
+                    raise ValueError('The guard observer requires its own full-pin replay')
+                fixture, outputs = 'guard,probe=0', ('watch.tsv', 'guard.tsv')
+            shutil.copyfile(media / 'observer.so', work / 'observer.so')
             cmd[cmd.index('-accel') + 1] = 'tcg,thread=single'
-            cmd.extend(['-plugin', './observer.so,fixture=guard,probe=0'])
+            cmd.extend(['-plugin', './observer.so,fixture=' + fixture])
         with subprocess.Popen(cmd, cwd=work) as guest:
             try:
                 lines = reader(guest, local)
@@ -215,9 +225,9 @@ def boot_guest(media, mode, expected, reader, *, verbose=False, low_windows=None
             finally:
                 if guest.poll() is None:
                     guest.kill()
-        if guard_watch is not None:
-            for name in ('watch.tsv', 'guard.tsv'):
-                with (guard_watch / name).open('xb') as save:
+        if observe:
+            for name in outputs:
+                with (media / name).open('xb') as save:
                     save.write((work / name).read_bytes())
         return lines, (local / 'serial').read_text().splitlines(), hashes
 

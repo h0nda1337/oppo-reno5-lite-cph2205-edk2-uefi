@@ -21,8 +21,8 @@ STATIC EFI_STATUS EFIAPI VirtLowRecord (OPPO_MEMORY_RANGE R, VOID *Context)
 }
 
 // Append virtual system RAM after the ordinary SLOT planner has succeeded.
-// V1 keeps the original sweep. V2 always splits the same 18 cells.
-// Neither version takes a user-supplied base address or byte length.
+// V1 adds whole cells. V2 splits 18 cells. V3 splits 29 and uses all 101 plan entries.
+// No version takes a user-supplied base address or byte length.
 STATIC EFI_STATUS VirtLowWindows (
   CONST OPPO_FDT_VIEW *View, CONST OPPO_BOOT_HANDOFF *Handoff, CONST OPPO_EARLY_MEMORY_PLAN *Early,
   OPPO_ADDITIONAL_MEMORY_PLAN *Plan
@@ -38,9 +38,14 @@ STATIC EFI_STATUS VirtLowWindows (
   UINTN First = Tag[4], Count = Tag[5];
   if (Tag[0] != 'Q' || Tag[1] != 'V' || Tag[2] != 'L') return EFI_ACCESS_DENIED;
 #ifdef OPPO_VIRT_LOW_GUARD
-  if (Tag[3] != 2 || First != 9 || Count != 18 ||
-      Plan->Count != 43 || Plan->TotalBytes != 4148980ULL * 1024 ||
-      Plan->Count > ARRAY_SIZE (Plan->Free) - 2 * Count) return EFI_ACCESS_DENIED;
+#ifdef OPPO_VIRT_PLAN_LIMIT
+  STATIC_ASSERT (OPPO_MAX_ADDITIONAL_RANGES == 43 + 2 * 29, "Unexpected plan capacity");
+  if (Tag[3] != 3 || First != 1 || Count != 29) return EFI_ACCESS_DENIED;
+#else
+  if (Tag[3] != 2 || First != 9 || Count != 18) return EFI_ACCESS_DENIED;
+#endif
+  if (Plan->Count != 43 || Plan->TotalBytes != 4148980ULL * 1024 ||
+      2 * Count > ARRAY_SIZE (Plan->Free) - Plan->Count) return EFI_ACCESS_DENIED;
 #else
   if (Tag[3] != 1 ||
       (Count == 0 && First != 0) || First + Count > VIRT_LOW_COUNT ||

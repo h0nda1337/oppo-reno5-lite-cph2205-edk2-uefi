@@ -67,6 +67,12 @@ class Span(NamedTuple):
     error: int
 
 
+def geometry(guarded):
+    require(guarded is True or guarded is False or guarded == Guard.LIMIT, 'Invalid virtual pin layout')
+    plan = Guard.ALL if guarded is True else Guard.LIMIT if guarded else None
+    return Geometry('slot', low_windows=plan)
+
+
 def parse(lines, accepted, *, mismatch_after=None, guarded=False):
     """Require a contiguous, complete 6 GiB partition including untouched pages."""
     require(5 <= len(lines) <= 8192 and lines[-1] == 'end', 'Missing observer footer or bad size')
@@ -76,7 +82,7 @@ def parse(lines, accepted, *, mismatch_after=None, guarded=False):
     status = f'status {extra} 0 0 0 ' + (r'[1-9][0-9]{0,11}' if accepted else '0')
     require(re.fullmatch(status, lines[1]), 'Invalid callbacks, sequencing, translation or MMIO')
     require(not guarded or (accepted and mismatch_after is None), 'Invalid full-pin case')
-    shape = Geometry('slot', low_windows=Guard.ALL if guarded else None)
+    shape = geometry(guarded)
     tails = [] if guarded else b.TAILS
     pairs = (b.KIB(tails) + b.KIB(shape.pins)) * 128 if accepted else 0
     pins = b.KIB(shape.pins) * 128 if accepted else 0
@@ -101,7 +107,7 @@ def parse(lines, accepted, *, mismatch_after=None, guarded=False):
 
 
 def footprint(spans, *, virtual_disk=True, dxe_fdt=(), guarded=False):
-    shape = Geometry('slot', low_windows=Guard.ALL if guarded else None)
+    shape = geometry(guarded)
     reads = [(s.start, s.end) for s in spans if s.read]
     writes = [(s.start, s.end) for s in spans if s.write]
     later_fdt = []
@@ -138,7 +144,7 @@ def check(lines, accepted, *, virtual_disk=True, dxe_fdt=(), guarded=False):
         return dict(fd_read_kib=b.KIB(lk.intersect(reads, [SEC])), fd_write_kib=b.KIB(writes),
                     fdt_read_kib=b.KIB(lk.intersect(reads, [FDT])), sweep_kib=0)
 
-    shape = Geometry('slot', low_windows=Guard.ALL if guarded else None)
+    shape = geometry(guarded)
     tails, pins = [], []
     for s in spans:
         if s.step:

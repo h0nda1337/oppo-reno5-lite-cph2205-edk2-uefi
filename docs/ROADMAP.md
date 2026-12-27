@@ -36,6 +36,8 @@
 
 **Indicadores del 26 de diciembre.** Las [257 muestras de SPM en el OPPO](HARDWARE_VALIDATION.md#indicadores-de-spm-en-sec) mantuvieron el bit de estado de SSPM a uno y la máscara de fallo de aislamiento en `0x70`. El siguiente paso es identificar direcciones y propietarios antes de ceder páginas a Linux. La lectura conserva las exclusiones.
 
+**Carga de 4 GiB en QEMU, 26 de diciembre.** [El proceso de prueba](HARDWARE_VALIDATION.md#cuatro-gib-en-un-proceso-de-linux) verificó dos patrones en 1 048 576 páginas, con `MemAvailable` a cero tras la segunda pasada. Se usó el límite de 101 entradas del plan virtual. La ampliación de 296 844 KiB depende de que ningún consumidor anterior a EFI esté usando esas direcciones. Los [indicadores de SPM](HARDWARE_VALIDATION.md#indicadores-de-spm-en-sec) mantienen abierta esa cuestión en la placa.
+
 **Alcance de SLOT.** Los [registros históricos del módem](HARDWARE_VALIDATION.md#memoria-del-módem-en-dos-modos-de-arranque) revelan una superposición de 77 376 KiB entre las franjas de recovery y la parte de MD1 sin devolución registrada en dos inicios de Android. Se conserva el requisito de modo recovery y cabeceras vacías. El aislamiento de conectividad sigue pendiente.
 
 **Simulación de la entrega de memoria.** Las [tablas de EL1 y EL2](HARDWARE_VALIDATION.md#tablas-de-traducción-en-el1-y-el2) coincidieron en 7 042 traducciones con AUDIT v2. Por separado, el [ensayo bajo carga](HARDWARE_VALIDATION.md#migración-de-memoria-bajo-carga-en-qemu) permitió que Linux trasladara datos de un proceso y entregara 400 MiB a un consumidor virtual. Validar la propiedad de la memoria en el OPPO sigue pendiente.

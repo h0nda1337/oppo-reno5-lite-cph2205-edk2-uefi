@@ -10,7 +10,7 @@ import sys
 sys.path.insert(0, "scripts")
 from ram_virt_fixture import make_handoff
 from ram_virt_guards import Guard
-for name, tag in (("default", None), ("matrix", (0, 0)), ("guarded", Guard.ALL)):
+for name, tag in (("default", None), ("matrix", (0, 0)), ("guarded", Guard.ALL), ("limit", Guard.LIMIT)):
     path = Path(sys.argv[1]) / name
     path.mkdir(exist_ok=True)
     make_handoff(path, low_windows=tag)
@@ -24,14 +24,18 @@ sources=("$libs/OppoMemoryPlanLib/LkMemoryLab.c" "$libs/OppoMemoryPlanLib/LkInve
          "$libs/OppoMemoryPlanLib/OppoMemoryPlanLib.c" "$libs/OppoHandoffLib/OppoHandoffLib.c"
          "$libs/OppoFdtLib/OppoFdtLib.c" "$libs/OppoPlatformLib/OppoPlatformLib.c"
          scripts/test_virt_low_windows.c)
-for variant in matrix guarded; do
+for variant in matrix guarded limit; do
   extra=()
   other=guarded
+  last=limit
   if [[ $variant == guarded ]]; then
     extra=(-DOPPO_VIRT_LOW_GUARD)
     other=matrix
+  elif [[ $variant == limit ]]; then
+    extra=(-DOPPO_VIRT_LOW_GUARD -DOPPO_VIRT_PLAN_LIMIT)
+    last=matrix
   fi
-  args=("$out/default/handoff.dtb" "$out/$variant/handoff.dtb" "$out/$other/handoff.dtb")
+  args=("$out/default/handoff.dtb" "$out/$variant/handoff.dtb" "$out/$other/handoff.dtb" "$out/$last/handoff.dtb")
   gcc "${flags[@]}" "${extra[@]}" -I"$inc/X64" -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer \
     "${sources[@]}" -o "$out/host"
   "$out/host" "${args[@]}"

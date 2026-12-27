@@ -6,6 +6,10 @@ La fase 2 optimizará MSDC1 una vez validada la primera. Los nuevos intentos de
 WinPE y Windows 11 ARM64 quedan suspendidos hasta completar ambas fases.
 [Roadmap y criterios de aceptación](docs/ROADMAP.md)
 
+**26 de diciembre · Un proceso escribe y lee 4 GiB en QEMU**
+
+Con 18 franjas, Linux superó los 4 GiB de memoria total pero le faltaron 30 732 KiB libres para asignar esa cantidad a un proceso. Con 29, el proceso [verificó dos patrones en 1 048 576 páginas](docs/HARDWARE_VALIDATION.md#cuatro-gib-en-un-proceso-de-linux). Quedaron **0 KiB en `MemAvailable`** bajo esa carga. Tres intentos sin observadores terminaron sin informe. La simulación permite usar direcciones que siguen excluidas en el **OPPO**, donde [BANK verificó 3,5 GiB](docs/HARDWARE_VALIDATION.md#bank-en-el-cph2205) y [MATCH midió 4 024 256 KiB](docs/HARDWARE_VALIDATION.md#match-en-el-cph2205) de memoria total.
+
 **26 de diciembre · Dos segundos en el OPPO**
 
 En las [257 muestras de SPM](docs/HARDWARE_VALIDATION.md#indicadores-de-spm-en-sec), el bit de estado de SSPM siguió a uno. Los campos de solicitud observados quedaron a cero y tres comprobaciones de aislamiento fallaron en todas las muestras. La lectura no identifica qué direcciones usan los coprocesadores. Conservamos el mapa de MATCH y restauramos el recovery F.72.

@@ -1087,6 +1087,28 @@ python3 -B scripts/run_ram_guard_watch.py "$IMAGE" .build/ram-virt/qemu-plugin.h
 
 Con `python3 -B scripts/inspect_low_recovery.py --capture "$CAPTURE"` se contrasta la captura privada del recovery F.72, incluida la intersección de cada operación de `memblock` con el bloque. La verificación pública recalcula la geometría, las páginas gestionadas y los 720 órdenes. Solo conserva el recuento agregado de operaciones.
 
+## Cuatro GiB en un proceso de Linux
+
+El [informe de la carga](HARDWARE_VALIDATION.md#cuatro-gib-en-un-proceso-de-linux) se comprueba sin QEMU, con la geometría pública y los contadores guardados. Los registros de cada acceso se vuelven a generar al repetir los arranques.
+
+```bash
+python3 -B scripts/run_ram_four_gib.py --verify
+python3 -B -m unittest discover -s scripts -p 'test_ram_four_gib.py'
+```
+
+Después de las [franjas con una página excluida](#franjas-con-una-página-excluida), conservar el FD de `guard-all`, la ruta `IMAGE` y la cabecera del complemento de QEMU 10.0.13. Se necesita memoria suficiente para un invitado de 6 GiB. Las cuatro ejecuciones son secuenciales. Se compila un segundo FD con un selector exclusivo de la máquina virtual. No se preparan archivos para el teléfono.
+
+```bash
+bash scripts/test_virt_low_windows.sh
+python3 -B scripts/build_ram_virt.py slot --plan-limit
+out=.build/ram-virt/guard-limit
+python3 -B scripts/run_ram_four_gib.py "$IMAGE" .build/ram-virt/qemu-plugin.h > "$out/four.json"
+```
+
+El [ejecutor](../scripts/run_ram_four_gib.py) genera un único initrd. El primer arranque debe devolver `END 1` antes de `mmap`. El segundo usa el plan de 29 franjas sin complementos y comprueba el orden de las páginas con `pagemap`. En los otros dos se cargan juntos el observador de firmware y el de la asignación anónima. La verificación local admite recompilaciones con otra huella del FD y exige que los tres arranques del plan ampliado utilicen exactamente los mismos archivos. Las páginas concretas que elige Linux pueden variar. El [registro de referencia](../evidence/ram-four-gib-2026-12-26.json) incluye las huellas de las tres fuentes originales del observador de firmware y de las tres copias adaptadas para la carga.
+
+El ejecutor exige los cuatro informes completos. Si el invitado sale sin informe, la ejecución falla. Conservar ese fallo en el registro aunque una repetición posterior termine bien.
+
 ## Coste de SWIOTLB en Linux directo
 
 El [ejecutor de 30 arranques](../scripts/run_ram_swiotlb.py) utiliza las dependencias del [ensayo de presupuesto](#presupuesto-de-ram-con-linux-directo). El kernel y el archivo de inicio se cotejan con las huellas de referencia. No se prepara ningún medio para la placa.

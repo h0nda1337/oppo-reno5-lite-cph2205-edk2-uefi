@@ -42,11 +42,11 @@ class Geometry:
         self.pins = [*self.slot, (0xc0000000, 0xd0000000), (0x1a0000000, 0x1a6000000), *b.BOUNDARIES]
         self.low_sweep = 579624 + b.KIB(self.slot)
         self.high_sweep = 114412
-        if low_windows in (Guard.NEW, Guard.ALL):
+        if low_windows in (Guard.NEW, Guard.ALL, Guard.LIMIT):
             added = low_ranges(low_windows)
             self.pins.extend(added)
             self.low_sweep += b.KIB(added)
-            if low_windows == Guard.ALL:
+            if low_windows in (Guard.ALL, Guard.LIMIT):
                 # These were already counted in low_sweep before being pinned.
                 self.pins.extend(b.TAILS)
 
