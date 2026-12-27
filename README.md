@@ -1,11 +1,20 @@
 # OPPO Reno5 Lite — EDK2 UEFI
 
 Port experimental de EDK2 para **OPPO Reno5 Lite CPH2205 / OP4F43L1**, proyecto
-20295, MediaTek MT6779 (Helio P95). El trabajo activo se centra en la **velocidad
-y la latencia de lectura de la microSD**. La RAM queda en pausa tras superar
-4 GiB en el teléfono. WinPE y Windows 11 ARM64 siguen pendientes hasta completar
-la validación de la plataforma y de MSDC1.
+20295, MediaTek MT6779 (Helio P95). Se retoma **WinPE ARM64 desde microSD**.
+En el [intento 42](docs/MICROSD.md#llamada-directa-a-wpeinit-42) se vio la
+versión y `WPEINIT=0` en el título. Quedan por verificar el texto de la consola,
+la entrada interactiva y un nuevo arranque. Están en pausa la optimización
+de la tarjeta y la ampliación de RAM.
 [Roadmap y criterios de aceptación](docs/ROADMAP.md)
+
+**26 de diciembre · Recepción DMA en la microSD**
+
+En el OPPO, [BURST con DMA](docs/MICROSD.md#burst-con-recepción-dma-a-48-mhz)
+alcanzó **21,347 MiB/s sostenidos** frente a 21,369 MiB/s de ColorOS F.72.
+En 4 KiB aleatorios, con PIO, la latencia mediana fue de 0,621 ms frente a
+0,673 ms. Las cuatro huellas coincidieron. La prueba de lectura terminó antes
+de iniciar Windows.
 
 **26 de diciembre · Pantalla de EDK2 y lectura de la microSD**
 

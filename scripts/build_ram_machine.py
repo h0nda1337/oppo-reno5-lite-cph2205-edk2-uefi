@@ -67,7 +67,8 @@ def skip_blobs(source):
     rules.write_text('unpack_edk2_blobs = false\n' + rules.read_text())
 
 
-def stage(source, model=TEMPLATE, *, phone_intids=False, spm=False, stream=False, rate=False, pace=False, burst=False):
+def stage(source, model=TEMPLATE, *, phone_intids=False, spm=False, stream=False, rate=False,
+          pace=False, burst=False, dma=False):
     board = source / 'hw/arm/virt.c'
     devices = source / 'configs/devices/aarch64-softmmu/default.mak'
     verified(board, VIRT)
@@ -82,6 +83,8 @@ def stage(source, model=TEMPLATE, *, phone_intids=False, spm=False, stream=False
         if src.is_symlink() or not src.is_file() or dst.is_symlink() or dst.exists():
             raise ValueError(f'Unexpected model path: {name}')
         shutil.copyfile(src, dst)
+    if dma:
+        burst = True
     if burst:
         pace = True
     if stream or rate or pace:
@@ -92,6 +95,8 @@ def stage(source, model=TEMPLATE, *, phone_intids=False, spm=False, stream=False
         stage_pace(board.parent, model)
     if burst:
         stage_burst(board.parent, model)
+    if dma:
+        stage_dma(board.parent, model)
 
 
 def stage_stream(out, model=TEMPLATE):
@@ -154,8 +159,23 @@ def stage_burst(out, model=TEMPLATE):
     verified(sd, 'a5c2779f2681ada50a141b75af7e44d72536a0ac43f58d114e53a948662b7226')
 
 
-def build(archive, out, jobs, *, phone_intids=False, spm=False, stream=False, rate=False, pace=False, burst=False):
-    if sum((stream, rate, pace, burst)) > 1 or ((stream or rate or pace or burst) and (spm or phone_intids)):
+def stage_dma(out, model=TEMPLATE):
+    """Add bounded receive transfers and error injection to the BURST fixture."""
+    inc, sd = (out / name for name in ('oppo-ram.inc', 'sd-reader.h'))
+    patch = model / 'sd-dma.patch'
+    verified(inc, '6bdb002b2150a32b2b8dc06a684cb0a9ccaa27d202bf8db2924de1c97832114a')
+    verified(sd, 'a5c2779f2681ada50a141b75af7e44d72536a0ac43f58d114e53a948662b7226')
+    verified(patch, '1df8e91dc37d99856aaea6ed46c9034e1a9e2e016b8b647d5974b08dcbdf8b61')
+    subprocess.run(['patch', '-p1', '--batch', '--forward', '--fuzz=0'],
+                   input=patch.read_bytes(), cwd=out, check=True, stdout=subprocess.PIPE)
+    verified(inc, 'e2c77d50682f18bd7d85883e3a071199f86ba27c6c0a53a7d9c736bdda9ac6cd')
+    verified(sd, '3dccb2fdecb83a1ddaa31248e16ee27c343ae9138a3c48c11479d423c93145cf')
+
+
+def build(archive, out, jobs, *, phone_intids=False, spm=False, stream=False, rate=False,
+          pace=False, burst=False, dma=False):
+    sd = (stream, rate, pace, burst, dma)
+    if sum(sd) > 1 or (any(sd) and (spm or phone_intids)):
         raise ValueError('Use a separate MSDC1 fixture')
     if phone_intids and spm:
         raise ValueError('The status fixture has no INTID variant')
@@ -169,7 +189,7 @@ def build(archive, out, jobs, *, phone_intids=False, spm=False, stream=False, ra
     source = out / 'qemu-10.0.13'
     target = out / 'build'
     target.mkdir()
-    stage(source, phone_intids=phone_intids, spm=spm, stream=stream, rate=rate, pace=pace, burst=burst)
+    stage(source, phone_intids=phone_intids, spm=spm, stream=stream, rate=rate, pace=pace, burst=burst, dma=dma)
     subprocess.run([source / 'configure', *OPTIONS], cwd=target, check=True)
     subprocess.run(['ninja', '-j', str(jobs), 'qemu-system-aarch64'], cwd=target, check=True)
     program = target / 'qemu-system-aarch64'
@@ -187,8 +207,9 @@ if __name__ == '__main__':
     variants.add_argument('--spm', action='store_true', help='Use the isolated SEC status fixture without SD')
     variants.add_argument('--stream', action='store_true', help='Model read-only multiblock SD with a 384 MiB FAT image')
     variants.add_argument('--rate', action='store_true', help='Add the default-speed MSDC1 clock and query fixture')
+    variants.add_argument('--dma', action='store_true', help='Check guarded DMA reception on synthetic media')
     variants.add_argument('--burst', action='store_true', help='Exercise long High Speed reads and FIFO tails')
     variants.add_argument('--pace', action='store_true', help='Model the RATE inputs and volatile SD High Speed')
     args = parser.parse_args()
     build(args.archive.absolute(), args.out.absolute(), args.j, phone_intids=args.phone_intids,
-          spm=args.spm, stream=args.stream, rate=args.rate, pace=args.pace, burst=args.burst)
+          spm=args.spm, stream=args.stream, rate=args.rate, pace=args.pace, burst=args.burst, dma=args.dma)

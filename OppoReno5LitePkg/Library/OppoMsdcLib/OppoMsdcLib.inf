@@ -1,5 +1,5 @@
 ## @file
-# Original bounded PIO SD reader; no DMA and no media write commands.
+# Original bounded SD reader. DMA receive is isolated to its own lab.
 # SPDX-License-Identifier: BSD-2-Clause
 ##
 [Defines]
@@ -12,6 +12,11 @@
 [Sources]
   OppoMsdcLib.c
   SdClock.c
+  SdRxDma.h
 [Packages]
   MdePkg/MdePkg.dec
   OppoReno5LitePkg/OppoReno5LitePkg.dec
+[LibraryClasses]
+  BaseMemoryLib
+  CacheMaintenanceLib
+  BaseLib

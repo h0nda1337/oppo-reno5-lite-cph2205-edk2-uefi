@@ -1,10 +1,10 @@
 # microSD nativa: lectura física y arranque EFI experimental
 
 El lector propio de MSDC1 ya abrió aplicaciones EFI desde la microSD en el OPPO.
-Con [BURST v2 a 48 MHz](#burst-v2-en-el-oppo-a-48-mhz) superó a ColorOS en las
-lecturas aleatorias de 4 KiB de la tarjeta de pruebas y llegó al 91,2 % de
-su velocidad sostenida. Queda por igualar la velocidad y el tiempo de
-respuesta secuenciales. Los intentos de Windows siguen en pausa.
+Con [BURST y DMA a 48 MHz](#burst-con-recepción-dma-a-48-mhz) alcanzó el
+99,90 % de la velocidad sostenida de ColorOS y superó la referencia en el
+prefijo y en 4 KiB aleatorios. Con esa medición se cierra por ahora la
+comparación y se retoma [WinPE desde la tarjeta](#llamada-directa-a-wpeinit-42).
 [Secuencia, modos y plan de benchmarks](ROADMAP.md#fase-2-optimización-de-msdc1)
 
 El plan de optimización parte de las implementaciones de PIO, `ReadBlocks` y el perfil de pads revisado.
@@ -639,7 +639,151 @@ python3 scripts/run_sd_stream.py "$MODELO_BURST/build/qemu-system-aarch64" \
 ```
 
 ```sh
-python3 scripts/compare_sd_reads.py evidence/msdc1-burst-v2-2026-12-26.json
+python3 scripts/compare_sd_reads.py evidence/msdc1-burst-v2-2026-12-26.json --table
+```
+
+## BURST con recepción DMA a 48 MHz
+
+En BURST v2, recibir los datos ocupó 50,567 ms de los 51,32 ms por MiB de la
+lectura sostenida. La mediana de ColorOS fue de 46,792 ms para esa petición.
+Para medir el coste de recibir los datos mantuvimos el archivo, los intervalos,
+los relojes, las seis mediciones de control y el orden de las veinte pasadas.
+La variante `sd-dma-lab` usa DMA básico desde el controlador hacia páginas
+privadas de EDK2. Las lecturas de 4 KiB y las pequeñas consultas de FAT32
+conservan el lector PIO de BURST v2. Las imágenes de uso ordinario conservan
+su configuración de lectura.
+
+### Resultado en el teléfono
+
+El 26 de diciembre de 2026, el CPH2205 completó las veinte pasadas con las
+cuatro huellas de [ColorOS](#referencia-de-coloros-f72). La lectura sostenida
+subió de 19,484 MiB/s en BURST v2 a **21,347 MiB/s** en este arranque. Quedó
+a 0,10 % de la referencia. En la ventana de 64 MiB la diferencia fue de
+0,28 % y el p99 fue 0,739 ms mayor. El prefijo y las lecturas aleatorias
+superaron la mediana de velocidad de ColorOS en sus cinco pasadas.
+
+Cada par muestra EDK2 / ColorOS F.72.
+
+| Lectura | MiB/s | p50 (ms) | p95 (ms) | p99 (ms) | Máximo (ms) |
+|---|---:|---:|---:|---:|---:|
+| Inicio de 16 MiB | 19,701 / 19,058 | 3,163 / 3,286 | 3,197 / 3,360 | 3,199 / 3,485 | 3,417 / 117,594 |
+| Aleatoria de 4 KiB | 6,401 / 5,886 | 0,621 / 0,673 | 0,731 / 0,769 | 0,781 / 0,809 | 1,064 / 1,282 |
+| Ventana de 64 MiB | 21,341 / 21,401 | 46,854 / 46,758 | 46,863 / 46,904 | 47,706 / 46,967 | 47,905 / 51,101 |
+| Sostenida de 256 MiB | 21,347 / 21,369 | 46,855 / 46,792 | 46,862 / 46,966 | 46,865 / 47,170 | 46,915 / 162,249 |
+
+Las tasas son medianas de las cinco pasadas sin el tiempo de FNV. Los
+percentiles agrupan las peticiones de las cinco pasadas por carga. Las
+peticiones fueron de 64 KiB, 4 KiB, 1 MiB y 1 MiB, respectivamente. En
+la carga aleatoria se mantuvo PIO. La comparación cubre este archivo y
+esta tarjeta en un arranque de EDK2. Los tiempos incluyen el acceso por
+FAT32, sin descontar la copia desde la zona privada de DMA.
+
+El piloto de 2 KiB coincidió con PIO. El controlador completó 4 481 de
+4 481 transferencias con guardas intactas. Hubo 9 356 comandos CMD18 y
+el mismo número de paradas y consultas de estado. La pantalla mostró
+`EVENT 00003000`, `FAULT CMD 0 INT 00000000`, etapa 30 y retorno a
+13 MHz. Las medias de espera y copia por comando DMA fueron de 17 185 y
+342 µs, respectivamente. La capa amarilla quedó fuera del informe.
+
+Fastboot confirmó la restauración de `recovery`. Se verificaron el arranque
+de ColorOS F.72, la batería al 100 % y los SHA-256 de `BOOTAA64.EFI` y
+`boot.wim` sin cambios. Al terminar esta prueba se detiene la optimización
+de la tarjeta para retomar WinPE. Este diagnóstico se detuvo antes del
+cargador de Windows.
+
+[Datos de las veinte pasadas](../evidence/msdc1-burst-dma-2026-12-26.json)
+
+```sh
+python3 scripts/compare_sd_reads.py evidence/msdc1-burst-dma-2026-12-26.json --table
+```
+
+### Qué habilita la transferencia
+
+1. SEC comprueba el nodo de MSDC1 del CPH2205 y el direccionamiento de sus
+   antecesores. Exige dos celdas de dirección y dos de longitud, `ranges`
+   vacío en `/soc` y la región exacta de 64 KiB en `0x11240000`. Descarta
+   cambios en la traducción, el uso de IOMMU o atributos de coherencia que
+   el lector experimental no implementa. El árbol guardado del dispositivo
+   cumple estas condiciones. La ausencia de una propiedad por sí sola no
+   demuestra el funcionamiento del bus físico.
+2. El lector exige SD de direccionamiento por bloque, cuatro líneas, el
+   selector 4, la fuente de 192 MHz y High Speed ya verificado a 48 MHz.
+   Lee cuatro sectores por PIO y los compara byte a byte con la primera
+   transferencia DMA de 2 KiB. Solo entonces permite las cargas de 64 KiB y
+   de 1 MiB. Cada MiB se divide en dos operaciones de 512 KiB.
+3. Se reservan 130 páginas de servicios de arranque dentro del área existente
+   de EDK2. El destino de DMA es fijo y las páginas permanecen asignadas hasta
+   el reinicio. El lector valida la dirección, el modo básico y la longitud
+   antes del arranque del motor. Los cuatro bits de dirección alta deben
+   estar a cero. El lector coloca 4 KiB de patrones a cada lado del tramo.
+4. Antes de recibir, se limpian e invalidan las líneas de caché. Tras el fin
+   de datos, la parada confirmada del motor, la restauración de registros y
+   CMD12/CMD13, se invalida la caché y se comprueban los patrones. Solo
+   entonces se copia al destino de la petición. Un error o una discrepancia
+   interrumpe la serie. Si no se confirma la inactividad del motor, `HOLD 1`
+   bloquea nuevos comandos y cambios de reloj hasta el reinicio. Los patrones
+   permiten detectar daños adyacentes. No hay aislamiento por IOMMU.
+
+El código de este proyecto toma como referencias la
+[asignación de MSDC1 en MT6779](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/arch/arm64/boot/dts/mediatek/mt6779.dts#L2288-L2293),
+los [registros de control](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/mmc/host/mediatek/ComboA/msdc_reg.h#L656-L676),
+los [eventos](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/mmc/host/mediatek/ComboA/msdc_reg.h#L554-L571),
+el [inicio y parada](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/mmc/host/mediatek/ComboA/sd.c#L2469-L2534),
+el [modo básico](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/mmc/host/mediatek/ComboA/sd.c#L2568-L2585) y los
+[límites de transferencia del controlador de OPPO](https://github.com/oppo-source/android_kernel_oppo_mt6779/blob/0e1e01b9fb281b02d1f50f12ea475d881f3fafd5/drivers/mmc/host/mediatek/ComboA/mt6779/msdc_cust.h#L466-L480).
+
+### Cómo interpretar los contadores
+
+- Se esperan 4.481 transferencias. La primera compara cuatro sectores.
+  Las otras 4.480 se reparten en 1.280 de 64 KiB, 640 de 512 KiB en W y
+  2.560 de 512 KiB en L. En total son 3.440.644 sectores por DMA.
+  Las 2.560 lecturas aleatorias de 4 KiB de R siguen por PIO.
+- `FIRST` incluye la preparación hasta iniciar DMA. `DATA` incluye la
+  espera, la restauración del motor, la invalidación, el control de límites y
+  la copia. En PIO, `FIRST` sigue midiendo hasta la primera palabra recibida.
+  `WAIT US` y `COPY US` son medias por transferencia DMA, incluida la inicial.
+  Ya están incluidas en `DATA` para las cargas correspondientes.
+- `GROUP WORDS` incluye las comprobaciones previas y las lecturas de metadatos
+  al abrir y posicionar el archivo. Cada serie mide los sectores y el tiempo
+  de sus propias peticiones. Las tasas excluyen el cálculo de FNV. La columna
+  `WITHFNV` lo incluye de forma independiente.
+
+### Cómo comprobar la variante en PC
+
+El ejecutable ARM64 con SHA-256
+`a92ae5be4ce814c424e43767c8f1107d774152b61489465e3623372b6d5310ab`
+se probó en 19 escenarios y en un arranque adicional con perfil de pantalla
+incompatible. En el caso completo el modelo registró 4.481 arranques, 4.481
+paradas y 4.481 restauraciones del motor. Las cuatro huellas coincidieron con
+las del archivo sintético. Con otra pantalla se registraron cero cambios
+del selector de capas y se completaron las veinte pasadas.
+
+El modelo también inyectó direcciones incorrectas, una finalización previa
+al inicio, una lectura inicial distinta, una alteración fuera del destino,
+CRC en la primera lectura larga, un error tardío de bus, espera agotada y
+una parada sin confirmar. En este último caso quedó una transferencia
+pendiente en el modelo hasta el reinicio. La comprobación exige que no haya
+más comandos ni cambios del reloj. En las pruebas de PC con sanitizadores se
+verificaron 29 fallos en la comparación inicial, 13 durante la carga y 24
+variantes incompatibles del árbol de dispositivos.
+
+El modelo añade una región de destino controlada en la RAM simulada y
+acepta únicamente lecturas básicas a una dirección estable, con tamaños de
+2, 64 o 512 KiB. Los datos proceden de una imagen FAT sintética. El registro
+de QEMU recoge órdenes, sectores, activaciones y paradas independientemente de
+las filas que EDK2 imprime en pantalla. QEMU no mide el rendimiento físico
+ni reproduce el estado de las cachés o el bus eléctrico del teléfono.
+
+```sh
+bash scripts/test_msdc.sh
+bash scripts/test_sd_profile.sh
+NATIVE_SD_POWER_LAB=1 NATIVE_SD_FAST_READ_LAB=1 NATIVE_SD_STREAM_LAB=6 \
+  bash scripts/build_native_firmware.sh
+python3 scripts/build_ram_machine.py "$QEMU_ARCHIVE" "$MODELO_DMA" --dma
+fd=.build/native/sd-dma-lab/OPPONATIVE.fd
+qemu="$MODELO_DMA/build/qemu-system-aarch64"
+python3 scripts/run_sd_stream.py "$qemu" "$fd" --jobs 3
+python3 scripts/run_sd_stream.py "$qemu" "$fd" --case ok --reject-display
 ```
 
 ## Evidencia y límites actuales
@@ -650,8 +794,9 @@ python3 scripts/compare_sd_reads.py evidence/msdc1-burst-v2-2026-12-26.json
 - El perfil base de `OppoMsdcLib` enumera SDHC/SDSC a unos 382 kHz y lee
   con CMD17 en un bit a 6,5 MHz. La referencia de cuatro bits usa CMD17 a
   13 MHz. STREAM, RATE y PACE pueden activar CMD18 y PACE probó High
-  Speed a 48 MHz. Todos utilizan PIO y carecen de comandos de escritura
-  o borrado.
+Speed a 48 MHz. Esos perfiles usan PIO. El diagnóstico `sd-dma-lab`
+  añade [recepción DMA para bloques grandes](#burst-con-recepción-dma-a-48-mhz).
+  El lector carece de comandos de escritura o borrado.
 - `OppoSdDxe` comprueba el HOB de perfil y conserva el pinmux existente. Selecciona
   el reloj de MSDC1, prepara sus entradas en IOCFG_RM y publica Block I/O de solo lectura si la tarjeta
   responde. Los fallos se exponen mediante un protocolo de diagnóstico propio.

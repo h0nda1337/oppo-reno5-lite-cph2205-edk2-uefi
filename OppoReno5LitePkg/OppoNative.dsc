@@ -44,6 +44,7 @@
   DEFINE OPPO_SD_RATE_LAB = FALSE
   DEFINE OPPO_SD_PACE_LAB = FALSE
   DEFINE OPPO_SD_BURST_LAB = FALSE
+  DEFINE OPPO_SD_DMA_LAB = FALSE
   DEFINE OPPO_ACPI_PROFILE_LAB = FALSE
   DEFINE OPPO_ACPI_INSTALL_LAB = FALSE
   DEFINE OPPO_CPU_PROFILE_LAB = FALSE
@@ -52,6 +53,9 @@
 !include MdePkg/MdeLibs.dsc.inc
 
 [BuildOptions]
+!if $(OPPO_SD_DMA_LAB) == TRUE && $(OPPO_SD_BURST_LAB) != TRUE
+  !error The isolated receive lab requires the BURST controls
+!endif
 !if $(OPPO_SD_BURST_LAB) == TRUE && $(OPPO_SD_PACE_LAB) != TRUE
   !error Grouped FIFO reads require the indexed High Speed lab
 !endif
@@ -90,7 +94,9 @@
   !if $(OPPO_ENTRY_PROBE) == TRUE || $(OPPO_MMU_PROBE) == TRUE || $(OPPO_DISPLAY_PROBE) == TRUE || $(OPPO_LK_MEMORY_PROBE) == TRUE || $(OPPO_ISOLATION_PROBE) == TRUE
     !error SD stream cannot run with a SEC probe
   !endif
-  !if $(OPPO_SD_BURST_LAB) == TRUE
+  !if $(OPPO_SD_DMA_LAB) == TRUE
+    GCC:*_*_*_CC_FLAGS = -fno-jump-tables -DOPPO_SD_STREAM_LAB -DOPPO_SD_RATE_LAB -DOPPO_SD_PACE_LAB -DOPPO_SD_BURST_LAB -DOPPO_SD_DMA_LAB
+  !elseif $(OPPO_SD_BURST_LAB) == TRUE
     GCC:*_*_*_CC_FLAGS = -fno-jump-tables -DOPPO_SD_STREAM_LAB -DOPPO_SD_RATE_LAB -DOPPO_SD_PACE_LAB -DOPPO_SD_BURST_LAB
   !elseif $(OPPO_SD_PACE_LAB) == TRUE
     GCC:*_*_*_CC_FLAGS = -fno-jump-tables -DOPPO_SD_STREAM_LAB -DOPPO_SD_RATE_LAB -DOPPO_SD_PACE_LAB

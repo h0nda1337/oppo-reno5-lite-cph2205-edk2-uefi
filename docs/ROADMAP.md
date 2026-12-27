@@ -1,6 +1,6 @@
 # Roadmap del OPPO Reno5 Lite CPH2205
 
-**Prioridad del 26 de diciembre de 2026.** Adelantar la [optimización de MSDC1](#fase-2-optimización-de-msdc1) para medir caudal y latencia de la microSD. Mantener el perfil de cuatro bits a 13 MHz como referencia y vía de retorno. La fase 1 queda abierta. Se pausa la RAM tras [GRAIN en el teléfono](HARDWARE_VALIDATION.md#grain-en-el-cph2205), con 4 199 936 KiB gestionados por Linux y 1 546 160 KiB pendientes para igualar la referencia de ColorOS. Se conservan la Shell, los medios preparados y la suspensión de Windows ARM64 hasta completar ambas fases.
+**Prioridad del 26 de diciembre de 2026.** Retomar [WinPE ARM64 desde microSD](#winpe-y-windows-arm64) a partir del intento 42. La optimización de MSDC1 queda en pausa tras [BURST con DMA](MICROSD.md#burst-con-recepción-dma-a-48-mhz). Conservar cuatro bits a 13 MHz como referencia. La fase 1 sigue abierta. La RAM sigue en pausa tras [GRAIN en el teléfono](HARDWARE_VALIDATION.md#grain-en-el-cph2205), con 4 199 936 KiB gestionados por Linux y 1 546 160 KiB pendientes para igualar la referencia de ColorOS.
 
 ## Fase 1 · Consolidación de UEFI
 
@@ -96,7 +96,9 @@ La fase se cierra al registrar resultados físicos por componente y una regresi�
 
 **Quinto avance físico.** [BURST v2](MICROSD.md#burst-v2-en-el-oppo-a-48-mhz) dejó las veinte tasas legibles. Las cinco pasadas aleatorias superaron la velocidad de referencia, con p50 de 0,621 ms y p95 de 0,731 ms. Se alcanzó el 96,2 % en el prefijo y el 91,2 % en la lectura sostenida. El tiempo de entrega de datos aún excede el presupuesto por MiB de ColorOS.
 
-**Punto de partida.** MSDC1 en `0x11240000`, fuente de 26 MHz, inicialización a unos 382 kHz y lectura inicial a 6,5 MHz. El perfil de cuatro bits a 13 MHz usa PIO y un CMD17 por sector de 512 bytes. En el OPPO se leyeron 16 MiB a **1141 KiB/s**. La tarjeta probada anunció 25 MHz en el CSD. Los selectores VMC/VMCH corresponden a 3,0 V. DMA, UHS-I y tuning quedan pendientes. [Evidencia y referencias del lector](MICROSD.md)
+**Sexto avance físico.** [BURST con DMA](MICROSD.md#burst-con-recepción-dma-a-48-mhz) completó las veinte pasadas y las 4 481 recepciones con las guardas intactas. La mediana sostenida alcanzó 21,347 de los 21,369 MiB/s de ColorOS. La lectura aleatoria de 4 KiB mantuvo PIO con una mediana de 0,621 ms. La puesta a punto de MSDC1 queda en pausa.
+
+**Punto de partida.** MSDC1 en `0x11240000`, fuente de 26 MHz, inicialización a unos 382 kHz y lectura inicial a 6,5 MHz. El perfil de cuatro bits a 13 MHz usa PIO y un CMD17 por sector de 512 bytes. En el OPPO se leyeron 16 MiB a **1141 KiB/s**. La tarjeta probada anunció 25 MHz en el CSD. Los selectores VMC/VMCH corresponden a 3,0 V. La recepción DMA se validó en el diagnóstico de 48 MHz. UHS-I y tuning quedan pendientes. [Evidencia y referencias del lector](MICROSD.md)
 
 1. **Transferencias.** Atender peticiones multibloque de Block I/O con CMD18 y terminación CMD12 cuando corresponda. Medir FIFO, tiempos de espera y coste de PIO. Incorporar DMA tras verificar capacidades, alineación, direccionamiento del dispositivo, límites de buffers, mantenimiento de cachés y recuperación en transferencias parciales.
 2. **Modos de la tarjeta y la placa.** Contrastar fuentes de reloj, selectores, divisores, pads, temporizaciones y alimentación con las fuentes fijadas de OPPO. Investigar Default Speed hasta 25 MHz, High Speed hasta 50 MHz y UHS-I SDR12, SDR25, SDR50, DDR50 y SDR104. Seleccionar ancho con ACMD6 y función con CMD6. Exigir evidencia física y eléctrica de la placa y de la tarjeta antes de CMD11 a 1,8 V. Usar CMD19 para tuning en los modos aplicables.
@@ -109,7 +111,7 @@ Desarrollar primero en QEMU ARM64 con ocho vCPU, 6 GiB, memoria alta, modelos MM
 
 Agrupar pruebas físicas compatibles. Cuando haga falta el teléfono, preguntar al propietario indicando componente, validación virtual, motivo, operación, riesgo y preparación. Comprobar batería mínima del 20 %, respaldos y regreso a Android. Mantener microSD y UFS inicialmente en lectura. Los cambios destructivos requieren autorización explícita. El código, identificadores y comentarios se mantienen en inglés. La entrada y los controladores de placa son propios, con EDK2 como base, sin BootShim ni Linux en el arranque. Documentar la procedencia y licencias de las referencias y publicar solo resultados revisados.
 
-## Después de ambas fases · Windows ARM64
+## WinPE y Windows ARM64
 
 Retomar primero WinPE con consola, entrada, comando verificable y arranque repetible. Después, Windows 11 ARM64 hasta escritorio utilizable y nuevo arranque. Evaluar los medios en función del soporte físico validado, empezando por la microSD ya probada. Tras `ExitBootServices()`, Windows requiere sus propios controladores de almacenamiento, USB, entrada y otros dispositivos, además de ACPI y los servicios runtime aplicables. La aceleración PowerVR y la integración con el menú Fastbootd conservan sus antecedentes. Antes de trabajar en ese menú se avisará al propietario.
 

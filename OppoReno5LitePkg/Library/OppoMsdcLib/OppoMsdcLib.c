@@ -2,7 +2,8 @@
 /* Original PIO implementation from the MSDC register contract and SD protocol.
  * Only this controller's register offsets are accepted by the injected backend.
  * The board must supply a verified 26 MHz source, pads and 3 V SD rails.
- * No DMA, tuning, voltage switch, card erase or storage write is implemented.
+ * The DMA receive experiment has its own build flag. There is no card write,
+ * erase, tuning or signaling voltage switch.
  */
 #include <Library/OppoMsdcLib.h>
 
@@ -201,6 +202,9 @@ EFI_STATUS OppoMsdcInitialize (OPPO_MSDC *C, CONST OPPO_MSDC_IO *Io)
   C->Drain = NULL;
   C->Ticks = NULL;
   C->FirstWord = 0;
+#ifdef OPPO_SD_DMA_LAB
+  C->RxAllocation = NULL;
+#endif
 #endif
 #endif
   C->Io = *Io; C->Ready = FALSE; C->Blocks = 0; C->Rca = 0;
@@ -332,6 +336,10 @@ STATIC EFI_STATUS FinishBatch (OPPO_MSDC *C, EFI_STATUS Status)
 }
 #endif
 
+#ifdef OPPO_SD_DMA_LAB
+#include "SdRxDma.h"
+#endif
+
 EFI_STATUS OppoMsdcRead (OPPO_MSDC *C, UINT64 Lba, UINTN Blocks, VOID *Buffer)
 {
   UINT8 *Destination = Buffer;
@@ -343,6 +351,12 @@ EFI_STATUS OppoMsdcRead (OPPO_MSDC *C, UINT64 Lba, UINTN Blocks, VOID *Buffer)
     return EFI_INVALID_PARAMETER;
   if (Lba + Blocks - 1 > (C->BlockAddressed ? MAX_UINT32 : MAX_UINT32 / 512))
     return EFI_INVALID_PARAMETER;
+#ifdef OPPO_SD_DMA_LAB
+  // Check the entire request before copying its first chunk, including
+  // short PIO reads and the final remainder of a split request.
+  if (C->RxAllocation && !RxOutput (C->RxAllocation, Buffer, Blocks * 512U))
+    return EFI_INVALID_PARAMETER;
+#endif
   for (UINTN Block = 0; Block < Blocks;) {
     UINT64 Sector = Lba + Block;
     UINT32 Count = 1;
@@ -353,6 +367,14 @@ EFI_STATUS OppoMsdcRead (OPPO_MSDC *C, UINT64 Lba, UINTN Blocks, VOID *Buffer)
     UINT64 Start = C->Ticks ? C->Ticks () : 0;
 #endif
     if (C->Stream) Count = (UINT32)MIN (Blocks - Block, Maximum);
+#endif
+#ifdef OPPO_SD_DMA_LAB
+    // Keep 4 KiB random reads and small FAT requests on grouped PIO.
+    if (C->RxAllocation && (!C->Counts.RxVerified || Count >= OPPO_SD_BATCH_BLOCKS)) {
+      Status = RxBatch (C, (UINT32)Sector, Count, Destination, Start);
+      if (EFI_ERROR (Status)) goto Failed;
+      goto Completed;
+    }
 #endif
     Status = EmptyFifo (C);
     if (EFI_ERROR (Status)) goto Failed;
@@ -378,6 +400,9 @@ EFI_STATUS OppoMsdcRead (OPPO_MSDC *C, UINT64 Lba, UINTN Blocks, VOID *Buffer)
       C->Counts.Payload += End - C->FirstWord;
       C->Counts.Finish += C->Ticks () - End;
     }
+#ifdef OPPO_SD_DMA_LAB
+Completed:
+#endif
     if (Count > C->Counts.Largest) C->Counts.Largest = Count;
     if (Count > OPPO_SD_BATCH_BLOCKS) C->Counts.LongReads++;
 #endif
@@ -620,6 +645,38 @@ Failed:
 }
 
 #ifdef OPPO_SD_BURST_LAB
+#ifdef OPPO_SD_DMA_LAB
+// A 2 KiB pilot must match the grouped PIO sample before any larger RX.
+// Restrict the experiment to the exact 48 MHz parent seen on this phone.
+EFI_STATUS OppoMsdcEnableRx (OPPO_MSDC *C, CONST OPPO_MSDC_IO *Top,
+                             CONST OPPO_SD_RATE *R, UINT8 *Allocation)
+{
+  UINT8 Before[2048], After[2048];
+  if (!C || !Top || !R || !RxWindow (Allocation)) return EFI_INVALID_PARAMETER;
+  if (!C->Ready || !C->Stream || !C->Drain || !C->Ticks || C->RxAllocation ||
+      !C->BlockAddressed || !C->FastSamplesVerified || C->BusWidth != 4 ||
+      !R->Pending || !R->Verified || !R->HighVerified || R->Switch != EFI_SUCCESS ||
+      R->Selected != 1 || R->HighHz != 48000000 || C->ClockHz != R->HighHz ||
+      R->Source != 4 || R->ParentHz != 192000000 || !OppoSdStableParent (Top, R))
+    return EFI_UNSUPPORTED;
+  if (!RxIdle (C)) return HoldRx (C);
+  EFI_STATUS Status = OppoMsdcRead (C, 0, 4, Before);
+  if (EFI_ERROR (Status)) return Status;
+  Status = IdleForClock (C);
+  if (EFI_ERROR (Status)) return Status;
+  C->RxAllocation = Allocation;
+  Status = OppoMsdcRead (C, 0, 4, After);
+  if (EFI_ERROR (Status)) return Status;
+  if (C->Counts.RxStarted != 1 || C->Counts.RxDone != 1 || C->Counts.RxGuards != 1 ||
+      C->Counts.RxBlocks != 4 || CompareMem (Before, After, sizeof (After))) {
+    C->Stream = C->Ready = FALSE;
+    return EFI_COMPROMISED_DATA;
+  }
+  C->Counts.RxVerified = TRUE;
+  return EFI_SUCCESS;
+}
+#endif
+
 // No bus reconfiguration. Compare four blocks on the same verified clock
 // before allowing the caller to use grouped FIFO reads for file data.
 EFI_STATUS OppoMsdcBurst (OPPO_MSDC *C, CONST OPPO_MSDC_IO *Top,

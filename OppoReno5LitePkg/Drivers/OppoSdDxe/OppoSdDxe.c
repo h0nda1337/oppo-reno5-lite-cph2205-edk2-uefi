@@ -192,6 +192,10 @@ STATIC EFI_STATUS PrepareBoard (VOID)
 
 STATIC EFI_STATUS InitializeCard (VOID)
 {
+#ifdef OPPO_SD_DMA_LAB
+  // Do not switch parents or restart an engine that failed to stop.
+  if (mCard.Counts.RxHeld) { RecordCard (); return EFI_DEVICE_ERROR; }
+#endif
 #ifdef OPPO_SD_RATE_LAB
   // No initialization clocks or commands until the 26 MHz parent is back.
   if (EFI_ERROR (OppoSdRestoreParent (&mTop, &mStatus.Rate)) ||
@@ -249,6 +253,19 @@ STATIC EFI_STATUS EFIAPI SelectBurst (VOID)
       !mStatus.Rate.HighVerified || mCard.Ticks != GetPerformanceCounter) return EFI_UNSUPPORTED;
   EFI_TPL Old = gBS->RaiseTPL (TPL_CALLBACK);
   EFI_STATUS Status = OppoMsdcBurst (&mCard, &mTop, &mStatus.Rate, SdDrain);
+#ifdef OPPO_SD_DMA_LAB
+  STATIC CONST volatile CHAR8 RxId[] = "OPPO_MSDC_RX_DMA_V1";
+  STATIC EFI_PHYSICAL_ADDRESS Pages;
+  if (Status == EFI_SUCCESS && (RxId[0] != 'O' || Pages != 0)) Status = EFI_UNSUPPORTED;
+  if (Status == EFI_SUCCESS) {
+    // Private boot-services pages, never the caller's address. This variant
+    // remains in the diagnostic until reset and never starts another image.
+    Pages = OPPO_NATIVE_DEBUG_BASE - 1;
+    Status = gBS->AllocatePages (AllocateMaxAddress, EfiBootServicesData, OPPO_SD_RX_PAGES, &Pages);
+    if (Status == EFI_SUCCESS)
+      Status = OppoMsdcEnableRx (&mCard, &mTop, &mStatus.Rate, (UINT8 *)(UINTN)Pages);
+  }
+#endif
   RecordCard ();
   gBS->RestoreTPL (Old);
   return Status;

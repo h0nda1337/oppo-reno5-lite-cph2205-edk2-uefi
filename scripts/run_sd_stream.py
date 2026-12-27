@@ -16,6 +16,7 @@ import time
 
 from inspect_native_firmware import require_native_lab
 import run_ram_machine as machine
+import sd_rx_checks as rx
 from ram_virt_checks import require
 
 IMAGE = 384 << 20
@@ -202,6 +203,8 @@ def check_pace(rows, case, report, burst=False):
     if case == 'one-bit':
         require(not any(clock.values()) and not any(pace.values()), 'One-bit media must stay slow')
         return ()
+    dma = 'DMA' in report
+    held = dma and case in rx.HELD
     stuck = case == 'restore-stuck'
     selected = case not in ('pll-off', 'query-invalid')
     normal = selected and case != 'rate-corrupt'
@@ -222,10 +225,14 @@ def check_pace(rows, case, report, burst=False):
     if burst and done:
         outcome, stage = {'burst-sample': ('COMPROMISED DATA', 9), 'burst-data': ('COMPROMISED DATA', 10),
                           'burst-fifo': ('DEVICE ERROR', 9), 'burst-crc': ('CRC ERROR', 12)}.get(case, (outcome, 30))
+    if dma and case in rx.FAILURES:
+        outcome, stage, _, _ = rx.FAILURES[case]
+        if held:
+            back, restore = 'DEVICE ERROR', 'NOT STARTED'
     require(f'SD {mode} {outcome} STAGE {stage} BACK {back} HZ 13000000' in rows,
             'Wrong transition or recovery result')
-    require(clock['queries'] == 1 and clock['latches'] == 2 * selected and clock['peak'] == selector
-            and clock['mux'] == (selector if stuck else 0), 'Unexpected mux state')
+    require(clock['queries'] == 1 and clock['latches'] == 2 * selected - held and clock['peak'] == selector
+            and clock['mux'] == (selector if stuck or held else 0), 'Unexpected mux state')
     require(f'MUX {selector} INPUT {khz*8000} SD {khz*1000} VERIFY {int(normal)} RESTORE {restore}' in rows,
             'Guest disagrees about the default clock')
     query = 'COMPROMISED DATA' if case == 'query-invalid' else 'SUCCESS'
@@ -243,14 +250,18 @@ def check_pace(rows, case, report, burst=False):
             require(hs == 771, 'Read beyond four-block comparison')
         elif case == 'burst-data':
             require(hs == 771 + 256, 'Read beyond corrupted prefix')
-        else:
+        elif not (dma and case in rx.FAILURES):
             require(hs >= 771 + 768, 'Missing prefix or random reads')
-    require(pace == dict(switches=int(attempted), raised=int(raised), hs_batches=hs, high_mode=int(stuck)),
+    require(pace == dict(switches=int(attempted), raised=int(raised), hs_batches=hs, high_mode=int(stuck or held)),
             'Unexpected High Speed model state')
     batches = (769 if normal else int(selected)) + int(attempted) + hs
-    require(clock['high_batches'] == batches and reads['checks'] == reads['batches'] >= 770 + batches,
+    require(clock['high_batches'] == batches and
+            reads['checks'] + int(case == 'rx-stop') == reads['batches'] >= 770 + batches,
             'Unexpected accelerated reads')
-    if stuck:
+    if held:
+        require((bus['cfg'], bus['last']) == ((0x183, 18) if case == 'rx-stop' else (0x18b, 13)),
+                'Transfer or reconfiguration after RX hold')
+    elif stuck:
         require(bus['cfg'] == 0x18b and bus['last'] == 13, 'Command after failed rollback')
     else:
         require(bus['cfg'] == 0x8b and bus['last'] == 17, 'Missing return to original SD mode')
@@ -275,7 +286,10 @@ def check_pace(rows, case, report, burst=False):
             '18 INT 00000000' if case == 'burst-fifo' else
             '6 INT 00001000' if case in ('hs-refused', 'pll-off', 'query-invalid') else
             '13 INT 00000100' if case in ('rate-corrupt', 'hs-corrupt', 'burst-sample') else '0 INT 00000000')
-    require(f'FAULT CMD {last}' in rows and bus['crc'] == int(case in ('hs-crc', 'burst-crc')),
+    if dma and case in rx.FAILURES:
+        _, _, command, event = rx.FAILURES[case]
+        last = f'{command} INT {event:08X}'
+    require(f'FAULT CMD {last}' in rows and bus['crc'] == int(case in ('hs-crc', 'burst-crc', 'rx-crc')),
             'Unexpected controller status at exit')
     return (13000, khz, khz * 2)[:use]
 
@@ -286,15 +300,16 @@ def check_burst(rows, case, report, expected):
     require(len(expected) == 4, 'Missing synthetic file digests')
     progress = [r for r in rows if r.startswith('BURST ') and ' PASS ' in r]
     rows = rows[next(i for i, row in enumerate(rows) if row.startswith('FIVE PASSES ')):]
-    complete = case in ('ok', 'alt', 'msdc400', 'restore-stuck')
-    window = case == 'burst-crc'
+    dma = 'DMA' in report
+    complete = case in ('ok', 'restore-stuck') or (not dma and case in ('alt', 'msdc400'))
+    window = case in ('burst-crc', 'rx-crc')
     scans = (5, 5, 5, 5) if complete else (1, 1, 0, 0) if window else (0, 0, 0, 0)
     groups = [r for r in rows if re.fullmatch(r'GROUP WORDS \d+ LONG \d+ LARGEST \d+', r)]
     require(len(groups) == 1, 'Missing FIFO counters')
     words, long_reads, largest = map(int, groups[0].split()[2::2])
     require(largest == (128 if window else stream['largest']) and
             model['long_reads'] == long_reads + int(window) and
-            model['altered'] == int(case in ('burst-sample', 'burst-data')), 'Unverified grouped transfer')
+            model['altered'] == int(case in ('burst-sample', 'burst-data', 'rx-sample', 'rx-guard', 'rx-data')), 'Unverified grouped transfer')
     require(len([r for r in rows if re.match(r'^[SRWL][0-5] ', r)]) == 4 and
             len([r for r in rows if r.startswith('RUN ')]) == 4, 'Ambiguous series')
     report['series'] = {}
@@ -318,6 +333,15 @@ def check_burst(rows, case, report, expected):
         report['series'][kind] = dict(passes=n, sectors=actual, requests=count)
         data_sectors += actual
     if complete:
+        if dma:
+            # Each synthetic FAT miss uses 64 sectors of PIO. Open and
+            # initial positioning precede the per-series sector snapshot.
+            # Count *all* such reads from the independent host CMD18 total.
+            incoming = report['DMA']
+            extra = hs['hs_batches'] - (772 + incoming['starts'] + 5 * 512)
+            payload = incoming['blocks'] + 5 * 4096  # RX includes the four-sector pilot
+            require(0 <= extra <= 5 * 64 and payload - 4 <= data_sectors <= payload - 4 + 64 * extra and
+                    words == 128 * (8 + payload + 64 * extra), 'Unaccounted PIO or DMA bytes')
         require(words >= 512 + data_sectors * 128 and largest == 1024 and
                 model['long_blocks'] >= 3200 * 1024 and long_reads >= 3200 and
                 hs['hs_batches'] >= 771 + 5 * (256 + 512) + long_reads, 'Missing sustained I/O')
@@ -330,7 +354,13 @@ def check_burst(rows, case, report, expected):
                 words >= 512 + data_sectors * 128, 'Unexpected failing long read')
     else:
         require(not model['long_reads'] and not model['long_blocks'], 'Long read after failed guard')
-        if case == 'burst-data':
+        if dma:
+            prefix = 512 if case in ('alt', 'msdc400', 'burst-sample', 'rx-busy') else 0
+            if report['DMA']['sample']:
+                prefix = 1024 + (512 if case in ('rx-sample', 'rx-data') else 0)
+            require(words == prefix + (32768 * 128 if case == 'rx-data' else 0),
+                    'Unexpected receive after refusal')
+        elif case == 'burst-data':
             require(words >= 512 + 32768 * 128, 'Missing altered prefix')
         else:
             require(words == (512 if case == 'burst-sample' else 0), 'Unexpected grouped reads')
@@ -350,7 +380,7 @@ def check_display(rows, mmio, handoff, reject_display=False):
 
 
 def check(rows, reason, log, case, expected, small, rate_lab=False, pace_lab=False, burst_lab=False,
-          display_handoff=False, receive_v2=False, reject_display=False):
+          display_handoff=False, receive_v2=False, reject_display=False, dma=False):
     require(reason == 'guest-reset', 'Missing guest reset')
     require(not any('STARTIMAGE' in r or 'READYTOBOOT' in r for r in rows), 'Unexpected OS launch')
     report = {}
@@ -364,6 +394,9 @@ def check(rows, reason, log, case, expected, small, rate_lab=False, pace_lab=Fal
         columns['PACE'] = 'switches raised hs_batches high_mode'
     if rate_lab:
         columns['RATE'] = 'queries latches peak mux high_batches'
+    if dma:
+        require(burst_lab and display_handoff and receive_v2, 'Missing receive prerequisites')
+        columns['DMA'] = rx.COLUMNS
     coverage = None
     for line in log.splitlines():
         if line == machine.media.TYPER2:
@@ -380,6 +413,8 @@ def check(rows, reason, log, case, expected, small, rate_lab=False, pace_lab=Fal
         report[name] = dict(zip(columns[name].split(), map(int, values), strict=True))
     require(report.keys() == columns.keys() and coverage is not None, 'Incomplete report')
     check_display(rows, report['MMIO'], display_handoff, reject_display)
+    if dma:
+        rx.check(rows, case, report)
     if receive_v2:
         require(burst_lab and display_handoff, 'Wrong receive profile')
         if case != 'one-bit':
@@ -387,10 +422,12 @@ def check(rows, reason, log, case, expected, small, rate_lab=False, pace_lab=Fal
                 times = [r.split()[2:] for r in rows if r.startswith(key + ' GROUP ')]
                 require(len(times) == 1 and len(times[0]) == 4 and all(t.isdecimal() for t in times[0]),
                         'Missing receive timings')
-                done = case in ('ok', 'alt', 'msdc400', 'restore-stuck')
+                done = case in ('ok', 'restore-stuck') or (not dma and case in ('alt', 'msdc400'))
                 require((int(times[0][1]) > 0) == done, 'Unexpected long transfer timing')
     s = report['STREAM']
-    require(not s['pending'] and s['batches'] == s['stops'] and s['largest'] <= (1024 if burst_lab else 128),
+    pending = int(dma and case == 'rx-stop')
+    require(s['pending'] == pending and s['batches'] == s['stops'] + pending and
+            s['largest'] <= (1024 if burst_lab else 128),
             'Unterminated or oversized transfer')
     labels = (check_pace(rows, case, report, burst_lab) if pace_lab else
               check_rate(rows, case, report) if rate_lab else (17, 18))
@@ -430,10 +467,11 @@ def check(rows, reason, log, case, expected, small, rate_lab=False, pace_lab=Fal
                     if small and kind == 'R':
                         # Data plus, at most, another 2 MiB for FAT lookups.
                         require(sectors <= 8192, 'Excessive 4 KiB read amplification')
-            long_io = burst_lab and case in ('ok', 'alt', 'msdc400', 'restore-stuck', 'burst-crc')
-            if long_io and case != 'burst-crc':
+            long_io = burst_lab and (case in ('ok', 'restore-stuck', 'burst-crc', 'rx-crc') or
+                                     (not dma and case in ('alt', 'msdc400')))
+            if long_io and case not in ('burst-crc', 'rx-crc'):
                 require(coverage >= 272 * 2048, 'Missing distinct sectors for sustained file')
-            require(s['checks'] == s['batches'] >= 769 and s['largest'] == (1024 if long_io else 128) and
+            require(s['checks'] + pending == s['batches'] >= 769 and s['largest'] == (1024 if long_io else 128) and
                     coverage >= 32768 + 4096 and report['MSDC']['words'] >= len(labels) * 36864 * 128,
                     'Missing sequential or random reads')
             require(f"CMD18 {s['batches']} STOP {s['stops']} CHECK {s['checks']}" in ' '.join(rows),
@@ -458,6 +496,9 @@ def run(program, native, cases=None, jobs=1, reject_display=False):
     pace_lab = report['sd_pace_lab']
     burst_lab = report['sd_burst_lab']
     allowed = BURST_CASES if burst_lab else PACE_CASES if pace_lab else RATE_CASES if rate_lab else CASES
+    dma = report['sd_burst_dma_lab']
+    if dma:
+        allowed = rx.CASES
     cases = allowed if cases is None else tuple(cases)
     require(cases and set(cases) <= set(allowed) and len(cases) == len(set(cases)),
             'Wrong fault scenario for this firmware')
@@ -480,13 +521,13 @@ def run(program, native, cases=None, jobs=1, reject_display=False):
         def one(case):
             rows, reason, log = boot(program, work, case, burst_lab)
             return check(rows, reason, log, case, expected, small, rate_lab, pace_lab, burst_lab,
-                         report['display_handoff'], report['sd_burst_receive_v2'], reject_display)
+                         report['display_handoff'], report['sd_burst_receive_v2'], reject_display, dma)
 
         with ThreadPoolExecutor(max_workers=jobs) as pool:
             results = list(pool.map(one, cases))
         return dict(version=version, fd_sha256=report['fd_sha256'], small_fat=small,
                     display_handoff=report['display_handoff'], reject_display=reject_display,
-                    receive_v2=report['sd_burst_receive_v2'],
+                    receive_v2=report['sd_burst_receive_v2'], dma=dma,
                     expected_fnv=expected, runs=results, rate_lab=rate_lab, pace_lab=pace_lab, burst_lab=burst_lab)
 
 
@@ -494,7 +535,7 @@ if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('qemu', type=Path)
     p.add_argument('fd', type=Path)
-    p.add_argument('--case', action='append', choices=sorted(set(CASES + RATE_CASES + BURST_CASES)))
+    p.add_argument('--case', action='append', choices=sorted(set(CASES + RATE_CASES + BURST_CASES + rx.CASES)))
     p.add_argument('--jobs', type=int, default=1, choices=range(1, 8))
     p.add_argument('--reject-display', action='store_true',
                    help='Use an incompatible synthetic OVL0 binding and require zero source writes')

@@ -37,6 +37,10 @@ SD_BURST_DRIVER_V2 = b'OPPO_MSDC_BURST_V2\0'
 DISPLAY_HANDOFF = b'OPPO_SEC_DISPLAY_HANDOFF_V1\0'
 SD_BURST_TEST = b'OPPO_BURST_QD1_V1\0'
 BURST_MARKERS = (SD_BURST_BDS, SD_BURST_DRIVER, SD_BURST_TEST)
+SD_RX_SEC = b'OPPO_MSDC_RX_SEC_V1\0'
+SD_RX_DRIVER = b'OPPO_MSDC_RX_DMA_V1\0'
+SD_RX_BDS = b'OPPO_RX_QD1_V1\0'
+RX_MARKERS = (SD_RX_SEC, SD_RX_DRIVER, SD_RX_BDS)
 PACE_MARKERS = (SD_PACE_BDS, SD_PACE_DRIVER, SD_SEEK_FAT)
 SD_SMALL_FAT = b'OPPO_RO_FAT_CLUSTER_V1\0'
 SD_FAT_GUID = '961578fe-b6b7-44c3-af35-6bc705cd2b1f'
@@ -293,7 +297,7 @@ def require_entry_probe(raw, phase='handoff'):
         raise ValueError('Read-only SEC observation must exclude the SD driver')
     bds = next(item for item in report['files'] if item.get('role') == 'original-bds')
     payload = raw[bds['offset']:bds['offset'] + bds['size']]
-    if (SD_STREAM_BDS in payload or SD_STREAM_DRIVER in raw or any(x in raw for x in PACE_MARKERS + BURST_MARKERS) or
+    if (SD_STREAM_BDS in payload or SD_STREAM_DRIVER in raw or any(x in raw for x in PACE_MARKERS + BURST_MARKERS + RX_MARKERS) or
             LINUX_TAIL_BDS_MARKER in payload or LINUX_HIGH_BDS_MARKER in payload or LINUX_RANK_BDS_MARKER in payload or
             LINUX_GRAIN_BDS_MARKER in payload or LINUX_AUDIT_ID in payload or
             LINUX_SLOT_BDS_MARKER in payload or LINUX_EDGE_BDS_MARKER in payload or
@@ -312,6 +316,7 @@ def require_native_lab(raw):
     if handoff_count > 1 or handoff_count != payload.count(DISPLAY_HANDOFF):
         raise ValueError('Expected display handoff only in SEC')
     report['display_handoff'] = bool(handoff_count)
+    rx_sec = payload.count(SD_RX_SEC)
     rate_sec = payload.count(SD_RATE_SEC)
     ram_sec = payload.count(RAM_PAGE_SEC_MARKER)
     sweep_sec = {mode: payload.count(marker) for mode, (marker, _) in SWEEP_MODES.items()}
@@ -399,6 +404,12 @@ def require_native_lab(raw):
             raise ValueError('Grouped FIFO reads require the isolated 210 second High Speed lab')
     report['sd_burst_lab'] = bool(burst[0])
     report['sd_burst_receive_v2'] = bool(v2)
+    rx = [raw.count(x) for x in RX_MARKERS]
+    if any(rx):
+        if (not v2 or rx != [1, 1, 1] or not rx_sec or SD_RX_BDS not in payload or
+                SD_RX_DRIVER not in raw[driver['offset']:driver['offset'] + driver['size']]):
+            raise ValueError('Receive DMA requires matching SEC, driver and BDS in the isolated BURST v2 lab')
+    report['sd_burst_dma_lab'] = bool(rx[0])
     ram_bds = payload.count(RAM_PAGE_BDS_MARKER)
     if (ram_sec != ram_bds or ram_sec > 1 or
             (ram_sec and (sd_present or acpi or install or cpu or start or combined or

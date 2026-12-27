@@ -13,6 +13,10 @@ typedef struct OPPO_MSDC OPPO_MSDC;
 #define OPPO_SD_BATCH_BLOCKS 128U
 #ifdef OPPO_SD_BURST_LAB
 #define OPPO_SD_LONG_BLOCKS 1024U
+#ifdef OPPO_SD_DMA_LAB
+// One page on each side of a single, dedicated 512 KiB staging buffer.
+#define OPPO_SD_RX_PAGES (2U + OPPO_SD_LONG_BLOCKS / 8U)
+#endif
 // The grouped receiver reads INT/FIFO/RXDATA only. The caller owns W1C.
 typedef EFI_STATUS (*OPPO_SD_DRAIN)(OPPO_MSDC *Card, UINT8 *Destination, UINT32 Bytes);
 typedef UINT64 (EFIAPI *OPPO_SD_TICKS)(VOID);
@@ -25,6 +29,11 @@ typedef struct {
 #ifdef OPPO_SD_BURST_LAB
   UINT64 ToFirst, Payload, Finish;
   UINT32 GroupedWords, LongReads, Largest;
+#ifdef OPPO_SD_DMA_LAB
+  UINT32 RxStarted, RxDone, RxGuards, RxBlocks, RxStep, RxEvents;
+  UINT64 RxWaitTicks, RxCopyTicks;
+  BOOLEAN RxVerified, RxHeld;
+#endif
 #endif
 #endif
   UINT32 FailedCommand, FailedInterrupt;
@@ -78,6 +87,9 @@ struct OPPO_MSDC {
   OPPO_SD_DRAIN Drain;
   OPPO_SD_TICKS Ticks;
   UINT64 FirstWord;
+#ifdef OPPO_SD_DMA_LAB
+  UINT8 *RxAllocation;
+#endif
 #endif
 #endif
 #endif
@@ -98,6 +110,10 @@ EFI_STATUS OppoSdChooseParent (CONST OPPO_MSDC_IO *Top, OPPO_SD_RATE *Rate);
 EFI_STATUS OppoSdRestoreParent (CONST OPPO_MSDC_IO *Top, OPPO_SD_RATE *Rate);
 #ifdef OPPO_SD_PACE_LAB
 #ifdef OPPO_SD_BURST_LAB
+#ifdef OPPO_SD_DMA_LAB
+EFI_STATUS OppoMsdcEnableRx (OPPO_MSDC *Card, CONST OPPO_MSDC_IO *Top,
+                             CONST OPPO_SD_RATE *Rate, UINT8 *Allocation);
+#endif
 EFI_STATUS OppoMsdcBurst (OPPO_MSDC *Card, CONST OPPO_MSDC_IO *Top,
                           CONST OPPO_SD_RATE *Rate, OPPO_SD_DRAIN Drain);
 #endif

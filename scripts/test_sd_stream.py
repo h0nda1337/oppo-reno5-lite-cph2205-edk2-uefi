@@ -135,9 +135,29 @@ class StreamPolicyTest(unittest.TestCase):
             self.assertIn(b'hs_batches < 771', (w / 'sd-reader.h').read_bytes())
             with self.assertRaises(ValueError):
                 build.stage_burst(w)
+            build.stage_dma(w)
+            self.assertIn(b'rx_copy', (w / 'sd-reader.h').read_bytes())
+            self.assertIn(b'RX-DMA', (w / 'oppo-ram.inc').read_bytes())
+            with self.assertRaises(ValueError):
+                build.stage_dma(w)
             self.assertIn(b'0x1000c260', b.read_bytes())
             with self.assertRaises(ValueError):
                 build.stage_rate(w)
+
+    def test_dma_manifest_is_only_valid_in_the_isolated_burst_mode(self):
+        valid = dict(sd_stream_small_fat=True, sd_stream_read_only_lab=True, sd_rate_lab=True,
+                     sd_pace_lab=True, sd_burst_lab=True, sd_burst_receive_v2=True, sd_burst_dma_lab=True,
+                     display_handoff=True, reset_request_after_seconds=210, purpose='native-dxe-shell-lab',
+                     probe_only=False, kernel_transport='gzip', bootshim_used=False)
+        require_lab_manifest(valid, True, True)
+        for key in ('sd_burst_receive_v2', 'sd_burst_lab', 'display_handoff', 'sd_rate_lab',
+                    'sd_pace_lab', 'sd_stream_read_only_lab', 'sd_stream_small_fat'):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                require_lab_manifest(valid | {key: False}, True, True)
+        for change in (dict(sd_burst_dma_lab=1), dict(sd_acpi_boot_lab=True),
+                       dict(reset_request_after_seconds=90)):
+            with self.assertRaises(ValueError):
+                require_lab_manifest(valid | change, True, True)
 
     def test_rate_requires_both_parents_in_policy(self):
         valid = dict(sd_stream_small_fat=True, sd_stream_read_only_lab=True, sd_rate_lab=True,
@@ -295,6 +315,10 @@ class StreamPolicyTest(unittest.TestCase):
         result = compare.compare(trial, base)
         self.assertEqual(trial['stage'], 30)
         self.assertEqual(trial['receive_version'], 2)
+        table = compare.table(result, base).splitlines()
+        self.assertEqual(len(table), 8)
+        self.assertIn('6,403 / 5,886 | 0,621 / 0,673 | 0,731 / 0,769 | 0,780 / 0,809', table[5])
+        self.assertIn('19,484 / 21,369', table[7])
         self.assertEqual(trial['display'], dict(write=1, source_before='0x12', source_after='0x10',
                          stable_40ms=True, gop_control='0x000021ff', gop_pitch='0x21ff1100',
                          orange_state_visible_over_results=False))
@@ -316,6 +340,52 @@ class StreamPolicyTest(unittest.TestCase):
         trial['series'][-1]['trials_read_millikib_s'][0] = None
         with self.assertRaises(ValueError):
             compare.compare(trial, base)
+
+    def test_physical_burst_with_guarded_receive(self):
+        import compare_sd_reads as compare
+        base = json.loads(compare.REFERENCE.read_bytes())
+        trial = json.loads((compare.REFERENCE.parent / 'msdc1-burst-dma-2026-12-26.json').read_bytes())
+        result = compare.compare(trial, base)
+        self.assertEqual(trial['receive_version'], 3)
+        self.assertTrue(trial['sha256_equal_before_after'])
+        self.assertTrue(all(trial['recovery'][k] for k in ('stock_write_acknowledged',
+                            'coloros_boot_verified', 'fallback_efi_unchanged')))
+        self.assertFalse(trial['display']['orange_state_visible_over_results'])
+        self.assertEqual(trial['command_counts'], dict(cmd17=189, cmd18=9356, stop=9356, check=9356))
+        self.assertEqual(trial['dma'], dict(pio_4k=True, pilot_verified=True, step=7, held=False,
+                         event=0x3000, sectors=3440644, starts=4481, done=4481, guards=4481,
+                         mean_wait_us=17185, mean_copy_us=342))
+        self.assertEqual([r['visible_rates_at_or_above_target'] for r in result.values()], [5, 5, 0, 0])
+        self.assertTrue(all(r['median_recomputed'] and r['extra_sectors'] == 0 for r in result.values()))
+        table = compare.table(result, base).splitlines()
+        self.assertIn('19,701 / 19,058', table[4])
+        self.assertIn('6,401 / 5,886 | 0,621 / 0,673 | 0,731 / 0,769 | 0,781 / 0,809', table[5])
+        self.assertIn('21,341 / 21,401', table[6])
+        self.assertIn('21,347 / 21,369', table[7])
+
+    def test_receive_accounting_is_required_even_when_the_file_hash_matches(self):
+        import compare_sd_reads as compare
+        # Synthetic transport counters atop the existing timing fixture.
+        # These mutated data never serve as a hardware report.
+        base = json.loads(compare.REFERENCE.read_bytes())
+        trial = json.loads((compare.REFERENCE.parent / 'msdc1-burst-v2-2026-12-26.json').read_bytes())
+        trial.update(receive_version=3, pio=False, grouped_words=trial['grouped_words'] + 1024)
+        for key in ('cmd18', 'stop', 'check'):
+            trial['command_counts'][key] += 2
+        dma = dict(pio_4k=True, pilot_verified=True, step=7, held=False, event=0x3000, sectors=3440644,
+                   starts=4481, done=4481, guards=4481, mean_wait_us=17000, mean_copy_us=100)
+        valid = trial | dict(dma=dma)
+        self.assertTrue(compare.compare(valid, base)['random']['rate_met'])
+        for key, value in (('pio_4k', False), ('pilot_verified', False), ('step', 6), ('held', True),
+                           ('event', 0x2000), ('event', 0xb000), ('event', 0x801000), ('starts', 4480),
+                           ('sectors', 3440640), ('guards', 4480), ('done', 4482), ('mean_copy_us', 0),
+                           ('mean_wait_us', 50000)):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                compare.compare(trial | dict(dma=dma | {key: value}), base)
+        for change in (dict(pio=True), dict(receive_version=2), dict(stage=29), dict(clock_hz=45500000),
+                       dict(grouped_words=trial['grouped_words'] - 512), dict(long_reads=3199)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                compare.compare(valid | change, base)
 
     def test_phase_totals_derive_from_equal_sized_passes(self):
         from compare_sd_reads import check_phases
@@ -452,6 +522,33 @@ class StreamReportTest(unittest.TestCase):
             for field in ('RATE 1 2', ' 0 769', ' 139 17 0', '1539 1539 1539'):
                 with self.subTest(field=field), self.assertRaises(ValueError):
                     check(rows, log.replace(field, '0 0 0'))
+
+    def test_dma_guarded_read_and_stuck_stop_are_distinct(self):
+        dma = dict(sample=1, starts=4481, stops=4481, restored=4481, blocks=3440644, active=0, programmed=0)
+        fixture = dict(DMA=dma, STREAM=dict(batches=9398, stops=9398, pending=0))
+        ok = ['DMA PILOT 1 STEP 7 HOLD 0 EVENT 00003000 SECTORS 3440644',
+              'DMA START 4481 DONE 4481 GUARD 4481 WAIT US 11 COPY US 13']
+        stream.rx.check(ok, 'ok', fixture)
+        for key in dma:
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                stream.rx.check(ok, 'ok', fixture | {'DMA': dma | {key: dma[key] ^ 1}})
+        for field in ('PILOT 1', 'STEP 7', 'HOLD 0', '00003000', '3440644',
+                      'START 4481', 'DONE 4481', 'GUARD 4481', 'US 11', 'US 13'):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                other = {'HOLD 0': 'HOLD 1', '00003000': '0000B000', '3440644': '3440640'}.get(
+                    field, field.split()[0] + ' 0')
+                stream.rx.check([r.replace(field, other) for r in ok], 'ok', fixture)
+        with self.assertRaises(ValueError):
+            stream.rx.check(ok + ok, 'ok', fixture)
+        stuck = ['DMA PILOT 0 STEP 5 HOLD 1 EVENT 00003000 SECTORS 0',
+                 'DMA START 1 DONE 0 GUARD 0 WAIT US 0 COPY US 0']
+        pending = dict(DMA=dict(sample=1, starts=1, stops=1, restored=0, blocks=4, active=1, programmed=1),
+                       STREAM=dict(batches=2314, stops=2313, pending=1), PACE=dict(hs_batches=773))
+        stream.rx.check(stuck, 'rx-stop', pending)
+        for change in (dict(STREAM=fixture['STREAM']), dict(PACE=dict(hs_batches=774)),
+                       dict(DMA=pending['DMA'] | dict(restored=1))):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                stream.rx.check(stuck, 'rx-stop', pending | change)
 
     def test_burst_series_reject_partial_coverage_and_fabricated_medians(self):
         d = ['ABCD', '4567', '000A', 'BEAD']

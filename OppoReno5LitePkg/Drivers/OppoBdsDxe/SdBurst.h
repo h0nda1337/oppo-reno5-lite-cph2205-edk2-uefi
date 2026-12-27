@@ -80,6 +80,10 @@ STATIC EFI_STATUS BurstRun (EFI_FILE_PROTOCOL *Root, OPPO_SD_STATUS *Sd, CONST S
                             SD_SERIES *Series, UINT64 Hz, UINT64 Begin, UINT32 *Stage)
 {
   STATIC CONST volatile CHAR8 Marker[] = "OPPO_BURST_QD1_V1";
+#ifdef OPPO_SD_DMA_LAB
+  STATIC CONST volatile CHAR8 DmaId[] = "OPPO_RX_QD1_V1";
+  if (DmaId[0] != 'O') return EFI_UNSUPPORTED;
+#endif
   *Stage = 9;
   if (Marker[0] != 'O' || !Sd->SelectBurst || Sd->Burst || !Sd->Streaming ||
       !Sd->Rate.HighVerified || !Sd->Rate.Pending || Sd->ClockHz != Sd->Rate.HighHz ||
@@ -90,7 +94,11 @@ STATIC EFI_STATUS BurstRun (EFI_FILE_PROTOCOL *Root, OPPO_SD_STATUS *Sd, CONST S
   StreamOffsets (Work->Offset);
   EFI_STATUS Status = Sd->SelectBurst ();
   if (Status != EFI_SUCCESS) goto Out;
-  if (!Sd->Burst || !Sd->Streaming || !Sd->Counts.GroupedWords) {
+  if (!Sd->Burst || !Sd->Streaming || !Sd->Counts.GroupedWords
+#ifdef OPPO_SD_DMA_LAB
+      || !Sd->Counts.RxVerified || Sd->Counts.RxBlocks != 4
+#endif
+      ) {
     Status = EFI_DEVICE_ERROR;
     goto Out;
   }
@@ -101,8 +109,21 @@ STATIC EFI_STATUS BurstRun (EFI_FILE_PROTOCOL *Root, OPPO_SD_STATUS *Sd, CONST S
     *Stage = 10 + I;
     UINT32 Old = Sd->Counts.Multiple;
     UINT32 Long = Sd->Counts.LongReads;
+#ifdef OPPO_SD_DMA_LAB
+    UINT32 Rx = Sd->Counts.RxBlocks;
+#endif
     Status = MeasureFile (Root, Sd, Work, Kind, Hz, &M);
     if (Status != EFI_SUCCESS) break;
+#ifdef OPPO_SD_DMA_LAB
+    // A missing DMA transfer must never be counted as a fast pass.
+    if (!Sd->Counts.RxVerified || Sd->Counts.RxHeld ||
+        Sd->Counts.RxStarted != Sd->Counts.RxDone || Sd->Counts.RxDone != Sd->Counts.RxGuards ||
+        Sd->Counts.RxBlocks - Rx != (Kind == 1 ? 0U : (Kind == 0 ? 32768U :
+                                   (Kind == 2 ? 131072U : 524288U)))) {
+      Status = EFI_COMPROMISED_DATA;
+      break;
+    }
+#endif
     if (!Sd->Burst || !Sd->Streaming || !Sd->Rate.Pending || !Sd->Rate.HighVerified ||
         Sd->ClockHz != Sd->Rate.HighHz || Sd->BusWidth != 4 ||
         Sd->Counts.Multiple <= Old || Sd->Counts.Stops != Sd->Counts.Multiple ||
@@ -161,6 +182,13 @@ STATIC VOID BurstReport (CONST SD_SERIES *Series, CONST SD_MEASURE *Control,
             MeanUs (S->Wait, Hz, S->Requests), MeanUs (S->Payload, Hz, S->Requests),
             MeanUs (S->Stop, Hz, S->Requests), MeanUs (S->File, Hz, S->Requests)));
   }
+#ifdef OPPO_SD_DMA_LAB
+  DEBUG ((DEBUG_INFO, "DMA PILOT %u STEP %u HOLD %u EVENT %08x SECTORS %u\n",
+          Counts->RxVerified, Counts->RxStep, Counts->RxHeld, Counts->RxEvents, Counts->RxBlocks));
+  DEBUG ((DEBUG_INFO, "DMA START %u DONE %u GUARD %u WAIT US %Lu COPY US %Lu\n",
+          Counts->RxStarted, Counts->RxDone, Counts->RxGuards,
+          MeanUs (Counts->RxWaitTicks, Hz, Counts->RxDone), MeanUs (Counts->RxCopyTicks, Hz, Counts->RxDone)));
+#endif
   DEBUG ((DEBUG_INFO, "GROUP WORDS %u LONG %u LARGEST %u\n",
           Counts->GroupedWords, Counts->LongReads, Counts->Largest));
 }

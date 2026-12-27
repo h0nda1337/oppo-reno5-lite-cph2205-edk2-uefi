@@ -1,0 +1,192 @@
+--- a/oppo-ram.inc
++++ b/oppo-ram.inc
+@@ -31,0 +32,3 @@
++    fprintf(stderr, "RX-DMA %u %u %u %u %u %u %u\n", s->pio_sample, s->starts,
++            s->halted, s->restored, s->rx_blocks, s->rx_active,
++            (s->rx_base || s->rx_len || s->rx_ctrl) != 0);
+@@ -112,0 +116,22 @@
++        } else if (!strcmp(fault, "rx-busy")) {
++            m->sd.rx_fault = RX_BUSY;
++        } else if (!strcmp(fault, "rx-high")) {
++            m->sd.rx_fault = RX_HIGH;
++        } else if (!strcmp(fault, "rx-address")) {
++            m->sd.rx_fault = RX_ADDRESS;
++        } else if (!strcmp(fault, "rx-stale")) {
++            m->sd.rx_fault = RX_STALE;
++        } else if (!strcmp(fault, "rx-sample")) {
++            m->sd.rx_fault = RX_SAMPLE;
++        } else if (!strcmp(fault, "rx-guard")) {
++            m->sd.rx_fault = RX_GUARD;
++        } else if (!strcmp(fault, "rx-crc")) {
++            m->sd.rx_fault = RX_CRC;
++        } else if (!strcmp(fault, "rx-stall")) {
++            m->sd.rx_fault = RX_STALL;
++        } else if (!strcmp(fault, "rx-stop")) {
++            m->sd.rx_fault = RX_STOP;
++        } else if (!strcmp(fault, "rx-data")) {
++            m->sd.rx_fault = RX_DATA;
++        } else if (!strcmp(fault, "rx-axi")) {
++            m->sd.rx_fault = RX_AXI;
+--- a/sd-reader.h
++++ b/sd-reader.h
+@@ -3 +3 @@
+- * and explicit stop/status. No DMA, writes, tuning or physical media.
++ * and explicit stop/status. Only basic RX to one private RAM span, no storage writes.
+@@ -6,0 +7 @@
++#include "exec/cpu-common.h"
+@@ -26,0 +28,5 @@
++    enum { RX_NONE, RX_BUSY, RX_HIGH, RX_ADDRESS, RX_STALE, RX_SAMPLE,
++           RX_GUARD, RX_CRC, RX_STALL, RX_STOP, RX_DATA, RX_AXI } rx_fault;
++    uint32_t rx_len, rx_ctrl, rx_base, rx_bound, rx_blocks;
++    uint32_t starts, halted, restored;
++    bool rx_active, pio_sample;
+@@ -34,0 +41,124 @@
++/* Model only basic, single-span reads to the private guest allocation.
++ * This machine can never use an address supplied by an EFI file client
++ * for a transfer, nor modify the host fixture or a storage backend. */
++static bool rx_copy(FixtureSd *s)
++{
++    uint32_t bytes = s->rx_len, base = s->rx_base;
++    bool pilot = !s->starts;
++    if (s->cfg != 0x183 || !s->pending || s->last != 18 || s->offset ||
++        !s->high_mode || s->mux != 4 || s->rx_active || s->rx_ctrl != 0x6400 ||
++        s->length != bytes || s->irq || s->starts != s->halted ||
++        (pilot ? (bytes != 2048 || s->sector) :
++                 ((bytes != 65536 && bytes != 524288) || base != s->rx_bound)) ||
++        (base & 4095) || base < 0x43001000 || base > 0x46fef000 - 524288 - 4096 ||
++        s->sector > (SD_IMAGE_BYTES - bytes) / 512) {
++        return false;
++    }
++    s->rx_bound = base;
++    s->starts++;
++    s->rx_active = true;
++    if (s->rx_fault == RX_STALL) {
++        return true;
++    }
++    const uint8_t *src = s->image + s->sector * 512;
++    cpu_physical_memory_write(base, src, bytes);
++    if (s->rx_fault == RX_SAMPLE || (s->rx_fault == RX_DATA && bytes == 65536)) {
++        uint8_t bad = src[22] ^ 1;
++        cpu_physical_memory_write(base + 22, &bad, 1);
++        s->altered = true;
++    }
++    if (s->rx_fault == RX_GUARD) {
++        const uint8_t bad = 0;
++        cpu_physical_memory_write(base + bytes, &bad, 1);
++        s->altered = true;
++    }
++    for (uint32_t i = s->sector; i < s->sector + bytes / 512; i++) {
++        s->covered[i / 8] |= 1u << (i % 8);
++    }
++    s->words += bytes / 4;
++    s->rx_blocks += bytes / 512;
++    s->finished++;
++    s->offset = bytes;
++    s->irq |= (1u << 12) | (1u << 13);
++    if (s->rx_fault == RX_CRC && bytes == 524288) {
++        s->irq |= 1u << 15;
++        s->crc_fault = true;
++    }
++    if (s->rx_fault != RX_STOP) {
++        s->rx_active = false;
++    }
++    return true;
++}
++
++static bool rx_access(FixtureSd *s, bool wr, uint32_t reg, uint32_t *v)
++{
++    if (!s->raised || s->mux != 4 || !s->high_mode || s->hs_batches < 771) {
++        return false;
++    }
++    if (!wr) {
++        switch (reg) {
++        case 0x8c: *v = s->rx_fault == RX_HIGH; break;
++        case 0x90: *v = s->rx_base ^ (s->rx_fault == RX_ADDRESS && s->rx_base ? 4096 : 0); break;
++        case 0x98: *v = s->rx_ctrl | 8; break;
++        case 0x9c: *v = s->rx_active || s->rx_fault == RX_BUSY; break;
++        case 0xa8: *v = s->rx_len; break;
++        default: return false;
++        }
++        return true;
++    }
++    if (!reg) {
++        if (s->cfg == 0x183 && *v == 0x18b && !s->rx_ctrl && !s->rx_len &&
++            !s->rx_base && !s->rx_active && s->starts == s->halted) {
++            s->cfg = *v;
++            s->restored++;
++            return true;
++        }
++        if (s->cfg != 0x18b || *v != 0x183 || s->pending || s->last != 13 ||
++            s->starts != s->halted || s->rx_active ||
++            (!s->starts && (!s->pio_sample || s->block != 4))) {
++            return false;
++        }
++        s->cfg = *v;
++        return true;
++    }
++    if (s->cfg != 0x183) {
++        return false;
++    }
++    if (reg == 0x98 && *v == 0x6402 && s->starts == s->halted + 1) {
++        s->halted++;
++        s->rx_active = s->rx_fault == RX_STOP;
++        if (s->rx_fault == RX_AXI) {
++            s->irq |= 1u << 23;
++        }
++        return true;
++    }
++    if (s->rx_active || s->starts != s->halted) {
++        return false;
++    }
++    switch (reg) {
++    case 0x90:
++        if (*v && ((*v & 4095) || *v < 0x43001000 || *v > 0x46f6e000 ||
++                   (s->rx_bound && *v != s->rx_bound))) {
++            return false;
++        }
++        s->rx_base = *v;
++        return true;
++    case 0x98:
++        if (*v == 0x6401) {
++            return rx_copy(s);
++        }
++        if (*v && *v != 0x6400) {
++            return false;
++        }
++        s->rx_ctrl = *v;
++        return true;
++    case 0xa8:
++        if (*v && *v != 512 * s->block) {
++            return false;
++        }
++        s->rx_len = *v;
++        return true;
++    default: return false;
++    }
++}
++
+@@ -48 +178,3 @@
+-        (s->cfg & 0x0f) != 11 || (len && !multi && s->block != 1) ||
++        ((s->cfg & 0x0f) != 11 && !(multi && s->cfg == 0x183 && s->rx_ctrl == 0x6400 &&
++                                    s->rx_base && s->rx_len == 512 * s->block)) ||
++        (len && !multi && s->block != 1) ||
+@@ -144,0 +277,3 @@
++            if (s->cfg == 0x183 && s->rx_fault == RX_STALE) {
++                s->irq |= 1u << 12;
++            }
+@@ -228,0 +364,4 @@
++            if (s->high_mode && s->hs_batches >= 772 && !s->sector && s->length == 2048 &&
++                s->last == 18 && s->cfg == 0x18b && s->offset == s->length) {
++                s->pio_sample = true;
++            }
+@@ -240,0 +380,4 @@
++    if ((reg >= 0x8c && reg <= 0xa8) ||
++        (!reg && wr && (*v == 0x183 || s->cfg == 0x183))) {
++        return rx_access(s, wr, reg, v);
++    }
+@@ -247,0 +391,2 @@
++        case 0x10: *v = 0; break;
++        case 0x50: *v = s->block; break;
+@@ -257 +402 @@
+-        case 0x1c: return sd_fifo(s, v);
++        case 0x1c: return (s->cfg & 8) && sd_fifo(s, v);

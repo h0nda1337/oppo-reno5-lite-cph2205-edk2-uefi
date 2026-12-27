@@ -1,0 +1,315 @@
+{
+  "schema": 1,
+  "board": "CPH2205 / MT6779",
+  "observed_local": "2026-12-26",
+  "scope": "One physical UEFI boot, indexed FAT32, 4-bit read-only SD. Six PIO controls, 2 KiB guarded receive pilot, then DMA for 64 KiB and 1 MiB and grouped PIO for 4 KiB. Explicit CMD12/13. No OS entry.",
+  "fd_sha256": "a92ae5be4ce814c424e43767c8f1107d774152b61489465e3623372b6d5310ab",
+  "coloros_reference": "msdc1-coloros-f72-2026-12-26.json",
+  "test_file": "sources/boot.wim",
+  "bytes": 333251549,
+  "sha256": "3374274e84879a8bf68c9b62ff61283ee55be94e30519f9d24c4e387ed719545",
+  "sha256_equal_before_after": true,
+  "card_sectors": 60456960,
+  "clock_hz": 48000000,
+  "timer_hz": 13000000,
+  "bus_width": 4,
+  "csd_max_hz": 25000000,
+  "pio": false,
+  "stage": 30,
+  "outcome": "SUCCESS",
+  "back": "SUCCESS",
+  "command_counts": {
+    "cmd17": 189,
+    "cmd18": 9356,
+    "stop": 9356,
+    "check": 9356
+  },
+  "fifo": {
+    "drains": 6263011,
+    "empty": 1240818
+  },
+  "fault": {
+    "command": 0,
+    "interrupt": 0
+  },
+  "readings": [
+    {
+      "label": "S13000",
+      "coloros_workload": "prefix",
+      "read_kib_s": 6004,
+      "with_fnv_kib_s": 5676,
+      "p50_us": 10632,
+      "p95_us": 10649,
+      "p99_us": 10650,
+      "max_us": 16281,
+      "sectors": 32832,
+      "calls": 256,
+      "fnv64": "fb3f35532042ae22",
+      "outside_reader_mean_us": 6
+    },
+    {
+      "label": "R13000",
+      "coloros_workload": "random",
+      "read_kib_s": 3372,
+      "with_fnv_kib_s": 3266,
+      "p50_us": 1188,
+      "p95_us": 1288,
+      "p99_us": 1303,
+      "max_us": 7096,
+      "sectors": 4160,
+      "calls": 512,
+      "fnv64": "101d07782e02b96d",
+      "outside_reader_mean_us": 12
+    },
+    {
+      "label": "S24000",
+      "coloros_workload": "prefix",
+      "read_kib_s": 10922,
+      "with_fnv_kib_s": 9883,
+      "p50_us": 5855,
+      "p95_us": 5872,
+      "p99_us": 5874,
+      "max_us": 5934,
+      "sectors": 32768,
+      "calls": 256,
+      "fnv64": "fb3f35532042ae22",
+      "outside_reader_mean_us": 6
+    },
+    {
+      "label": "R24000",
+      "coloros_workload": "random",
+      "read_kib_s": 4757,
+      "with_fnv_kib_s": 4549,
+      "p50_us": 820,
+      "p95_us": 1000,
+      "p99_us": 1020,
+      "max_us": 1208,
+      "sectors": 4096,
+      "calls": 512,
+      "fnv64": "101d07782e02b96d",
+      "outside_reader_mean_us": 12
+    },
+    {
+      "label": "S48000",
+      "coloros_workload": "prefix",
+      "read_kib_s": 15998,
+      "with_fnv_kib_s": 13863,
+      "p50_us": 3996,
+      "p95_us": 4013,
+      "p99_us": 4015,
+      "max_us": 4082,
+      "sectors": 32768,
+      "calls": 256,
+      "fnv64": "fb3f35532042ae22",
+      "outside_reader_mean_us": 6
+    },
+    {
+      "label": "R48000",
+      "coloros_workload": "random",
+      "read_kib_s": 5198,
+      "with_fnv_kib_s": 4950,
+      "p50_us": 781,
+      "p95_us": 871,
+      "p99_us": 886,
+      "max_us": 1090,
+      "sectors": 4096,
+      "calls": 512,
+      "fnv64": "101d07782e02b96d",
+      "outside_reader_mean_us": 12
+    }
+  ],
+  "limits": "Clock derived from registers. Five passes per workload in one boot. Median rates and pooled request quantiles at 13 MHz. For DMA, first ends at START and data includes wait and guarded copy. DMA averages are per command including the pilot. No card cache purge or write measurement.",
+  "recovery": {
+    "stock_write_acknowledged": true,
+    "coloros_boot_verified": true,
+    "fallback_efi_unchanged": true
+  },
+  "baseline_clock_hz": 13000000,
+  "selector": {
+    "source": 4,
+    "input_hz": 192000000,
+    "default_divisor": 8,
+    "default_hz": 24000000,
+    "high_divisor": 4,
+    "verified": true,
+    "restore": "SUCCESS",
+    "msdc": [
+      "00000181",
+      "031d89d8",
+      "80000001"
+    ],
+    "main": [
+      "b1000181",
+      "81150000",
+      "80000001"
+    ]
+  },
+  "cmd6": {
+    "query": "SUCCESS",
+    "functions": 3,
+    "selection": 0,
+    "version": 0,
+    "busy": 0,
+    "switch": "SUCCESS",
+    "high_selection": 1,
+    "high_verified": true
+  },
+  "grouped_words": 443024896,
+  "long_reads": 3200,
+  "largest_blocks": 1024,
+  "series": [
+    {
+      "label": "S5",
+      "coloros_workload": "prefix",
+      "median_read_millikib_s": 20173680,
+      "median_with_fnv_millikib_s": 16893335,
+      "trials_read_millikib_s": [
+        20179940,
+        20174548,
+        20173590,
+        20173680,
+        20172560
+      ],
+      "p50_ns": 3162692,
+      "p95_ns": 3197077,
+      "p99_ns": 3198923,
+      "max_ns": 3417000,
+      "sectors": 163840,
+      "requests": 1280,
+      "fnv64": "fb3f35532042ae22"
+    },
+    {
+      "label": "R5",
+      "coloros_workload": "random",
+      "median_read_millikib_s": 6554500,
+      "median_with_fnv_millikib_s": 6166166,
+      "trials_read_millikib_s": [
+        6555222,
+        6554270,
+        6554500,
+        6555007,
+        6554176
+      ],
+      "p50_ns": 620769,
+      "p95_ns": 731077,
+      "p99_ns": 781077,
+      "max_ns": 1064000,
+      "sectors": 20480,
+      "requests": 2560,
+      "fnv64": "101d07782e02b96d"
+    },
+    {
+      "label": "W5",
+      "coloros_workload": "sequential",
+      "median_read_millikib_s": 21852784,
+      "median_with_fnv_millikib_s": 18051482,
+      "trials_read_millikib_s": [
+        21852706,
+        21853249,
+        21852847,
+        21852784,
+        21851447
+      ],
+      "p50_ns": 46854385,
+      "p95_ns": 46863154,
+      "p99_ns": 47705538,
+      "max_ns": 47905000,
+      "sectors": 655360,
+      "requests": 320,
+      "fnv64": "d35b455f8701256e"
+    },
+    {
+      "label": "L5",
+      "coloros_workload": "sustained",
+      "median_read_millikib_s": 21858898,
+      "median_with_fnv_millikib_s": 18055723,
+      "trials_read_millikib_s": [
+        21858931,
+        21858898,
+        21858840,
+        21858789,
+        21858906
+      ],
+      "p50_ns": 46854538,
+      "p95_ns": 46862231,
+      "p99_ns": 46865385,
+      "max_ns": 46914692,
+      "sectors": 2621440,
+      "requests": 1280,
+      "fnv64": "bf8c69c467db00e2"
+    }
+  ],
+  "phase_us": [
+    {
+      "coloros_workload": "prefix",
+      "control": {
+        "first": 212,
+        "data": 3774,
+        "stop": 8,
+        "file": 6
+      },
+      "grouped": {
+        "first": 33,
+        "data": 3123,
+        "stop": 9,
+        "file": 7
+      }
+    },
+    {
+      "coloros_workload": "random",
+      "control": {
+        "first": 512,
+        "data": 237,
+        "stop": 8,
+        "file": 12
+      },
+      "grouped": {
+        "first": 390,
+        "data": 199,
+        "stop": 8,
+        "file": 13
+      }
+    },
+    {
+      "coloros_workload": "sequential",
+      "grouped": {
+        "first": 202,
+        "data": 46592,
+        "stop": 17,
+        "file": 47
+      }
+    },
+    {
+      "coloros_workload": "sustained",
+      "grouped": {
+        "first": 202,
+        "data": 46595,
+        "stop": 17,
+        "file": 30
+      }
+    }
+  ],
+  "receive_version": 3,
+  "display": {
+    "write": 1,
+    "source_before": "0x12",
+    "source_after": "0x10",
+    "stable_40ms": true,
+    "gop_control": "0x000021ff",
+    "gop_pitch": "0x21ff1100",
+    "orange_state_visible_over_results": false
+  },
+  "dma": {
+    "pio_4k": true,
+    "pilot_verified": true,
+    "step": 7,
+    "held": false,
+    "event": 12288,
+    "sectors": 3440644,
+    "starts": 4481,
+    "done": 4481,
+    "guards": 4481,
+    "mean_wait_us": 17185,
+    "mean_copy_us": 342
+  }
+}

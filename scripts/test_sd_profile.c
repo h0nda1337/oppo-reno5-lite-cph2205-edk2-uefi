@@ -14,6 +14,14 @@ STATIC UINT8 *Load(CONST char *Path, UINTN *Bytes)
 int main(int Argc, char **Argv)
 {
   assert(Argc==2 || Argc==3);UINTN Bytes;OPPO_FDT_VIEW V;
+#ifdef OPPO_SD_DMA_LAB
+  if(Argc==3 && !strcmp(Argv[1],"--deny")) {
+    UINT8 *Bad=Load(Argv[2],&Bytes);
+    assert(OppoFdtOpen(Bad,Bytes,&V) && !OppoSdProfileMatches(&V));
+    free(Bad);
+    return 0;
+  }
+#endif
   UINT8 *Original=Load(Argv[1],&Bytes),*Changed=malloc(Bytes);assert(Changed);
   assert(OppoFdtOpen(Original,Bytes,&V) && OppoSdProfileMatches(&V));
   assert(!OppoSdProfileMatches(NULL));

@@ -60,6 +60,38 @@ def check_phases(test, block, index, row):
     return round(statistics.mean(block * 10**9 / v for v in rates), 3)
 
 
+def check_dma(test):
+    """Constrain a completed physical CPH2205 run, including the private 2 KiB pilot."""
+    dma = test['dma']
+    cmd = test['command_counts']
+    pilot = 4
+    # S uses 64 KiB per CMD18. Each MiB of W/L is split into two commands.
+    transfers = (5 * 256, 0, 5 * 64 * 2, 5 * 256 * 2)
+    blocks = (128, 0, 1024, 1024)
+    expected = 1 + sum(transfers)
+    sectors = pilot + sum(a * b for a, b in zip(transfers, blocks))
+    require(test['stage'] == 30 and test['clock_hz'] == 48000000 and test['selector']['source'] == 4 and
+            test['selector']['input_hz'] == 192000000 and test['pio'] is False and
+            dma['pio_4k'] is True and dma['pilot_verified'] is True and dma['held'] is False and
+            dma['step'] == 7 and dma['sectors'] == sectors and
+            dma['starts'] == dma['done'] == dma['guards'] == expected, 'receive pilot, clock or counts')
+    event = dma['event']
+    require(type(event) is int and event >= 0 and event & 0x1000 and not event & ~0x3040,
+            'unexpected receive interrupt')
+    require(cmd['cmd18'] >= sum(transfers) + 5 * 512 + 3 * (256 + 512) + 4 and
+            test['long_reads'] == 3200 and
+            test['grouped_words'] >= (12 + sum(r['sectors'] for r in test['series'])) * 128,
+            'incomplete DMA or PIO coverage')
+    # One pre-series pilot is outside the measured workloads. Both hardware
+    # waits and the guarded copy are included in the long/prefix data phase.
+    waits = dma['mean_wait_us']
+    copies = dma['mean_copy_us']
+    included = sum((phase['grouped']['data'] + .5) * row['requests']
+                   for phase, row, n in zip(test['phase_us'], test['series'], transfers) if n)
+    require(all(type(t) is int and t > 0 for t in (waits, copies)) and
+            (waits + copies - 1) * expected <= included + 200000, 'receive phase timing')
+
+
 def compare(test, baseline):
     require(test['coloros_reference'] == REFERENCE.name and baseline['sha256_repeat_equal'] and
             test['sha256_equal_before_after'] and all(test[k] == baseline[k]
@@ -73,8 +105,10 @@ def compare(test, baseline):
             test['timer_hz'] == 13000000, 'unexpected bus or counter')
     require(len(test['series']) == len(LOADS), 'missing workloads')
     version = test.get('receive_version', 1)
-    require(version in (1, 2), 'unknown receive version')
-    if version == 2:
+    require(type(version) is int and version in (1, 2, 3), 'unknown receive version')
+    require(('dma' in test) == (version == 3) and (version == 3 or test['pio'] is True),
+            'receive mode mismatch')
+    if version >= 2:
         require(len(test['phase_us']) == len(LOADS) and len(test['readings']) == 6 and
                 test['largest_blocks'] == 1024 and test['long_reads'] >= 3200 and
                 cmd['cmd18'] >= test['long_reads'] + 6144 and
@@ -128,20 +162,45 @@ def compare(test, baseline):
             'latency_delta_ns': {p: v - ref['p' + p + '_ns']
                                  for p, v in zip(('50', '95', '99', '100'), quantiles)},
         }
-        if version == 2:
+        if version >= 2:
             result[key]['mean_request_us'] = check_phases(test, block, index, row)
+    if version == 3:
+        check_dma(test)
     return result
+
+
+def table(result, baseline):
+    """Render only verified comparisons. The first value of each pair is EDK2."""
+    lines = ['Cada par muestra EDK2 / ColorOS F.72.',
+             '', '| Lectura | MiB/s | p50 (ms) | p95 (ms) | p99 (ms) | Máximo (ms) |',
+             '|---|---:|---:|---:|---:|---:|']
+
+    def pair(a, b):
+        return f'{a:.3f} / {b:.3f}'.replace('.', ',')
+
+    for label, key in (('Inicio de 16 MiB', 'prefix'), ('Aleatoria de 4 KiB', 'random'),
+                       ('Ventana de 64 MiB', 'sequential'), ('Sostenida de 256 MiB', 'sustained')):
+        row = result[key]
+        ref = baseline['direct_qd1'][key]
+        columns = [label, pair(row['mib_s'], row['target_mib_s'])]
+        for q in ('50', '95', '99', '100'):
+            target = ref['p' + q + '_ns']
+            columns.append(pair((target + row['latency_delta_ns'][q]) / 1e6, target / 1e6))
+        lines.append('| ' + ' | '.join(columns) + ' |')
+    return '\n'.join(lines)
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('evidence', type=Path)
+    p.add_argument('--table', action='store_true', help='Show paired EDK2 and ColorOS rates and latencies')
     args = p.parse_args()
     try:
-        result = compare(json.loads(args.evidence.read_bytes()), json.loads(REFERENCE.read_bytes()))
+        baseline = json.loads(REFERENCE.read_bytes())
+        result = compare(json.loads(args.evidence.read_bytes()), baseline)
     except (OSError, ValueError, KeyError, TypeError, ArithmeticError) as exc:
         p.error(str(exc))
-    print(json.dumps(result, indent=2))
+    print(table(result, baseline) if args.table else json.dumps(result, indent=2))
 
 
 if __name__ == '__main__':

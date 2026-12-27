@@ -50,6 +50,32 @@ STATIC BOOLEAN Scalar (CONST OPPO_FDT_VIEW *V, CONST CHAR8 *Path,
   for (UINT32 I = 0; I < Bytes; I++) Number = (Number << 8) | ((CONST UINT8 *)Value)[I];
   return Number == Expected;
 }
+#ifdef OPPO_SD_DMA_LAB
+// A direct bus address is valid only on this board with no translation
+// advertised by the controller or any ancestor. Verify again at each boot.
+STATIC BOOLEAN DirectSdBus (CONST OPPO_FDT_VIEW *V)
+{
+  STATIC CONST volatile CHAR8 Identity[] = "OPPO_MSDC_RX_SEC_V1";
+  STATIC CONST CHAR8 *CONST Path[] = {"/", "/soc", "/soc/msdc@11240000"};
+  STATIC CONST CHAR8 *CONST Other[] = {
+    "dma-ranges", "dma-coherent", "iommus", "iommu-map", "iommu-map-mask", "memory-region"
+  };
+  CONST VOID *Value;
+  UINT32 Size;
+  if (Identity[0] != 'O' ||
+      OppoFdtProperty (V, Path[1], "ranges", &Value, &Size) != EFI_SUCCESS || Size != 0 ||
+      OppoFdtProperty (V, Path[2], "reg", &Value, &Size) != EFI_SUCCESS || Size != 16 ||
+      Big (Value) != 0x11240000 || Big ((CONST UINT8 *)Value + 8) != 0x10000) return FALSE;
+  for (UINTN I = 0; I < ARRAY_SIZE (Path); ++I) {
+    if (I < 2 && (!Scalar (V, Path[I], "#address-cells", 2, 4, FALSE) ||
+                  !Scalar (V, Path[I], "#size-cells", 2, 4, FALSE))) return FALSE;
+    for (UINTN J = 0; J < ARRAY_SIZE (Other); ++J) {
+      if (OppoFdtProperty (V, Path[I], Other[J], &Value, &Size) != EFI_NOT_FOUND) return FALSE;
+    }
+  }
+  return TRUE;
+}
+#endif
 BOOLEAN EFIAPI OppoSdProfileMatches (CONST OPPO_FDT_VIEW *V)
 {
   CONST VOID *Value; UINT32 Bytes;
@@ -60,6 +86,9 @@ BOOLEAN EFIAPI OppoSdProfileMatches (CONST OPPO_FDT_VIEW *V)
       !Region (V, "/soc/pinctrl@10005000", "mediatek,mt6779-pinctrl", 0x10005000, 0x1000, 0) ||
       !Region (V, "/soc/pinctrl@10005000", "mediatek,mt6779-pinctrl", OPPO_NATIVE_SD_PAD_BASE, 0x1000, 16) ||
       !Region (V, OPPO_NATIVE_SD_PAD_PATH, "mediatek,iocfg_rm", OPPO_NATIVE_SD_PAD_BASE, 0x1000, 0)) return FALSE;
+#ifdef OPPO_SD_DMA_LAB
+  if (!DirectSdBus (V)) return FALSE;
+#endif
 #ifdef OPPO_SD_RATE_LAB
   // The saved CPH2205 FDT selects msdcpll_d2. Require the clock role and
   // the complete board contract before SEC maps the PLL status page.
