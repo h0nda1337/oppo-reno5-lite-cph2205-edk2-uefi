@@ -348,7 +348,7 @@ STATIC VOID EFIAPI ContinueBoot (VOID *Context, VOID *Unused)
   EFI_RESOURCE_ATTRIBUTE_TYPE Attributes = EFI_RESOURCE_ATTRIBUTE_PRESENT |
     EFI_RESOURCE_ATTRIBUTE_INITIALIZED | EFI_RESOURCE_ATTRIBUTE_TESTED |
     EFI_RESOURCE_ATTRIBUTE_WRITE_BACK_CACHEABLE | EFI_RESOURCE_ATTRIBUTE_UNCACHEABLE;
-#ifdef OPPO_LINUX_PREFIX_LAB
+#if defined (OPPO_LINUX_PREFIX_LAB) || defined (OPPO_SD_RATE_LAB)
   ARM_MEMORY_REGION_DESCRIPTOR Map[ARRAY_SIZE (Plan->Protected) + ARRAY_SIZE (State->Extra.Free) + 14];
 #else
   ARM_MEMORY_REGION_DESCRIPTOR Map[ARRAY_SIZE (Plan->Protected) + ARRAY_SIZE (State->Extra.Free) + 13];
@@ -521,8 +521,14 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
   if (!FeaturePcdGet (PcdNativeLinuxTailLab) || !FeaturePcdGet (PcdNativeExtraMemoryLab) ||
       !FeaturePcdGet (PcdNativeSdBootLab) || !FeaturePcdGet (PcdNativeSdReadLab)) Stop ();
 #endif
+#ifdef OPPO_WINPE_LAB
+  STATIC CONST volatile CHAR8 WinPeIdentity[] = "OPPO_SEC_WINPE_GRAIN_RX_V1";
+  if (WinPeIdentity[0] != 'O' || FeaturePcdGet (PcdNativeLinuxRamLab)) Stop ();
+#else
+  if (FeaturePcdGet (PcdNativeLinuxTailLab) && !FeaturePcdGet (PcdNativeLinuxRamLab)) Stop ();
+#endif
   if (FeaturePcdGet (PcdNativeLinuxTailLab) &&
-      (!FeaturePcdGet (PcdNativeLinuxRamLab) || !FeaturePcdGet (PcdNativeOsRamLab) ||
+      (!FeaturePcdGet (PcdNativeOsRamLab) ||
        !FeaturePcdGet (PcdNativeSdAcpiBootLab) || FeaturePcdGet (PcdNativeRamPageLab) ||
        FeaturePcdGet (PcdNativeRamHandoffLab))) Stop ();
   if (FeaturePcdGet (PcdNativeRamHandoffLab) &&

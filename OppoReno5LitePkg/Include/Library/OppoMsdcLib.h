@@ -111,6 +111,9 @@ EFI_STATUS OppoSdRestoreParent (CONST OPPO_MSDC_IO *Top, OPPO_SD_RATE *Rate);
 #ifdef OPPO_SD_PACE_LAB
 #ifdef OPPO_SD_BURST_LAB
 #ifdef OPPO_SD_DMA_LAB
+#ifdef OPPO_WINPE_LAB
+BOOLEAN OppoMsdcRxStopped (OPPO_MSDC *Card);
+#endif
 EFI_STATUS OppoMsdcEnableRx (OPPO_MSDC *Card, CONST OPPO_MSDC_IO *Top,
                              CONST OPPO_SD_RATE *Rate, UINT8 *Allocation);
 #endif

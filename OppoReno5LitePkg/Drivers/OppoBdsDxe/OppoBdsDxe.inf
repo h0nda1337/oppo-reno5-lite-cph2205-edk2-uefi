@@ -10,6 +10,7 @@
   SdRead.c
   SdStream.c
   SdBurst.h
+  SdWinPe.h
   AcpiProbe.c
   CpuProbe.c
   CpuStart.c

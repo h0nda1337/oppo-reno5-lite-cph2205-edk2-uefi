@@ -7,6 +7,9 @@
 **/
 #include <Uefi.h>
 #include <Guid/OppoBootInfo.h>
+#ifdef OPPO_WINPE_LAB
+#include <Guid/EventGroup.h>
+#endif
 #include <Protocol/OppoSdStatus.h>
 #include <Protocol/BlockIo.h>
 #include <Protocol/DevicePath.h>
@@ -216,6 +219,46 @@ STATIC EFI_STATUS InitializeCard (VOID)
   return Status;
 }
 
+#ifdef OPPO_WINPE_LAB
+// Every ReadBlocks synchronously stops the engine and restores PIO. Seal
+// this instance before the boot-services allocation becomes reclaimable.
+STATIC BOOLEAN mExit, mAccelerated;
+STATIC EFI_PHYSICAL_ADDRESS mStaging;
+STATIC EFI_EVENT mExitEvent;
+
+STATIC VOID EFIAPI SealReader (EFI_EVENT Event, VOID *Context)
+{
+  (VOID)Event; (VOID)Context;
+  mExit = TRUE;
+  mAccelerated = FALSE;
+  mStatus.Publish = EFI_NOT_READY;
+  MemoryFence ();
+  if (mStaging && !OppoMsdcRxStopped (&mCard)) CpuDeadLoop ();
+  mCard.RxAllocation = NULL;
+  mCard.Ready = mCard.Stream = FALSE;
+  mMedia.MediaPresent = FALSE;
+  MemoryFence ();
+}
+
+STATIC EFI_STATUS RepeatProfile (VOID)
+{
+  // A same-card Block I/O reset reuses the original private allocation.
+  // No stale verification is carried from the previous initialization.
+  EFI_STATUS S = OppoMsdcEnableStream (&mCard);
+  if (S == EFI_SUCCESS) S = OppoMsdcDefaultSpeed (&mCard, &mTop, &mStatus.Rate);
+  if (S == EFI_SUCCESS) S = OppoMsdcHighSpeed (&mCard, &mTop, &mStatus.Rate);
+  if (S == EFI_SUCCESS) {
+    mCard.Ticks = GetPerformanceCounter;
+    S = OppoMsdcBurst (&mCard, &mTop, &mStatus.Rate, SdDrain);
+  }
+  if (S == EFI_SUCCESS)
+    S = OppoMsdcEnableRx (&mCard, &mTop, &mStatus.Rate, (UINT8 *)(UINTN)mStaging);
+  if (S != EFI_SUCCESS) mCard.Stream = mCard.Ready = FALSE;
+  RecordCard ();
+  return S;
+}
+#endif
+
 STATIC EFI_STATUS EFIAPI Reset (EFI_BLOCK_IO_PROTOCOL *This, BOOLEAN Extended)
 {
   EFI_STATUS Status;
@@ -224,6 +267,9 @@ STATIC EFI_STATUS EFIAPI Reset (EFI_BLOCK_IO_PROTOCOL *This, BOOLEAN Extended)
   UINT64 Blocks;
   BOOLEAN Same;
   (VOID)This; (VOID)Extended;
+#ifdef OPPO_WINPE_LAB
+  if (mExit || (mStaging && !OppoMsdcRxStopped (&mCard))) return EFI_DEVICE_ERROR;
+#endif
   Old = gBS->RaiseTPL (TPL_CALLBACK);
   Same = mMedia.MediaPresent;
   Blocks = mCard.Blocks;
@@ -236,6 +282,10 @@ STATIC EFI_STATUS EFIAPI Reset (EFI_BLOCK_IO_PROTOCOL *This, BOOLEAN Extended)
     // Resetting the same available medium does not replace it. Changing its
     // ID here makes cached partition/filesystem handles reject valid reads.
     if (!Same) mMedia.MediaId++;
+#ifdef OPPO_WINPE_LAB
+    if (!Same) mAccelerated = FALSE;
+    if (mAccelerated) Status = RepeatProfile ();
+#endif
   }
   OppoDebugRecordSdReset (Status, (BOOLEAN)(!EFI_ERROR (Status) && !Same));
   gBS->RestoreTPL (Old);
@@ -255,6 +305,23 @@ STATIC EFI_STATUS EFIAPI SelectBurst (VOID)
   EFI_STATUS Status = OppoMsdcBurst (&mCard, &mTop, &mStatus.Rate, SdDrain);
 #ifdef OPPO_SD_DMA_LAB
   STATIC CONST volatile CHAR8 RxId[] = "OPPO_MSDC_RX_DMA_V1";
+#ifdef OPPO_WINPE_LAB
+  STATIC CONST volatile CHAR8 WinPeDriver[] = "OPPO_MSDC_WINPE_EXIT_V1";
+  if (Status == EFI_SUCCESS && (RxId[0] != 'O' || WinPeDriver[0] != 'O' ||
+      mExit || mStaging || mExitEvent)) Status = EFI_UNSUPPORTED;
+  if (Status == EFI_SUCCESS)
+    Status = gBS->CreateEventEx (EVT_NOTIFY_SIGNAL, TPL_NOTIFY, SealReader, NULL,
+                                &gEfiEventExitBootServicesGuid, &mExitEvent);
+  if (Status == EFI_SUCCESS) {
+    EFI_PHYSICAL_ADDRESS Area = OPPO_NATIVE_DEBUG_BASE - 1;
+    Status = gBS->AllocatePages (AllocateMaxAddress, EfiBootServicesData, OPPO_SD_RX_PAGES, &Area);
+    if (Status == EFI_SUCCESS) {
+      mStaging = Area;
+      Status = OppoMsdcEnableRx (&mCard, &mTop, &mStatus.Rate, (UINT8 *)(UINTN)Area);
+      mAccelerated = Status == EFI_SUCCESS;
+    }
+  }
+#else
   STATIC EFI_PHYSICAL_ADDRESS Pages;
   if (Status == EFI_SUCCESS && (RxId[0] != 'O' || Pages != 0)) Status = EFI_UNSUPPORTED;
   if (Status == EFI_SUCCESS) {
@@ -265,6 +332,7 @@ STATIC EFI_STATUS EFIAPI SelectBurst (VOID)
     if (Status == EFI_SUCCESS)
       Status = OppoMsdcEnableRx (&mCard, &mTop, &mStatus.Rate, (UINT8 *)(UINTN)Pages);
   }
+#endif
 #endif
   RecordCard ();
   gBS->RestoreTPL (Old);
@@ -321,6 +389,9 @@ STATIC EFI_STATUS EFIAPI ReadBlocks (EFI_BLOCK_IO_PROTOCOL *This, UINT32 MediaId
   EFI_STATUS Status;
   EFI_TPL Old;
   (VOID)This;
+#ifdef OPPO_WINPE_LAB
+  if (mExit) return EFI_NOT_READY;
+#endif
   if (MediaId != mMedia.MediaId) Status = EFI_MEDIA_CHANGED;
   else if (!mMedia.MediaPresent) Status = EFI_NO_MEDIA;
   else if (Bytes == 0) Status = EFI_SUCCESS;

@@ -68,7 +68,7 @@ def skip_blobs(source):
 
 
 def stage(source, model=TEMPLATE, *, phone_intids=False, spm=False, stream=False, rate=False,
-          pace=False, burst=False, dma=False):
+          pace=False, burst=False, dma=False, winpe=False):
     board = source / 'hw/arm/virt.c'
     devices = source / 'configs/devices/aarch64-softmmu/default.mak'
     verified(board, VIRT)
@@ -83,6 +83,8 @@ def stage(source, model=TEMPLATE, *, phone_intids=False, spm=False, stream=False
         if src.is_symlink() or not src.is_file() or dst.is_symlink() or dst.exists():
             raise ValueError(f'Unexpected model path: {name}')
         shutil.copyfile(src, dst)
+    if winpe:
+        dma = True
     if dma:
         burst = True
     if burst:
@@ -97,6 +99,8 @@ def stage(source, model=TEMPLATE, *, phone_intids=False, spm=False, stream=False
         stage_burst(board.parent, model)
     if dma:
         stage_dma(board.parent, model)
+    if winpe:
+        stage_winpe(board.parent, model)
 
 
 def stage_stream(out, model=TEMPLATE):
@@ -172,9 +176,22 @@ def stage_dma(out, model=TEMPLATE):
     verified(sd, '3dccb2fdecb83a1ddaa31248e16ee27c343ae9138a3c48c11479d423c93145cf')
 
 
+def stage_winpe(out, model=TEMPLATE):
+    """Keep BURST's pilot checks, with no timed controls before the WinPE loader."""
+    inc, sd = (out / name for name in ('oppo-ram.inc', 'sd-reader.h'))
+    patch = model / 'sd-winpe.patch'
+    verified(inc, 'e2c77d50682f18bd7d85883e3a071199f86ba27c6c0a53a7d9c736bdda9ac6cd')
+    verified(sd, '3dccb2fdecb83a1ddaa31248e16ee27c343ae9138a3c48c11479d423c93145cf')
+    verified(patch, 'de58c480f7f8946479845dbbaf02bfeb56be84a1c286083418a90ec853a3aae3')
+    subprocess.run(['patch', '-p1', '--batch', '--forward', '--fuzz=0'],
+                   input=patch.read_bytes(), cwd=out, check=True, stdout=subprocess.PIPE)
+    verified(inc, '42fdd4964523856fe1619c80a3960822ceded6bbc1bf35962bafd45b6adc22f8')
+    verified(sd, '7c634fd545310da9939578de1f7ec813df119f10c7973b2980ea147b2e55f816')
+
+
 def build(archive, out, jobs, *, phone_intids=False, spm=False, stream=False, rate=False,
-          pace=False, burst=False, dma=False):
-    sd = (stream, rate, pace, burst, dma)
+          pace=False, burst=False, dma=False, winpe=False):
+    sd = (stream, rate, pace, burst, dma, winpe)
     if sum(sd) > 1 or (any(sd) and (spm or phone_intids)):
         raise ValueError('Use a separate MSDC1 fixture')
     if phone_intids and spm:
@@ -189,7 +206,7 @@ def build(archive, out, jobs, *, phone_intids=False, spm=False, stream=False, ra
     source = out / 'qemu-10.0.13'
     target = out / 'build'
     target.mkdir()
-    stage(source, phone_intids=phone_intids, spm=spm, stream=stream, rate=rate, pace=pace, burst=burst, dma=dma)
+    stage(source, phone_intids=phone_intids, spm=spm, stream=stream, rate=rate, pace=pace, burst=burst, dma=dma, winpe=winpe)
     subprocess.run([source / 'configure', *OPTIONS], cwd=target, check=True)
     subprocess.run(['ninja', '-j', str(jobs), 'qemu-system-aarch64'], cwd=target, check=True)
     program = target / 'qemu-system-aarch64'
@@ -207,9 +224,11 @@ if __name__ == '__main__':
     variants.add_argument('--spm', action='store_true', help='Use the isolated SEC status fixture without SD')
     variants.add_argument('--stream', action='store_true', help='Model read-only multiblock SD with a 384 MiB FAT image')
     variants.add_argument('--rate', action='store_true', help='Add the default-speed MSDC1 clock and query fixture')
+    variants.add_argument('--winpe', action='store_true', help='Exercise the guarded ARM64 SD loader')
     variants.add_argument('--dma', action='store_true', help='Check guarded DMA reception on synthetic media')
     variants.add_argument('--burst', action='store_true', help='Exercise long High Speed reads and FIFO tails')
     variants.add_argument('--pace', action='store_true', help='Model the RATE inputs and volatile SD High Speed')
     args = parser.parse_args()
     build(args.archive.absolute(), args.out.absolute(), args.j, phone_intids=args.phone_intids,
-          spm=args.spm, stream=args.stream, rate=args.rate, pace=args.pace, burst=args.burst, dma=args.dma)
+          spm=args.spm, stream=args.stream, rate=args.rate, pace=args.pace, burst=args.burst, dma=args.dma,
+          winpe=args.winpe)

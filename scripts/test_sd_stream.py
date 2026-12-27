@@ -144,6 +144,19 @@ class StreamPolicyTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 build.stage_rate(w)
 
+    def test_winpe_manifest_is_a_distinct_acpi_boot(self):
+        valid = dict(sd_winpe_lab=True, os_lk_ram_lab=True, sd_acpi_boot_lab=True,
+                     display_handoff=True, reset_request_after_seconds=1800, purpose='native-dxe-shell-lab',
+                     probe_only=False, kernel_transport='gzip', bootshim_used=False)
+        require_lab_manifest(valid, True, True)
+        for key in ('os_lk_ram_lab', 'display_handoff', 'sd_acpi_boot_lab', 'sd_linux_ram_lab',
+                    'sd_linux_grain_lab', 'sd_burst_dma_lab', 'sd_stream_read_only_lab'):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                require_lab_manifest(valid | {key: not valid.get(key)}, True, True)
+        for change in (dict(sd_winpe_lab=1), dict(reset_request_after_seconds=210)):
+            with self.assertRaises(ValueError):
+                require_lab_manifest(valid | change, True, True)
+
     def test_dma_manifest_is_only_valid_in_the_isolated_burst_mode(self):
         valid = dict(sd_stream_small_fat=True, sd_stream_read_only_lab=True, sd_rate_lab=True,
                      sd_pace_lab=True, sd_burst_lab=True, sd_burst_receive_v2=True, sd_burst_dma_lab=True,

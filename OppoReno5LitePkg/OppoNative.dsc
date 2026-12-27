@@ -45,6 +45,7 @@
   DEFINE OPPO_SD_PACE_LAB = FALSE
   DEFINE OPPO_SD_BURST_LAB = FALSE
   DEFINE OPPO_SD_DMA_LAB = FALSE
+  DEFINE OPPO_WINPE_LAB = FALSE
   DEFINE OPPO_ACPI_PROFILE_LAB = FALSE
   DEFINE OPPO_ACPI_INSTALL_LAB = FALSE
   DEFINE OPPO_CPU_PROFILE_LAB = FALSE
@@ -84,7 +85,18 @@
 !if $(OPPO_SPM_PROBE) == TRUE && $(OPPO_ISOLATION_PROBE) != TRUE
   !error SPM sampling requires the isolated LK observation path
 !endif
-!if $(OPPO_SD_STREAM_LAB) == TRUE
+!if $(OPPO_WINPE_LAB) == TRUE
+  !if $(OPPO_SD_BOOT_LAB) != TRUE || $(OPPO_SD_ACPI_BOOT_LAB) != TRUE || $(OPPO_SD_READ_LAB) != TRUE || $(OPPO_SD_POWER_LAB) != TRUE || $(OPPO_SD_FAST_READ_LAB) != TRUE || $(OPPO_SD_DMA_LAB) != TRUE
+    !error WinPE requires ACPI and the complete read-only DMA path
+  !endif
+  !if $(OPPO_EXTRA_MEMORY_LAB) != TRUE || $(OPPO_OS_RAM_LAB) != TRUE || $(OPPO_LINUX_GRAIN_LAB) != TRUE || $(OPPO_LINUX_RANK_LAB) != TRUE || $(OPPO_LINUX_HIGH_LAB) != TRUE || $(OPPO_LINUX_PREFIX_LAB) == TRUE || $(OPPO_LINUX_RAM_LAB) == TRUE
+    !error WinPE requires the conservative GRAIN memory profile without a Linux payload
+  !endif
+  !if $(OPPO_ENTRY_PROBE) == TRUE || $(OPPO_MMU_PROBE) == TRUE || $(OPPO_DISPLAY_PROBE) == TRUE || $(OPPO_LK_MEMORY_PROBE) == TRUE || $(OPPO_RAM_PAGE_LAB) == TRUE || $(OPPO_RAM_HANDOFF_LAB) == TRUE || $(OPPO_ACPI_PROFILE_LAB) == TRUE
+    !error WinPE cannot run with an isolated probe
+  !endif
+  GCC:*_*_*_CC_FLAGS = -fno-jump-tables -DOPPO_WINPE_LAB -DOPPO_LK_CONSUMER_INVENTORY -DOPPO_LINUX_HIGH_LAB -DOPPO_LINUX_RANK_LAB -DOPPO_LINUX_EDGE_LAB -DOPPO_LINUX_SLOT_LAB -DOPPO_LINUX_GRAIN_LAB -DOPPO_SD_STREAM_LAB -DOPPO_SD_RATE_LAB -DOPPO_SD_PACE_LAB -DOPPO_SD_BURST_LAB -DOPPO_SD_DMA_LAB
+!elseif $(OPPO_SD_STREAM_LAB) == TRUE
   !if $(OPPO_SD_READ_LAB) != TRUE || $(OPPO_SD_POWER_LAB) != TRUE || $(OPPO_SD_FAST_READ_LAB) != TRUE
     !error SD stream requires the read, power and fast-read profiles
   !endif

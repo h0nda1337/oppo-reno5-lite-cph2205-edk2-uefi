@@ -1,6 +1,6 @@
 # Roadmap del OPPO Reno5 Lite CPH2205
 
-**Prioridad del 26 de diciembre de 2026.** Retomar [WinPE ARM64 desde microSD](#winpe-y-windows-arm64) a partir del intento 42. La optimización de MSDC1 queda en pausa tras [BURST con DMA](MICROSD.md#burst-con-recepción-dma-a-48-mhz). Conservar cuatro bits a 13 MHz como referencia. La fase 1 sigue abierta. La RAM sigue en pausa tras [GRAIN en el teléfono](HARDWARE_VALIDATION.md#grain-en-el-cph2205), con 4 199 936 KiB gestionados por Linux y 1 546 160 KiB pendientes para igualar la referencia de ColorOS.
+**Prioridad del 27 de diciembre de 2026.** Continuar con [WinPE ARM64 desde microSD](#winpe-y-windows-arm64) tras el [intento 43](MICROSD.md#winpe-arm64-con-grain-y-dma-43). La optimización de MSDC1 queda en pausa tras [BURST con DMA](MICROSD.md#burst-con-recepción-dma-a-48-mhz). Conservar cuatro bits a 13 MHz como referencia. La fase 1 sigue abierta. La RAM sigue en pausa tras [GRAIN en el teléfono](HARDWARE_VALIDATION.md#grain-en-el-cph2205), con 4 199 936 KiB gestionados por Linux y 1 546 160 KiB pendientes para igualar la referencia de ColorOS.
 
 ## Fase 1 · Consolidación de UEFI
 
@@ -114,6 +114,23 @@ Agrupar pruebas físicas compatibles. Cuando haga falta el teléfono, preguntar 
 ## WinPE y Windows ARM64
 
 Retomar primero WinPE con consola, entrada, comando verificable y arranque repetible. Después, Windows 11 ARM64 hasta escritorio utilizable y nuevo arranque. Evaluar los medios en función del soporte físico validado, empezando por la microSD ya probada. Tras `ExitBootServices()`, Windows requiere sus propios controladores de almacenamiento, USB, entrada y otros dispositivos, además de ACPI y los servicios runtime aplicables. La aceleración PowerVR y la integración con el menú Fastbootd conservan sus antecedentes. Antes de trabajar en ese menú se avisará al propietario.
+
+El [43](MICROSD.md#winpe-arm64-con-grain-y-dma-43) ya llevó la aplicación de diagnóstico al
+OPPO con GRAIN y la ruta rápida de la microSD. El título y el fondo de la
+ventana aparecieron. La próxima prueba debe mostrar la cifra de Windows
+aunque el cuerpo de texto no se pinte.
+
+Para el escritorio completo quedan tres pruebas que el panel por sí solo
+no cubre.
+
+1. Registrar entrada real y ejecutar un comando solicitado por el operador
+   en dos arranques. Distinguir el dibujo GDI del texto de la consola.
+2. Identificar un volumen persistente después de `ExitBootServices` y
+   contrastar una lectura conocida desde Windows. Mantener el medio de
+   prueba protegido. Verificar el controlador de inicio en un volumen de
+   pruebas separado antes de plantear una instalación.
+3. Arrancar una sesión de Windows ARM64 con Explorer, entrada operativa y
+   persistencia después de reiniciar. La aceleración gráfica se mide aparte.
 
 ## Historial de implementación
 

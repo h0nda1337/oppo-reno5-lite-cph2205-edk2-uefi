@@ -23,7 +23,7 @@ PINNED_MODES = ('sd_linux_high_lab', 'sd_linux_rank_lab', 'sd_linux_prefix_lab',
                 'sd_linux_edge_lab', 'sd_linux_slot_lab', 'sd_linux_audit_lab', 'sd_linux_grain_lab')
 LAB_MODES = (*EXCLUSIVE_MODES, 'sd_stream_small_fat', 'sd_rate_lab', 'sd_pace_lab', 'sd_burst_lab',
              'display_handoff', 'sd_burst_receive_v2', 'sd_burst_dma_lab',
-             'os_lk_ram_lab', 'sd_linux_ram_lab', 'sd_linux_tail_lab', *PINNED_MODES)
+             'sd_winpe_lab', 'os_lk_ram_lab', 'sd_linux_ram_lab', 'sd_linux_tail_lab', *PINNED_MODES)
 
 
 def require_lab_manifest(manifest, explicit_lab, direct_entry):
@@ -42,6 +42,9 @@ def require_lab_manifest(manifest, explicit_lab, direct_entry):
              (manifest['reset_request_after_seconds'] == 300)) or
             manifest.get('kernel_transport') != 'gzip' or
             any(type(manifest.get(mode, False)) is not bool for mode in LAB_MODES) or
+            (manifest.get('sd_winpe_lab') and
+             not (manifest.get('display_handoff') and manifest.get('os_lk_ram_lab') and
+                  manifest.get('sd_acpi_boot_lab') and not manifest.get('sd_linux_ram_lab'))) or
             (manifest.get('sd_pace_lab') and not manifest.get('sd_rate_lab')) or
             (manifest.get('sd_rate_lab') and not manifest.get('sd_stream_small_fat')) or
             (manifest.get('sd_stream_small_fat') and not manifest.get('sd_stream_read_only_lab')) or

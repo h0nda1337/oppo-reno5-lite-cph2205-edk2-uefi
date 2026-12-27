@@ -4,7 +4,7 @@ El lector propio de MSDC1 ya abrió aplicaciones EFI desde la microSD en el OPPO
 Con [BURST y DMA a 48 MHz](#burst-con-recepción-dma-a-48-mhz) alcanzó el
 99,90 % de la velocidad sostenida de ColorOS y superó la referencia en el
 prefijo y en 4 KiB aleatorios. Con esa medición se cierra por ahora la
-comparación y se retoma [WinPE desde la tarjeta](#llamada-directa-a-wpeinit-42).
+comparación y se retoma [WinPE desde la tarjeta](#winpe-arm64-con-grain-y-dma-43).
 [Secuencia, modos y plan de benchmarks](ROADMAP.md#fase-2-optimización-de-msdc1)
 
 El plan de optimización parte de las implementaciones de PIO, `ReadBlocks` y el perfil de pads revisado.
@@ -2040,3 +2040,111 @@ el observador ADB confirmó que Android completó su arranque.
 [Evidencia fotográfica](../evidence/winpe-wpeinit-redirect-lab-42-photo.json)
 
 ![Título del intento 42 con el código de retorno de wpeinit](images/native-winpe-wpeinit-redirect-lab-42-stage4.jpg)
+
+### WinPE ARM64 con GRAIN y DMA (43)
+
+El intento 43 combina el [mapa de GRAIN](HARDWARE_VALIDATION.md#grain-en-el-cph2205),
+el traspaso de pantalla de SEC y el lector de [BURST con DMA](#burst-con-recepción-dma-a-48-mhz).
+Arranca el `BOOTAA64.EFI` original de la misma microSD, sin opciones de Linux.
+El mapa conserva las exclusiones anteriores. El barrido de 730 900 KiB debe
+completarse antes de continuar. No se amplían los rangos de RAM.
+
+[El control del WIM](../OppoReno5LitePkg/Drivers/OppoBdsDxe/SdWinPe.h) coteja
+la cabecera de 4 KiB a 13 MHz y la huella de los primeros 16 MiB leídos por
+PIO a 24 MHz y DMA a 48 MHz. Un desacuerdo, una guarda alterada o un fallo
+del piloto de 2 KiB impide llamar a `LoadImage`. La huella FNV compara lecturas.
+El SHA-256 del archivo completo se comprueba por separado. La cifra
+`PE43 WIM KIBPS` cronometra solo las dieciséis lecturas rápidas de 1 MiB.
+`PE43 EFI KIB` separa la memoria general por encima y por debajo de la
+dirección de 4 GiB. `FREE` cuenta solo las páginas convencionales de ese momento.
+
+El lector se mantiene activo para Boot Manager y Winload. En
+`ExitBootServices` el controlador invalida su instancia y comprueba que
+el motor está detenido antes de ceder las páginas privadas. El disco `X:`
+de WinPE se ejecuta en RAM. Para demostrar acceso posterior a la microSD
+hace falta identificar el medio dentro de Windows y leer datos de él.
+
+[Startnet.cmd](../scripts/winpe/startnet.cmd) guarda `ver` y el código de
+`wpeinit` en `X:`. [OppoPe43](../scripts/winpe/Probe.c) mide la RAM con
+`GlobalMemoryStatusEx`, comprueba una fila de celdas de consola, enumera
+unidades y dispositivos de entrada y pinta un panel Win32. La banda blanca
+y azul se verifica por separado de la lectura de celdas. `V` vuelve a
+ejecutar `ver` y marca la intervención. `F2` deja el prompt abierto.
+Tras 120 segundos sin intervención, se solicita `wpeutil reboot`.
+La espera de BDS antes del inicio del cargador es de 12 segundos. Si se
+rechaza el arranque o regresa el cargador, se pide el reinicio tras 60 segundos.
+
+#### Comprobaciones del 43 en la PC
+
+Con EDK2 y las herramientas de la máquina virtual ya preparados, la prueba
+sintética se puede repetir sin archivos de Microsoft.
+
+```bash
+NATIVE_SD_BOOT_LAB=1 NATIVE_SD_POWER_LAB=1 NATIVE_SD_FAST_READ_LAB=1 \
+NATIVE_EXTRA_MEMORY_LAB=1 NATIVE_SD_ACPI_BOOT_LAB=1 NATIVE_OS_RAM_LAB=1 \
+NATIVE_WINPE_LAB=1 bash scripts/build_native_firmware.sh
+python3 scripts/build_ram_machine.py "$QEMU_ARCHIVE" "$BUILD_DIR" --winpe
+python3 scripts/run_winpe_lab.py "$BUILD_DIR/build/qemu-system-aarch64" \
+  .build/native/sd-winpe-lab/OPPONATIVE.fd --jobs 3
+```
+
+El cargador sintético verifica 393 sectores adicionales, incluidos 392 por
+DMA y el último por PIO, y comprueba el cierre del lector antes de pedir un
+reinicio. Nueve casos de fallo detuvieron la carga y reiniciaron el invitado.
+El caso de motor atascado conservó el búfer en cuarentena hasta el reinicio.
+
+Las pruebas privadas con WinPE usaron la imagen del 42. La [herramienta
+de preparación](../scripts/winpe/prepare.py) comprobó los 89 archivos del
+medio y las 17 533 rutas del WIM original. Solo cambió
+`Windows/System32/startnet.cmd` y se añadió `Windows/System32/OppoPe43.exe`,
+compilado con [clang-cl y el SDK de Windows](../scripts/winpe/build_probe.ps1).
+No se distribuyen binarios ni imágenes del sistema.
+
+Dos arranques del modelo CPH2205 en EL1 directo, con ocho CPU virtuales
+Cortex-A76 y Cortex-A55 respectivamente, mostraron `WPEINIT=0`, el panel,
+4 220 592 KiB físicos, páginas de 4 KiB y solo `X:`. Ambos terminaron después
+de la cuenta atrás. Dos ensayos previos con transición de EL2 a EL1 se
+detuvieron en el logotipo durante el intervalo observado. La causa sigue
+abierta. Los tiempos de la máquina virtual no miden la velocidad del OPPO.
+
+#### Resultado del OPPO
+
+El 27 de diciembre el OPPO llegó al entorno gráfico de WinPE. La fotografía
+muestra el título de la aplicación, la ventana de consola vacía y el fondo
+oscuro del panel en el centro de la pantalla. No se distinguen ni las letras
+del panel ni la banda de prueba de la consola. Se alcanzó la fase posterior
+a la prueba de celdas. El propietario comunicó que reinició por sí solo
+y ADB confirmó el regreso a ColorOS.
+
+El arranque demuestra que el perfil de 48 MHz, el piloto DMA, la comparación
+del prefijo y el barrido de GRAIN pasaron sus comprobaciones. No hay una
+lectura fiable del contador de KiB de Windows ni una foto de la velocidad
+del WIM. Se dejan pendientes esas cifras. Que se vea el rectángulo del
+panel permite investigar una presentación de texto mediante bloques,
+independiente de las fuentes del sistema. No identifica la causa del fallo.
+
+Fastboot confirmó la escritura del recovery original de F.72. ADB confirmó
+el arranque completo de Android con batería al 100 %. Se repuso el WIM del
+42 y se verificaron los 89 archivos activos y las copias anteriores. No se
+leyó de vuelta la partición recovery en este ciclo.
+[Resultados y límites del 43](../evidence/winpe-grain-dma-lab-43.json)
+
+#### Del panel al escritorio
+
+La [DSDT actual](../OppoReno5LitePkg/Library/OppoAcpiLib/OppoAcpiLib.c)
+solo declara ocho procesadores `ACPI0007`. Carece de un nodo para MSDC1 y
+de otro para el controlador USB. En el WIM están `sdbus.sys`, `sdport.sys`,
+`sdstor.sys`, `USBXHCI.SYS`, `USBHUB3.SYS`, `hidusb.sys`, `kbdhid.sys` y
+`kbdclass.sys`. Al [revisar las 692 rutas INF](../scripts/winpe/inventory.py), incluidas las de WinSxS, no
+aparecieron referencias textuales a MT6779, CPH2205, MSDC ni MediaTek.
+La revisión no demuestra compatibilidad ni descarta un controlador genérico.
+No se debe presentar un identificador de otro controlador para forzar una
+coincidencia.
+
+Para validar un volumen de sistema persistente, primero hay que describir
+el dispositivo real y sus recursos, asociar un controlador compatible y
+demostrar una lectura independiente después del traspaso de UEFI. El
+[modelo de identificación ACPI de Windows](https://learn.microsoft.com/en-us/windows-hardware/drivers/bringup/device-management-namespace-objects)
+y el [orden de carga del controlador de arranque](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/specifying-driver-load-order)
+definen dos comprobaciones distintas. El [inicio de WinPE en RAM](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/winpe-intro?view=windows-11)
+permite probar gráficos y comandos sin que ese volumen esté disponible.

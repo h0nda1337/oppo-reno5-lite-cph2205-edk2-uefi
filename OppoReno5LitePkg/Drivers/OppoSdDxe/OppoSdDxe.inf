@@ -23,6 +23,7 @@
   OppoMsdcLib
   OppoSdPowerLib
 [Guids]
+  gEfiEventExitBootServicesGuid
   gOppoBootInfoHobGuid
   gOppoSdDeviceGuid
 [Protocols]

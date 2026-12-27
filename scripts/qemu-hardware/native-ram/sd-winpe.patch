@@ -1,0 +1,38 @@
+--- a/sd-reader.h
++++ b/sd-reader.h
+@@ -46,0 +47,2 @@
++    /* WinPE does three High Speed checks before the grouped PIO pilot.
++     * Subsequent filesystem reads may end on any complete sector. */
+@@ -52 +54,2 @@
+-                 ((bytes != 65536 && bytes != 524288) || base != s->rx_bound)) ||
++                 (bytes < 65536 || bytes > 524288 || (bytes & 511) ||
++                  base != s->rx_bound)) ||
+@@ -65 +68 @@
+-    if (s->rx_fault == RX_SAMPLE || (s->rx_fault == RX_DATA && bytes == 65536)) {
++    if (s->rx_fault == RX_SAMPLE || (s->rx_fault == RX_DATA && !pilot && s->starts == 2)) {
+@@ -95 +98 @@
+-    if (!s->raised || s->mux != 4 || !s->high_mode || s->hs_batches < 771) {
++    if (!s->raised || s->mux != 4 || !s->high_mode || s->hs_batches < 3) {
+@@ -182 +185 @@
+-                   (s->block > 128 && (!s->high_mode || s->hs_batches < 771)))) ||
++                   (s->block > 128 && (!s->high_mode || s->hs_batches < 3)))) ||
+@@ -364 +367 @@
+-            if (s->high_mode && s->hs_batches >= 772 && !s->sector && s->length == 2048 &&
++            if (s->high_mode && s->hs_batches >= 4 && !s->sector && s->length == 2048 &&
+@@ -396 +399 @@
+-            if (s->high_mode && s->hs_batches >= 771) {
++            if (s->high_mode && s->hs_batches >= 3) {
+@@ -399 +402 @@
+-            *v = s->bad_fifo && s->hs_batches == 771 && left ? 132 : MIN(left, fill);
++            *v = s->bad_fifo && s->hs_batches == 3 && left ? 132 : MIN(left, fill);
+@@ -446 +449 @@
+-        if (!*v || *v > (s->high_mode && s->hs_batches >= 771 ? 1024u : 128u)) {
++        if (!*v || *v > (s->high_mode && s->hs_batches >= 3 ? 1024u : 128u)) {
+--- a/oppo-ram.inc
++++ b/oppo-ram.inc
+@@ -155 +155 @@
+-            m->sd.skew = 771;
++            m->sd.skew = 3;
+@@ -157 +157 @@
+-            m->sd.skew = 772;
++            m->sd.skew = 4;

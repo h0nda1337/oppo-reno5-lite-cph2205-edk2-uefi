@@ -9,6 +9,9 @@
 #include <Protocol/Cpu.h>
 #include <OppoRamPageLab.h>
 #include "RamExclusions.h"
+#ifdef OPPO_WINPE_LAB
+#include <Library/DebugLib.h>
+#endif
 #ifdef OPPO_LINUX_AUDIT_LAB
 #include "RamAudit.h"
 #include <Library/DebugLib.h>
@@ -661,6 +664,15 @@ CONST CHAR8 *OppoReleaseRamHigh (EFI_SYSTEM_TABLE *St, UINT64 *ConventionalBytes
   if (OppoCheckPinnedLinuxMap ((CONST VOID *)mStorage, mBytes, mStride,
                              EFI_MEMORY_DESCRIPTOR_VERSION, FALSE) != EFI_SUCCESS)
     return "high released map";
+#ifdef OPPO_WINPE_LAB
+  OPPO_OS_MEMORY_TOTALS Os;
+  if (OppoCountOsMemory ((CONST VOID *)mStorage, mBytes, mStride,
+                         EFI_MEMORY_DESCRIPTOR_VERSION, &Os) != EFI_SUCCESS)
+    return "WinPE EFI totals";
+  DEBUG ((DEBUG_INFO, "PE43 EFI KIB %Lu LOW %Lu HIGH %Lu FREE %Lu\n",
+    (Os.LowBytes + Os.HighBytes) / 1024, Os.LowBytes / 1024,
+    Os.HighBytes / 1024, Os.ConventionalBytes / 1024));
+#endif
 #endif
 #ifdef OPPO_LINUX_PREFIX_LAB
   if (!OppoConfirmRamIsolation (&S)) return "post-release domain state";

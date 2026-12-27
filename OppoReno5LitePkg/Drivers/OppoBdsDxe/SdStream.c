@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
 /* QD1 read measurements for the isolated, read-only MSDC1 build. */
-#ifdef OPPO_SD_STREAM_LAB
+#if defined (OPPO_SD_STREAM_LAB) && !defined (OPPO_WINPE_LAB)
 #include <Uefi.h>
 #include <Protocol/SimpleFileSystem.h>
 #include <Protocol/OppoSdStatus.h>

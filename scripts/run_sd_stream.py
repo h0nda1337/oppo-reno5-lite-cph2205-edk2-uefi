@@ -112,7 +112,7 @@ def disk(work):
         subprocess.run(cmd, cwd=work, check=True, stdout=subprocess.PIPE, timeout=70)
 
 
-def boot(program, work, case, burst=False):
+def boot(program, work, case, burst=False, *, winpe=False):
     env = machine.environment('ok')
     if case != 'ok':
         env['RAM_LAB_FAULT'] = case
@@ -141,11 +141,16 @@ def boot(program, work, case, burst=False):
                     deadline = time.monotonic() + (235 if burst else 110)
                     while time.monotonic() < deadline:
                         rows = machine.log_text(machine.capture(stream, here), glyphs)
+                        if winpe and any(r.startswith(('PE43 START BOOTAA64 ', 'PE43 BOOT STOPPED ')) for r in rows):
+                            break
                         if (any(end in rows for end in (END, RATE_END, PACE_END, BURST_END)) or
                                 any('BDS IRQ=' in r for r in rows)):
                             break
                         time.sleep(1.5 if burst else .45)
-                    reason = machine.await_reset(stream, sock, 235 if burst else 105)
+                    # The disposable loader resets only after ExitBootServices.
+                    # A return to BDS takes at least another 60s and must fail.
+                    exiting = winpe and any(r.startswith('PE43 START BOOTAA64 ') for r in rows)
+                    reason = machine.await_reset(stream, sock, 45 if exiting else 235 if burst else 105)
                 require(guest.wait(timeout=30) == 0, 'Guest failed')
             except Exception:
                 print(rows[-10:], (here / 'summary').read_text()[:420], flush=True)
@@ -379,24 +384,8 @@ def check_display(rows, mmio, handoff, reject_display=False):
             'Missing or ambiguous SEC display result')
 
 
-def check(rows, reason, log, case, expected, small, rate_lab=False, pace_lab=False, burst_lab=False,
-          display_handoff=False, receive_v2=False, reject_display=False, dma=False):
-    require(reason == 'guest-reset', 'Missing guest reset')
-    require(not any('STARTIMAGE' in r or 'READYTOBOOT' in r for r in rows), 'Unexpected OS launch')
+def read_metrics(log, columns):
     report = {}
-    columns = dict(machine.media.COLUMNS, STREAM='batches stops checks largest pending')
-    end = BURST_END if burst_lab else PACE_END if pace_lab else RATE_END if rate_lab else END
-    if burst_lab:
-        require(pace_lab, 'Grouped FIFO without High Speed')
-        columns['BURST'] = 'long_reads long_blocks altered'
-    if pace_lab:
-        require(rate_lab and small, 'Unqualified High Speed profile')
-        columns['PACE'] = 'switches raised hs_batches high_mode'
-    if rate_lab:
-        columns['RATE'] = 'queries latches peak mux high_batches'
-    if dma:
-        require(burst_lab and display_handoff and receive_v2, 'Missing receive prerequisites')
-        columns['DMA'] = rx.COLUMNS
     coverage = None
     for line in log.splitlines():
         if line == machine.media.TYPER2:
@@ -412,6 +401,27 @@ def check(rows, reason, log, case, expected, small, rate_lab=False, pace_lab=Fal
                 all(re.fullmatch(r'0|[1-9]\d{0,9}', x) for x in values), 'Unknown QEMU event')
         report[name] = dict(zip(columns[name].split(), map(int, values), strict=True))
     require(report.keys() == columns.keys() and coverage is not None, 'Incomplete report')
+    return report, coverage
+
+
+def check(rows, reason, log, case, expected, small, rate_lab=False, pace_lab=False, burst_lab=False,
+          display_handoff=False, receive_v2=False, reject_display=False, dma=False):
+    require(reason == 'guest-reset', 'Missing guest reset')
+    require(not any('STARTIMAGE' in r or 'READYTOBOOT' in r for r in rows), 'Unexpected OS launch')
+    columns = dict(machine.media.COLUMNS, STREAM='batches stops checks largest pending')
+    end = BURST_END if burst_lab else PACE_END if pace_lab else RATE_END if rate_lab else END
+    if burst_lab:
+        require(pace_lab, 'Grouped FIFO without High Speed')
+        columns['BURST'] = 'long_reads long_blocks altered'
+    if pace_lab:
+        require(rate_lab and small, 'Unqualified High Speed profile')
+        columns['PACE'] = 'switches raised hs_batches high_mode'
+    if rate_lab:
+        columns['RATE'] = 'queries latches peak mux high_batches'
+    if dma:
+        require(burst_lab and display_handoff and receive_v2, 'Missing receive prerequisites')
+        columns['DMA'] = rx.COLUMNS
+    report, coverage = read_metrics(log, columns)
     check_display(rows, report['MMIO'], display_handoff, reject_display)
     if dma:
         rx.check(rows, case, report)

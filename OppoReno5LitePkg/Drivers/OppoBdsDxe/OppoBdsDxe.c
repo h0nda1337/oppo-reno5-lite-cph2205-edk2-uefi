@@ -37,7 +37,7 @@ VOID OppoSdReadLab (EFI_HANDLE Parent);
 VOID OppoAcpiProbeLab (VOID);
 EFI_STATUS OppoAcpiPrepareForOs (VOID);
 STATIC UINT32 DeadlineSeconds (VOID)
-#ifdef OPPO_SD_BURST_LAB
+#if defined (OPPO_SD_BURST_LAB) && !defined (OPPO_WINPE_LAB)
 { return 210U; }
 #else
 { return FeaturePcdGet (PcdNativeRamSweepLab) ? 300U : FeaturePcdGet (PcdNativeExtraMemoryLab) ? 1800U : 90U; }
@@ -130,7 +130,14 @@ BOOLEAN OppoAuditIdentity (EFI_SYSTEM_TABLE *St, CONST OPPO_AUDIT_STATE *State)
 
 STATIC BOOLEAN LabIdentityValid (VOID)
 {
-#ifdef OPPO_SD_STREAM_LAB
+#ifdef OPPO_WINPE_LAB
+  STATIC CONST volatile CHAR8 WinPeIdentity[] = "OPPO_BDS_WINPE_GRAIN_RX_V1";
+  if (WinPeIdentity[0] != 'O' || FeaturePcdGet (PcdNativeLinuxRamLab) ||
+      !FeaturePcdGet (PcdNativeSdReadLab) || !FeaturePcdGet (PcdNativeSdBootLab) ||
+      !FeaturePcdGet (PcdNativeSdFastReadLab) || !FeaturePcdGet (PcdNativeExtraMemoryLab) ||
+      !FeaturePcdGet (PcdNativeSdAcpiBootLab) || !FeaturePcdGet (PcdNativeLinuxTailLab))
+    return FALSE;
+#elif defined (OPPO_SD_STREAM_LAB)
   STATIC CONST volatile CHAR8 StreamIdentity[] = "OPPO_BDS_SD_STREAM_V1";
   if (StreamIdentity[0] != 'O' || !FeaturePcdGet (PcdNativeSdReadLab) ||
       !FeaturePcdGet (PcdNativeSdFastReadLab) || FeaturePcdGet (PcdNativeSdBootLab) ||
@@ -166,7 +173,10 @@ STATIC BOOLEAN LabIdentityValid (VOID)
 #endif
   if (FeaturePcdGet (PcdNativeLinuxTailLab)) {
     STATIC CONST volatile CHAR8 Identity[] = "OPPO_BDS_LINUX_TAILS_V2";
-    if (Identity[0] != 'O' || !FeaturePcdGet (PcdNativeLinuxRamLab) ||
+    if (Identity[0] != 'O' ||
+#ifndef OPPO_WINPE_LAB
+        !FeaturePcdGet (PcdNativeLinuxRamLab) ||
+#endif
         !FeaturePcdGet (PcdNativeSdAcpiBootLab) || FeaturePcdGet (PcdNativeRamHandoffLab) ||
         FeaturePcdGet (PcdNativeRamPageLab) || FeaturePcdGet (PcdNativeRamSweepLab) ||
         FeaturePcdGet (PcdNativeRamGapLab) || FeaturePcdGet (PcdNativeRamTailLab) ||
@@ -213,7 +223,7 @@ STATIC BOOLEAN LabIdentityValid (VOID)
     STATIC CONST volatile CHAR8 Identity[] = "OPPO_BDS_RAM_SWEEP_300S_V1";
     return FeaturePcdGet (PcdNativeRamPageLab) && Identity[0] == 'O';
   } else {
-#ifdef OPPO_SD_BURST_LAB
+#if defined (OPPO_SD_BURST_LAB) && !defined (OPPO_WINPE_LAB)
     STATIC CONST volatile CHAR8 Identity[] = "OPPO_BDS_SD_BURST_210S_V1";
 #else
     STATIC CONST volatile CHAR8 Identity[] = "OPPO_NATIVE_DXE_SHELL_LAB_90S_V1";
@@ -365,7 +375,7 @@ STATIC VOID EFIAPI Entry (EFI_BDS_ARCH_PROTOCOL *This)
         gST->ConsoleOutHandle = Handles[Index]; gST->ConOut = Out;
         gST->StandardErrorHandle = Handles[Index]; gST->StdErr = Out;
         Out->OutputString (Out, L"OPPO CPH2205 - experimental native EDK2\r\n");
-#ifdef OPPO_SD_BURST_LAB
+#if defined (OPPO_SD_BURST_LAB) && !defined (OPPO_WINPE_LAB)
         Out->OutputString (Out, L"SD read lab. Reset requested after 210 seconds.\r\n\r\n");
 #else
         Out->OutputString (Out, FeaturePcdGet (PcdNativeRamSweepLab) ?
@@ -444,7 +454,7 @@ STATIC VOID EFIAPI Entry (EFI_BDS_ARCH_PROTOCOL *This)
               GapsOnly ? OppoVerifyRamGaps (gST, Plan, &Sweep) : OppoVerifyRamPlan (gST, Plan, &Sweep);
     CONST CHAR8 *Label = TailsOnly ? "RAM TAILS" : GapsOnly ? "RAM GAPS" : "RAM SWEEP";
 #endif
-    // Linux may use the entire extension. A partial sweep is insufficient.
+    // The OS may use the entire extension. A partial sweep is insufficient.
     if (LinuxTails && !Error &&
         (!Plan || Plan->TotalBytes != OPPO_RAM_TAIL_COUNT * OPPO_RAM_TAIL_BYTES ||
          Sweep.VerifiedLowBytes != Plan->TotalBytes + Rank || Sweep.VerifiedHighBytes != High || Sweep.OccupiedBytes))
@@ -465,12 +475,12 @@ STATIC VOID EFIAPI Entry (EFI_BDS_ARCH_PROTOCOL *This)
                           Sweep.VerifiedLowBytes / 1024, Sweep.OccupiedBytes / 1024));
     if (Error) DEBUG ((DEBUG_ERROR, "RAM SWEEP ADDRESS=%Lx\n", Sweep.LastAddress));
     if (!EFI_ERROR (ConsoleStatus)) gST->ConOut->OutputString (gST->ConOut, Summary);
-    BOOLEAN ContinueToLinux = LinuxTails && Error == NULL;
-    for (UINTN I = 0; I < (ContinueToLinux ? 50U : 600U); I++) {
+    BOOLEAN ContinueToOs = LinuxTails && Error == NULL;
+    for (UINTN I = 0; I < (ContinueToOs ? 50U : 600U); I++) {
       CheckDeadline ();
       gBS->Stall (100000);
     }
-    if (!ContinueToLinux) {
+    if (!ContinueToOs) {
       Timeout (NULL, NULL);
       for (;;) CheckDeadline ();
     }
@@ -501,6 +511,14 @@ STATIC VOID EFIAPI Entry (EFI_BDS_ARCH_PROTOCOL *This)
     DEBUG ((DEBUG_INFO, "BDS SD PLATFORM GATE=%r\n", Platform));
     if (Platform == EFI_SUCCESS) OppoSdReadLab (mImage);
   }
+#ifdef OPPO_WINPE_LAB
+  // No successful transfer of control. Leave a short photo window even
+  // when the console, ACPI, memory or card gate stopped the boot early.
+  DEBUG ((DEBUG_ERROR, "PE43 BOOT STOPPED RESET IN 60 SECONDS\n"));
+  for (UINTN Sec = 0; Sec < 60; ++Sec) { CheckDeadline (); gBS->Stall (1000000); }
+  Timeout (NULL, NULL);
+  for (;;) CheckDeadline ();
+#endif
   // Do not invoke Shell with an uninitialized graphical text console.
   Status = (FeaturePcdGet (PcdNativeSdReadLab) || FeaturePcdGet (PcdNativeAcpiProfileLab)) ? EFI_ABORTED : (EFI_ERROR (ConsoleStatus) && !FeaturePcdGet (PcdNativeRamHandoffLab)) ? ConsoleStatus :
     gBS->LocateHandleBuffer (ByProtocol, &gEfiFirmwareVolume2ProtocolGuid, NULL, &Count, &Handles);

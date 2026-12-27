@@ -40,6 +40,12 @@ BURST_MARKERS = (SD_BURST_BDS, SD_BURST_DRIVER, SD_BURST_TEST)
 SD_RX_SEC = b'OPPO_MSDC_RX_SEC_V1\0'
 SD_RX_DRIVER = b'OPPO_MSDC_RX_DMA_V1\0'
 SD_RX_BDS = b'OPPO_RX_QD1_V1\0'
+WINPE_SEC = b'OPPO_SEC_WINPE_GRAIN_RX_V1\0'
+WINPE_BDS = b'OPPO_BDS_WINPE_GRAIN_RX_V1\0'
+WINPE_DRIVER = b'OPPO_MSDC_WINPE_EXIT_V1\0'
+WINPE_MARKERS = (WINPE_SEC, WINPE_BDS, WINPE_DRIVER)
+WINPE_PATH = '\\EFI\\BOOT\\BOOTAA64.EFI\0'.encode('utf-16le')
+WINPE_WIM = '\\sources\\boot.wim\0'.encode('utf-16le')
 RX_MARKERS = (SD_RX_SEC, SD_RX_DRIVER, SD_RX_BDS)
 PACE_MARKERS = (SD_PACE_BDS, SD_PACE_DRIVER, SD_SEEK_FAT)
 SD_SMALL_FAT = b'OPPO_RO_FAT_CLUSTER_V1\0'
@@ -297,7 +303,7 @@ def require_entry_probe(raw, phase='handoff'):
         raise ValueError('Read-only SEC observation must exclude the SD driver')
     bds = next(item for item in report['files'] if item.get('role') == 'original-bds')
     payload = raw[bds['offset']:bds['offset'] + bds['size']]
-    if (SD_STREAM_BDS in payload or SD_STREAM_DRIVER in raw or any(x in raw for x in PACE_MARKERS + BURST_MARKERS + RX_MARKERS) or
+    if (SD_STREAM_BDS in payload or SD_STREAM_DRIVER in raw or any(x in raw for x in PACE_MARKERS + BURST_MARKERS + RX_MARKERS + WINPE_MARKERS) or
             LINUX_TAIL_BDS_MARKER in payload or LINUX_HIGH_BDS_MARKER in payload or LINUX_RANK_BDS_MARKER in payload or
             LINUX_GRAIN_BDS_MARKER in payload or LINUX_AUDIT_ID in payload or
             LINUX_SLOT_BDS_MARKER in payload or LINUX_EDGE_BDS_MARKER in payload or
@@ -307,11 +313,42 @@ def require_entry_probe(raw, phase='handoff'):
     return report
 
 
+def _require_winpe(raw, report, sec, bds):
+    """Bind each shared component to its executable, independent of file order."""
+    def executable(guid):
+        files = [x for x in report['files'] if x['guid'] == guid]
+        if len(files) != 1:
+            raise ValueError('Expected one WinPE SD and one FAT driver')
+        sections = [x for x in files[0]['sections'] if x['type'] == 0x10]
+        if len(sections) != 1:
+            raise ValueError('Expected one WinPE driver executable')
+        image = sections[0]
+        return raw[image['offset']:image['offset'] + image['size']]
+
+    for image, markers in (
+        (sec, (WINPE_SEC, DISPLAY_HANDOFF, OS_RAM_SEC_MARKER, SD_RATE_SEC, SD_RX_SEC,
+               LINUX_TAIL_SEC_MARKER, LINUX_SLOT_SEC_MARKER, LINUX_GRAIN_SEC_MARKER)),
+        (bds, (WINPE_BDS, NATIVE_MEMORY_LAB_MARKER, SD_ACPI_BOOT_LAB_MARKER,
+               LINUX_TAIL_BDS_MARKER, LINUX_SLOT_BDS_MARKER, LINUX_GRAIN_BDS_MARKER)),
+        (executable(SD_DRIVER_GUID), (WINPE_DRIVER, SD_STREAM_DRIVER, SD_RATE_DRIVER,
+                                     SD_PACE_DRIVER, SD_BURST_DRIVER_V2, SD_RX_DRIVER)),
+        (executable(SD_FAT_GUID), (SD_SMALL_FAT, SD_SEEK_FAT)),
+    ):
+        if any(raw.count(m) != 1 or m not in image for m in markers):
+            raise ValueError('Incomplete or misplaced WinPE boot profile')
+    if (WINPE_PATH not in bds or WINPE_WIM not in bds or
+            any(m in raw for m in (SD_STREAM_BDS, SD_RATE_BDS, SD_PACE_BDS, SD_RX_BDS,
+                                   *BURST_MARKERS, LINUX_RAM_BDS_MARKER,
+                                   'LINUX.EFI\0'.encode('utf-16le'), 'initrd='.encode('utf-16le')))):
+        raise ValueError('WinPE requires BOOTAA64 and WIM without standalone benchmarks or Linux payload')
+
+
 def require_native_lab(raw):
     report = inspect(raw)
     sec = next(item for item in report['files'] if item.get('role') == 'original-sec')
     te = next(item for item in sec['sections'] if item['type'] == 0x12)
     payload = raw[te['offset']:te['offset'] + te['size']]
+    sec_payload = payload
     handoff_count = raw.count(DISPLAY_HANDOFF)
     if handoff_count > 1 or handoff_count != payload.count(DISPLAY_HANDOFF):
         raise ValueError('Expected display handoff only in SEC')
@@ -357,59 +394,68 @@ def require_native_lab(raw):
     combined = payload.count(SD_ACPI_BOOT_LAB_MARKER)
     drivers = [item for item in report['files'] if item['guid'] == SD_DRIVER_GUID]
     sd_present = bool(drivers)
-    stream = payload.count(SD_STREAM_BDS)
-    if stream or SD_STREAM_DRIVER in raw:
-        if (len(drivers) != 1 or stream != 1 or raw.count(SD_STREAM_DRIVER) != 1 or
-                present[0] not in (NATIVE_LAB_MARKER, SD_BURST_BDS) or combined or os_ram or acpi or ram_sec):
-            raise ValueError('Read-only SD stream requires a unique isolated driver and BDS')
-        images = [x for x in drivers[0]['sections'] if x['type'] == 0x10]
-        if len(images) != 1 or SD_STREAM_DRIVER not in raw[
-                images[0]['offset']:images[0]['offset'] + images[0]['size']]:
-            raise ValueError('Missing multiblock identity in SD executable')
-    report['sd_stream_read_only_lab'] = bool(stream)
-    fat = raw.count(SD_SMALL_FAT)
-    if fat:
-        modules = [item for item in report['files'] if item['guid'] == SD_FAT_GUID]
-        if not stream or fat != 1 or len(modules) != 1:
-            raise ValueError('Read-only SD cache requires an isolated stream lab and one FAT driver')
-        images = [x for x in modules[0]['sections'] if x['type'] == 0x10]
-        if len(images) != 1 or SD_SMALL_FAT not in raw[
-                images[0]['offset']:images[0]['offset'] + images[0]['size']]:
-            raise ValueError('Missing read-only cache identity in FAT executable')
-    report['sd_stream_small_fat'] = bool(fat)
-    rate_markers = [raw.count(x) for x in (SD_RATE_SEC, SD_RATE_BDS, SD_RATE_DRIVER)]
-    if any(rate_markers):
-        if (not fat or rate_markers != [1, 1, 1] or rate_sec != 1 or SD_RATE_BDS not in payload):
-            raise ValueError('Clock lab requires the isolated cache profile and three rate markers')
-        driver = next(x for x in drivers[0]['sections'] if x['type'] == 0x10)
-        if SD_RATE_DRIVER not in raw[driver['offset']:driver['offset'] + driver['size']]:
-            raise ValueError('Missing clock profile in SD executable')
-    report['sd_rate_lab'] = bool(rate_sec)
-    pace = [raw.count(x) for x in PACE_MARKERS]
-    if any(pace):
-        if (not rate_sec or pace != [1, 1, 1] or SD_PACE_BDS not in payload or
-                SD_PACE_DRIVER not in raw[driver['offset']:driver['offset'] + driver['size']] or
-                SD_SEEK_FAT not in raw[images[0]['offset']:images[0]['offset'] + images[0]['size']]):
-            raise ValueError('High Speed requires the clock lab, matching BDS, driver and indexed FAT')
-    report['sd_pace_lab'] = bool(pace[0])
-    v2 = raw.count(SD_BURST_DRIVER_V2)
-    if v2 and (not handoff_count or v2 != 1 or SD_BURST_DRIVER in raw):
-        raise ValueError('New FIFO path requires SEC display handoff and one driver version')
-    driver_id = SD_BURST_DRIVER_V2 if v2 else SD_BURST_DRIVER
-    burst = [raw.count(x) for x in (SD_BURST_BDS, driver_id, SD_BURST_TEST)]
-    if any(burst):
-        if (not pace[0] or burst != [1, 1, 1] or present[0] != SD_BURST_BDS or
-                SD_BURST_TEST not in payload or
-                driver_id not in raw[driver['offset']:driver['offset'] + driver['size']]):
-            raise ValueError('Grouped FIFO reads require the isolated 210 second High Speed lab')
-    report['sd_burst_lab'] = bool(burst[0])
-    report['sd_burst_receive_v2'] = bool(v2)
-    rx = [raw.count(x) for x in RX_MARKERS]
-    if any(rx):
-        if (not v2 or rx != [1, 1, 1] or not rx_sec or SD_RX_BDS not in payload or
-                SD_RX_DRIVER not in raw[driver['offset']:driver['offset'] + driver['size']]):
-            raise ValueError('Receive DMA requires matching SEC, driver and BDS in the isolated BURST v2 lab')
-    report['sd_burst_dma_lab'] = bool(rx[0])
+    winpe = any(m in raw for m in WINPE_MARKERS)
+    report['sd_winpe_lab'] = winpe
+    if winpe:
+        _require_winpe(raw, report, sec_payload, payload)
+        # These flags identify isolated no-OS variants in the manifest.
+        for key in ('sd_stream_read_only_lab', 'sd_stream_small_fat', 'sd_rate_lab',
+                    'sd_pace_lab', 'sd_burst_lab', 'sd_burst_receive_v2', 'sd_burst_dma_lab'):
+            report[key] = False
+    else:
+        stream = payload.count(SD_STREAM_BDS)
+        if stream or SD_STREAM_DRIVER in raw:
+            if (len(drivers) != 1 or stream != 1 or raw.count(SD_STREAM_DRIVER) != 1 or
+                    present[0] not in (NATIVE_LAB_MARKER, SD_BURST_BDS) or combined or os_ram or acpi or ram_sec):
+                raise ValueError('Read-only SD stream requires a unique isolated driver and BDS')
+            images = [x for x in drivers[0]['sections'] if x['type'] == 0x10]
+            if len(images) != 1 or SD_STREAM_DRIVER not in raw[
+                    images[0]['offset']:images[0]['offset'] + images[0]['size']]:
+                raise ValueError('Missing multiblock identity in SD executable')
+        report['sd_stream_read_only_lab'] = bool(stream)
+        fat = raw.count(SD_SMALL_FAT)
+        if fat:
+            modules = [item for item in report['files'] if item['guid'] == SD_FAT_GUID]
+            if not stream or fat != 1 or len(modules) != 1:
+                raise ValueError('Read-only SD cache requires an isolated stream lab and one FAT driver')
+            images = [x for x in modules[0]['sections'] if x['type'] == 0x10]
+            if len(images) != 1 or SD_SMALL_FAT not in raw[
+                    images[0]['offset']:images[0]['offset'] + images[0]['size']]:
+                raise ValueError('Missing read-only cache identity in FAT executable')
+        report['sd_stream_small_fat'] = bool(fat)
+        rate_markers = [raw.count(x) for x in (SD_RATE_SEC, SD_RATE_BDS, SD_RATE_DRIVER)]
+        if any(rate_markers):
+            if (not fat or rate_markers != [1, 1, 1] or rate_sec != 1 or SD_RATE_BDS not in payload):
+                raise ValueError('Clock lab requires the isolated cache profile and three rate markers')
+            driver = next(x for x in drivers[0]['sections'] if x['type'] == 0x10)
+            if SD_RATE_DRIVER not in raw[driver['offset']:driver['offset'] + driver['size']]:
+                raise ValueError('Missing clock profile in SD executable')
+        report['sd_rate_lab'] = bool(rate_sec)
+        pace = [raw.count(x) for x in PACE_MARKERS]
+        if any(pace):
+            if (not rate_sec or pace != [1, 1, 1] or SD_PACE_BDS not in payload or
+                    SD_PACE_DRIVER not in raw[driver['offset']:driver['offset'] + driver['size']] or
+                    SD_SEEK_FAT not in raw[images[0]['offset']:images[0]['offset'] + images[0]['size']]):
+                raise ValueError('High Speed requires the clock lab, matching BDS, driver and indexed FAT')
+        report['sd_pace_lab'] = bool(pace[0])
+        v2 = raw.count(SD_BURST_DRIVER_V2)
+        if v2 and (not handoff_count or v2 != 1 or SD_BURST_DRIVER in raw):
+            raise ValueError('New FIFO path requires SEC display handoff and one driver version')
+        driver_id = SD_BURST_DRIVER_V2 if v2 else SD_BURST_DRIVER
+        burst = [raw.count(x) for x in (SD_BURST_BDS, driver_id, SD_BURST_TEST)]
+        if any(burst):
+            if (not pace[0] or burst != [1, 1, 1] or present[0] != SD_BURST_BDS or
+                    SD_BURST_TEST not in payload or
+                    driver_id not in raw[driver['offset']:driver['offset'] + driver['size']]):
+                raise ValueError('Grouped FIFO reads require the isolated 210 second High Speed lab')
+        report['sd_burst_lab'] = bool(burst[0])
+        report['sd_burst_receive_v2'] = bool(v2)
+        rx = [raw.count(x) for x in RX_MARKERS]
+        if any(rx):
+            if (not v2 or rx != [1, 1, 1] or not rx_sec or SD_RX_BDS not in payload or
+                    SD_RX_DRIVER not in raw[driver['offset']:driver['offset'] + driver['size']]):
+                raise ValueError('Receive DMA requires matching SEC, driver and BDS in the isolated BURST v2 lab')
+        report['sd_burst_dma_lab'] = bool(rx[0])
     ram_bds = payload.count(RAM_PAGE_BDS_MARKER)
     if (ram_sec != ram_bds or ram_sec > 1 or
             (ram_sec and (sd_present or acpi or install or cpu or start or combined or
@@ -464,8 +510,9 @@ def require_native_lab(raw):
         raise ValueError('Require AUDIT v2 and its firmware vendor string')
     if (linux_slot > 1 or linux_slot + linux_edge + linux_prefix + linux_rank + linux_high > linux_tail or
             payload.count(LINUX_SLOT_BDS_MARKER) != linux_slot or audit + grain > linux_slot or
-            any(payload.count(marker) != grain for marker in
-                (LINUX_GRAIN_BDS_MARKER, LINUX_GRAIN_PATH, LINUX_GRAIN_INITRD, LINUX_GRAIN_OPTION, LINUX_GRAIN_OPTIONS)) or
+            payload.count(LINUX_GRAIN_BDS_MARKER) != grain or
+            any(payload.count(marker) != grain - int(winpe) for marker in
+                (LINUX_GRAIN_PATH, LINUX_GRAIN_INITRD, LINUX_GRAIN_OPTION, LINUX_GRAIN_OPTIONS)) or
             any(payload.count(marker) != linux_slot - audit - grain for marker in
                 (LINUX_SLOT_PATH, LINUX_SLOT_INITRD, LINUX_SLOT_OPTION, LINUX_SLOT_OPTIONS)) or
             any(payload.count(marker) != audit for marker in
@@ -489,7 +536,7 @@ def require_native_lab(raw):
             any(payload.count(marker) != linux_high for marker in
                 (LINUX_HIGH_BDS_MARKER, LINUX_HIGH_PATH, LINUX_HIGH_INITRD, LINUX_HIGH_OPTION, LINUX_HIGH_OPTIONS))):
         raise ValueError('Linux high measurement requires the pinned SEC/BDS pair and exact command line')
-    if (linux_tail > 1 or (linux_tail and not linux_ram) or payload.count(LINUX_TAIL_BDS_MARKER) != linux_tail or
+    if (linux_tail > 1 or (linux_tail and not (linux_ram or winpe)) or payload.count(LINUX_TAIL_BDS_MARKER) != linux_tail or
             any(payload.count(marker) != linux_tail - linux_high - linux_rank - linux_prefix - linux_edge - linux_slot for marker in
                 (LINUX_TAIL_PATH, LINUX_TAIL_INITRD, LINUX_TAIL_OPTION))):
         raise ValueError('Linux tail measurement requires paired markers and its dedicated SD paths and options')
@@ -500,11 +547,11 @@ def require_native_lab(raw):
         if selector < initrd or '\0' in payload[initrd:selector].decode('utf-16le'):
             raise ValueError('Linux tail initrd and selector must be in one command line')
     report['sd_linux_ram_lab'] = bool(linux_ram)
-    report['sd_linux_tail_lab'] = bool(linux_tail)
+    report['sd_linux_tail_lab'] = bool(linux_tail and not winpe)
     report['sd_linux_high_lab'] = bool(linux_high)
     report['sd_linux_rank_lab'] = bool(linux_rank)
     report['sd_linux_slot_lab'] = bool(linux_slot and not audit and not grain)
-    report['sd_linux_grain_lab'] = bool(grain)
+    report['sd_linux_grain_lab'] = bool(grain and not winpe)
     report['sd_linux_audit_lab'] = bool(audit)
     report['sd_linux_edge_lab'] = bool(linux_edge)
     report['sd_linux_prefix_lab'] = bool(linux_prefix)

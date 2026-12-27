@@ -12,6 +12,8 @@ ALLOWED_DIRS = {'docs', 'scripts', 'evidence', 'OppoReno5LitePkg', '.github'}
 ALLOWED_SUFFIXES = {'.md', '.py', '.json', '.c', '.h', '.s', '.asm', '.inf',
                     '.dsc', '.fdf', '.dec', '.inc', '.yml', '.yaml', '.txt', '.patch', '.sh'}
 ADDITIONAL_TEXT_SOURCES = {
+    'scripts/winpe/build_probe.ps1',
+    'scripts/winpe/startnet.cmd',
     'scripts/linux-ram-observer/Kbuild',
     'scripts/qemu-hardware/cma-consumer/Kbuild',
     'scripts/qemu-hardware/cma-consumer/pools.dts',

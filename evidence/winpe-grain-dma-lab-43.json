@@ -1,0 +1,155 @@
+{
+  "schema_version": 1,
+  "attempt": 43,
+  "scope": "CPH2205 WinPE ARM64 boot from microSD",
+  "native_fd_sha256": "acf44f609550fd7c287c3f761a66dee5a737e2af41bfd8f11795d194c4810316",
+  "media": {
+    "source_wim": "3374274e84879a8bf68c9b62ff61283ee55be94e30519f9d24c4e387ed719545",
+    "trial_wim": "fdd4aa8e995a6f31b0a8ebeb0261a431c77154e082daebc93d2e762d0a641a75",
+    "trial_bytes": 334447987,
+    "startup_sha256": "9d9510930e147c8a68cea7620c729eb1d49cdc6aed71ceb92dc5a54fb7ec0bef",
+    "probe_sha256": "f2578cfe598a6723361fe2b8fece94a5c3482581f221d358fe1728bc302efb79",
+    "files": 89,
+    "old_paths": 17533,
+    "new_paths": 17534,
+    "changed": [
+      "/Windows/System32/startnet.cmd"
+    ],
+    "added": [
+      "/Windows/System32/OppoPe43.exe"
+    ]
+  },
+  "inf_scan": {
+    "paths": 692,
+    "scope": "Case-insensitive text scan, including WinSxS and repeated paths. No runtime binding test.",
+    "platform_terms": [
+      "MT6779",
+      "MTK6779",
+      "CPH2205",
+      "MSDC[0-9]?"
+    ],
+    "platform_hits": 0,
+    "vendor_terms": [
+      "MediaTek",
+      "ACPI\\MTKxxxx",
+      "ACPI\\VEN_MTKxxxx",
+      "PCI\\VEN_14C3"
+    ],
+    "vendor_hits": 0,
+    "other_ids": {
+      "ACPI\\PNP0D40": "sdbus.inf",
+      "ACPI\\PNP0D10": "usbxhci.inf"
+    }
+  },
+  "qemu": {
+    "version": "10.0.13",
+    "qemu_sha256": "95a53428cc1b322af79c5b2e2326e002682d59e396d12df69b561531499efd68",
+    "synthetic": {
+      "prefix_16mib": "89940E40E7A918DC",
+      "dma_before_loader": 33,
+      "dma_final": 34,
+      "dma_final_sectors": 33164,
+      "additional_sectors_after_start": 393,
+      "exit_boot_services_sealed": true,
+      "refused_cases": [
+        "one-bit",
+        "alt",
+        "no-hs",
+        "burst-sample",
+        "rx-sample",
+        "rx-guard",
+        "rx-data",
+        "rx-crc",
+        "rx-stop"
+      ],
+      "guest_resets": 10,
+      "fingerprint": "FNV-1a-64"
+    },
+    "winpe": {
+      "entry": "EL1 direct",
+      "guest_build": "10.0.26100.1",
+      "prefix_fnv64": "C4CF6F145B6949BB",
+      "sd_mhz": 48,
+      "dma_at_check": 33,
+      "efi_general_kib": 4220592,
+      "efi_low_kib": 1486584,
+      "efi_high_kib": 2734008,
+      "efi_conventional_kib": 4204776,
+      "physical_total_kib": 4220592,
+      "page_bytes": 4096,
+      "processors": 8,
+      "letters": [
+        "X:"
+      ],
+      "wpeinit": 0,
+      "console_cells_match": true,
+      "raw_input_devices": 0,
+      "dma_issued": 692,
+      "dma_stopped": 692,
+      "dma_restored": 692,
+      "dma_blocks": 704979,
+      "clean_exit": true,
+      "runs": [
+        {
+          "cpu": "Cortex-A76",
+          "available_kib": 3498132
+        },
+        {
+          "cpu": "Cortex-A55",
+          "available_kib": 3500064
+        }
+      ],
+      "keyboards": 0
+    },
+    "limits": [
+      "Two preliminary trials entering via an EL2 to EL1 transition stayed at the logo during observation. Cause unresolved.",
+      "Emulated clock and throughput do not measure the phone."
+    ]
+  },
+  "phone": {
+    "observed_date": "2026-12-27",
+    "firmware": "ColorOS F.72",
+    "device": "CPH2205",
+    "temporary_recovery_sha256": "a0f2386c694a7d9dfe3be54d70ad72aee61ddaa4277c934177b8183c80140308",
+    "prior_recovery": "sd-burst-dma",
+    "basis": "Owner photograph, owner report and USB return",
+    "evidence": {
+      "winpe_console_title": true,
+      "diagnostic_title_reached_after_cell_test": true,
+      "dark_panel_background_visible": true,
+      "panel_text_visible": false,
+      "console_stripe_visible": false,
+      "operator_input_verified": false,
+      "automatic_restart_reported": true,
+      "android_returned": true
+    },
+    "inferred_from_loader_checks": {
+      "sd_width": 4,
+      "sd_hz": 48000000,
+      "dma_pilot": true,
+      "matched_prefix_mib": 16,
+      "grain_sweep_kib": 730900
+    },
+    "direct_measurements": {
+      "physical_total_kib": null,
+      "wim_read_kib_per_s": null,
+      "efi_general_kib": null
+    },
+    "limits": [
+      "No legible photograph of the loader counters or full RAM field.",
+      "The 43 diagnostic window was drawn. No body text could be read. Cause unknown.",
+      "No Windows access to native MSDC1 or USB established."
+    ],
+    "restore": {
+      "recovery": "F.72",
+      "fastboot_write_acknowledged": true,
+      "partition": "recovery",
+      "additional_phone_partitions_flashed": false,
+      "recovery_readback_performed": false,
+      "coloros_boot_completed": true,
+      "previous_wim_and_fallback_sha256_verified": true,
+      "verified_media_files": 89,
+      "final_battery_percent": 100
+    }
+  }
+}

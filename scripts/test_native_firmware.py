@@ -4,7 +4,8 @@ import struct
 import unittest
 from uuid import UUID
 
-from inspect_native_firmware import (SD_RX_SEC, SD_RX_DRIVER, SD_RX_BDS,
+from inspect_native_firmware import (WINPE_SEC, WINPE_BDS, WINPE_DRIVER, WINPE_PATH, WINPE_WIM,
+                                    SD_RX_SEC, SD_RX_DRIVER, SD_RX_BDS,
                                     DISPLAY_HANDOFF, SD_BURST_DRIVER_V2, SD_BURST_BDS, SD_BURST_DRIVER, SD_BURST_TEST,
                                      SD_PACE_BDS, SD_PACE_DRIVER, SD_SEEK_FAT,
                                     SD_STREAM_BDS, SD_STREAM_DRIVER, SD_SMALL_FAT,
@@ -144,6 +145,32 @@ def linux_tail_fixture(high=False, rank=False, prefix=False, edge=False, slot=Fa
 
 
 class NativeFirmwareTests(unittest.TestCase):
+    def test_winpe_pairs_grain_and_dma_without_implicit_payloads(self):
+        parts = dict(ram_sec=(WINPE_SEC, OS_RAM_SEC_MARKER, LINUX_TAIL_SEC_MARKER, LINUX_SLOT_SEC_MARKER,
+                              LINUX_GRAIN_SEC_MARKER, SD_RATE_SEC, SD_RX_SEC, DISPLAY_HANDOFF),
+                     lab_marker=(WINPE_BDS, NATIVE_MEMORY_LAB_MARKER, SD_ACPI_BOOT_LAB_MARKER,
+                                 LINUX_TAIL_BDS_MARKER, LINUX_SLOT_BDS_MARKER, LINUX_GRAIN_BDS_MARKER,
+                                 WINPE_PATH, WINPE_WIM),
+                     sd_marker=(WINPE_DRIVER, SD_STREAM_DRIVER, SD_RATE_DRIVER, SD_PACE_DRIVER,
+                                SD_BURST_DRIVER_V2, SD_RX_DRIVER),
+                     fat_marker=(SD_SMALL_FAT, SD_SEEK_FAT))
+        base = dict(lab=True, sd=True, **{k: b''.join(v) for k, v in parts.items()})
+        report = require_native_lab(linux_tail_fixture(slot=True, **base))
+        self.assertEqual(report['reset_request_after_seconds'], 1800)
+        flags = {k for k, v in report.items() if k.endswith('_lab') and v}
+        self.assertEqual(flags, {'sd_winpe_lab', 'os_lk_ram_lab', 'sd_acpi_boot_lab'})
+        self.assertTrue(report['display_handoff'])
+        for key, markers in parts.items():
+            for marker in markers:
+                wrong = 'sd_marker' if key == 'fat_marker' else 'fat_marker'
+                moved = {key: base[key].replace(marker, b''), wrong: base[wrong] + marker}
+                with self.subTest(marker=marker), self.assertRaises(ValueError):
+                    require_native_lab(linux_tail_fixture(slot=True, **(base | moved)))
+        for extra in (LINUX_RAM_BDS_MARKER, LINUX_GRAIN_OPTIONS, LINUX_GRAIN_PATH, SD_STREAM_BDS, SD_RATE_BDS,
+                      SD_PACE_BDS, SD_BURST_TEST, SD_RX_BDS, SD_BURST_DRIVER, WINPE_DRIVER):
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                require_native_lab(linux_tail_fixture(slot=True, **(base | dict(lab_marker=base['lab_marker'] + extra))))
+
     def test_stream_is_opt_in_and_requires_controller_and_bds(self):
         args = dict(lab=True, sd=True, sd_marker=SD_STREAM_DRIVER,
                     lab_marker=NATIVE_LAB_MARKER + SD_STREAM_BDS)

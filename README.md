@@ -1,11 +1,12 @@
 # OPPO Reno5 Lite — EDK2 UEFI
 
 Port experimental de EDK2 para **OPPO Reno5 Lite CPH2205 / OP4F43L1**, proyecto
-20295, MediaTek MT6779 (Helio P95). Se retoma **WinPE ARM64 desde microSD**.
-En el [intento 42](docs/MICROSD.md#llamada-directa-a-wpeinit-42) se vio la
-versión y `WPEINIT=0` en el título. Quedan por verificar el texto de la consola,
-la entrada interactiva y un nuevo arranque. Están en pausa la optimización
-de la tarjeta y la ampliación de RAM.
+20295, MediaTek MT6779 (Helio P95). **WinPE ARM64 arrancó desde la microSD**
+con el mapa de GRAIN y lectura a 48 MHz. En el [intento 43](docs/MICROSD.md#winpe-arm64-con-grain-y-dma-43)
+se vieron el título de consola y el fondo del panel Win32. Quedan por hacer
+legibles las cifras de RAM en el OPPO y verificar la entrada y el acceso
+al medio desde Windows. Se mantienen en pausa la ampliación de RAM y la
+optimización del lector.
 [Roadmap y criterios de aceptación](docs/ROADMAP.md)
 
 **26 de diciembre · Recepción DMA en la microSD**

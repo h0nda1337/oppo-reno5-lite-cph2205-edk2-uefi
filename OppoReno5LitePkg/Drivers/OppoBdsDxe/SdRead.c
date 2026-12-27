@@ -97,10 +97,18 @@ STATIC VOID SnapshotMemory (OPPO_BOOT_FLOW *Flow)
   // The EFI stub must obtain its own final key for ExitBootServices.
 }
 
+#ifdef OPPO_WINPE_LAB
+#include "SdWinPe.h"
+#endif
+
 STATIC CONST CHAR16 *BootFileName (VOID)
 {
+#ifdef OPPO_WINPE_LAB
+  return L"\\EFI\\BOOT\\BOOTAA64.EFI";
+#else
   if (FeaturePcdGet (PcdNativeLinuxTailLab)) return OPPO_LINUX_TAIL_PATH;
   return FeaturePcdGet (PcdNativeLinuxRamLab) ? OPPO_LINUX_RAM_PATH : L"\\EFI\\BOOT\\BOOTAA64.EFI";
+#endif
 }
 
 STATIC VOID BootFromSd (EFI_HANDLE Parent, EFI_HANDLE Medium)
@@ -158,6 +166,22 @@ STATIC VOID BootFromSd (EFI_HANDLE Parent, EFI_HANDLE Medium)
   if (Child == NULL) {
     DEBUG ((DEBUG_ERROR, "SD EFI loader returned no image handle\n")); return;
   }
+#ifdef OPPO_WINPE_LAB
+  EFI_LOADED_IMAGE_PROTOCOL *WinPe = NULL;
+  Status = gBS->HandleProtocol (Child, &gEfiLoadedImageProtocolGuid, (VOID **)&WinPe);
+  if (Status != EFI_SUCCESS || !WinPe || WinPe->DeviceHandle != Medium) {
+    DEBUG ((DEBUG_ERROR, "PE43 WRONG LOADER DEVICE\n"));
+    gBS->UnloadImage (Child);
+    return;
+  }
+  OPPO_SD_STATUS *Sd = NULL;
+  Status = gBS->LocateProtocol (&gOppoSdStatusProtocolGuid, NULL, (VOID **)&Sd);
+  if (Status != EFI_SUCCESS || !Sd || !WinPeRxHealthy (Sd)) {
+    DEBUG ((DEBUG_ERROR, "PE43 LOST SD PROFILE DURING LOADIMAGE\n"));
+    gBS->UnloadImage (Child);
+    return;
+  }
+#endif
   DEBUG ((DEBUG_INFO, "SD EFI StartImage attempt from verified ARM64 prefix\n"));
   if (FeaturePcdGet (PcdNativeLinuxRamLab)) {
     STATIC CONST volatile CHAR8 Identity[] = "OPPO_SD_LINUX_MEMTOTAL_V1";
@@ -190,7 +214,12 @@ STATIC VOID BootFromSd (EFI_HANDLE Parent, EFI_HANDLE Medium)
       gBS->UnloadImage (Child);
       return;
     }
+#ifdef OPPO_WINPE_LAB
+    DEBUG ((DEBUG_INFO, "PE43 START BOOTAA64 IN 12 SECONDS\n"));
+    for (UINTN Sec = 0; Sec < 12; ++Sec) gBS->Stall (1000000);
+#else
     DEBUG ((DEBUG_INFO, "LINUX HIGH RELEASED %Lu KiB AFTER LOADIMAGE\n", OPPO_HIGH_GAP_SIZE / 1024));
+#endif
   }
 #endif
 #ifdef OPPO_LINUX_AUDIT_LAB
@@ -214,9 +243,9 @@ STATIC VOID BootFromSd (EFI_HANDLE Parent, EFI_HANDLE Medium)
   DEBUG ((DEBUG_INFO, "SD EFI StartImage returned: %r\n", Status));
 }
 
-#ifdef OPPO_SD_STREAM_LAB
+#if defined (OPPO_SD_STREAM_LAB) && !defined (OPPO_WINPE_LAB)
 VOID OppoSdStreamLab (EFI_FILE_PROTOCOL *Root, OPPO_SD_STATUS *Sd);
-#else
+#elif !defined (OPPO_WINPE_LAB)
 typedef struct {
   UINT64 Bytes, Hash, ElapsedTicks, CounterHz, KiBPerSecond;
 } OPPO_SD_BENCHMARK;
@@ -345,7 +374,12 @@ VOID OppoSdReadLab (EFI_HANDLE Parent)
       File->Close (File);
     }
     if (Verified && FeaturePcdGet (PcdNativeSdFastReadLab) && !FeaturePcdGet (PcdNativeLinuxRamLab)) {
-#ifdef OPPO_SD_STREAM_LAB
+#ifdef OPPO_WINPE_LAB
+      Status = OppoSdWinPe (Root, Sd);
+      DEBUG ((DEBUG_INFO, "PE43 READ GATE=%r CMD %u INT %08x\n",
+              Status, Sd->Counts.FailedCommand, Sd->Counts.FailedInterrupt));
+      if (Status != EFI_SUCCESS) Verified = FALSE;
+#elif defined (OPPO_SD_STREAM_LAB)
       OppoSdStreamLab (Root, Sd);
       Root->Close (Root);
       break;

@@ -45,6 +45,16 @@ STATIC BOOLEAN RxIdle (OPPO_MSDC *C)
   return !(Rd (C, RX_STATUS) & RX_ACTIVE) && !(Rd (C, RX_CTRL) & 7U);
 }
 
+#ifdef OPPO_WINPE_LAB
+// No outstanding transaction or programmed DMA command can be handed off
+// with EfiBootServicesData. Read-only, synchronous, independent of timers.
+BOOLEAN OppoMsdcRxStopped (OPPO_MSDC *C)
+{
+  return C && C->Io.Read32 && !C->Counts.RxHeld && RxIdle (C) &&
+         (Rd (C, CFG) & RX_PIO) && !Rd (C, INTEN);
+}
+#endif
+
 // READY is read-only. Reject unknown control bits instead of clearing
 // them, and never repeat a request bit obtained from a register read.
 STATIC BOOLEAN RxProgrammed (OPPO_MSDC *C, CONST UINT8 *Data, UINT32 Bytes)
