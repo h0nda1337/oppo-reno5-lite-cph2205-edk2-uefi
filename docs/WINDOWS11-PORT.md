@@ -13,6 +13,37 @@ el arranque físico, la entrada de usuario y la persistencia. Es una
 prueba con un disco desechable. Los cambios realizados dentro del
 Windows de prueba se pierden al reiniciar.
 
+## Resultado en el CPH2205
+
+El 28 de diciembre de 2026 el propietario vio **«Un momento…»** en el
+OPPO. Es un avance sobre el error de volumen del 46. La última observación
+seguía en esa pantalla. No se confirmó la lista de países, la entrada ni
+el escritorio en el teléfono.
+
+| Tiempo desde el reinicio | Observación |
+| --- | --- |
+| Inicio | Fastboot confirmó el reinicio con el recovery temporal |
+| 17 min 21 s | El propietario informó de «Un momento…» |
+| 1 h 00 min 24 s | Continuaban los puntos en movimiento |
+| 2 h 33 min 52 s | El propietario volvió y comunicó la misma pantalla |
+
+Son tiempos aproximados de los mensajes, sin observación continua.
+Entre el primer y el último aviso de la pantalla de espera pasaron
+2 h 16 min 31 s. La animación por sí sola no acredita que haya avanzado
+la configuración. Las escrituras de Windows quedaron en RAM y se
+perdieron al reiniciar. No se recuperaron registros del asistente físico.
+Los errores de servicios medidos en la VM son pistas para el siguiente
+ensayo. La causa de la espera en el OPPO sigue abierta.
+
+Solo se usó la partición `recovery` para el firmware temporal y su
+restauración. Fastboot confirmó la escritura de la imagen original y se
+comprobó el arranque de ColorOS F.72 por ADB. No hubo relectura directa
+de la partición. Se conservaron los dos conjuntos de Windows. Después
+de volver a Android se verificaron por SHA-256 los 89 archivos iniciales,
+los 14 del 46 y los dos del 47. La comprobación respalda la conservación
+de los datos en la tarjeta. La medición de velocidad y la lectura de un
+archivo de control desde una aplicación de Windows siguen pendientes.
+
 ## Qué ve cada sistema
 
 | Momento | Lector | Operaciones sobre la microSD |

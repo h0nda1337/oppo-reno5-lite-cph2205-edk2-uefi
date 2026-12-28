@@ -3,16 +3,17 @@
 Port experimental de EDK2 para **OPPO Reno5 Lite CPH2205 / OP4F43L1**, proyecto
 20295, MediaTek MT6779 (Helio P95).
 
-**Windows 11 Pro ARM64 llegó a la configuración inicial en el modelo del
-CPH2205**. En el [laboratorio 47](docs/WINDOWS11-PORT.md) el controlador
-de Windows volvió a leer el disco desde la microSD virtual al salir de
-UEFI. El PC confirmó el arranque en frío con las escrituras en RAM.
-La prueba del 47 en el OPPO sigue pendiente.
+**Windows 11 Pro ARM64 mostró «Un momento…» en el OPPO** durante la
+[prueba 47 con microSD](docs/WINDOWS11-PORT.md#resultado-en-el-cph2205).
+El propietario seguía viendo esa pantalla más de dos horas después.
+Se restauró el recovery original y se verificaron ColorOS F.72 y los
+105 archivos de la tarjeta.
 
-**En el teléfono**, el [intento 46](docs/WINDOWS11.md#resultado-en-el-cph2205)
-cargó el gestor de Microsoft y se detuvo en `INACCESSIBLE BOOT DEVICE`.
-Dos simulaciones reprodujeron esa parada. El OPPO volvió a ColorOS F.72
-tras restaurar el recovery original.
+El [46](docs/WINDOWS11.md#resultado-en-el-cph2205) se había detenido en
+`INACCESSIBLE BOOT DEVICE`. El 47 añade un controlador de Windows para
+leer la microSD tras salir de UEFI. **En el modelo del CPH2205** una
+prueba llegó a la elección de país. Otra quedó en la pantalla de espera.
+Las escrituras del ensayo viven en RAM hasta el reinicio.
 
 **WinPE ARM64 arrancó desde la microSD
 y mostró la consola y el panel en el OPPO**. En el

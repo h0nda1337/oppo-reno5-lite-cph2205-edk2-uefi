@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "candidate": 47,
-  "scope": "PC guest on the CPH2205 model. Version 47 has not run on the phone.",
-  "booted_on_phone": false,
+  "scope": "Windows 11 client on the CPH2205 model and a physical attempt reported by the owner. Booted means the client reached its wait screen.",
+  "booted_on_phone": true,
   "reference_attempt": 46,
   "observed_phone_stop_46": "INACCESSIBLE BOOT DEVICE",
   "native_fd_sha256": "c41fdad63daf8ba34aed1e9d7f7b6ecb00a187bbd7ccd9dda672148e2e8e63a3",
@@ -302,5 +302,46 @@
       }
     ],
     "observer_note": "Times are host observations. The guest was stopped externally after reviewing the display. No setup choices were made."
+  },
+  "device_observation": {
+    "date_utc": "2026-12-28",
+    "evidence": "owner reports and host receipts, no continuous recording",
+    "milestones_s_from_fastboot_reboot": {
+      "first_wait_screen_report": 1041,
+      "moving_dots_report": 3624,
+      "last_wait_screen_report": 9232
+    },
+    "last_reported_screen": "Un momento…",
+    "region_selection_confirmed": false,
+    "desktop_confirmed": false,
+    "touch_tested": false,
+    "windows_guest_logs_recovered": false,
+    "cause_of_wait": "undetermined",
+    "storage_in_windows": "not measured on phone",
+    "phone": {
+      "recovery_flash_target_only": true,
+      "stock_restore_acknowledged": true,
+      "stock_partition_readback": false,
+      "android_boot_verified": "F.72",
+      "battery_percent_at_launch": 100.0,
+      "battery_percent_after_restore": 100.0
+    },
+    "microSD": {
+      "existing_files_sha256_verified_before_and_after_copy": 89,
+      "parent_46_files": 14,
+      "parent_46_bytes": 13367574592,
+      "new_files_sha256_checked_on_card": 2,
+      "verified_new_bytes": 822935616,
+      "format_performed": false,
+      "winpe_wim_replaced": false,
+      "free_bytes_after_copy": 13092159488,
+      "after_restore": {
+        "original_files_sha256_rechecked": 89,
+        "parent_46_sha256_rechecked": 14,
+        "update_47_sha256_rechecked": 2,
+        "retained": true,
+        "free_bytes": 13092159488
+      }
+    }
   }
 }

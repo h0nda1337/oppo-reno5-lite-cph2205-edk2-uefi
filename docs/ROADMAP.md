@@ -113,7 +113,7 @@ Agrupar pruebas físicas compatibles. Cuando haga falta el teléfono, preguntar 
 
 ## WinPE y Windows ARM64
 
-El [46](WINDOWS11.md#resultado-en-el-cph2205) llegó a `INACCESSIBLE BOOT DEVICE` en el CPH2205 y en QEMU. El [47](WINDOWS11-PORT.md) presentó el mismo volumen al kernel y llegó a la configuración inicial de Windows 11 Pro ARM64 en el modelo del OPPO. Su arranque en frío usa un controlador de laboratorio y conserva las escrituras en RAM. Falta verificar el montaje en la placa. Para cerrar esta fase siguen pendientes la entrada física, un volumen persistente y un arranque repetible hasta el escritorio. Tras `ExitBootServices()`, Windows requiere sus propios controladores de almacenamiento, USB, entrada y otros dispositivos, además de ACPI y los servicios runtime aplicables. La aceleración PowerVR y la integración con el menú Fastbootd conservan sus antecedentes. Antes de trabajar en ese menú se avisará al propietario.
+El [46](WINDOWS11.md#resultado-en-el-cph2205) llegó a `INACCESSIBLE BOOT DEVICE` en el CPH2205 y en QEMU. El [47](WINDOWS11-PORT.md#resultado-en-el-cph2205) presentó el volumen al kernel con un miniport propio. El propietario vio «Un momento…» en el teléfono y comunicó la misma pantalla más de dos horas después. En el modelo, una prueba llegó a la lista de países. Se restauró el recovery de F.72 y se comprobaron los 105 archivos de la tarjeta. Para cerrar esta fase siguen pendientes la entrada física, un volumen persistente y un arranque repetible hasta el escritorio. Tras `ExitBootServices()`, Windows requiere sus propios controladores de almacenamiento, USB, entrada y otros dispositivos, además de ACPI y los servicios runtime aplicables. La aceleración PowerVR y la integración con el menú Fastbootd conservan sus antecedentes. Antes de trabajar en ese menú se avisará al propietario.
 
 El [45](MICROSD.md#winpe-arm64-con-mezcla-constante-45) mantuvo el WIM del 44.
 Al [activar la mezcla constante](DISPLAY_HANDOFF.md#mezcla-constante-del-plano-de-winpe-45)
@@ -313,6 +313,9 @@ validación independiente; su funcionamiento no se presumirá por compartir SoC.
 - [ ] Repetir y documentar el arranque correcto de WinPE desde la tarjeta.
 - [x] Llegar en frío a la configuración inicial de Windows 11 Pro ARM64
   en el modelo del CPH2205, con la microSD virtual como único medio (47).
+- [x] Superar la parada del 46 y mostrar «Un momento…» en el OPPO (47).
+- [ ] Llegar de forma repetible a la pantalla de país en la VM y comprobarla
+  en el OPPO con entrada táctil.
 - [ ] Leer un archivo conocido en la microSD física desde Windows tras salir de UEFI.
 - [ ] Validar Windows 11 ARM64 desde microSD hasta el escritorio con entrada
   básica y comprobar un nuevo arranque.

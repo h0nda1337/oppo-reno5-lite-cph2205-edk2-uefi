@@ -166,10 +166,12 @@ todavía una coincidencia genérica. Por sí sola tampoco explica el
 disco virtual formado por los archivos del 46.
 
 El [laboratorio 47](WINDOWS11-PORT.md) añade un nodo ACPI y un miniport
-que reconstruye el mismo disco en Windows. El cliente arrancó en frío
-hasta la configuración inicial con el lector del modelo del CPH2205 como
-única ruta de almacenamiento. El arranque físico del 47, la entrada,
-el escritorio y la persistencia siguen pendientes.
+que reconstruye el mismo disco en Windows. En el modelo del CPH2205 una
+prueba llegó a la selección de país. En el [OPPO](WINDOWS11-PORT.md#resultado-en-el-cph2205)
+el propietario vio «Un momento…» y comunicó la misma pantalla más de dos
+horas después. Se restauró F.72 y se comprobaron las huellas de los 105
+archivos de la microSD. Siguen pendientes la selección de país en el
+teléfono, la entrada, el escritorio y la persistencia.
 
 Microsoft documenta la [descripción ACPI de dispositivos](https://learn.microsoft.com/en-us/windows-hardware/drivers/bringup/device-management-namespace-objects)
 y la [pila de controladores SD](https://learn.microsoft.com/en-us/windows-hardware/drivers/sd/sd-card-driver-stack).
