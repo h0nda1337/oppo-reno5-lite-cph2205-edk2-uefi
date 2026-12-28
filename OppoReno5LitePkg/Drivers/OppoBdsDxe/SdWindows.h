@@ -73,10 +73,10 @@ STATIC BOOLEAN DesktopEsp (EFI_HANDLE Handle)
          Hd->PartitionNumber == 1 && Hd->PartitionStart == 2048 && Hd->PartitionSize == 524288;
 }
 
-STATIC EFI_STATUS DesktopIndex (EFI_FILE_PROTOCOL *Root, W11_INDEX **Index)
+STATIC EFI_STATUS DesktopIndex (EFI_FILE_PROTOCOL *Root, CHAR16 *Path, W11_INDEX **Index)
 {
   EFI_FILE_PROTOCOL *File = NULL;
-  EFI_STATUS Status = Root->Open (Root, &File, L"\\EFI\\OPPO\\W11LAB46\\INDEX.BIN", EFI_FILE_MODE_READ, 0);
+  EFI_STATUS Status = Root->Open (Root, &File, Path, EFI_FILE_MODE_READ, 0);
   if (Status != EFI_SUCCESS || !File) return EFI_NOT_FOUND;
   UINT64 Size = 0;
   UINTN Bytes = W11_INDEX_BYTES;
@@ -103,10 +103,20 @@ STATIC EFI_STATUS WindowsAttach (EFI_HANDLE CardHandle, EFI_FILE_PROTOCOL *Root,
   EFI_STATUS Status = gBS->HandleProtocol (CardHandle, &gEfiBlockIoProtocolGuid, (VOID **)&Card);
   if (Status != EFI_SUCCESS || !Card || !Card->Media || !Card->Media->LogicalPartition)
     return EFI_UNSUPPORTED;
-  Status = DesktopIndex (Root, &Index);
+  Status = DesktopIndex (Root, L"\\EFI\\OPPO\\W11LAB46\\INDEX.BIN", &Index);
+#ifdef OPPO_WINDOWS_PORT_LAB
+  W11_INDEX *Base = Index;
+  Index = NULL;
+  if (Status == EFI_SUCCESS)
+    Status = DesktopIndex (Root, L"\\EFI\\OPPO\\W11LAB47\\INDEX.BIN", &Index);
+  if (Status == EFI_SUCCESS)
+    Status = W11PreparePair (&mDesktop.Disk, Card, Base, Index, gBS->CalculateCrc32);
+  if (Base) FreePool (Base);
+#else
   if (Status == EFI_SUCCESS)
     Status = W11Prepare (&mDesktop.Disk, Card, Index, gBS->CalculateCrc32);
-  DEBUG ((DEBUG_INFO, "W46 SD FILE MAP %r\n", Status));
+#endif
+  DEBUG ((DEBUG_INFO, OPPO_W_TAG " SD FILE MAP %r\n", Status));
   if (Status == EFI_SUCCESS) Status = W11Read (&mDesktop.Disk, 1, 512, Sector);
   if (Status == EFI_SUCCESS && CompareMem (Sector, "EFI PART", 8)) Status = EFI_COMPROMISED_DATA;
   if (Status == EFI_SUCCESS) Status = W11Read (&mDesktop.Disk, W11_FIRST_NTFS, 512, Sector);
@@ -144,7 +154,7 @@ STATIC EFI_STATUS WindowsAttach (EFI_HANDLE CardHandle, EFI_FILE_PROTOCOL *Root,
   }
   // Once published, the backing data must remain live for every consumer.
   Status = gBS->ConnectController (mDesktop.Handle, NULL, NULL, TRUE);
-  DEBUG ((DEBUG_INFO, "W46 GPT NTFS RO %r PAGES %u\n", Status, Index->Stored));
+  DEBUG ((DEBUG_INFO, OPPO_W_TAG " GPT NTFS RO %r PAGES %u\n", Status, Index->Stored));
   if (Status != EFI_SUCCESS || mDesktop.Disk.Fault) return EFI_DEVICE_ERROR;
   EFI_HANDLE *Handles = NULL;
   UINTN Count = 0;

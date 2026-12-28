@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // The desktop lab exposes only a virtual disk stored in the SD lab directory.
-// Keep the physical medium read-only. All indexes die with Boot Services.
+// Keep the physical medium read-only. Each consumer builds its own verified map.
 #ifndef OPPO_WINDOWS_DISK_H
 #define OPPO_WINDOWS_DISK_H
+#ifndef OPPO_WDK_STORAGE
 #include <Uefi.h>
 #include <Protocol/BlockIo.h>
 #include <Library/BaseMemoryLib.h>
 #include <Library/MemoryAllocationLib.h>
+#endif
 
 #define W11_PAGE           65536U
 #define W11_SECTORS        (W11_PAGE / 512U)
@@ -63,7 +65,14 @@ typedef struct {
   BOOLEAN                 Closed;
 } W11_DISK;
 
+#ifdef OPPO_WINDOWS_PORT_LAB
+// Base may be released on return. On success Index becomes the private
+// in-memory map and must be kept alive until W11Free.
+EFI_STATUS W11PreparePair (W11_DISK *Disk, EFI_BLOCK_IO_PROTOCOL *Card, W11_INDEX *Base,
+                           W11_INDEX *Index, W11_CRC Crc);
+#else
 EFI_STATUS W11Prepare (W11_DISK *Disk, EFI_BLOCK_IO_PROTOCOL *Card, W11_INDEX *Index, W11_CRC Crc);
+#endif
 EFI_STATUS W11Read (W11_DISK *Disk, EFI_LBA Lba, UINTN Bytes, VOID *Buffer);
 VOID W11Free (W11_DISK *Disk);
 #endif

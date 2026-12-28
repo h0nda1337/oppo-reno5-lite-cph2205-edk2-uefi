@@ -13,6 +13,11 @@ EFI_GUID gEfiAcpiTableGuid=EFI_ACPI_TABLE_GUID, gEfiAcpi10TableGuid=ACPI_10_TABL
 EFI_BOOT_SERVICES *gBS; EFI_SYSTEM_TABLE *gST;
 static EFI_BOOT_SERVICES services; static EFI_SYSTEM_TABLE system_table;
 static EFI_CONFIGURATION_TABLE entries[2];
+#ifdef OPPO_WINDOWS_PORT_LAB
+#define EXTRA_CASES 64U
+#else
+#define EXTRA_CASES 0U
+#endif
 static UINTN scenario, page_allocs, page_frees, pool_allocs, pool_frees, installs, map_calls;
 static VOID *page, *map_buffer;
 VOID *EFIAPI ZeroMem(VOID *p,UINTN n) { return memset(p,0,n); }
@@ -108,6 +113,17 @@ static EFI_STATUS EFIAPI install(EFI_GUID *guid,VOID *p)
     else h->Revision=0xff;
     checksum(h,h->Length);
   }
+#ifdef OPPO_WINDOWS_PORT_LAB
+  if(scenario>=28) {
+    EFI_ACPI_6_0_ROOT_SYSTEM_DESCRIPTION_POINTER *r=p;UINT64 pointers[3];
+    memcpy(pointers,(UINT8 *)(UINTN)r->XsdtAddress+36,sizeof(pointers));
+    EFI_ACPI_6_0_FIXED_ACPI_DESCRIPTION_TABLE *f=(VOID *)(UINTN)pointers[0];
+    EFI_ACPI_DESCRIPTION_HEADER *d=(VOID *)(UINTN)f->XDsdt;
+    assert(d->Length==332+EXTRA_CASES && scenario-28<EXTRA_CASES);
+    ((UINT8 *)d)[332+scenario-28]^=1; // Also reject damage with a repaired checksum.
+    checksum(d,d->Length);
+  }
+#endif
   return EFI_SUCCESS;
 }
 int main(void)
@@ -118,7 +134,7 @@ int main(void)
   services.AllocatePages=allocate_pages;services.FreePages=free_pages;
   services.AllocatePool=allocate_pool;services.FreePool=free_pool;
   services.GetMemoryMap=memory_map;services.InstallConfigurationTable=install;
-  for(scenario=0;scenario<=27;scenario++) {
+  for(scenario=0;scenario<=27+EXTRA_CASES;scenario++) {
     gBS=&services;gST=&system_table;memset(&system_table,0,sizeof(system_table));
     page_allocs=page_frees=pool_allocs=pool_frees=installs=map_calls=0;
     page=map_buffer=NULL;OPPO_ACPI_INSTALL_REPORT report;OPPO_ACPI_PROFILE p=profile;
@@ -129,7 +145,7 @@ int main(void)
     EFI_STATUS status=OppoInstallAcpi(&p,&report);
     if(scenario==0 || scenario==10) {
       assert(status==EFI_SUCCESS && report.Published && report.Base==(UINTN)page && report.Pages==1);
-      assert(report.Layout.TotalBytes==1528 && report.MemoryStatus==EFI_SUCCESS && page_frees==0 && installs==1);
+      assert(report.Layout.TotalBytes==1528+EXTRA_CASES && report.MemoryStatus==EFI_SUCCESS && page_frees==0 && installs==1);
       assert(report.ReadbackStatus==EFI_SUCCESS);
       validate_tables((VOID *)(UINTN)report.Base);
       OPPO_ACPI_INSTALL_REPORT again;
@@ -152,6 +168,6 @@ int main(void)
   assert(OppoInstallAcpi(NULL,NULL)==EFI_INVALID_PARAMETER);
   OPPO_ACPI_INSTALL_REPORT alias;
   assert(OppoInstallAcpi((VOID *)&alias,&alias)==EFI_INVALID_PARAMETER);
-  puts("ACPI install:28 UEFI transaction cases, physical-profile replay, checksums/pointers/padding, retries, conflicts, cleanup and post-publication damage detection passed; host only");
+  printf("ACPI install: %u UEFI transaction cases, physical-profile replay, checksums/pointers/padding, retries, conflicts, cleanup and post-publication damage detection passed, host only\n",28U+EXTRA_CASES);
   return 0;
 }

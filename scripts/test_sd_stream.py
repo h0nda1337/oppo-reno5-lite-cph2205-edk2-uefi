@@ -144,6 +144,28 @@ class StreamPolicyTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 build.stage_rate(w)
 
+    @unittest.skipUnless(shutil.which('patch'), 'patch required to stage the QEMU sources')
+    def test_sd_delay_requires_the_reviewed_windows_model(self):
+        build = stream.machine.build
+        with self.assertRaises(ValueError):
+            build.build(None, None, 1, windows=True, windows_delay=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            w = Path(tmp)
+            for name in build.FILES:
+                shutil.copyfile(build.TEMPLATE / name, w / name)
+            for stage in (build.stage_stream, build.stage_rate, build.stage_pace,
+                          build.stage_burst, build.stage_dma, build.stage_winpe, build.stage_opaque):
+                stage(w)
+            with self.assertRaises(ValueError):
+                build.stage_windows_delay(w)
+            build.stage_windows(w)
+            self.assertNotIn(b'fifo_after', (w / 'sd-reader.h').read_bytes())
+            build.stage_windows_delay(w)
+            self.assertIn(b'fifo_after', (w / 'sd-reader.h').read_bytes())
+            self.assertIn(b'SD-DELAY', (w / 'oppo-ram.inc').read_bytes())
+            with self.assertRaises(ValueError):
+                build.stage_windows_delay(w)
+
     def test_winpe_manifest_is_a_distinct_acpi_boot(self):
         valid = dict(sd_winpe_lab=True, os_lk_ram_lab=True, sd_acpi_boot_lab=True,
                      display_handoff=True, reset_request_after_seconds=1800, purpose='native-dxe-shell-lab',

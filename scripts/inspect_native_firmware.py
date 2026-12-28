@@ -48,7 +48,15 @@ WINDOWS_BDS = b'OPPO_BDS_WINDOWS_DISK_V1\0'
 WINDOWS_PATHS = tuple(p.encode('utf-16le') for p in (
     '\\EFI\\Microsoft\\Boot\\bootmgfw.efi\0', '\\EFI\\OPPO\\W11LAB46\\INDEX.BIN\0',
     '\\EFI\\OPPO\\W11LAB46\\PART00.BIN\0'))
-WINPE_MARKERS = (WINPE_SEC, WINPE_BDS, WINPE_DRIVER, WINPE_OPAQUE, WINDOWS_BDS, *WINDOWS_PATHS)
+WINDOWS_PORT = b'OPPO_BDS_WINDOWS_PORT_V1\0'
+PORT_PATHS = tuple(p.encode('utf-16le') for p in (
+    '\\EFI\\OPPO\\W11LAB47\\INDEX.BIN\0', '\\EFI\\OPPO\\W11LAB47\\PART00.BIN\0'))
+# Exact AML for the device exposed in this profile, also checked on ACPI publication.
+PORT_AML = (b'\x5b\x82\x3eSD47\x08_HID\x0dOELB0047\0\x08_UID\0\x08_STA\x0a\x0f\x08_CCA\0'
+            b'\x08_CRS\x11\x11\x0a\x0e\x86\x09\x00\x01\x00\x00\x24\x11\x00\x00\x01\x00\x79\x00')
+PORT_HID = b'OELB0047\0'
+WINPE_MARKERS = (WINPE_SEC, WINPE_BDS, WINPE_DRIVER, WINPE_OPAQUE, WINDOWS_BDS, *WINDOWS_PATHS,
+                 WINDOWS_PORT, *PORT_PATHS, PORT_HID)
 WINPE_PATH = '\\EFI\\BOOT\\BOOTAA64.EFI\0'.encode('utf-16le')
 WINPE_WIM = '\\sources\\boot.wim\0'.encode('utf-16le')
 RX_MARKERS = (SD_RX_SEC, SD_RX_DRIVER, SD_RX_BDS)
@@ -341,9 +349,17 @@ def _require_winpe(raw, report, sec, bds):
     ):
         if any(raw.count(m) != 1 or m not in image for m in markers):
             raise ValueError('Incomplete or misplaced WinPE boot profile')
+    paths = WINDOWS_PATHS
+    if report['sd_windows_port_lab']:
+        if (not report['sd_windows_lab'] or WINDOWS_PATHS[2] in raw or
+                not bds.count(PORT_AML) or raw.count(PORT_HID) != bds.count(PORT_AML)):
+            raise ValueError('Expected external storage AML and the paired desktop disk')
+        paths = (*WINDOWS_PATHS[:2], WINDOWS_PORT, *PORT_PATHS)
+    elif any(m in raw for m in (*PORT_PATHS, PORT_HID)):
+        raise ValueError('Unexpected SD47 device or update directory')
     if report['sd_windows_lab']:
         if (not report['sd_winpe_opaque_lab'] or WINPE_PATH in bds or WINPE_WIM in bds or
-                any(raw.count(m) != 1 or m not in bds for m in (WINDOWS_BDS, *WINDOWS_PATHS))):
+                any(raw.count(m) != 1 or m not in bds for m in (WINDOWS_BDS, *paths))):
             raise ValueError('Expected only the read-only desktop disk on the opaque profile')
     elif WINPE_PATH not in bds or WINPE_WIM not in bds or any(m in raw for m in WINDOWS_PATHS):
         raise ValueError('Expected the WinPE BOOTAA64 and WIM paths')
@@ -411,6 +427,7 @@ def require_native_lab(raw):
         raise ValueError('Expected a single constant blend marker in WinPE SEC')
     report['sd_winpe_opaque_lab'] = bool(opaque)
     report['sd_windows_lab'] = WINDOWS_BDS in raw
+    report['sd_windows_port_lab'] = WINDOWS_PORT in raw
     if winpe:
         _require_winpe(raw, report, sec_payload, payload)
         # These flags identify isolated no-OS variants in the manifest.

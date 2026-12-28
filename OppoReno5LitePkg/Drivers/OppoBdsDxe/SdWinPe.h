@@ -1,12 +1,15 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-// The two Windows profiles share the same read-only SD gate, but open
+// The Windows profiles share the same read-only SD gate, but open
 // different files. All subsequent firmware reads retain this profile.
+#include "WindowsTag.h"
 #ifdef OPPO_WINDOWS_LAB
-#define OPPO_W_TAG    "W46"
 #define OPPO_W_KIND   "GPT"
-#define OPPO_W_PREFIX L"\\EFI\\OPPO\\W11LAB46\\PART00.BIN"
+#ifdef OPPO_WINDOWS_PORT_LAB
+#define OPPO_W_PREFIX L"\\EFI\\OPPO\\W11LAB47\\PART00.BIN"
 #else
-#define OPPO_W_TAG    "PE43"
+#define OPPO_W_PREFIX L"\\EFI\\OPPO\\W11LAB46\\PART00.BIN"
+#endif
+#else
 #define OPPO_W_KIND   "WIM"
 #define OPPO_W_PREFIX L"\\sources\\boot.wim"
 #endif

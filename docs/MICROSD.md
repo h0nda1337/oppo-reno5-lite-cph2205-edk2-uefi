@@ -6,7 +6,9 @@ Con [BURST y DMA a 48 MHz](#burst-con-recepción-dma-a-48-mhz) alcanzó el
 prefijo y en 4 KiB aleatorios. Tras [WinPE en el OPPO](#winpe-arm64-con-mezcla-constante-45),
 el [intento 46](WINDOWS11.md#resultado-en-el-cph2205) cargó el gestor de Windows 11
 desde archivos independientes en la misma tarjeta. Windows se detuvo con
-`INACCESSIBLE BOOT DEVICE`.
+`INACCESSIBLE BOOT DEVICE`. El [47](WINDOWS11-PORT.md) llegó a la
+configuración inicial en el modelo del CPH2205 con un controlador propio
+para Windows. La prueba física de ese controlador sigue pendiente.
 [Secuencia, modos y plan de benchmarks](ROADMAP.md#fase-2-optimización-de-msdc1)
 
 El plan de optimización parte de las implementaciones de PIO, `ReadBlocks` y el perfil de pads revisado.

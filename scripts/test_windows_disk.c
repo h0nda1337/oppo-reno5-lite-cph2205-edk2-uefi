@@ -36,6 +36,15 @@ STATIC BOOLEAN Flip, IoFail, InvalidBoot;
 STATIC EFI_BLOCK_IO_MEDIA Media;
 STATIC W11_DISK Disk;
 STATIC W11_INDEX Index;
+#ifdef OPPO_WINDOWS_PORT_LAB
+STATIC W11_INDEX Base, Original;
+STATIC EFI_STATUS Prepare (W11_DISK *D, EFI_BLOCK_IO_PROTOCOL *Io, W11_INDEX *M, W11_CRC Crc)
+{
+  return W11PreparePair (D, Io, &Base, M, Crc);
+}
+#else
+#define Prepare W11Prepare
+#endif
 STATIC CONST UINT64 Blocks = W11_PAGES * W11_SECTORS;
 
 STATIC EFI_STATUS EFIAPI Read (EFI_BLOCK_IO_PROTOCOL *Io, UINT32 Id, EFI_LBA Lba, UINTN Size, VOID *Out)
@@ -81,6 +90,15 @@ STATIC VOID Compare (UINT64 Lba, UINTN Size)
 
 int main (int Argc, char **Argv)
 {
+#ifdef OPPO_WINDOWS_PORT_LAB
+  assert (Argc == 5 || Argc == 6);
+  int Parent = Open (Argv[3], W11_INDEX_BYTES);
+  assert (pread (Parent, &Base, sizeof (Base), 0) == sizeof (Base));
+  close (Parent);
+  Argv[3] = Argv[4];
+  Argv[4] = Argv[5];
+  --Argc;
+#endif
   assert (Argc == 4 || (Argc == 5 && !strcmp (Argv[4], "--all")));
   CardFd = Open (Argv[1], 60456960ULL * 512);
   RawFd = Open (Argv[2], Blocks * 512);
@@ -92,7 +110,35 @@ int main (int Argc, char **Argv)
   Media.BlockSize = 512;
   Media.MediaId = 46;
   EFI_BLOCK_IO_PROTOCOL Io = { .Media = &Media, .ReadBlocks = Read };
-  assert (W11Prepare (&Disk, &Io, &Index, Check) == EFI_SUCCESS);
+#ifdef OPPO_WINDOWS_PORT_LAB
+  Original = Index;
+  assert (W11PreparePair (&Disk, &Io, NULL, &Index, Check) == EFI_INVALID_PARAMETER);
+  assert (W11PreparePair (&Disk, &Io, &Base, &Base, Check) == EFI_INVALID_PARAMETER);
+  Base.Rows[1].Crc ^= 1;
+  assert (Prepare (&Disk, &Io, &Index, Check) == EFI_CRC_ERROR);
+  Base.Rows[1].Crc ^= 1;
+  for (UINTN I = 0; I < sizeof (Index.Padding); ++I) {
+    Index.Padding[I] ^= 1;
+    assert (Prepare (&Disk, &Io, &Index, Check) == (I >= 8 && I < 12 ? EFI_CRC_ERROR : EFI_COMPROMISED_DATA));
+    Index.Padding[I] ^= 1;
+  }
+  Index.Stored = W11_PART * W11_MAX_PARTS;
+  UINT32 Repair;
+  assert (!Check (&Index, 44, &Repair));
+  memcpy (Index.Padding + 8, &Repair, 4);
+  assert (Prepare (&Disk, &Io, &Index, Check) == EFI_COMPROMISED_DATA);
+  Index = Original;
+#endif
+  assert (Prepare (&Disk, &Io, &Index, Check) == EFI_SUCCESS);
+#ifdef OPPO_WINDOWS_PORT_LAB
+  assert (Index.Stored == Base.Stored + Original.Stored);
+  for (UINTN I = 0; I < W11_PAGES; ++I) {
+    W11_ROW Expected = Original.Rows[I];
+    if (Expected.Ordinal) Expected.Ordinal += Base.Stored;
+    else Expected = Base.Rows[I];
+    assert (!memcmp (&Expected, &Index.Rows[I], sizeof (Expected)));
+  }
+#endif
   assert (Disk.Lbas && !Disk.Fat && !Disk.Directory && !Disk.Closed && !Disk.Fault);
   UINT32 First = (Disk.Lbas[0] - Disk.DataLba) / Disk.Spc + 2;
   Compare (0, 512);
@@ -141,29 +187,36 @@ int main (int Argc, char **Argv)
   assert (Disk.Fault && W11Read (&Disk, 1, 512, Out) == EFI_DEVICE_ERROR);
   W11Free (&Disk);
 
+#ifdef OPPO_WINDOWS_PORT_LAB
+  Index = Original;
+#endif
   InvalidBoot = TRUE;
-  assert (W11Prepare (&Disk, &Io, &Index, Check) == EFI_UNSUPPORTED);
+  assert (Prepare (&Disk, &Io, &Index, Check) == EFI_UNSUPPORTED);
   InvalidBoot = FALSE;
   IoFail = TRUE;
-  assert (W11Prepare (&Disk, &Io, &Index, Check) == EFI_DEVICE_ERROR);
+  assert (Prepare (&Disk, &Io, &Index, Check) == EFI_DEVICE_ERROR);
   IoFail = FALSE;
   for (INTN I = 0; I < 4; ++I) {
     Limit = I;
-    assert (W11Prepare (&Disk, &Io, &Index, Check) == EFI_OUT_OF_RESOURCES);
+    assert (Prepare (&Disk, &Io, &Index, Check) == EFI_OUT_OF_RESOURCES);
   }
   Limit = -1;
   BadCluster = First;
   UINT32 Bad[] = {0, 1, First, 0x0ffffff7, 0x0fffffff};
   for (UINTN I = 0; I < sizeof (Bad) / sizeof (Bad[0]); ++I) {
     BadValue = Bad[I];
-    assert (W11Prepare (&Disk, &Io, &Index, Check) == EFI_COMPROMISED_DATA);
+    assert (Prepare (&Disk, &Io, &Index, Check) == EFI_COMPROMISED_DATA);
   }
   BadCluster = 0;
   Index.Check ^= 1;
-  assert (W11Prepare (&Disk, &Io, &Index, Check) == EFI_CRC_ERROR);
+  assert (Prepare (&Disk, &Io, &Index, Check) == EFI_CRC_ERROR);
   Index.Rows[0].Ordinal = 2;
   assert (!Check (Index.Rows, W11_TABLE_BYTES, &Index.Check));
-  assert (W11Prepare (&Disk, &Io, &Index, Check) == EFI_COMPROMISED_DATA);
+#ifdef OPPO_WINDOWS_PORT_LAB
+  assert (!Check (&Index, 44, &Repair));
+  memcpy (Index.Padding + 8, &Repair, 4);
+#endif
+  assert (Prepare (&Disk, &Io, &Index, Check) == EFI_COMPROMISED_DATA);
   assert (!Disk.Card && !Disk.Fat && !Disk.Cache && !Disk.Lbas);
   close (RawFd);
   close (CardFd);

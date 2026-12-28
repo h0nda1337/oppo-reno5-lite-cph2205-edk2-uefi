@@ -33,14 +33,25 @@ STATIC EFI_STATUS CardRead (W11_DISK *D, UINT32 Sector, UINT32 Count, VOID *Buff
   return D->Card->ReadBlocks (D->Card, D->MediaId, Sector, (UINTN)Count * 512U, Buffer);
 }
 
-STATIC EFI_STATUS VerifyIndex (W11_INDEX *M, W11_CRC Crc)
+STATIC EFI_STATUS VerifyIndex (W11_INDEX *M, W11_CRC Crc, W11_INDEX *Base)
 {
   UINT32 Actual, Used = 0;
-  if (CompareMem (M->Magic, "W11SD046", 8) || M->Version != 1 || M->Sector != 512 ||
-      M->Page != W11_PAGE || M->Pages != W11_PAGES || M->PerPart != W11_PART ||
-      M->Stored < 256 || M->Stored > W11_PART * W11_MAX_PARTS)
+  UINTN Skip = 0;
+  if (Base) {
+    if (CompareMem (M->Magic, "W11SD047", 8) || M->Version != 2 ||
+        Dword (M->Padding) != Base->Stored || Dword (M->Padding + 4) != Base->Check)
+      return EFI_COMPROMISED_DATA;
+    if (Crc (M, 44, &Actual) != EFI_SUCCESS || Actual != Dword (M->Padding + 8))
+      return EFI_CRC_ERROR;
+    Skip = 12;
+  } else if (CompareMem (M->Magic, "W11SD046", 8) || M->Version != 1) {
     return EFI_COMPROMISED_DATA;
-  for (UINTN I = 0; I < sizeof (M->Padding); ++I)
+  }
+  if (M->Sector != 512 ||
+      M->Page != W11_PAGE || M->Pages != W11_PAGES || M->PerPart != W11_PART ||
+      M->Stored < 256 || M->Stored > W11_PART * W11_MAX_PARTS - (Base ? Base->Stored : 0))
+    return EFI_COMPROMISED_DATA;
+  for (UINTN I = Skip; I < sizeof (M->Padding); ++I)
     if (M->Padding[I]) return EFI_COMPROMISED_DATA;
   if (Crc (M->Rows, W11_TABLE_BYTES, &Actual) != EFI_SUCCESS || Actual != M->Check)
     return EFI_CRC_ERROR;
@@ -123,21 +134,14 @@ STATIC EFI_STATUS FindEntry (W11_DISK *D, UINT32 Parent, CONST CHAR8 *Name, UINT
 
 // FAT chains map only the packed files. Never accept a shared cluster, an
 // early terminator or a chain that extends beyond the declared file size.
-STATIC EFI_STATUS MapParts (W11_DISK *D)
+STATIC EFI_STATUS MapFiles (W11_DISK *D, UINT32 Parent, CONST CHAR8 *Path, UINT32 Total, UINT32 Offset)
 {
   UINT32 Directory;
-  EFI_STATUS Status = ReadFat (D, &Directory);
+  EFI_STATUS Status = FindEntry (D, Parent, Path, 0, &Directory);
   if (Status != EFI_SUCCESS) return Status;
-  CONST CHAR8 *Path[] = { "EFI        ", "OPPO       ", "W11LAB46   " };
-  for (UINTN I = 0; I < 3; ++I) {
-    Status = FindEntry (D, Directory, Path[I], 0, &Directory);
-    if (Status != EFI_SUCCESS) return Status;
-  }
-  UINT32 Total = D->Index->Stored;
   UINT32 PerPage = W11_SECTORS / D->Spc;
-  D->Lbas = AllocatePool ((UINTN)Total * PerPage * sizeof (UINT32));
-  if (!D->Lbas) return EFI_OUT_OF_RESOURCES;
-  UINT32 Offset = 0;
+  Offset *= PerPage;
+  UINT32 End = Offset + Total * PerPage;
   for (UINT32 Part = 0; Total; ++Part) {
     CHAR8 Name[] = "PART00  BIN";
     Name[4] += (CHAR8)(Part / 10);
@@ -157,7 +161,27 @@ STATIC EFI_STATUS MapParts (W11_DISK *D)
     if (Cluster < 0x0ffffff8U || Cluster > 0x0fffffffU) return EFI_COMPROMISED_DATA;
     Total -= Pages;
   }
-  return Offset == D->Index->Stored * PerPage ? EFI_SUCCESS : EFI_COMPROMISED_DATA;
+  return Offset == End ? EFI_SUCCESS : EFI_COMPROMISED_DATA;
+}
+
+// Map both sets against a single FAT, including the shared-cluster check.
+// A missing patch must never silently start the unmodified installation.
+STATIC EFI_STATUS MapParts (W11_DISK *D, W11_INDEX *Base)
+{
+  UINT32 Directory;
+  EFI_STATUS Status = ReadFat (D, &Directory);
+  if (Status == EFI_SUCCESS) Status = FindEntry (D, Directory, "EFI        ", 0, &Directory);
+  if (Status == EFI_SUCCESS) Status = FindEntry (D, Directory, "OPPO       ", 0, &Directory);
+  if (Status != EFI_SUCCESS) return Status;
+  UINT32 Offset = Base ? Base->Stored : 0;
+  UINT32 Total = Offset + D->Index->Stored;
+  D->Lbas = AllocatePool ((UINTN)Total * (W11_SECTORS / D->Spc) * sizeof (UINT32));
+  if (!D->Lbas) return EFI_OUT_OF_RESOURCES;
+  if (Base) {
+    Status = MapFiles (D, Directory, "W11LAB46   ", Offset, 0);
+    if (Status != EFI_SUCCESS) return Status;
+  }
+  return MapFiles (D, Directory, Base ? "W11LAB47   " : "W11LAB46   ", D->Index->Stored, Offset);
 }
 
 VOID W11Free (W11_DISK *D)
@@ -170,19 +194,28 @@ VOID W11Free (W11_DISK *D)
 }
 
 // Index belongs to the caller and must outlive the disk.
+#ifdef OPPO_WINDOWS_PORT_LAB
+EFI_STATUS W11PreparePair (W11_DISK *D, EFI_BLOCK_IO_PROTOCOL *Card, W11_INDEX *Base,
+                           W11_INDEX *Index, W11_CRC Crc)
+{
+  if (!Base || Base == Index) return EFI_INVALID_PARAMETER;
+#else
 EFI_STATUS W11Prepare (W11_DISK *D, EFI_BLOCK_IO_PROTOCOL *Card, W11_INDEX *Index, W11_CRC Crc)
 {
+  W11_INDEX *Base = NULL;
+#endif
   if (!D || !Card || !Card->Media || !Card->ReadBlocks || !Index || !Crc)
     return EFI_INVALID_PARAMETER;
   ZeroMem (D, sizeof (*D));
-  EFI_STATUS Status = VerifyIndex (Index, Crc);
+  EFI_STATUS Status = Base ? VerifyIndex (Base, Crc, NULL) : EFI_SUCCESS;
+  if (Status == EFI_SUCCESS) Status = VerifyIndex (Index, Crc, Base);
   if (Status != EFI_SUCCESS) return Status;
   D->Card = Card;
   D->Source = Card->Media;
   D->MediaId = D->Source->MediaId;
   D->Index = Index;
   D->Crc = Crc;
-  Status = MapParts (D);
+  Status = MapParts (D, Base);
   if (Status == EFI_SUCCESS) {
     FreePool (D->Fat);
     D->Fat = NULL;
@@ -190,6 +223,16 @@ EFI_STATUS W11Prepare (W11_DISK *D, EFI_BLOCK_IO_PROTOCOL *Card, W11_INDEX *Inde
     D->Directory = NULL;
     D->Cache = AllocatePool (W11_PAGE * W11_SLOTS);
     if (!D->Cache) Status = EFI_OUT_OF_RESOURCES;
+  }
+  if (Status == EFI_SUCCESS && Base) {
+    // Reuse the caller's private patch buffer only after all checks pass.
+    // A stored page (even an all-zero page) overrides its parent. An
+    // absent entry inherits either a real page or the parent's hole.
+    for (UINTN I = 0; I < W11_PAGES; ++I) {
+      if (Index->Rows[I].Ordinal) Index->Rows[I].Ordinal += Base->Stored;
+      else Index->Rows[I] = Base->Rows[I];
+    }
+    Index->Stored += Base->Stored;
   }
   if (Status != EFI_SUCCESS) W11Free (D);
   return Status;

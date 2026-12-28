@@ -6,6 +6,7 @@
 #include <Library/OppoAcpiLib.h>
 #include <Library/BaseMemoryLib.h>
 #include <IndustryStandard/Acpi60.h>
+#include <OppoSdBootAml.h>
 
 #define GICD_BASE 0x0c000000ULL
 #define GICR_BASE 0x0c040000ULL
@@ -13,9 +14,9 @@
 #define GICR_FRAME_BYTES 0x20000ULL
 #define MPIDR_AFFINITY_MASK 0x000000ff00ffffffULL
 
-// Deliberately a small namespace: eight processors and no hardware methods.
+// Eight processors and an optional external SD resource. No AML methods.
 #define AML_DEVICE_BYTES 36U
-#define AML_SCOPE_BYTES (1U + 2U + 5U + OPPO_ACPI_CPU_COUNT * AML_DEVICE_BYTES)
+#define AML_SCOPE_BYTES (1U + 2U + 5U + OPPO_ACPI_CPU_COUNT * AML_DEVICE_BYTES + OPPO_SD_BOOT_AML_BYTES)
 #define DSDT_BYTES (sizeof (EFI_ACPI_DESCRIPTION_HEADER) + AML_SCOPE_BYTES)
 #define XSDT_BYTES (sizeof (EFI_ACPI_DESCRIPTION_HEADER) + 3U * sizeof (UINT64))
 #define MADT_BYTES (sizeof (EFI_ACPI_6_0_MULTIPLE_APIC_DESCRIPTION_TABLE_HEADER) + \
@@ -95,7 +96,7 @@ STATIC VOID Header (EFI_ACPI_DESCRIPTION_HEADER *H, UINT32 Sig, UINT32 Bytes, UI
 STATIC VOID CpuNamespace (UINT8 *P)
 {
   UINTN I, At = 0;
-  UINT32 ScopeLength = 2U + 5U + OPPO_ACPI_CPU_COUNT * AML_DEVICE_BYTES;
+  UINT32 ScopeLength = AML_SCOPE_BYTES - 1U;
   P[At++] = 0x10; // ScopeOp, two-byte PkgLength including its own bytes.
   P[At++] = (UINT8)(0x40U | (ScopeLength & 15U));
   P[At++] = (UINT8)(ScopeLength >> 4);
@@ -110,6 +111,9 @@ STATIC VOID CpuNamespace (UINT8 *P)
     P[At++] = 0x08; CopyMem (P + At, "_STA", 4); At += 4;
     P[At++] = 0x0a; P[At++] = 0x0f;
   }
+#ifdef OPPO_WINDOWS_PORT_LAB
+  CopyMem (P + At, mSdBootAml, sizeof (mSdBootAml));
+#endif
 }
 
 EFI_STATUS EFIAPI OppoBuildAcpiTables (

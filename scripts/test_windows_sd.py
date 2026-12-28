@@ -6,13 +6,101 @@ from pathlib import Path
 import struct
 import tempfile
 import unittest
+from unittest.mock import patch as mock_patch
 
 import pack_windows_sd as disk
+import pack_windows_update as patch
 from run_windows_lab import synthetic_table
+import run_windows_client as client
 from prepare_native_lab import require_lab_manifest
 
 
 class DesktopTests(unittest.TestCase):
+    # These counts describe a synthetic model report, without any Windows files.
+    LOG = """RX-BLEND 0 8 1 1
+RX-MMIO 100 90 1 1 31 3
+RX-RAILS 29 5 1 1 1 192 170 192 64 42
+RX-MSDC 50000 4 49000 49004 0 13967616 4 395 17 0
+RX-STREAM 362 362 362 1024 0
+RX-RATE 1 1 4 4 360
+RX-PACE 1 1 102 1
+RX-BURST 74 73984 0
+RX-DMA 1 89 89 89 75780 0 0
+RX-CARD 60456960 75740
+"""
+
+    def test_whole_delay_cycles_and_partial_tail(self):
+        self.assertNotIn('DELAY', client.card_status(self.LOG))
+        for count in (0, 1, 7, 8, 9, 4095, 4096, 4097, 8195):
+            total = sum(180 + 40 * (i % 8) + 6000 * ((i + 1) % 4096 == 0) for i in range(count))
+            record = f'SD-DELAY {89 if count else 0} {count} {count // 4096} {total} {count * 38}\n'
+            result = client.card_status(self.LOG + record)
+            self.assertEqual(result['DELAY']['delay_us'], total)
+            self.assertEqual(result['DELAY']['reads'], count)
+        with self.assertRaises(ValueError):
+            client.card_status(self.LOG + record * 2)
+
+    def test_reject_unconfirmed_delay_and_bus_activity(self):
+        for row in ('0 0 0 0 1', '1 0 0 0 0', '32 1 0 180 0', '88 1 0 180 3', '90 1 0 180 3',
+                    '89 4096 0 1310720 0', '89 3 0 661 1', '89 01 0 180 2',
+                    '89 1 0 180 -1', '89 1 0 180 18446744073709551616',
+                    '89 1 0 180 1 2', '89 1 0 180', '89 49001 11 0 5'):
+            with self.subTest(row=row), self.assertRaises(ValueError):
+                client.card_status(self.LOG + 'SD-DELAY ' + row)
+        for bad in ('1 89 88 88 75780 0 0', '1 89 89 89 75780 1 0', '0 89 89 89 75780 0 0'):
+            with self.assertRaises(ValueError):
+                client.card_status(self.LOG.replace('1 89 89 89 75780 0 0', bad))
+        for old, damaged in (('60456960', '60456959'), ('362 362 362', '362 361 361'),
+                             ('4 395 17 0', '4 395 17 1'), ('0 8 1 1', '0 8 1 0')):
+            with self.assertRaises(ValueError):
+                client.card_status(self.LOG.replace(old, damaged))
+
+    @mock_patch.object(client.board, 'SECTORS', 16384)
+    def test_card_layout_validation(self):
+        for alt, start, spc, kind in ((False, 2048, 64, 12), (True, 8192, 32, 11)):
+            geom = client.layout(alt)
+            self.assertEqual(geom, dict(first_lba=start, cluster_sectors=spc, part_type=kind))
+            with tempfile.TemporaryDirectory() as d:
+                card = Path(d) / 'card'
+                mbr, boot = bytearray(512), bytearray(512)
+                mbr[510:] = boot[510:] = b'\x55\xaa'
+                mbr[450] = kind
+                struct.pack_into('<II', mbr, 454, start, client.board.SECTORS - start)
+                struct.pack_into('<HB', boot, 11, 512, spc)
+                struct.pack_into('<I', boot, 28, start)
+                empty = {'files': {}}
+                with card.open('xb') as f:
+                    f.truncate(512 * client.board.SECTORS)
+                    f.write(mbr)
+                    f.seek(start * 512)
+                    f.write(boot)
+                client.verify_card(card, empty, empty, geom)
+                with self.assertRaises(ValueError):
+                    client.verify_card(card, empty, empty, client.layout(not alt))
+                for base, buf, offs in ((0, mbr, (450, 454, 458, 510)),
+                                        (start * 512, boot, (11, 13, 28, 510))):
+                    for i in offs:
+                        with card.open('r+b') as f:
+                            f.seek(base + i)
+                            f.write(bytes([buf[i] ^ 1]))
+                        with self.assertRaises(ValueError):
+                            client.verify_card(card, empty, empty, geom)
+                        with card.open('r+b') as f:
+                            f.seek(base + i)
+                            f.write(buf[i:i + 1])
+
+    def test_client_uses_only_the_platform_card(self):
+        for cpu in ('a55', 'a76'):
+            args = client.arguments(cpu)
+            self.assertEqual(args[args.index('-cpu') + 1], 'cortex-' + cpu + ',cntfrq=13000000')
+            self.assertEqual(args[args.index('-nic') + 1], 'none')
+            self.assertEqual(args[args.index('-m') + 1], '6144')
+            self.assertIn('-nodefaults', args)
+            self.assertFalse({'-drive', '-blockdev', '-cdrom', '-bios', '-initrd'} & set(args))
+            self.assertTrue(all(args[i + 1].startswith('loader,') for i, arg in enumerate(args) if arg == '-device'))
+        with self.assertRaises(ValueError):
+            client.arguments('max')
+
     def test_disk_budget_counts_the_index(self):
         with self.assertRaises(ValueError):
             disk.budget_pages(24)
@@ -29,6 +117,10 @@ class DesktopTests(unittest.TestCase):
                        sd_winpe_lab=True, sd_winpe_opaque_lab=True, display_handoff=True,
                        sd_acpi_boot_lab=True, os_lk_ram_lab=True)
         require_lab_manifest(profile, True, True)
+        require_lab_manifest(profile | dict(sd_windows_port_lab=True), True, True)
+        for extra in (dict(sd_windows_lab=False, sd_windows_port_lab=True), dict(sd_windows_port_lab=1)):
+            with self.assertRaises(ValueError):
+                require_lab_manifest(profile | extra, True, True)
         for key, val in (('sd_windows_lab', 1), ('sd_acpi_boot_lab', False), ('os_lk_ram_lab', False),
                          ('sd_winpe_lab', False), ('sd_winpe_opaque_lab', False), ('display_handoff', False),
                          ('sd_linux_ram_lab', True), ('sd_burst_lab', True), ('reset_request_after_seconds', 90)):
@@ -111,6 +203,74 @@ class ImageTests(unittest.TestCase):
                 self.skipTest('No hole detection on the host filesystem')
             if extent == disk.SIZE:
                 self.skipTest('Host reports a dense file')
+
+    def test_client_checks_both_receipts_before_start(self):
+        target = self.parts.parent / 'update'
+        old = self.parts.parent / 'base.json'
+        new = self.parts.parent / 'incremental.json'
+        original = disk.pack(self.raw, self.parts)
+        report = patch.pack(self.raw, self.parts, target, disk.budget_pages(64))
+        old.write_text(json.dumps(original))
+        new.write_text(json.dumps(report))
+        self.assertEqual(client.verified_sources(self.parts, old, target, new), (original, report))
+        new.write_text(json.dumps(dict(report, update_pages=1)))
+        with self.assertRaises(ValueError):
+            client.verified_sources(self.parts, old, target, new)
+        new.write_text(json.dumps(report))
+        old.write_text(json.dumps(dict(original, packed_bytes=1)))
+        with self.assertRaises(ValueError):
+            client.verified_sources(self.parts, old, target, new)
+
+    def test_paired_image_inheritance_zero_overrides_and_receipt(self):
+        target = self.parts.parent / 'update'
+        original = disk.pack(self.raw, self.parts)
+        with self.raw.open('r+b') as f:
+            f.seek((64 << 30) - 4)
+            f.write(bytes(8))
+            f.seek((4 << 30) + 30)
+            f.write(b'new data')
+        report = patch.pack(self.raw, self.parts, target, disk.budget_pages(64))
+        self.assertEqual(report, patch.receipt(self.parts, target))
+        self.assertEqual(report['update_pages'], disk.PILOT + 3)
+        base = patch.read_index(self.parts)
+        change = patch.read_index(target)
+        count, rows = patch.decode(base, change)
+        self.assertEqual(report['base_index_sha256'], original['files']['INDEX.BIN']['sha256'])
+        with patch.reader(target, count) as page:
+            for i in ((64 << 30) // disk.PAGE - 1, (64 << 30) // disk.PAGE):
+                row = disk.ENTRY.unpack_from(rows, i * 8)
+                self.assertNotEqual(row[0], 0)
+                self.assertEqual(page(row), disk.ZERO)
+            self.assertEqual(disk.ENTRY.unpack_from(rows, (559104 // 128) * 8), (0, 0))
+        with (target / 'PART00.BIN').open('r+b') as f:
+            f.seek(-1, 2)
+            f.write(b'X')
+        with self.assertRaises(ValueError):
+            patch.receipt(self.parts, target)
+
+    def test_update_binding_and_index(self):
+        disk.pack(self.raw, self.parts)
+        base = patch.read_index(self.parts)
+        target = self.parts.parent / 'patch'
+        patch.pack(self.raw, self.parts, target, disk.PILOT)
+        change = bytearray(patch.read_index(target))
+        for offset in (0, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 63, 64, len(change)-1):
+            change[offset] ^= 1
+            with self.subTest(offset=offset), self.assertRaises(ValueError):
+                patch.decode(base, change)
+            change[offset] ^= 1
+        wrong = bytearray(base)
+        wrong[68] ^= 1
+        struct.pack_into('<I', wrong, 32, disk.checksum(wrong[64:]))
+        disk.load_index(wrong)
+        with self.assertRaises(ValueError):
+            patch.decode(wrong, change)
+        with self.assertRaises(ValueError):
+            patch.pack(self.raw, self.parts, self.parts / 'inside', disk.PILOT)
+        self.assertFalse((self.parts / 'inside').exists())
+        for j, pages in enumerate(([(1, disk.ZERO)], [(0, disk.ZERO)] * 2, [(0, bytes(512))])):
+            with self.assertRaises(ValueError):
+                patch.write_pages(base, self.parts.parent / f'invalid{j}', pages, disk.PILOT)
 
     def test_gpt_and_boot_sector_damage(self):
         with self.raw.open('r+b') as f:

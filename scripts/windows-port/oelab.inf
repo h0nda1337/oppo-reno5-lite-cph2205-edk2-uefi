@@ -1,0 +1,52 @@
+; SPDX-License-Identifier: BSD-2-Clause
+[Version]
+Signature="$WINDOWS NT$"
+Class=SCSIAdapter
+ClassGuid={4D36E97B-E325-11CE-BFC1-08002BE10318}
+Provider=%Provider%
+DriverVer=01/20/2026,0.47.0.2
+CatalogFile=oelab.cat
+PnpLockDown=1
+
+[Manufacturer]
+%Provider%=Lab,NTarm64.10.0
+
+[Lab.NTarm64.10.0]
+%Adapter%=LabInstall,ACPI\OELB0047
+
+[LabInstall.NT]
+CopyFiles=LabCopy
+
+[LabInstall.NT.Services]
+AddService=oelab,0x00000002,LabService
+
+[LabService]
+DisplayName=%ServiceName%
+ServiceType=1
+StartType=0
+ErrorControl=1
+ServiceBinary=%12%\oelab.sys
+LoadOrderGroup="SCSI Miniport"
+AddReg=LabServiceReg
+
+[LabServiceReg]
+HKR,Parameters\PnpInterface,0,0x00010001,1
+HKR,Parameters\Device,BusType,0x00010001,14
+
+[SourceDisksNames]
+1=%LabMedia%,,,
+
+[SourceDisksFiles]
+oelab.sys=1
+
+[DestinationDirs]
+LabCopy=12
+
+[LabCopy]
+oelab.sys
+
+[Strings]
+Provider="CPH2205 firmware project"
+Adapter="CPH2205 experimental SD-backed virtual disk"
+ServiceName="CPH2205 SD lab storage miniport"
+LabMedia="ARM64 lab storage package"

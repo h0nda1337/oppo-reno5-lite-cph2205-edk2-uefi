@@ -16,6 +16,7 @@ import tempfile
 
 from inspect_native_firmware import require_native_lab
 import pack_windows_sd as disk
+import pack_windows_update as patch
 from ram_virt_checks import require
 import run_sd_stream as stream
 import run_winpe_lab as pe
@@ -24,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SECTORS = 60456960
 START = 'W46 START WINDOWS 11 ARM64 IN 12 SECONDS'
 MEDIA_FAILURES = ('missing-part', 'missing-index', 'bad-prefix', 'bad-index', 'bad-page')
+PAIR_FAILURES = ('missing-base-index', 'missing-base-part', 'bad-base-index', 'wrong-base', 'bad-base-page')
 CASES = ('ok', 'one-bit', 'alt', 'no-hs', 'rx-guard', 'rx-sample', 'rx-data', 'rx-crc', 'rx-stop',
          *MEDIA_FAILURES)
 
@@ -32,21 +34,30 @@ def command(*args, timeout=90):
     subprocess.run(args, check=True, stdout=subprocess.DEVNULL, timeout=timeout)
 
 
-def card(work, parts):
-    """Create a new sparse FAT32 file, with the partition offset used by this fixture."""
+def card(work, parts, update=None, *, first_lba=2048, cluster_sectors=64, part_type=12):
+    """Make a synthetic FAT32 image. Never take a device path or change an existing file."""
+    require(first_lba in (2048, 8192) and cluster_sectors in (8, 16, 32, 64, 128)
+            and part_type in (11, 12), 'Unknown test geometry')
     image = work / 'linux.fat'
     with image.open('xb') as out:
         out.truncate(SECTORS * 512)
         out.seek(446)
-        out.write(struct.pack('<B3sB3sII', 0, bytes(3), 12, b'\xfe\xff\xff', 2048, SECTORS - 2048))
+        out.write(struct.pack('<B3sB3sII', 0, bytes(3), part_type, b'\xfe\xff\xff',
+                              first_lba, SECTORS - first_lba))
         out.seek(510)
         out.write(b'\x55\xaa')
-    part = str(image) + '@@1048576'
-    command('mkfs.fat', '--invariant', '--offset=2048', '-h', '2048', '-s', '64', '-F', '32', image)
-    command('mmd', '-i', part, '::/EFI', '::/EFI/OPPO', '::/EFI/OPPO/W11LAB46')
-    for path in sorted(parts.glob('*.BIN')):
-        require(path.is_file() and not path.is_symlink(), 'Packed input must be a regular file')
-        command('mcopy', '-i', part, path, '::/EFI/OPPO/W11LAB46/', timeout=360)
+    part = str(image) + '@@' + str(first_lba * 512)
+    command('mkfs.fat', '--invariant', f'--offset={first_lba}', '-h', str(first_lba),
+            '-s', str(cluster_sectors), '-F', '32', image)
+    command('mmd', '-i', part, '::/EFI', '::/EFI/OPPO')
+    for folder, name in ((parts, 'W11LAB46'), (update, 'W11LAB47')):
+        if folder is None:
+            continue
+        prefix = '::/EFI/OPPO/' + name
+        command('mmd', '-i', part, prefix)
+        for path in sorted(folder.glob('*.BIN')):
+            require(path.is_file() and not path.is_symlink(), 'Packed input must be a regular file')
+            command('mcopy', '-i', part, path, prefix + '/', timeout=360)
     return image
 
 
@@ -76,7 +87,7 @@ def synthetic_table(raw):
             out.write(entries)
 
 
-def synthetic(work):
+def synthetic(work, paired=False):
     """Construct an independent 66 GiB GPT with two widely separated test patterns."""
     esp = work / 'esp.fat'
     with esp.open('xb') as out:
@@ -100,12 +111,32 @@ def synthetic(work):
             out.seek(lba * 512)
             out.write(bytes((i * 11 + 46) & 255 for i in range(393 * 512)))
     parts = work / 'pieces'
+    if not paired:
+        manifest = disk.pack(raw, parts)
+        card(work, parts)
+        return manifest['packed_pages']
+    # Break part of the first pattern in the parent, create one old page
+    # to clear and leave the high pattern intact. The loader checks both.
+    pos = (559104 + 128) * 512
+    with raw.open('r+b') as f:
+        pattern = disk.read_at(f, pos, disk.PAGE)
+        f.seek(pos)
+        f.write(disk.ZERO)
+        f.seek(3 << 30)
+        f.write(b'old page')
     manifest = disk.pack(raw, parts)
-    card(work, parts)
-    return manifest['packed_pages']
+    with raw.open('r+b') as f:
+        f.seek(pos)
+        f.write(pattern)
+        f.seek(3 << 30)
+        f.write(disk.ZERO)
+    update = work / 'update'
+    new = patch.pack(raw, parts, update, disk.budget_pages(128))
+    card(work, parts, update)
+    return manifest['packed_pages'] + new['update_pages']
 
 
-def damaged_media(program, work, case):
+def damaged_media(program, work, case, paired=False):
     """Use a fresh card for each failure. Keep a plausible second boot path present."""
     with tempfile.TemporaryDirectory(dir=work) as name:
         here = Path(name)
@@ -113,29 +144,70 @@ def damaged_media(program, work, case):
             os.link(work / item, here / item)
         pieces = here / 'pieces'
         pieces.mkdir()
-        for src in (work / 'pieces').glob('*.BIN'):
-            if (case == 'missing-index' and src.name == 'INDEX.BIN' or
-                    case == 'missing-part' and src.name == 'PART00.BIN'):
+        damaged = 'update' if paired and 'base-' not in case else 'pieces'
+        if case == 'wrong-base':
+            damaged = 'update'
+        mode = case.replace('-base-', '-')
+        for src in (work / damaged).glob('*.BIN'):
+            if (mode == 'missing-index' and src.name == 'INDEX.BIN' or
+                    mode == 'missing-part' and src.name == 'PART00.BIN'):
                 continue
             data = bytearray(src.read_bytes())
-            if case == 'bad-index' and src.name == 'INDEX.BIN':
+            if mode == 'bad-index' and src.name == 'INDEX.BIN':
                 data[64] ^= 1
+            if case == 'wrong-base' and src.name == 'INDEX.BIN':
+                data[40] ^= 1
+                struct.pack_into('<I', data, 44, disk.checksum(data[:44]))
+            if case == 'bad-base-page' and src.name == 'PART00.BIN':
+                _, rows = disk.load_index(patch.read_index(work / 'pieces'))
+                ordinal, _ = disk.ENTRY.unpack_from(rows, (559104 // 128) * 8)
+                require(0 < ordinal <= disk.PER_PART, 'Missing synthetic boot page')
+                data[ordinal * disk.PAGE - 1] ^= 1
             if case == 'bad-prefix' and src.name == 'PART00.BIN':
                 data[512] ^= 1
             if case == 'bad-page' and src.name == 'PART00.BIN':
                 # Both pilot reads still agree. The index must reject this page.
                 data[disk.PAGE - 1] ^= 1
             (pieces / src.name).write_bytes(data)
-        image = card(here, pieces)
+        base = pieces if damaged == 'pieces' else work / 'pieces'
+        update = pieces if damaged == 'update' else work / 'update'
+        image = card(here, base, update if paired else None)
         part = str(image) + '@@1048576'
         command('mmd', '-i', part, '::/EFI/BOOT', '::/sources')
         command('mcopy', '-i', part, work / 'boot.efi', '::/EFI/BOOT/BOOTAA64.EFI')
         command('mcopy', '-i', part, work / 'pieces/PART00.BIN', '::/sources/boot.wim')
-        return stream.boot(program, here, 'ok', desktop=True)
+        return stream.boot(program, here, 'ok', desktop=True, paired=paired)
 
 
-def check(rows, reason, log, case, pages):
-    report, used = stream.read_metrics(log, dict(pe.OPAQUE_COLUMNS, CARD='sectors used'))
+def read_report(log):
+    """Check the optional delayed-card report without relaxing the standard parser."""
+    rows = log.splitlines()
+    delay = None
+    if rows and rows[-1].startswith('SD-DELAY '):
+        values = rows.pop().split()[1:]
+        require(len(values) == 5 and all(x.isascii() and x.isdigit() and len(x) <= 20
+                                         and str(int(x)) == x for x in values), 'Malformed SD timing')
+        delay = dict(zip(('initial_dma', 'reads', 'long_waits', 'delay_us', 'empty_polls'),
+                         map(int, values), strict=True))
+    report, used = stream.read_metrics('\n'.join(rows), dict(pe.OPAQUE_COLUMNS, CARD='sectors used'))
+    if delay is not None:
+        count = delay['reads']
+        # Every eight reads use 180, 220, ... 460 us. One read in 4096 has an extra pause.
+        cycles, rest = divmod(count, 8)
+        total = cycles * 2560 + rest * (180 + 20 * (rest - 1)) + 6000 * (count // 4096)
+        require(count <= report['MSDC']['wide'] and delay['long_waits'] == count // 4096 and
+                delay['delay_us'] == total and delay['empty_polls'] <= (1 << 64) - 1 and
+                (33 <= delay['initial_dma'] == report['DMA']['starts'] if count else
+                 not delay['initial_dma'] and not delay['empty_polls']), 'Inconsistent SD timing')
+        report['DELAY'] = delay
+    return report, used
+
+
+def check(rows, reason, log, case, pages, paired=False):
+    report, used = read_report(log)
+    # The synthetic EFI payload never performs the post-UEFI reader handoff.
+    require('DELAY' not in report or not any(report['DELAY'].values()),
+            'Delayed reads were attributed to the firmware')
     require(report['CARD']['sectors'] == SECTORS and 0 < used <= SECTORS, 'Unexpected card geometry')
     require(reason == 'guest-reset' and report['MMIO']['wdt'] == 1 and
             report['RAILS']['restored'] == 1, 'Missing reset or bus cleanup')
@@ -148,7 +220,10 @@ def check(rows, reason, log, case, pages):
             'Unexpected transfer length or stop')
     require(dma['starts'] == dma['stops'] == dma['restored'] + pending and
             dma['active'] == dma['programmed'] == pending, 'Unexpected DMA history')
-    messages = [line for line in rows if line.startswith('W46 ')]
+    label, other = ('W47 ', 'W46 ') if paired else ('W46 ', 'W47 ')
+    require(not any(line.startswith(other) for line in rows), 'Another boot profile was used')
+    actual = [line for line in rows if line.startswith(label)]
+    messages = ['W46 ' + line[len(label):] for line in actual]
     if case == 'ok':
         require(dma['sample'] == 1 and dma['starts'] > 33 and report['MSDC']['crc'] == 0 and
                 dma['blocks'] > 32772 and len(messages) == 8 and
@@ -164,9 +239,9 @@ def check(rows, reason, log, case, pages):
         if case == 'one-bit':
             require(messages == [stop] and not dma['starts'] and report['MSDC']['width'] == 1,
                     f'Missing one-bit rejection: {messages}')
-        elif case in MEDIA_FAILURES:
+        elif case in MEDIA_FAILURES + PAIR_FAILURES:
             rejection = 'NOT FOUND' if case.startswith('missing-') else 'CRC ERROR'
-            if case == 'bad-prefix':
+            if case in ('bad-prefix', 'wrong-base'):
                 rejection = 'COMPROMISED DATA'
             end = ['W46 VIRTUAL ESP ' + rejection, stop]
             if case in ('missing-part', 'bad-prefix'):
@@ -174,7 +249,7 @@ def check(rows, reason, log, case, pages):
                         messages == [f'W46 READ GATE={rejection} CMD 0 INT 00000000', *end],
                         f'Unexpected prefix failure: {messages}')
             else:
-                mapping = 'SUCCESS' if case == 'bad-page' else rejection
+                mapping = 'SUCCESS' if case in ('bad-page', 'bad-base-page') else rejection
                 require(len(messages) == 6 and messages[0] == pe.SETUP.replace('PE43', 'W46') and
                         messages[1].startswith('W46 GPT KIBPS ') and
                         messages[2:] == [pe.GATE.replace('PE43', 'W46'), 'W46 SD FILE MAP ' + mapping, *end],
@@ -186,7 +261,7 @@ def check(rows, reason, log, case, pages):
                                      'W46 VIRTUAL ESP ' + fault.split(' CMD ')[0], stop] and
                     not any(' START ' in r or ' FILE MAP ' in r or ' GPT NTFS ' in r for r in messages),
                     f'Incorrect SD rejection: {messages}')
-    return dict(case=case, reset=reason, messages=messages, **report)
+    return dict(case=case, reset=reason, messages=actual, **report)
 
 
 def run(program, native, cases, jobs):
@@ -194,21 +269,25 @@ def run(program, native, cases, jobs):
     require(version.split()[:4] == ['QEMU', 'emulator', 'version', '10.0.13'], 'Unexpected QEMU')
     report = require_native_lab(native.read_bytes())
     require(report['sd_windows_lab'] and report['sd_winpe_opaque_lab'], 'Expected the desktop firmware')
-    require(cases and set(cases) <= set(CASES) and len(cases) == len(set(cases)), 'Unexpected test list')
-    with tempfile.TemporaryDirectory(prefix='w46-') as tmp:
+    paired = report['sd_windows_port_lab']
+    available = CASES + PAIR_FAILURES if paired else CASES
+    if cases is None:
+        cases = available
+    require(cases and set(cases) <= set(available) and len(cases) == len(set(cases)), 'Unexpected test list')
+    with tempfile.TemporaryDirectory(prefix='desktop-') as tmp:
         work = Path(tmp)
         (work / 'native.fd').write_bytes(native.read_bytes())
         stream.machine.build.verified(work / 'native.fd', report['fd_sha256'])
         stream.rate_tree(work)
         stream.machine.tables.build_entry(work)
-        pages = synthetic(work)
+        pages = synthetic(work, paired)
 
         def one(case):
-            if case in MEDIA_FAILURES:
-                rows, reason, log = damaged_media(program, work, case)
+            if case in MEDIA_FAILURES + PAIR_FAILURES:
+                rows, reason, log = damaged_media(program, work, case, paired)
             else:
-                rows, reason, log = stream.boot(program, work, case, desktop=True)
-            return check(rows, reason, log, case, pages)
+                rows, reason, log = stream.boot(program, work, case, desktop=True, paired=paired)
+            return check(rows, reason, log, case, pages, paired)
 
         with ThreadPoolExecutor(max_workers=jobs) as pool:
             results = list(pool.map(one, cases))
@@ -219,7 +298,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('program', type=Path)
     parser.add_argument('native', type=Path)
-    parser.add_argument('--cases', nargs='+', choices=CASES, default=CASES)
+    parser.add_argument('--cases', nargs='+', choices=CASES + PAIR_FAILURES)
     parser.add_argument('--jobs', type=int, choices=range(1, 5), default=1)
     args = parser.parse_args()
     print(json.dumps(run(args.program.resolve(), args.native, args.cases, args.jobs), indent=2))

@@ -11,6 +11,7 @@
   SdStream.c
   SdBurst.h
   SdWinPe.h
+  WindowsTag.h
   SdWindows.h
   WindowsDisk.h
   WindowsDisk.c

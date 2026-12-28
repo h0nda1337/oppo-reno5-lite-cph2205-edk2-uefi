@@ -112,9 +112,9 @@ def disk(work):
         subprocess.run(cmd, cwd=work, check=True, stdout=subprocess.PIPE, timeout=70)
 
 
-def boot(program, work, case, burst=False, *, winpe=False, desktop=False):
-    require(not (winpe and desktop), 'Select only one Windows fixture')
-    label = 'W46' if desktop else 'PE43'
+def boot(program, work, case, burst=False, *, winpe=False, desktop=False, paired=False):
+    require(not (winpe and desktop) and (not paired or desktop), 'Select only one Windows fixture')
+    label = 'W47' if paired else 'W46' if desktop else 'PE43'
     env = machine.environment('ok')
     if case != 'ok':
         env['RAM_LAB_FAULT'] = case

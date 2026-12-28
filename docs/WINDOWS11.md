@@ -149,37 +149,30 @@ SHA-256 de cada archivo al copiarlo. Tras el reinicio manual, Fastboot
 confirmó la escritura del recovery original y se comprobó el regreso a
 ColorOS F.72. Se verificaron de nuevo los 89 archivos previos por SHA-256,
 los nombres y tamaños del conjunto nuevo y la huella de su índice.
+Durante la preparación del 47 se releyeron además los 14 archivos de esa
+carpeta en ColorOS. Los 13 367 574 592 bytes coincidieron por SHA-256
+con la copia del PC.
 La confirmación de escritura de Fastboot y el arranque de Android son
 las evidencias de la restauración. No se leyó la partición de vuelta.
 
 ## Qué falta para conservar el volumen
 
-Antes de proponer otro arranque en el teléfono, el modelo del CPH2205
-debe llegar al menos a la configuración inicial de Windows 11 de escritorio
-con un medio que también se pueda implementar en la placa. Un NVMe
-adicional en una máquina genérica sirve como control independiente.
+En el perfil 46, la [DSDT](../OppoReno5LitePkg/Library/OppoAcpiLib/OppoAcpiLib.c)
+describe los procesadores y carece de un nodo para MSDC1. Windows de
+escritorio incluye `sdbus.sys`, `sdport.sys` y `sdstor.sys`. Al revisar
+`sdbus.inf` y `sdstor.inf`, no se encontró una referencia explícita a
+MT6779, MSDC, MediaTek o CPH2205. La ausencia de esos textos admite
+todavía una coincidencia genérica. Por sí sola tampoco explica el
+disco virtual formado por los archivos del 46.
 
-La [DSDT del proyecto](../OppoReno5LitePkg/Library/OppoAcpiLib/OppoAcpiLib.c)
-declara los procesadores y carece de un nodo para MSDC1. La edición de
-escritorio contiene `sdbus.sys`, `sdport.sys` y `sdstor.sys`. En la revisión
-de `sdbus.inf` y `sdstor.inf` no se encontró una referencia explícita a
-MT6779, MSDC, MediaTek o CPH2205. La ausencia de esos textos no excluye
-una coincidencia genérica. Falta demostrar una asociación compatible con
-el controlador de esta placa.
+El [laboratorio 47](WINDOWS11-PORT.md) añade un nodo ACPI y un miniport
+que reconstruye el mismo disco en Windows. El cliente arrancó en frío
+hasta la configuración inicial con el lector del modelo del CPH2205 como
+única ruta de almacenamiento. El arranque físico del 47, la entrada,
+el escritorio y la persistencia siguen pendientes.
 
-1. Verificar los recursos reales del lector, su identificación y el
-   controlador que reconoce Windows. Microsoft documenta la
-   [descripción ACPI de dispositivos](https://learn.microsoft.com/en-us/windows-hardware/drivers/bringup/device-management-namespace-objects)
-   y la [pila de controladores SD](https://learn.microsoft.com/en-us/windows-hardware/drivers/sd/sd-card-driver-stack).
-2. Comprobar primero una lectura de un archivo conocido desde WinPE,
-   después de la salida de UEFI. Contrastar su contenido con el PC y
-   mantener la tarjeta protegida contra escritura durante esa prueba.
-3. Para reutilizar el formato del 46, verificar que Windows pueda reconstruir
-   el mismo disco GPT a tiempo para montar el sistema. Probar la escritura
-   sobre un medio desechable separado antes de plantear persistencia.
-4. Registrar por separado la primera configuración, el escritorio, una
-   entrada real y el segundo arranque. La aparición del logotipo o de una
-   animación no acredita esta secuencia.
+Microsoft documenta la [descripción ACPI de dispositivos](https://learn.microsoft.com/en-us/windows-hardware/drivers/bringup/device-management-namespace-objects)
+y la [pila de controladores SD](https://learn.microsoft.com/en-us/windows-hardware/drivers/sd/sd-card-driver-stack).
 
 ## Cómo repetir las pruebas en el PC
 

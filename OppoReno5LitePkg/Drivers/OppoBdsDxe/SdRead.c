@@ -225,7 +225,7 @@ STATIC VOID BootFromSd (EFI_HANDLE Parent, EFI_HANDLE Medium)
     }
 #ifdef OPPO_WINPE_LAB
 #ifdef OPPO_WINDOWS_LAB
-    DEBUG ((DEBUG_INFO, "W46 START WINDOWS 11 ARM64 IN 12 SECONDS\n"));
+    DEBUG ((DEBUG_INFO, OPPO_W_TAG " START WINDOWS 11 ARM64 IN 12 SECONDS\n"));
 #else
     DEBUG ((DEBUG_INFO, "PE43 START BOOTAA64 IN 12 SECONDS\n"));
 #endif
@@ -369,7 +369,7 @@ VOID OppoSdReadLab (EFI_HANDLE Parent)
     EFI_HANDLE Target = Handles[I];
 #ifdef OPPO_WINDOWS_LAB
     Status = OppoSdWinPe (Root, Sd);
-    DEBUG ((DEBUG_INFO, "W46 READ GATE=%r CMD %u INT %08x\n",
+    DEBUG ((DEBUG_INFO, OPPO_W_TAG " READ GATE=%r CMD %u INT %08x\n",
             Status, Sd->Counts.FailedCommand, Sd->Counts.FailedInterrupt));
     if (Status == EFI_SUCCESS) Status = WindowsAttach (Handles[I], Root, &Target);
     Root->Close (Root);
@@ -377,7 +377,7 @@ VOID OppoSdReadLab (EFI_HANDLE Parent)
     if (Status == EFI_SUCCESS)
       Status = gBS->HandleProtocol (Target, &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Fs);
     if (Status == EFI_SUCCESS) Status = Fs->OpenVolume (Fs, &Root);
-    DEBUG ((DEBUG_INFO, "W46 VIRTUAL ESP %r\n", Status));
+    DEBUG ((DEBUG_INFO, OPPO_W_TAG " VIRTUAL ESP %r\n", Status));
     if (Status != EFI_SUCCESS || !Root) break;
 #endif
     Status = Root->Open (Root, &File, (CHAR16 *)BootFileName (), EFI_FILE_MODE_READ, 0);

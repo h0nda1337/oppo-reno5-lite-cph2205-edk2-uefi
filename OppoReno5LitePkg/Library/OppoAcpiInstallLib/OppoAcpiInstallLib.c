@@ -7,6 +7,7 @@
 #include <Library/UefiBootServicesTableLib.h>
 #include <Guid/Acpi.h>
 #include <IndustryStandard/Acpi60.h>
+#include <OppoSdBootAml.h>
 
 STATIC BOOLEAN Overlap (CONST VOID *A, UINTN N, CONST VOID *B, UINTN M)
 {
@@ -106,7 +107,7 @@ STATIC EFI_STATUS Readback (CONST OPPO_ACPI_INSTALL_REPORT *R)
   // This provider publishes a fixed six-table schema, not arbitrary ACPI data.
   // A checksum alone cannot distinguish a truncated but self-consistent table.
   UINT32 Lengths[] = {sizeof (EFI_ACPI_DESCRIPTION_HEADER) + 3 * sizeof (UINT64),
-    sizeof (EFI_ACPI_6_0_FIXED_ACPI_DESCRIPTION_TABLE), 332, // Eight-device CPU-only AML.
+    sizeof (EFI_ACPI_6_0_FIXED_ACPI_DESCRIPTION_TABLE), 332U + OPPO_SD_BOOT_AML_BYTES,
     sizeof (EFI_ACPI_6_0_MULTIPLE_APIC_DESCRIPTION_TABLE_HEADER) +
       OPPO_ACPI_CPU_COUNT * sizeof (EFI_ACPI_6_0_GIC_STRUCTURE) +
       sizeof (EFI_ACPI_6_0_GIC_DISTRIBUTOR_STRUCTURE),
@@ -121,6 +122,10 @@ STATIC EFI_STATUS Readback (CONST OPPO_ACPI_INSTALL_REPORT *R)
     if (H->Signature != Signatures[I] || H->Length != Lengths[I] || H->Revision != Revisions[I] ||
         H->Length > L->TotalBytes - Offsets[I] || !SumZero (H, H->Length)) return EFI_COMPROMISED_DATA;
   }
+#ifdef OPPO_WINDOWS_PORT_LAB
+  if (CompareMem (B + L->DsdtOffset + 332U, mSdBootAml, sizeof (mSdBootAml)))
+    return EFI_COMPROMISED_DATA;
+#endif
   EFI_ACPI_DESCRIPTION_HEADER *Xsdt = (VOID *)(B + L->XsdtOffset);
   UINT64 Pointers[3], Wanted[3] = {R->Base + L->FadtOffset, R->Base + L->MadtOffset, R->Base + L->GtdtOffset};
   if (Xsdt->Length != sizeof (*Xsdt) + sizeof (Pointers)) return EFI_COMPROMISED_DATA;

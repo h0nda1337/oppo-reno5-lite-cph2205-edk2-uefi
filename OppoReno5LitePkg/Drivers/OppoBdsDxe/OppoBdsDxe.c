@@ -16,6 +16,7 @@
 #include <Library/PrintLib.h>
 #include <Pi/PiFirmwareFile.h>
 #include <Protocol/Bds.h>
+#include "WindowsTag.h"
 #include <Protocol/FirmwareVolume2.h>
 #include <Protocol/GraphicsOutput.h>
 #include <Protocol/SimpleTextOut.h>
@@ -134,6 +135,10 @@ STATIC BOOLEAN LabIdentityValid (VOID)
 #ifdef OPPO_WINDOWS_LAB
   STATIC CONST volatile CHAR8 WindowsDiskIdentity[] = "OPPO_BDS_WINDOWS_DISK_V1";
   if (WindowsDiskIdentity[0] != 'O') return FALSE;
+#ifdef OPPO_WINDOWS_PORT_LAB
+  STATIC CONST volatile CHAR8 PortIdentity[] = "OPPO_BDS_WINDOWS_PORT_V1";
+  if (PortIdentity[0] != 'O') return FALSE;
+#endif
 #endif
   STATIC CONST volatile CHAR8 WinPeIdentity[] = "OPPO_BDS_WINPE_GRAIN_RX_V1";
   if (WinPeIdentity[0] != 'O' || FeaturePcdGet (PcdNativeLinuxRamLab) ||
@@ -518,11 +523,7 @@ STATIC VOID EFIAPI Entry (EFI_BDS_ARCH_PROTOCOL *This)
 #ifdef OPPO_WINPE_LAB
   // No successful transfer of control. Leave a short photo window even
   // when the console, ACPI, memory or card gate stopped the boot early.
-#ifdef OPPO_WINDOWS_LAB
-  DEBUG ((DEBUG_ERROR, "W46 BOOT STOPPED RESET IN 60 SECONDS\n"));
-#else
-  DEBUG ((DEBUG_ERROR, "PE43 BOOT STOPPED RESET IN 60 SECONDS\n"));
-#endif
+  DEBUG ((DEBUG_ERROR, OPPO_W_TAG " BOOT STOPPED RESET IN 60 SECONDS\n"));
   for (UINTN Sec = 0; Sec < 60; ++Sec) { CheckDeadline (); gBS->Stall (1000000); }
   Timeout (NULL, NULL);
   for (;;) CheckDeadline ();

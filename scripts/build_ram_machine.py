@@ -223,9 +223,23 @@ def stage_windows(out, model=TEMPLATE):
     verified(sd, '0e35af88147a3b44982701691ff74093a572b10e612b798cf52b04e90aa6690f')
 
 
+def stage_windows_delay(out, model=TEMPLATE):
+    """Exercise the Windows reader with delayed FIFO availability, on the PC only."""
+    inc, sd = (out / name for name in ('oppo-ram.inc', 'sd-reader.h'))
+    patch = model / 'sd-windows-delay.patch'
+    verified(inc, 'daea5fde6e72f63d2a4c982719b49ff7192cabe8f70d883e3c87f31259a4521b')
+    verified(sd, '0e35af88147a3b44982701691ff74093a572b10e612b798cf52b04e90aa6690f')
+    verified(patch, 'f9535839581f7d3766e4baec76f17e20db8afbc5400f501077f32e838f6e5586')
+    subprocess.run(['patch', '-p1', '--batch', '--forward', '--fuzz=0'],
+                   input=patch.read_bytes(), cwd=out, check=True, stdout=subprocess.PIPE)
+    verified(inc, '54d265107d0204bb40e5f270ab7691428c6ee8da2415baaa78eb2ac123923eeb')
+    verified(sd, '86d74fdc31bd8de84bef6140341f7e85076756cb2436c0de796843a776fcbbfd')
+
+
 def build(archive, out, jobs, *, phone_intids=False, spm=False, stream=False, rate=False,
-          pace=False, burst=False, dma=False, winpe=False, opaque=False, windows=False):
-    sd = (stream, rate, pace, burst, dma, winpe, opaque, windows)
+          pace=False, burst=False, dma=False, winpe=False, opaque=False, windows=False,
+          windows_delay=False):
+    sd = (stream, rate, pace, burst, dma, winpe, opaque, windows, windows_delay)
     if sum(sd) > 1 or (any(sd) and (spm or phone_intids)):
         raise ValueError('Use a separate MSDC1 fixture')
     if phone_intids and spm:
@@ -241,7 +255,9 @@ def build(archive, out, jobs, *, phone_intids=False, spm=False, stream=False, ra
     target = out / 'build'
     target.mkdir()
     stage(source, phone_intids=phone_intids, spm=spm, stream=stream, rate=rate, pace=pace, burst=burst, dma=dma,
-          winpe=winpe, opaque=opaque, windows=windows)
+          winpe=winpe, opaque=opaque, windows=windows or windows_delay)
+    if windows_delay:
+        stage_windows_delay(source / 'hw/arm')
     subprocess.run([source / 'configure', *OPTIONS], cwd=target, check=True)
     subprocess.run(['ninja', '-j', str(jobs), 'qemu-system-aarch64'], cwd=target, check=True)
     program = target / 'qemu-system-aarch64'
@@ -261,6 +277,8 @@ if __name__ == '__main__':
     variants.add_argument('--rate', action='store_true', help='Add the default-speed MSDC1 clock and query fixture')
     variants.add_argument('--winpe', action='store_true', help='Exercise the guarded ARM64 SD loader')
     variants.add_argument('--windows', action='store_true', help='Map the 60456960-sector Windows test SD')
+    variants.add_argument('--windows-delay', action='store_true',
+                          help='Stress the Windows SD reader with synthetic PIO delays')
     variants.add_argument('--winpe-opaque', action='store_true', help='Model the guarded WinPE GOP handoff')
     variants.add_argument('--dma', action='store_true', help='Check guarded DMA reception on synthetic media')
     variants.add_argument('--burst', action='store_true', help='Exercise long High Speed reads and FIFO tails')
@@ -268,4 +286,5 @@ if __name__ == '__main__':
     args = parser.parse_args()
     build(args.archive.absolute(), args.out.absolute(), args.j, phone_intids=args.phone_intids,
           spm=args.spm, stream=args.stream, rate=args.rate, pace=args.pace, burst=args.burst, dma=args.dma,
-          winpe=args.winpe, opaque=args.winpe_opaque, windows=args.windows)
+          winpe=args.winpe, opaque=args.winpe_opaque, windows=args.windows,
+          windows_delay=args.windows_delay)
