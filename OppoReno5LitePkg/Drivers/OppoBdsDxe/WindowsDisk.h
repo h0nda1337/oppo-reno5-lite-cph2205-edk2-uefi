@@ -16,7 +16,20 @@
 #define W11_PART           16384U
 #define W11_MAX_PARTS      28U
 #define W11_FIRST_NTFS     559104U
-#define W11_SLOTS          128U
+#ifdef OPPO_WINDOWS_TOUCH_LAB
+#define W11_UPDATE_FAT     "W11LAB48   "
+#else
+#define W11_UPDATE_FAT     "W11LAB47   "
+#endif
+
+#if defined (OPPO_WINDOWS_TOUCH_LAB) && defined (OPPO_WDK_STORAGE)
+#define W11_SLICED_READS   1
+#define W11_UNIT           4096U
+#else
+#define W11_UNIT           W11_PAGE
+#endif
+#define W11_UNITS          (W11_PAGE / W11_UNIT)
+#define W11_SLOTS          (128U * W11_UNITS)
 #define W11_TABLE_BYTES    (W11_PAGES * 8U)
 #define W11_INDEX_BYTES    (64U + W11_TABLE_BYTES)
 
@@ -55,6 +68,10 @@ typedef struct {
   UINT32                  *Lbas;
   UINT8                   *Cache;
   UINT32                  Tags[W11_SLOTS];
+#ifdef W11_SLICED_READS
+  UINT32                  *Checks;
+  UINT32                  Advance[4][256];
+#endif
   W11_CRC                 Crc;
   UINT64                  Reads;
   UINT64                  Misses;

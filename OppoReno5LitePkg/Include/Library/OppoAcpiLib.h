@@ -19,6 +19,9 @@ typedef struct {
   UINT64 BootMpidr;
   // Order defines CPU _UIDs. Entry zero must describe the executing processor.
   OPPO_ACPI_CPU Cpu[OPPO_ACPI_CPU_COUNT];
+#ifdef OPPO_WINDOWS_TOUCH_LAB
+  BOOLEAN TouchReady;
+#endif
 } OPPO_ACPI_PROFILE;
 
 typedef struct {

@@ -108,7 +108,11 @@ STATIC EFI_STATUS WindowsAttach (EFI_HANDLE CardHandle, EFI_FILE_PROTOCOL *Root,
   W11_INDEX *Base = Index;
   Index = NULL;
   if (Status == EFI_SUCCESS)
+#ifdef OPPO_WINDOWS_TOUCH_LAB
+    Status = DesktopIndex (Root, L"\\EFI\\OPPO\\W11LAB48\\INDEX.BIN", &Index);
+#else
     Status = DesktopIndex (Root, L"\\EFI\\OPPO\\W11LAB47\\INDEX.BIN", &Index);
+#endif
   if (Status == EFI_SUCCESS)
     Status = W11PreparePair (&mDesktop.Disk, Card, Base, Index, gBS->CalculateCrc32);
   if (Base) FreePool (Base);

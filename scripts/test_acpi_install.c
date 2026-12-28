@@ -13,7 +13,9 @@ EFI_GUID gEfiAcpiTableGuid=EFI_ACPI_TABLE_GUID, gEfiAcpi10TableGuid=ACPI_10_TABL
 EFI_BOOT_SERVICES *gBS; EFI_SYSTEM_TABLE *gST;
 static EFI_BOOT_SERVICES services; static EFI_SYSTEM_TABLE system_table;
 static EFI_CONFIGURATION_TABLE entries[2];
-#ifdef OPPO_WINDOWS_PORT_LAB
+#if defined (OPPO_WINDOWS_TOUCH_LAB)
+#define EXTRA_CASES 128U
+#elif defined (OPPO_WINDOWS_PORT_LAB)
 #define EXTRA_CASES 64U
 #else
 #define EXTRA_CASES 0U
@@ -138,6 +140,9 @@ int main(void)
     gBS=&services;gST=&system_table;memset(&system_table,0,sizeof(system_table));
     page_allocs=page_frees=pool_allocs=pool_frees=installs=map_calls=0;
     page=map_buffer=NULL;OPPO_ACPI_INSTALL_REPORT report;OPPO_ACPI_PROFILE p=profile;
+#ifdef OPPO_WINDOWS_TOUCH_LAB
+    p.TouchReady = (BOOLEAN)(scenario & 1U);
+#endif
     if(scenario==2)p.Cpu[1].Mpidr=0;
     if(scenario==17 || scenario==18){entries[0].VendorGuid=scenario==17?gEfiAcpiTableGuid:gEfiAcpi10TableGuid;gST->ConfigurationTable=entries;gST->NumberOfTableEntries=1;}
     if(scenario==19)gST->NumberOfTableEntries=257;

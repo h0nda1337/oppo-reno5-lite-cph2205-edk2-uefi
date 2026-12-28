@@ -175,7 +175,7 @@ case "${NATIVE_SD_STREAM_LAB:-0}:$mode:${NATIVE_SD_FAST_READ_LAB:-0}" in
 esac
 case "${NATIVE_WINDOWS_LAB:-0}:${NATIVE_WINPE_LAB:-0}" in
   0:*) ;;
-  [12]:0) NATIVE_WINPE_LAB=2 ;;
+  [123]:0) NATIVE_WINPE_LAB=2 ;;
   *) echo 'Select exactly one Windows lab' >&2; exit 1 ;;
 esac
 case "${NATIVE_WINPE_LAB:-0}:$mode" in
@@ -188,9 +188,13 @@ case "${NATIVE_WINPE_LAB:-0}:$mode" in
       if [[ ${NATIVE_WINDOWS_LAB:-0} != 0 ]]; then
         mode=sd-windows-lab
         extra+=(-D OPPO_WINDOWS_LAB=TRUE)
-        if [[ $NATIVE_WINDOWS_LAB == 2 ]]; then
+        if [[ $NATIVE_WINDOWS_LAB == [23] ]]; then
           mode=sd-windows-port-lab
           extra+=(-D OPPO_WINDOWS_PORT_LAB=TRUE)
+          if [[ $NATIVE_WINDOWS_LAB == 3 ]]; then
+            mode=sd-windows-touch-lab
+            extra+=(-D OPPO_WINDOWS_TOUCH_LAB=TRUE)
+          fi
         fi
       fi
     fi
@@ -204,7 +208,7 @@ case "${NATIVE_WINPE_LAB:-0}:$mode" in
   *) echo 'WinPE requires the ACPI SD boot and OS RAM profile without a diagnostic payload' >&2; exit 1 ;;
 esac
 export WORKSPACE="$edk2" PACKAGES_PATH="$root"
-if [[ $mode == sd-pace-lab || $mode == sd-burst-lab || $mode == sd-dma-lab || $mode == sd-winpe-lab || $mode == sd-winpe-opaque-lab || $mode == sd-windows-lab || $mode == sd-windows-port-lab ]]; then
+if [[ $mode == sd-pace-lab || $mode == sd-burst-lab || $mode == sd-dma-lab || $mode == sd-winpe-lab || $mode == sd-winpe-opaque-lab || $mode == sd-windows-lab || $mode == sd-windows-port-lab || $mode == sd-windows-touch-lab ]]; then
   dep="$root/.build/native/pace-fat"
   python3 -B "$root/scripts/stage_sd_fat.py" --seek "$edk2" "$dep"
   export PACKAGES_PATH="$dep:$root"

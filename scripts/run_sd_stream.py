@@ -112,10 +112,13 @@ def disk(work):
         subprocess.run(cmd, cwd=work, check=True, stdout=subprocess.PIPE, timeout=70)
 
 
-def boot(program, work, case, burst=False, *, winpe=False, desktop=False, paired=False):
+def boot(program, work, case, burst=False, *, winpe=False, desktop=False, paired=False, touch=None):
     require(not (winpe and desktop) and (not paired or desktop), 'Select only one Windows fixture')
-    label = 'W47' if paired else 'W46' if desktop else 'PE43'
+    require(not touch or paired, 'Touch requires the paired Windows disk')
+    label = 'W48' if touch else 'W47' if paired else 'W46' if desktop else 'PE43'
     env = machine.environment('ok')
+    if touch and touch != 'ok':
+        env['CPH2205_TOUCH_MODEL'] = touch
     if case != 'ok':
         env['RAM_LAB_FAULT'] = case
     glyphs = machine.font()

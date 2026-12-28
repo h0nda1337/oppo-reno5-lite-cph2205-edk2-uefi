@@ -93,7 +93,7 @@ static EFI_STATUS openVolume(CONTROLLER *c)
   EFI_STATUS status = readIndex(c, "W11LAB46   ", base);
   W11Free(&c->Disk);
   if (status == EFI_SUCCESS) {
-    status = readIndex(c, "W11LAB47   ", c->Index);
+    status = readIndex(c, W11_UPDATE_FAT, c->Index);
     W11Free(&c->Disk);
   }
   if (status == EFI_SUCCESS) {

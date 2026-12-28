@@ -78,8 +78,9 @@ STATIC BOOLEAN SumZero (CONST VOID *Data, UINTN Bytes)
   return (BOOLEAN)(Sum == 0);
 }
 
-STATIC EFI_STATUS Readback (CONST OPPO_ACPI_INSTALL_REPORT *R)
+STATIC EFI_STATUS Readback (CONST OPPO_ACPI_INSTALL_REPORT *R, CONST OPPO_ACPI_PROFILE *Profile)
 {
+  (VOID)Profile;
   UINTN Matches = 0;
   UINT8 *B = (VOID *)(UINTN)R->Base;
   CONST OPPO_ACPI_LAYOUT *L = &R->Layout;
@@ -124,6 +125,13 @@ STATIC EFI_STATUS Readback (CONST OPPO_ACPI_INSTALL_REPORT *R)
   }
 #ifdef OPPO_WINDOWS_PORT_LAB
   if (CompareMem (B + L->DsdtOffset + 332U, mSdBootAml, sizeof (mSdBootAml)))
+    return EFI_COMPROMISED_DATA;
+#endif
+#ifdef OPPO_WINDOWS_TOUCH_LAB
+  UINT8 Expected[sizeof (mTouchBootAml)];
+  CopyMem (Expected, mTouchBootAml, sizeof (Expected));
+  if (Profile->TouchReady == TRUE) Expected[OPPO_TOUCH_STA_OFFSET] = 0x0f;
+  if (CompareMem (B + L->DsdtOffset + 332U + sizeof (mSdBootAml), Expected, sizeof (Expected)))
     return EFI_COMPROMISED_DATA;
 #endif
   EFI_ACPI_DESCRIPTION_HEADER *Xsdt = (VOID *)(B + L->XsdtOffset);
@@ -173,7 +181,7 @@ EFI_STATUS EFIAPI OppoInstallAcpi (
     if (S == EFI_SUCCESS) {
       Report->Published = TRUE;
       // Never free memory once a configuration entry may refer to it.
-      return Report->ReadbackStatus = Readback (Report);
+      return Report->ReadbackStatus = Readback (Report, Profile);
     }
   }
   Report->CleanupStatus = gBS->FreePages (Report->Base, Report->Pages);

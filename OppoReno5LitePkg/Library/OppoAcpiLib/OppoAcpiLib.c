@@ -93,9 +93,10 @@ STATIC VOID Header (EFI_ACPI_DESCRIPTION_HEADER *H, UINT32 Sig, UINT32 Bytes, UI
   H->CreatorRevision = 1;
 }
 
-STATIC VOID CpuNamespace (UINT8 *P)
+STATIC VOID CpuNamespace (UINT8 *P, CONST OPPO_ACPI_PROFILE *Profile)
 {
   UINTN I, At = 0;
+  (VOID)Profile;
   UINT32 ScopeLength = AML_SCOPE_BYTES - 1U;
   P[At++] = 0x10; // ScopeOp, two-byte PkgLength including its own bytes.
   P[At++] = (UINT8)(0x40U | (ScopeLength & 15U));
@@ -113,6 +114,11 @@ STATIC VOID CpuNamespace (UINT8 *P)
   }
 #ifdef OPPO_WINDOWS_PORT_LAB
   CopyMem (P + At, mSdBootAml, sizeof (mSdBootAml));
+#ifdef OPPO_WINDOWS_TOUCH_LAB
+  At += sizeof (mSdBootAml);
+  CopyMem (P + At, mTouchBootAml, sizeof (mTouchBootAml));
+  if (Profile->TouchReady == TRUE) P[At + OPPO_TOUCH_STA_OFFSET] = 0x0f;
+#endif
 #endif
 }
 
@@ -166,7 +172,7 @@ EFI_STATUS EFIAPI OppoBuildAcpiTables (
   Checksum (Fadt, sizeof (*Fadt), 9);
 
   Header (Dsdt, SIGNATURE_32 ('D','S','D','T'), DSDT_BYTES, 2);
-  CpuNamespace ((UINT8 *)Dsdt + sizeof (*Dsdt));
+  CpuNamespace ((UINT8 *)Dsdt + sizeof (*Dsdt), Profile);
   Checksum (Dsdt, DSDT_BYTES, 9);
 
   Header (&Madt->Header, SIGNATURE_32 ('A','P','I','C'), MADT_BYTES,

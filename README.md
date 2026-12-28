@@ -9,6 +9,12 @@ El propietario seguía viendo esa pantalla más de dos horas después.
 Se restauró el recovery original y se verificaron ColorOS F.72 y los
 105 archivos de la tarjeta.
 
+En el [ensayo 48](docs/WINDOWS11-TOUCH.md) **Windows 11 llegó al
+selector de país en dos arranques de la máquina virtual**, uno de ellos
+con una microSD simulada más lenta. El controlador de un dedo recibió
+los gestos del FT3518 simulado y desplazó la lista en ambos sentidos.
+El arranque y el táctil del 48 siguen pendientes en el OPPO.
+
 El [46](docs/WINDOWS11.md#resultado-en-el-cph2205) se había detenido en
 `INACCESSIBLE BOOT DEVICE`. El 47 añade un controlador de Windows para
 leer la microSD tras salir de UEFI. **En el modelo del CPH2205** una

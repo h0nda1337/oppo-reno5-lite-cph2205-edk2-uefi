@@ -1,0 +1,441 @@
+{
+  "schema_version": 1,
+  "candidate": 48,
+  "scope": "PC simulation only. Early Windows setup on the CPH2205 model.",
+  "booted_on_phone": false,
+  "physical_trial": "pending",
+  "reference_attempt": 47,
+  "physical_reference": "The owner reported an overnight wait before region selection on 47. No physical guest event logs were collected.",
+  "native_fd_sha256": "293a5cc45fa99fd37f95c61c6b7342e0bc9455f7336e34f61593a8d2599d11ff",
+  "windows": {
+    "edition": "Professional",
+    "installation_type": "Client",
+    "architecture": "ARM64",
+    "language": "es-MX",
+    "release": "24H2",
+    "build": "26100.4349",
+    "mini_nt": false,
+    "boot_manager": "\\EFI\\Microsoft\\Boot\\bootmgfw.efi",
+    "loader": "\\Windows\\system32\\winload.efi",
+    "device": "NTFS",
+    "osdevice": "NTFS",
+    "onecpu": true,
+    "winpe_ramdisk": false
+  },
+  "drivers": {
+    "architecture": "ARM64",
+    "toolchain": "clang-cl and lld-link 22.1.4",
+    "wdk": "10.0.26100.0",
+    "test_signed": true,
+    "boot_storage": {
+      "acpi": "OELB0148",
+      "service": "oesd48",
+      "read_bytes": 4096,
+      "cache_mib": 8,
+      "crc32_per_64k": 16,
+      "offline_prep": true,
+      "changes": "RAM",
+      "ram_frame_limit_mib": 1024,
+      "signed_sys_sha256": "8220ed556ed1e7827218d177c6e114a36e06dcef7eac7fdeac9d0e2e585a1cf4",
+      "rebuilt_unsigned_sys_sha256": "02f9780279536187053a987de4de708d268e8319eb957d24a73a79ba4a54ac8a",
+      "matching_sections": 6,
+      "matching_inf": true
+    },
+    "input": {
+      "acpi": "OELB0048",
+      "service": "oetp",
+      "version": "0.48.0.7",
+      "bus": "I2C0",
+      "address_7bit": 56,
+      "ft3518_id": "5452",
+      "source_axes": [
+        4320,
+        9600
+      ],
+      "report_bytes": 7,
+      "mode": "single-contact absolute pointer with wheel",
+      "native_multitouch": false,
+      "signed_sys_sha256": "921d332ec8695bc3766137e62aebea0f1dbca963dae666a2d171d16c4577d3fa",
+      "rebuilt_unsigned_sys_sha256": "bcc74e1b46a134ad2805440a772e8c6924002955c074cb194fee0cc75c6a7c4d",
+      "matching_sections": 8,
+      "matching_inf": true
+    }
+  },
+  "pc": {
+    "qemu": "10.0.13",
+    "processor_model": "cortex-a55",
+    "windows_processors": 1,
+    "efi_kib": 4220592,
+    "screen": [
+      1080,
+      2400
+    ],
+    "sd_hz": 48000000,
+    "sd_bits": 4,
+    "ft3518_source": "CPH2205 board simulation. No USB input.",
+    "host_tests": 554,
+    "firmware_rebuild": {
+      "independent_build": true,
+      "edk2_revision": "b03a21a63e3bd001f52c527e5a57feddb53a690b",
+      "compared_bytes": 8388608,
+      "matching_except_codeview_paths_and_lengths": true,
+      "codeview_records": 26,
+      "byte_differences": 4354,
+      "base_tools_tests": 301
+    },
+    "synthetic": {
+      "board_cases": [
+        "ok",
+        "one-bit",
+        "alt",
+        "no-hs",
+        "rx-guard",
+        "rx-sample",
+        "rx-data",
+        "rx-crc",
+        "rx-stop",
+        "missing-part",
+        "missing-index",
+        "bad-prefix",
+        "bad-index",
+        "bad-page",
+        "missing-base-index",
+        "missing-base-part",
+        "bad-base-index",
+        "wrong-base",
+        "bad-base-page",
+        "wrong-id",
+        "busy",
+        "mux",
+        "nack",
+        "timeout"
+      ],
+      "passed_by_timing": [
+        24,
+        24
+      ],
+      "probe_cases": 896,
+      "mask_transitions": 1048576,
+      "tap_boundaries": 100,
+      "tap_cancellations": 17,
+      "cold_read_sectors": {
+        "distinct_pages": 255,
+        "sector_bytes": 512,
+        "reads_4096_47": 32640,
+        "reads_4096_48": 2040,
+        "reads_65536_each": 32640,
+        "immediate_repeats": 0
+      }
+    },
+    "medium": {
+      "reported_sector_total": 60456960,
+      "simulated_first_lba": 2048,
+      "simulated_part_type": 12,
+      "fat32_clusters": 944375,
+      "cluster_bytes": 32768,
+      "filler_entries": 89,
+      "logical_card_free_before": 13092159488,
+      "logical_card_free_after": 11978997760,
+      "physical_partition_table_verified": false,
+      "base_files": 14,
+      "update_files": 4,
+      "update_bytes": 1113083840,
+      "update_pages": 16637,
+      "packed_pages": 220478,
+      "fnv_16_mib": "3E8673D43A6371EF",
+      "checked_files": 20,
+      "compared_disk_bytes": 70866960384,
+      "known_reads_per_build": 340,
+      "overlap_operations_per_build": 2000
+    },
+    "pilot_runs": [
+      {
+        "profile": "digitizer, first pilot",
+        "region_seconds": 2596.8,
+        "reports": 52,
+        "measured_scroll_px": [
+          0,
+          0
+        ],
+        "region_responded": false
+      },
+      {
+        "profile": "digitizer, later firmware",
+        "end_seconds": 3024.6,
+        "screen": "Just a moment",
+        "shell_speech_module_exception_guest_seconds": [
+          1922
+        ]
+      },
+      {
+        "profile": "digitizer, repeat",
+        "stop_seconds": 721.3,
+        "stop_code": "DRIVER_PNP_WATCHDOG",
+        "end_seconds": 865.3
+      }
+    ],
+    "winpe_control": [
+      {
+        "experiment": "two opposite strokes through the same driver",
+        "hid_reports": 52,
+        "app_wheel_steps": [
+          4,
+          4
+        ],
+        "app_button_down_up": [
+          0,
+          0
+        ]
+      },
+      {
+        "experiment": "explicit tap and interrupted tap in a blank test window",
+        "hid_reports": 15,
+        "app_wheel_steps": [
+          0,
+          0
+        ],
+        "app_button_down_up": [
+          1,
+          1
+        ]
+      }
+    ],
+    "baseline_read_comparison": {
+      "standard_only_framebuffer_sha256": "ff8bec676447e78dfc1ce6c057988f33ecb44799a953c96f83b85b7ff77d392a",
+      "delayed_rgb_difference_rectangle": [
+        551,
+        672,
+        623,
+        834
+      ],
+      "region_title_button_list_identical": true,
+      "units": "Host seconds and cumulative 512-byte sector reads bracketing the stable view. The standard run matches the whole baseline image. Delayed timing matches the same heading, list and button. Workload varies between trials.",
+      "candidate_47": {
+        "stable": 2795.2,
+        "first": {
+          "t": 2795.2,
+          "reads": 5822214,
+          "requests": 109537,
+          "written_to_ram": 1103813,
+          "frames": 78089
+        },
+        "last": {
+          "t": 2795.2,
+          "reads": 5822214,
+          "requests": 109537,
+          "written_to_ram": 1103813,
+          "frames": 78089
+        }
+      }
+    },
+    "other_runs": [],
+    "cold_boots": [
+      {
+        "timing": "standard",
+        "stable_region_io": {
+          "stable": 2033.9,
+          "first": {
+            "t": 2025.8,
+            "reads": 3002310,
+            "requests": 108419,
+            "written_to_ram": 1399194,
+            "frames": 115114
+          },
+          "last": {
+            "t": 2050,
+            "reads": 3023918,
+            "requests": 108986,
+            "written_to_ram": 1404615,
+            "frames": 115420
+          },
+          "dma_checked": 1196
+        },
+        "region_guest_seconds": [
+          1878
+        ],
+        "guest_services_started": [
+          "storage",
+          "controller",
+          "vhf",
+          "mouse"
+        ],
+        "shell_unhandled_exceptions": 0,
+        "explorer_exits": 1,
+        "shellhost_exits": 1,
+        "screen": "Windows 11 country or region list in Spanish",
+        "region_confirmed": false,
+        "gesture_seconds": [
+          2174.3,
+          2220.7
+        ],
+        "images": [
+          {
+            "at": 2033.9,
+            "framebuffer_sha256": "ff8bec676447e78dfc1ce6c057988f33ecb44799a953c96f83b85b7ff77d392a",
+            "selected_y": [
+              1144,
+              1202
+            ]
+          },
+          {
+            "at": 2197.3,
+            "framebuffer_sha256": "d685c1c0e43949b7d29ca93aa4980e530c9bde2421925e32221a2f67f990015b",
+            "selected_y": []
+          },
+          {
+            "at": 2232.4,
+            "framebuffer_sha256": "0d771978aa4b6659b9eeb06bc812db09e1fef97b5c1432f4967b623317654376",
+            "selected_y": [
+              1144,
+              1202
+            ]
+          }
+        ],
+        "display_movement": [
+          {
+            "letter_mask_score": 1,
+            "delta_y": -388,
+            "common_pixels": 1245
+          },
+          {
+            "letter_mask_score": 0.9425,
+            "delta_y": 388,
+            "common_pixels": 1245
+          }
+        ],
+        "ft3518": {
+          "scans": 64483,
+          "contact_samples": 50,
+          "strokes": 2,
+          "ff_markers": 3,
+          "id_checks_in_windows": 3,
+          "hid_reports": 52,
+          "ups": 2,
+          "wheel_down": 4,
+          "wheel_up": 4,
+          "button_presses": 0,
+          "button_releases": 0
+        },
+        "observation_end_seconds": 2316.6,
+        "final_storage": {
+          "sector_reads": 3264006,
+          "requests": 113788,
+          "volatile_sector_writes": 1445772,
+          "ram_frames": 117432,
+          "errors": 0,
+          "unhandled": 0
+        }
+      },
+      {
+        "timing": "additional CMD17 delay",
+        "stable_region_io": {
+          "stable": 3143.3,
+          "first": {
+            "t": 3135.3,
+            "reads": 3088830,
+            "requests": 114308,
+            "written_to_ram": 1471732,
+            "frames": 116372
+          },
+          "last": {
+            "t": 3159.4,
+            "reads": 3090006,
+            "requests": 114617,
+            "written_to_ram": 1474132,
+            "frames": 116609
+          },
+          "dma_checked": 1196,
+          "delays": {
+            "initial_dma": 1196,
+            "reads": 3346750,
+            "long_waits": 817,
+            "delay_us": 1075861760,
+            "empty_polls": 564850557
+          }
+        },
+        "region_guest_seconds": [
+          3007
+        ],
+        "guest_services_started": [
+          "storage",
+          "controller",
+          "vhf",
+          "mouse"
+        ],
+        "shell_unhandled_exceptions": 0,
+        "explorer_exits": 2,
+        "shellhost_exits": 2,
+        "screen": "Windows 11 country or region list in Spanish",
+        "region_confirmed": false,
+        "gesture_seconds": [
+          3274.7,
+          3340.4
+        ],
+        "images": [
+          {
+            "at": 3143.3,
+            "framebuffer_sha256": "405e54ca3d51b34c0b5c8cf24eca2eba6b14cd9a5fd00f7f5d63a8aed11eee2e",
+            "selected_y": [
+              1144,
+              1202
+            ]
+          },
+          {
+            "at": 3284.3,
+            "framebuffer_sha256": "b8bb034d2577b01eb282256f18896b44aa40c0ce4a4bb135712b1541f3faabaa",
+            "selected_y": []
+          },
+          {
+            "at": 3348.1,
+            "framebuffer_sha256": "9ff45988cc3b9841ea52e6f1c3eef81935f5cb0ab71fd171f441a322552c5a8e",
+            "selected_y": [
+              1144,
+              1202
+            ]
+          }
+        ],
+        "display_movement": [
+          {
+            "letter_mask_score": 1,
+            "delta_y": -388,
+            "common_pixels": 1245
+          },
+          {
+            "letter_mask_score": 0.9425,
+            "delta_y": 388,
+            "common_pixels": 1245
+          }
+        ],
+        "ft3518": {
+          "scans": 72658,
+          "contact_samples": 50,
+          "strokes": 2,
+          "ff_markers": 3,
+          "id_checks_in_windows": 3,
+          "hid_reports": 52,
+          "ups": 2,
+          "wheel_down": 4,
+          "wheel_up": 4,
+          "button_presses": 0,
+          "button_releases": 0
+        },
+        "observation_end_seconds": 3458.4,
+        "final_storage": {
+          "sector_reads": 3346750,
+          "requests": 119925,
+          "volatile_sector_writes": 1532307,
+          "ram_frames": 121088,
+          "errors": 0,
+          "unhandled": 0
+        }
+      }
+    ],
+    "observer_note": "Read-only SD media. Each trial starts fresh. No volatile changes from the prior run are reused. The observer terminates the VM with the country list still open. Program settings and guest logs are checked offline."
+  },
+  "limitations": [
+    "No physical trial of 48. VM processor and card delays are models.",
+    "No guarantee of reaching OOBE on the device. The optional module load can fail intermittently.",
+    "The FT3518 model holds a report stable between FIFO reads. The phone may behave differently.",
+    "Windows 11 received scrolls only. Tap verification used WinPE. No user setup or account data."
+  ]
+}

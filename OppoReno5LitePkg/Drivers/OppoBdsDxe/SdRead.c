@@ -225,6 +225,10 @@ STATIC VOID BootFromSd (EFI_HANDLE Parent, EFI_HANDLE Medium)
     }
 #ifdef OPPO_WINPE_LAB
 #ifdef OPPO_WINDOWS_LAB
+#ifdef OPPO_WINDOWS_TOUCH_LAB
+    VOID OppoTouchSummary (VOID);
+    OppoTouchSummary ();
+#endif
     DEBUG ((DEBUG_INFO, OPPO_W_TAG " START WINDOWS 11 ARM64 IN 12 SECONDS\n"));
 #else
     DEBUG ((DEBUG_INFO, "PE43 START BOOTAA64 IN 12 SECONDS\n"));

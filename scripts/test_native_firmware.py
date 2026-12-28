@@ -6,6 +6,7 @@ from uuid import UUID
 
 from inspect_native_firmware import (WINPE_SEC, WINPE_BDS, WINPE_DRIVER, WINPE_PATH, WINPE_WIM, WINPE_OPAQUE,
                                      WINDOWS_BDS, WINDOWS_PATHS, WINDOWS_PORT, PORT_PATHS, PORT_AML,
+                                     TOUCH_SEC, WINDOWS_TOUCH, SLICE_AML, TOUCH_AML, TOUCH_PATHS,
                                     SD_RX_SEC, SD_RX_DRIVER, SD_RX_BDS,
                                     DISPLAY_HANDOFF, SD_BURST_DRIVER_V2, SD_BURST_BDS, SD_BURST_DRIVER, SD_BURST_TEST,
                                      SD_PACE_BDS, SD_PACE_DRIVER, SD_SEEK_FAT,
@@ -171,6 +172,18 @@ class NativeFirmwareTests(unittest.TestCase):
                            WINDOWS_PORT, *PORT_PATHS, PORT_AML, PORT_AML))
         valid = opaque | dict(lab_marker=paired)
         self.assertTrue(require_native_lab(linux_tail_fixture(slot=True, **valid))['sd_windows_port_lab'])
+        touch = b''.join((*parts['lab_marker'][:-2], WINDOWS_BDS, *WINDOWS_PATHS[:2],
+                          WINDOWS_PORT, WINDOWS_TOUCH, *TOUCH_PATHS, SLICE_AML, TOUCH_AML))
+        profile = opaque | dict(lab_marker=touch, ram_sec=opaque['ram_sec'] + TOUCH_SEC)
+        self.assertTrue(require_native_lab(linux_tail_fixture(slot=True, **profile))['sd_windows_touch_lab'])
+        for payload in (touch + PORT_AML, touch + PORT_PATHS[0], touch + WINDOWS_PATHS[2],
+                        touch[:-1] + b'X', touch + TOUCH_SEC,
+                        *(touch.replace(x, b'') for x in (WINDOWS_BDS, WINDOWS_PORT, WINDOWS_TOUCH,
+                                                          *TOUCH_PATHS, SLICE_AML, TOUCH_AML))):
+            with self.assertRaises(ValueError):
+                require_native_lab(linux_tail_fixture(slot=True, **(profile | dict(lab_marker=payload))))
+        with self.assertRaises(ValueError):
+            require_native_lab(linux_tail_fixture(slot=True, **(opaque | dict(lab_marker=touch))))
         for token in (WINDOWS_BDS, *WINDOWS_PATHS[:2], WINDOWS_PORT, *PORT_PATHS, PORT_AML):
             with self.assertRaises(ValueError):
                 invalid = valid | dict(lab_marker=paired.replace(token, b''))

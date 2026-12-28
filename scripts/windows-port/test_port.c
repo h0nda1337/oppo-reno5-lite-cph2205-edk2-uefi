@@ -3,18 +3,30 @@
 #include "test_support.h"
 static int fd;
 static long reads, failSector = -1;
+#if defined(OPPO_TEST_READ_BUDGET) && defined(OPPO_WINDOWS_TOUCH_LAB)
+static long corruptSector = -1;
+#endif
 static BOOLEAN readSector(CONTROLLER *c, ULONG lba, UCHAR *buf)
 {
   assert(lba < MAXSD && c->Halt == 0);
   reads++;
   if (lba == (ULONG)failSector)
     return FALSE;
-  return pread(fd, buf, 512, (uint64_t)lba * 512) == 512;
+  if (pread(fd, buf, 512, (uint64_t)lba * 512) != 512)
+    return FALSE;
+#if defined(OPPO_TEST_READ_BUDGET) && defined(OPPO_WINDOWS_TOUCH_LAB)
+  if (lba == (ULONG)corruptSector)
+    buf[511] ^= 1U;
+#endif
+  return TRUE;
 }
 static BOOLEAN checkHandoff(CONTROLLER *c) { return c->Regs != NULL; }
 #include "Volume.h"
 #include "Scsi47.h"
 #include "test_queue.h"
+#ifdef OPPO_TEST_READ_BUDGET
+#include "test_budget.h"
+#endif
 static void srbTest(CONTROLLER *c)
 {
   UCHAR sense[18], buf[1024], ref[512];
@@ -143,6 +155,9 @@ int main(int argc, char **argv)
   c->Regs = &DIAG.Status;
   assert(openVolume(c) == EFI_SUCCESS && c->Ready);
   puts("Volume, MBR, FAT chains, index CRC, GPT header and NTFS signature passed");
+#ifdef OPPO_TEST_READ_BUDGET
+  testBudget(c, ref);
+#endif
   static UCHAR buf[131072], wanted[131072];
   for (int i = 0; i < 340; i++) {
     ULONG lba = i == 0   ? 0

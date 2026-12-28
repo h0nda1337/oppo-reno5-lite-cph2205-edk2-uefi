@@ -53,6 +53,9 @@ EFI_STATUS EFIAPI OppoInspectHandoff (
 /** Require the MT6779 MSDC1 profile, including the named IOCFG_RM role and alias.
     Validating an existing register range alone does not establish its purpose.
     Pure inspection: no MMIO or allocations. */
+#ifdef OPPO_WINDOWS_TOUCH_LAB
+BOOLEAN EFIAPI OppoTouchProfileMatches (IN CONST OPPO_FDT_VIEW *View);
+#endif
 BOOLEAN EFIAPI OppoSdProfileMatches (IN CONST OPPO_FDT_VIEW *View);
 BOOLEAN EFIAPI OppoSdPowerProfileMatches (IN CONST OPPO_FDT_VIEW *View);
 BOOLEAN EFIAPI OppoSdPowerEnableProfileMatches (IN CONST OPPO_FDT_VIEW *View);

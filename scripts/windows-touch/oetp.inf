@@ -1,0 +1,57 @@
+; SPDX-License-Identifier: BSD-2-Clause
+[Version]
+Signature="$WINDOWS NT$"
+Class=System
+ClassGuid={4D36E97D-E325-11CE-BFC1-08002BE10318}
+Provider=%Provider%
+DriverVer=01/21/2026,0.48.0.3
+CatalogFile=oetp.cat
+PnpLockDown=1
+
+[Manufacturer]
+%Provider%=Models,NTarm64.10.0...26100
+
+[Models.NTarm64.10.0...26100]
+%DeviceName%=Touch,ACPI\OELB0048
+
+[Touch.NT]
+CopyFiles=DriverFiles
+
+[Touch.NT.HW]
+AddReg=TouchFilter
+
+[TouchFilter]
+HKR,,"LowerFilters",0x00010008,"vhf"
+
+[Touch.NT.Services]
+AddService=oetp,0x00000002,TouchService
+
+[TouchService]
+DisplayName=%DeviceName%
+ServiceBinary=%13%\oetp.sys
+ServiceType=1
+StartType=3
+ErrorControl=1
+
+[Touch.NT.Wdf]
+KmdfService=oetp,TouchFramework
+
+[TouchFramework]
+KmdfLibraryVersion=1.33
+
+[SourceDisksNames]
+1=%Disk%,,,
+
+[SourceDisksFiles]
+oetp.sys=1
+
+[DestinationDirs]
+DriverFiles=13
+
+[DriverFiles]
+oetp.sys
+
+[Strings]
+Provider="CPH2205 firmware project"
+DeviceName="CPH2205 FT3518 touchscreen (lab)"
+Disk="CPH2205 ARM64 touch installation package"

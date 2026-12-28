@@ -11,6 +11,10 @@
 EFI_STATUS OppoReadNativeAcpiProfile (OPPO_ACPI_GIC_OBSERVATION *Observation);
 EFI_STATUS OppoCpuCheckForOs (CONST OPPO_ACPI_PROFILE *Profile);
 
+#ifdef OPPO_WINDOWS_TOUCH_LAB
+EFI_STATUS OppoTouchPrepare (BOOLEAN *Ready);
+#endif
+
 EFI_STATUS OppoAcpiPrepareForOs (VOID)
 {
   STATIC CONST volatile CHAR8 Identity[] = "OPPO_SD_ACPI_BOOT_LAB_V1";
@@ -21,6 +25,10 @@ EFI_STATUS OppoAcpiPrepareForOs (VOID)
   if (S == EFI_SUCCESS) S = OppoCpuCheckForOs (&Gic.Profile);
   DEBUG ((DEBUG_INFO, "OS ACPI PROFILE AND CPU GATE=%r\n", S));
   if (S != EFI_SUCCESS) return S;
+#ifdef OPPO_WINDOWS_TOUCH_LAB
+  S = OppoTouchPrepare (&Gic.Profile.TouchReady);
+  if (S != EFI_SUCCESS) return S;
+#endif
   S = OppoInstallAcpi (&Gic.Profile, &R);
   DEBUG ((DEBUG_INFO, "OS ACPI INSTALL=%r MEMORY=%r PUBLISH=%r READBACK=%r\n",
     S, R.MemoryStatus, R.PublishStatus, R.ReadbackStatus));

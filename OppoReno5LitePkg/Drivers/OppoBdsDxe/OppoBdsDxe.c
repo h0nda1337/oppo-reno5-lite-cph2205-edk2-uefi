@@ -138,6 +138,10 @@ STATIC BOOLEAN LabIdentityValid (VOID)
 #ifdef OPPO_WINDOWS_PORT_LAB
   STATIC CONST volatile CHAR8 PortIdentity[] = "OPPO_BDS_WINDOWS_PORT_V1";
   if (PortIdentity[0] != 'O') return FALSE;
+#ifdef OPPO_WINDOWS_TOUCH_LAB
+  STATIC CONST volatile CHAR8 TouchIdentity[] = "OPPO_BDS_WINDOWS_TOUCH_V1";
+  if (TouchIdentity[0] != 'O') return FALSE;
+#endif
 #endif
 #endif
   STATIC CONST volatile CHAR8 WinPeIdentity[] = "OPPO_BDS_WINPE_GRAIN_RX_V1";
@@ -521,6 +525,10 @@ STATIC VOID EFIAPI Entry (EFI_BDS_ARCH_PROTOCOL *This)
     if (Platform == EFI_SUCCESS) OppoSdReadLab (mImage);
   }
 #ifdef OPPO_WINPE_LAB
+#ifdef OPPO_WINDOWS_TOUCH_LAB
+  VOID OppoTouchAbort (VOID);
+  OppoTouchAbort ();
+#endif
   // No successful transfer of control. Leave a short photo window even
   // when the console, ACPI, memory or card gate stopped the boot early.
   DEBUG ((DEBUG_ERROR, OPPO_W_TAG " BOOT STOPPED RESET IN 60 SECONDS\n"));

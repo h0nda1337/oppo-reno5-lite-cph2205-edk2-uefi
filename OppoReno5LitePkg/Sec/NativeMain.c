@@ -52,6 +52,9 @@ typedef struct {
   UINT32 FdtBytes;
   BOOLEAN SdProfile;
   BOOLEAN SdPowerProfile;
+#ifdef OPPO_WINDOWS_TOUCH_LAB
+  BOOLEAN TouchProfile;
+#endif
   BOOLEAN SdVoltageProfile;
 } BOOT_STATE;
 
@@ -375,7 +378,9 @@ STATIC VOID EFIAPI ContinueBoot (VOID *Context, VOID *Unused)
   EFI_RESOURCE_ATTRIBUTE_TYPE Attributes = EFI_RESOURCE_ATTRIBUTE_PRESENT |
     EFI_RESOURCE_ATTRIBUTE_INITIALIZED | EFI_RESOURCE_ATTRIBUTE_TESTED |
     EFI_RESOURCE_ATTRIBUTE_WRITE_BACK_CACHEABLE | EFI_RESOURCE_ATTRIBUTE_UNCACHEABLE;
-#if defined (OPPO_LINUX_PREFIX_LAB) || defined (OPPO_SD_RATE_LAB)
+#if defined (OPPO_WINDOWS_TOUCH_LAB)
+  ARM_MEMORY_REGION_DESCRIPTOR Map[ARRAY_SIZE (Plan->Protected) + ARRAY_SIZE (State->Extra.Free) + 15];
+#elif defined (OPPO_LINUX_PREFIX_LAB) || defined (OPPO_SD_RATE_LAB)
   ARM_MEMORY_REGION_DESCRIPTOR Map[ARRAY_SIZE (Plan->Protected) + ARRAY_SIZE (State->Extra.Free) + 14];
 #else
   ARM_MEMORY_REGION_DESCRIPTOR Map[ARRAY_SIZE (Plan->Protected) + ARRAY_SIZE (State->Extra.Free) + 13];
@@ -490,6 +495,10 @@ STATIC VOID EFIAPI ContinueBoot (VOID *Context, VOID *Unused)
 #endif
     MapRegion (Map, ARRAY_SIZE (Map), &MapCount, (OPPO_MEMORY_RANGE){0x10005000, 0x1000}, ARM_MEMORY_REGION_ATTRIBUTE_DEVICE);
     MapRegion (Map, ARRAY_SIZE (Map), &MapCount, (OPPO_MEMORY_RANGE){OPPO_NATIVE_SD_PAD_BASE, 0x1000}, ARM_MEMORY_REGION_ATTRIBUTE_DEVICE);
+#ifdef OPPO_WINDOWS_TOUCH_LAB
+    if (State->TouchProfile)
+      MapRegion (Map, ARRAY_SIZE (Map), &MapCount, (OPPO_MEMORY_RANGE){0x11007000, 0x1000}, ARM_MEMORY_REGION_ATTRIBUTE_DEVICE);
+#endif
     if (State->SdPowerProfile)
       MapRegion (Map, ARRAY_SIZE (Map), &MapCount, (OPPO_MEMORY_RANGE){0x11016000, 0x1000}, ARM_MEMORY_REGION_ATTRIBUTE_DEVICE);
   }
@@ -521,6 +530,9 @@ STATIC VOID EFIAPI ContinueBoot (VOID *Context, VOID *Unused)
     OPPO_BOOT_SD_PAD_BANK_VALIDATED | OPPO_BOOT_SD_RM_ROLE_VALIDATED;
   if (State->SdPowerProfile) Info.Flags |= OPPO_BOOT_SD_POWER_PROFILE_VALIDATED;
   if (State->SdVoltageProfile) Info.Flags |= OPPO_BOOT_SD_VOLTAGE_PROFILE_VALIDATED;
+#ifdef OPPO_WINDOWS_TOUCH_LAB
+  if (State->TouchProfile) Info.Flags |= OPPO_BOOT_TOUCH_PROFILE_VALIDATED;
+#endif
   if (BuildGuidDataHob (&gOppoBootInfoHobGuid, &Info, sizeof (Info)) == NULL) Stop ();
   if (FeaturePcdGet (PcdNativeAcpiProfileLab) || FeaturePcdGet (PcdNativeSdAcpiBootLab)) {
     // OppoInspectHandoff/PlanEarlyMemory already reserve and map this FDT.
@@ -621,6 +633,9 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
   mResetReady = TRUE;
   State.SdProfile = FALSE;
   State.SdPowerProfile = FALSE;
+#ifdef OPPO_WINDOWS_TOUCH_LAB
+  State.TouchProfile = FALSE;
+#endif
   State.SdVoltageProfile = FALSE;
   ZeroMem (&State.Extra, sizeof (State.Extra));
   // No storage MMIO is mapped unless this boot's FDT matches the board profile.
@@ -628,6 +643,9 @@ VOID EFIAPI OppoSecMain (IN CONST OPPO_SEC_ENTRY_CONTEXT *Entry)
     State.SdProfile = OppoSdProfileMatches (&View);
     State.SdPowerProfile = State.SdProfile && OppoSdPowerProfileMatches (&View);
     State.SdVoltageProfile = State.SdPowerProfile && OppoSdPowerEnableProfileMatches (&View);
+#ifdef OPPO_WINDOWS_TOUCH_LAB
+    State.TouchProfile = State.SdVoltageProfile && OppoTouchProfileMatches (&View);
+#endif
   }
   if (!RegisterMatches (&View, "/soc/toprgu@10007000", OPPO_NATIVE_WDT_BASE, 0x1000, 0) ||
       !RegisterMatches (&View, "/soc/interrupt-controller@0c000000", OPPO_NATIVE_GICD_BASE, 0x40000, 0) ||

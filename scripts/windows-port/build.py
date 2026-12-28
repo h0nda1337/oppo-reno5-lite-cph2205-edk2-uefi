@@ -23,7 +23,7 @@ LDFLAGS = """
 """.split()
 
 
-def build(kit, output, prep=False):
+def build(kit, output, prep=False, sliced=False):
     out = output.resolve()
     include = kit.resolve(strict=True) / 'Include/10.0.26100.0'
     lib = kit.resolve() / 'Lib/10.0.26100.0/km/arm64'
@@ -34,21 +34,25 @@ def build(kit, output, prep=False):
     pack = out / 'driver'
     out.mkdir()
     pack.mkdir()
-    obj = out / 'oelab.obj'
-    binary = pack / 'oelab.sys'
+    stem = 'oesd48' if sliced else 'oelab'
+    obj = out / (stem + '.obj')
+    binary = pack / (stem + '.sys')
     flags = ['/DOPPO_OFFLINE_PREP=1'] if prep else []
+    if sliced:
+        flags.append('/DOPPO_WINDOWS_TOUCH_LAB=1')
     subprocess.run(['clang-cl', *CFLAGS, *flags, f'/imsvc{include / "km"}',
                     f'/imsvc{include / "km/crt"}', f'/imsvc{include / "shared"}',
                     f'/I{HERE}', f'/I{READER}', '/c', HERE / 'oelab.c', f'/Fo{obj}'],
                    cwd=out, check=True)
-    subprocess.run(['lld-link', *LDFLAGS, f'/out:{binary}', f'/map:{out / "oelab.map"}',
+    subprocess.run(['lld-link', *LDFLAGS, f'/out:{binary}', f'/map:{obj.with_suffix(".map")}',
                     obj, f'/libpath:{lib}', 'bufferoverflowfastfailk.lib',
                     'ntoskrnl.lib', 'storport.lib', 'hal.lib'], cwd=out, check=True)
     data = binary.read_bytes()
     pe, = struct.unpack_from('<I', data, 60)
     if data[pe:pe + 6] != b'PE\0\0\x64\xaa' or struct.unpack_from('<H', data, pe + 24 + 68)[0] != 1:
         raise ValueError('Expected an ARM64 native image')
-    (pack / 'oelab.inf').write_bytes((HERE / 'oelab.inf').read_text('ascii').replace('\n', '\r\n').encode('ascii'))
+    inf = stem + '.inf'
+    (pack / inf).write_bytes((HERE / inf).read_text('ascii').replace('\n', '\r\n').encode('ascii'))
     print('Built unsigned ARM64 driver', binary, 'offline preparation records', prep)
 
 
@@ -57,5 +61,6 @@ if __name__ == '__main__':
     parser.add_argument('--kit', required=True, type=Path, help='Directory containing Include and Lib')
     parser.add_argument('--output', required=True, type=Path, help='New private directory')
     parser.add_argument('--offline-prep', action='store_true', help='Tagged RAM sectors for VM preparation')
+    parser.add_argument('--sliced', action='store_true', help='Build the W48 4 KiB storage miniport')
     args = parser.parse_args()
-    build(args.kit, args.output, args.offline_prep)
+    build(args.kit, args.output, args.offline_prep, args.sliced)

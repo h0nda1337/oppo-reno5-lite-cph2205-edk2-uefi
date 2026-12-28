@@ -161,3 +161,80 @@ BOOLEAN EFIAPI OppoSdPowerEnableProfileMatches (CONST OPPO_FDT_VIEW *V)
     Scalar (V, Vmch, "regulator-min-microvolt", 2700000, 4, FALSE) &&
     Scalar (V, Vmch, "regulator-max-microvolt", 3600000, 4, FALSE);
 }
+
+#ifdef OPPO_WINDOWS_TOUCH_LAB
+// The stock F.72 tree contains more than one possible touch chip. These
+// properties authorize only the FT3518 wiring. Identification is still
+// required in DXE. Compare phandles by reference, never by saved number.
+STATIC BOOLEAN TouchCells (CONST OPPO_FDT_VIEW *V, CONST CHAR8 *Path, CONST CHAR8 *Key,
+                           CONST UINT32 *Expected, UINTN Count)
+{
+  CONST VOID *Data;
+  UINT32 Bytes;
+  if (OppoFdtProperty (V, Path, Key, &Data, &Bytes) != EFI_SUCCESS || Bytes != 4U * Count)
+    return FALSE;
+  CONST UINT8 *P = Data;
+  for (UINTN I = 0; I < Count; ++I, P += 4) {
+    UINT32 Word = ((UINT32)P[0] << 24) | ((UINT32)P[1] << 16) | ((UINT32)P[2] << 8) | P[3];
+    if (Word != Expected[I]) return FALSE;
+  }
+  return TRUE;
+}
+STATIC UINT32 TouchReference (CONST OPPO_FDT_VIEW *V, CONST CHAR8 *Path)
+{
+  CONST VOID *Data;
+  UINT32 Bytes;
+  if (OppoFdtProperty (V, Path, "phandle", &Data, &Bytes) != EFI_SUCCESS || Bytes != 4)
+    return 0;
+  CONST UINT8 *P = Data;
+  UINT32 Value = ((UINT32)P[0] << 24) | ((UINT32)P[1] << 16) | ((UINT32)P[2] << 8) | P[3];
+  return Value == MAX_UINT32 ? 0 : Value;
+}
+BOOLEAN EFIAPI OppoTouchProfileMatches (CONST OPPO_FDT_VIEW *V)
+{
+  CONST CHAR8 *Bus = "/soc/i2c0@11007000";
+  CONST CHAR8 *Tp = "/soc/i2c0@11007000/Focaltech@38";
+  CONST CHAR8 *Pins = "/soc/pinctrl@10005000";
+  CONST CHAR8 *Mode = "/soc/pinctrl@10005000/i2cmode_default";
+  CONST CHAR8 *Clk = "/soc/clock-reset-controller@10001000";
+  CONST VOID *Data;
+  UINT32 Bytes;
+  STATIC CONST volatile CHAR8 Mark[] = "OPPO_SEC_FT3518_BUS0_V1";
+  if (Mark[0] != 'O' || !OppoSdPowerProfileMatches (V) ||
+      !Compatible (V, Bus, "mediatek,i2c") || !Compatible (V, Tp, "focaltech,fts") ||
+      !Scalar (V, Bus, "#address-cells", 1, 4, FALSE) ||
+      !Scalar (V, Bus, "#size-cells", 0, 4, FALSE) ||
+      !Scalar (V, Bus, "id", 0, 4, FALSE) ||
+      !Scalar (V, Bus, "scl-gpio-id", 51, 4, FALSE) ||
+      !Scalar (V, Bus, "sda-gpio-id", 52, 4, FALSE) ||
+      !Scalar (V, Bus, "clock-div", 5, 4, FALSE) ||
+      !Scalar (V, Bus, "clock-frequency", 400000, 4, FALSE) ||
+      !Scalar (V, Bus, "mediatek,use-open-drain", 0, 0, FALSE) ||
+      OppoFdtProperty (V, Bus, "mediatek,use-push-pull", &Data, &Bytes) != EFI_NOT_FOUND ||
+      !Scalar (V, Tp, "reg", 0x38, 4, FALSE) ||
+      !Scalar (V, Tp, "touchpanel,max-num-support", 10, 4, FALSE) ||
+      !Scalar (V, Tp, "high_resolution_support", 0, 0, FALSE) ||
+      !Scalar (V, Pins, "gpio-controller", 0, 0, FALSE) ||
+      !Scalar (V, Pins, "#gpio-cells", 2, 4, FALSE) ||
+      !Scalar (V, Clk, "#clock-cells", 1, 4, FALSE) ||
+      OppoFdtProperty (V, Tp, "chip-name", &Data, &Bytes) != EFI_SUCCESS ||
+      Bytes != 7 || ((CONST UINT8 *)Data)[6] || !Equals (Data, 6, "FT3518") ||
+      OppoFdtProperty (V, Bus, "status", &Data, &Bytes) != EFI_SUCCESS ||
+      Bytes != 5 || ((CONST UINT8 *)Data)[4] || !Equals (Data, 4, "okay")) return FALSE;
+  EFI_STATUS Status = OppoFdtProperty (V, Tp, "status", &Data, &Bytes);
+  if (Status != EFI_NOT_FOUND && (Status != EFI_SUCCESS || Bytes != 5 ||
+      ((CONST UINT8 *)Data)[4] || !Equals (Data, 4, "okay"))) return FALSE;
+  UINT32 G = TouchReference (V, Pins), C = TouchReference (V, Clk), M = TouchReference (V, Mode);
+  if (!G || !C || !M || G == C || G == M || M == C) return FALSE;
+  return TouchCells (V, Bus, "reg", (UINT32[]){0,0x11007000,0,0x1000,0,0x11000080,0,0x80}, 8) &&
+         TouchCells (V, Bus, "clocks", (UINT32[]){C,11,C,43}, 4) &&
+         Scalar (V, Bus, "pinctrl-5", M, 4, FALSE) &&
+         TouchCells (V, "/soc/pinctrl@10005000/i2cmode_default/pins_cmd_dat", "pinmux",
+                     (UINT32[]){0x3301,0x3401}, 2) &&
+         TouchCells (V, Tp, "enable2v8_gpio", (UINT32[]){G,4,1}, 3) &&
+         TouchCells (V, Tp, "reset-gpio", (UINT32[]){G,58,0}, 3) &&
+         TouchCells (V, Tp, "irq-gpio", (UINT32[]){G,1,0x2002}, 3) &&
+         TouchCells (V, Tp, "touchpanel,panel-coords", (UINT32[]){4320,9600}, 2) &&
+         TouchCells (V, Tp, "touchpanel,display-coords", (UINT32[]){1080,2400}, 2);
+}
+#endif

@@ -6,6 +6,9 @@ la placa. EDK2 leyó la tarjeta y cargó el gestor de Microsoft. Al tomar
 el control, el kernel necesitaba volver a encontrar la partición NTFS
 dentro del mismo disco GPT. El 47 implementa esa segunda lectura.
 
+El [ensayo 48](WINDOWS11-TOUCH.md) estudia la espera del asistente y añade
+entrada táctil. Conserva los archivos del 47 en una carpeta independiente.
+
 El objetivo de la prueba en PC es llegar a una página
 interactiva de la configuración inicial de Windows 11 Pro ARM64 en el
 modelo del CPH2205. Se documentan por separado la máquina virtual,

@@ -23,6 +23,8 @@
   RamExclusions.c
   RamAudit.c
   AcpiBoot.c
+  TouchBoot.c
+  TouchBoot.h
 [Sources.AARCH64]
   AArch64/CpuRegisters.S
   AArch64/SecondaryEntry.S
@@ -65,6 +67,7 @@
 [Guids]
   gOppoRamSweepPlanGuid
   gOppoAcpiHandoffHobGuid
+  gOppoBootInfoHobGuid
   gOppoSdDeviceGuid
   gEfiEndOfDxeEventGroupGuid
   gEfiEventReadyToBootGuid

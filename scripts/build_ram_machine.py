@@ -236,10 +236,30 @@ def stage_windows_delay(out, model=TEMPLATE):
     verified(sd, '86d74fdc31bd8de84bef6140341f7e85076756cb2436c0de796843a776fcbbfd')
 
 
+def stage_touch(out, model=TEMPLATE, *, delayed=False):
+    """Add only the synthetic FT3518/I2C0 path to a reviewed Windows model."""
+    inc, top = (out / name for name in ('oppo-ram.inc', 'ram-devices.h'))
+    patch = model / 'sd-touch.patch'
+    header = model / 'touch-controller.h'
+    verified(inc, '54d265107d0204bb40e5f270ab7691428c6ee8da2415baaa78eb2ac123923eeb' if delayed else
+             'daea5fde6e72f63d2a4c982719b49ff7192cabe8f70d883e3c87f31259a4521b')
+    verified(top, '14af1c2538f008806b0c1b3a8dc6b0a07acc44256f5af2835c0bafae1053a3c4')
+    verified(patch, '3ab3822e5655521cb9e8a71fa5d4e275267a6fcbc0355d0263e3702cc24bd9b4')
+    verified(header, 'd754c5b8d442e53db0c42e68be91b525d5a5d7b5d4df29637587db363647c8bf')
+    with (out / header.name).open('xb') as f:
+        f.write(header.read_bytes())
+    verified(out / header.name, sha(header))
+    subprocess.run(['patch', '-p1', '--batch', '--forward', '--fuzz=0'],
+                   input=patch.read_bytes(), cwd=out, check=True, stdout=subprocess.PIPE)
+    verified(inc, 'ec4ac26adb1a79ccf4c3c6bede1b4c50572473007d5208bb83c0aafc0aa58525' if delayed else
+             'cdd70a1c916eb33c6cf07386d6bada01bea1871398fd9b7a6a355a79120ede6b')
+    verified(top, '772bdf68ff163b8c8fe43f1f3d9aea5176ef04ad67e826d75dc516a28ef1f189')
+
+
 def build(archive, out, jobs, *, phone_intids=False, spm=False, stream=False, rate=False,
           pace=False, burst=False, dma=False, winpe=False, opaque=False, windows=False,
-          windows_delay=False):
-    sd = (stream, rate, pace, burst, dma, winpe, opaque, windows, windows_delay)
+          windows_delay=False, windows_touch=False, windows_touch_delay=False):
+    sd = (stream, rate, pace, burst, dma, winpe, opaque, windows, windows_delay, windows_touch, windows_touch_delay)
     if sum(sd) > 1 or (any(sd) and (spm or phone_intids)):
         raise ValueError('Use a separate MSDC1 fixture')
     if phone_intids and spm:
@@ -255,9 +275,11 @@ def build(archive, out, jobs, *, phone_intids=False, spm=False, stream=False, ra
     target = out / 'build'
     target.mkdir()
     stage(source, phone_intids=phone_intids, spm=spm, stream=stream, rate=rate, pace=pace, burst=burst, dma=dma,
-          winpe=winpe, opaque=opaque, windows=windows or windows_delay)
-    if windows_delay:
+          winpe=winpe, opaque=opaque, windows=windows or windows_delay or windows_touch or windows_touch_delay)
+    if windows_delay or windows_touch_delay:
         stage_windows_delay(source / 'hw/arm')
+    if windows_touch or windows_touch_delay:
+        stage_touch(source / 'hw/arm', delayed=windows_touch_delay)
     subprocess.run([source / 'configure', *OPTIONS], cwd=target, check=True)
     subprocess.run(['ninja', '-j', str(jobs), 'qemu-system-aarch64'], cwd=target, check=True)
     program = target / 'qemu-system-aarch64'
@@ -279,6 +301,8 @@ if __name__ == '__main__':
     variants.add_argument('--windows', action='store_true', help='Map the 60456960-sector Windows test SD')
     variants.add_argument('--windows-delay', action='store_true',
                           help='Stress the Windows SD reader with synthetic PIO delays')
+    variants.add_argument('--windows-touch', action='store_true', help='Add the FT3518 to the Windows lab')
+    variants.add_argument('--windows-touch-delay', action='store_true', help='FT3518 and delayed SD reads')
     variants.add_argument('--winpe-opaque', action='store_true', help='Model the guarded WinPE GOP handoff')
     variants.add_argument('--dma', action='store_true', help='Check guarded DMA reception on synthetic media')
     variants.add_argument('--burst', action='store_true', help='Exercise long High Speed reads and FIFO tails')
@@ -287,4 +311,5 @@ if __name__ == '__main__':
     build(args.archive.absolute(), args.out.absolute(), args.j, phone_intids=args.phone_intids,
           spm=args.spm, stream=args.stream, rate=args.rate, pace=args.pace, burst=args.burst, dma=args.dma,
           winpe=args.winpe, opaque=args.winpe_opaque, windows=args.windows,
-          windows_delay=args.windows_delay)
+          windows_delay=args.windows_delay, windows_touch=args.windows_touch,
+          windows_touch_delay=args.windows_touch_delay)

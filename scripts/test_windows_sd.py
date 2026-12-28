@@ -29,6 +29,64 @@ RX-DMA 1 89 89 89 75780 0 0
 RX-CARD 60456960 75740
 """
 
+    def test_repeated_touch_pixels_preserve_return_but_suppress_idle_and_boot_loops(self):
+        keys = ['boot', 'wait', 'boot', 'country', 'country', 'scroll', 'scroll', 'country', 'country']
+        armed = [0, 0, 0, 0, 1, 1, 2, 2, 2]
+        seen = set()
+        saved = [key for i, key in enumerate(keys)
+                 if client.save_transition(seen, keys[i - 1] if i else None, key, armed[i])]
+        self.assertEqual(saved, ['boot', 'wait', 'country', 'scroll', 'country'])
+        self.assertFalse(client.save_transition(seen, 'scroll', 'country', 0))
+        self.assertTrue(client.save_transition(seen, 'country', 'scroll', 2))
+
+    def test_touch_report_distinguishes_requests_and_delivery(self):
+        prefix = 'RX-FT3518 '
+        for motion, strokes, armed in ((0, 0, 0), (0, 0, 1), (24, 0, 1), (25, 1, 1), (50, 2, 2)):
+            record = f'{prefix}222 4 80 {motion} {strokes} 0\n'
+            result = client.card_status(record + self.LOG, True, armed)
+            self.assertEqual(result['FT3518']['strokes'], strokes)
+        for stats in ('3 2 2 0 0 0', '2 1 0 0 0 0', '2 2 0 0 0 2048',
+                      '60 2 49 50 2 0', '60 2 50 24 1 0', '60 2 50 25 0 0', '60 2 50 27 1 0'):
+            with self.subTest(stats=stats), self.assertRaises(ValueError):
+                client.card_status(prefix + stats + '\n' + self.LOG, True, 1)
+        with self.assertRaises(ValueError):
+            client.card_status(self.LOG, True)
+        with self.assertRaises(ValueError):
+            client.card_status(prefix + '80 4 30 1 0 0\n' + self.LOG, True)
+
+    def test_strokes_are_observer_initiated_and_sequential(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            observer, work = root / 'out', root / 'emulator'
+            observer.mkdir()
+            work.mkdir()
+            first, second = observer / 'touch-scroll', observer / 'touch-return'
+            self.assertEqual(client.arm_stroke(observer, work, 0), 0)
+            first.write_text('not an empty request')
+            with self.assertRaises(ValueError):
+                client.arm_stroke(observer, work, 0)
+            first.write_bytes(b'')
+            second.touch()
+            with self.assertRaises(ValueError):
+                client.arm_stroke(observer, work, 0)
+            second.unlink()
+            self.assertEqual(list(work.iterdir()), [])
+            self.assertEqual(client.arm_stroke(observer, work, 0), 1)
+            self.assertTrue((work / first.name).is_file())
+            self.assertFalse((work / second.name).exists())
+            self.assertEqual(client.arm_stroke(observer, work, 1), 1)
+            if os.name == 'posix':
+                second.symlink_to(first)
+                with self.assertRaises(ValueError):
+                    client.arm_stroke(observer, work, 1)
+                second.unlink()
+            second.touch()
+            self.assertEqual(client.arm_stroke(observer, work, 1), 2)
+            self.assertTrue((work / second.name).is_file())
+            self.assertEqual(client.arm_stroke(observer, work, 2), 2)
+            with self.assertRaises(ValueError):
+                client.arm_stroke(observer, work, 3)
+
     def test_whole_delay_cycles_and_partial_tail(self):
         self.assertNotIn('DELAY', client.card_status(self.LOG))
         for count in (0, 1, 7, 8, 9, 4095, 4096, 4097, 8195):
@@ -203,6 +261,28 @@ class ImageTests(unittest.TestCase):
                 self.skipTest('No hole detection on the host filesystem')
             if extent == disk.SIZE:
                 self.skipTest('Host reports a dense file')
+
+    def test_block_checks_bind_both_receipts(self):
+        target = self.parts.parent / 'blocks'
+        old, new = (self.parts.parent / x for x in ('parent.json', 'blocks.json'))
+        original = disk.pack(self.raw, self.parts)
+        previous = patch.pack(self.raw, self.parts, target, disk.budget_pages(64))
+        old.write_text(json.dumps(original))
+        new.write_text(json.dumps(previous))
+        with self.assertRaises(ValueError):
+            client.verified_sources(self.parts, old, target, new, True)
+        report = client.blocks.build(self.parts, target, False)
+        with self.assertRaises(ValueError):
+            client.verified_sources(self.parts, old, target, new, True)
+        new.write_text(json.dumps(report))
+        self.assertEqual(client.verified_sources(self.parts, old, target, new, True),
+                         (original, report))
+        with self.assertRaises(ValueError):
+            client.verified_sources(self.parts, old, target, new)
+        data = target / client.blocks.NAME
+        data.write_bytes(data.read_bytes()[::-1])
+        with self.assertRaises(ValueError):
+            client.verified_sources(self.parts, old, target, new, True)
 
     def test_client_checks_both_receipts_before_start(self):
         target = self.parts.parent / 'update'

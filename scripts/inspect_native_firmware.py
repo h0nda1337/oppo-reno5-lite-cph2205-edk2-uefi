@@ -55,8 +55,17 @@ PORT_PATHS = tuple(p.encode('utf-16le') for p in (
 PORT_AML = (b'\x5b\x82\x3eSD47\x08_HID\x0dOELB0047\0\x08_UID\0\x08_STA\x0a\x0f\x08_CCA\0'
             b'\x08_CRS\x11\x11\x0a\x0e\x86\x09\x00\x01\x00\x00\x24\x11\x00\x00\x01\x00\x79\x00')
 PORT_HID = b'OELB0047\0'
+WINDOWS_TOUCH = b'OPPO_BDS_WINDOWS_TOUCH_V1\0'
+TOUCH_SEC = b'OPPO_SEC_FT3518_BUS0_V1\0'
+TOUCH_PATHS = tuple(p.replace('W11LAB47'.encode('utf-16le'), 'W11LAB48'.encode('utf-16le'))
+                    for p in PORT_PATHS)
+SLICE_HID, TOUCH_HID = b'OELB0148\0', b'OELB0048\0'
+SLICE_AML = PORT_AML.replace(b'SD47', b'SD48').replace(PORT_HID, SLICE_HID)
+TOUCH_AML = (b'\x5b\x82\x3eTP48\x08_HID\x0dOELB0048\0\x08_UID\0\x08_STA\x0a\0\x08_CCA\0'
+             b'\x08_CRS\x11\x11\x0a\x0e\x86\x09\x00\x01\x00\x70\x00\x11\x00\x10\x00\x00\x79\x00')
+TOUCH_MARKERS = (WINDOWS_TOUCH, TOUCH_SEC, *TOUCH_PATHS, SLICE_HID, TOUCH_HID)
 WINPE_MARKERS = (WINPE_SEC, WINPE_BDS, WINPE_DRIVER, WINPE_OPAQUE, WINDOWS_BDS, *WINDOWS_PATHS,
-                 WINDOWS_PORT, *PORT_PATHS, PORT_HID)
+                 WINDOWS_PORT, *PORT_PATHS, PORT_HID, *TOUCH_MARKERS)
 WINPE_PATH = '\\EFI\\BOOT\\BOOTAA64.EFI\0'.encode('utf-16le')
 WINPE_WIM = '\\sources\\boot.wim\0'.encode('utf-16le')
 RX_MARKERS = (SD_RX_SEC, SD_RX_DRIVER, SD_RX_BDS)
@@ -350,7 +359,18 @@ def _require_winpe(raw, report, sec, bds):
         if any(raw.count(m) != 1 or m not in image for m in markers):
             raise ValueError('Incomplete or misplaced WinPE boot profile')
     paths = WINDOWS_PATHS
-    if report['sd_windows_port_lab']:
+    touch = report['sd_windows_touch_lab']
+    if not touch and any(m in raw for m in TOUCH_MARKERS):
+        raise ValueError('Unexpected touch or sliced disk profile')
+    if touch:
+        if (not report['sd_windows_port_lab'] or not report['sd_windows_lab'] or
+                any(m in raw for m in (WINDOWS_PATHS[2], *PORT_PATHS, PORT_HID)) or
+                raw.count(TOUCH_SEC) != 1 or TOUCH_SEC not in sec or
+                not bds.count(SLICE_AML) or raw.count(SLICE_HID) != bds.count(SLICE_AML) or
+                not bds.count(TOUCH_AML) or raw.count(TOUCH_HID) != bds.count(TOUCH_AML)):
+            raise ValueError('Expected matched FT3518 and external disk firmware')
+        paths = (*WINDOWS_PATHS[:2], WINDOWS_PORT, WINDOWS_TOUCH, *TOUCH_PATHS)
+    elif report['sd_windows_port_lab']:
         if (not report['sd_windows_lab'] or WINDOWS_PATHS[2] in raw or
                 not bds.count(PORT_AML) or raw.count(PORT_HID) != bds.count(PORT_AML)):
             raise ValueError('Expected external storage AML and the paired desktop disk')
@@ -428,6 +448,7 @@ def require_native_lab(raw):
     report['sd_winpe_opaque_lab'] = bool(opaque)
     report['sd_windows_lab'] = WINDOWS_BDS in raw
     report['sd_windows_port_lab'] = WINDOWS_PORT in raw
+    report['sd_windows_touch_lab'] = WINDOWS_TOUCH in raw
     if winpe:
         _require_winpe(raw, report, sec_payload, payload)
         # These flags identify isolated no-OS variants in the manifest.

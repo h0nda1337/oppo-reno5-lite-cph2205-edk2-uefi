@@ -164,6 +164,10 @@ STATIC EFI_STATUS MapFiles (W11_DISK *D, UINT32 Parent, CONST CHAR8 *Path, UINT3
   return Offset == End ? EFI_SUCCESS : EFI_COMPROMISED_DATA;
 }
 
+#ifdef W11_SLICED_READS
+#include "WindowsBlocks.h"
+#endif
+
 // Map both sets against a single FAT, including the shared-cluster check.
 // A missing patch must never silently start the unmodified installation.
 STATIC EFI_STATUS MapParts (W11_DISK *D, W11_INDEX *Base)
@@ -181,7 +185,11 @@ STATIC EFI_STATUS MapParts (W11_DISK *D, W11_INDEX *Base)
     Status = MapFiles (D, Directory, "W11LAB46   ", Offset, 0);
     if (Status != EFI_SUCCESS) return Status;
   }
-  return MapFiles (D, Directory, Base ? "W11LAB47   " : "W11LAB46   ", D->Index->Stored, Offset);
+  Status = MapFiles (D, Directory, Base ? W11_UPDATE_FAT : "W11LAB46   ", D->Index->Stored, Offset);
+#ifdef W11_SLICED_READS
+  if (Status == EFI_SUCCESS) Status = ReadChecks (D, Directory, Total);
+#endif
+  return Status;
 }
 
 VOID W11Free (W11_DISK *D)
@@ -190,6 +198,9 @@ VOID W11Free (W11_DISK *D)
   if (D->Directory) FreePool (D->Directory);
   if (D->Lbas) FreePool (D->Lbas);
   if (D->Cache) FreePool (D->Cache);
+#ifdef W11_SLICED_READS
+  if (D->Checks) FreePool (D->Checks);
+#endif
   ZeroMem (D, sizeof (*D));
 }
 
@@ -221,7 +232,7 @@ EFI_STATUS W11Prepare (W11_DISK *D, EFI_BLOCK_IO_PROTOCOL *Card, W11_INDEX *Inde
     D->Fat = NULL;
     FreePool (D->Directory);
     D->Directory = NULL;
-    D->Cache = AllocatePool (W11_PAGE * W11_SLOTS);
+    D->Cache = AllocatePool (W11_UNIT * W11_SLOTS);
     if (!D->Cache) Status = EFI_OUT_OF_RESOURCES;
   }
   if (Status == EFI_SUCCESS && Base) {
@@ -240,6 +251,7 @@ EFI_STATUS W11Prepare (W11_DISK *D, EFI_BLOCK_IO_PROTOCOL *Card, W11_INDEX *Inde
 
 // Read only into a private slot. Never cache a partial page or pass on
 // incorrectly addressed data. CRC checks guard against media errors.
+#ifndef W11_SLICED_READS
 STATIC EFI_STATUS LoadPage (W11_DISK *D, W11_ROW Row, UINT32 Slot)
 {
   UINT32 PerPage = W11_SECTORS / D->Spc;
@@ -259,6 +271,7 @@ STATIC EFI_STATUS LoadPage (W11_DISK *D, W11_ROW Row, UINT32 Slot)
   D->Tags[Slot] = Row.Ordinal;
   return EFI_SUCCESS;
 }
+#endif
 
 EFI_STATUS W11Read (W11_DISK *D, EFI_LBA Lba, UINTN Bytes, VOID *Buffer)
 {
@@ -276,19 +289,30 @@ EFI_STATUS W11Read (W11_DISK *D, EFI_LBA Lba, UINTN Bytes, VOID *Buffer)
   while (Bytes) {
     UINT32 Page = (UINT32)(Lba / W11_SECTORS);
     UINT32 Offset = (UINT32)(Lba % W11_SECTORS) * 512;
-    UINTN Size = W11_PAGE - Offset;
+#ifdef W11_SLICED_READS
+    UINT32 Part = Offset / W11_UNIT;
+    Offset %= W11_UNIT;
+#endif
+    UINTN Size = W11_UNIT - Offset;
     if (Size > Bytes) Size = Bytes;
     W11_ROW Row = D->Index->Rows[Page];
     if (!Row.Ordinal) {
       ZeroMem (Out, Size);
     } else {
       if (Row.Ordinal > D->Index->Stored) { Status = EFI_COMPROMISED_DATA; break; }
+#ifdef W11_SLICED_READS
+      UINT32 Tag = (Row.Ordinal - 1U) * W11_UNITS + Part + 1U;
+      UINT32 Slot = Tag % W11_SLOTS;
+      if (D->Tags[Slot] != Tag) {
+        Status = LoadSlice (D, Row, Part, Slot, Tag);
+#else
       UINT32 Slot = Row.Ordinal % W11_SLOTS;
       if (D->Tags[Slot] != Row.Ordinal) {
         Status = LoadPage (D, Row, Slot);
+#endif
         if (Status != EFI_SUCCESS) break;
       }
-      CopyMem (Out, D->Cache + W11_PAGE * Slot + Offset, Size);
+      CopyMem (Out, D->Cache + W11_UNIT * Slot + Offset, Size);
     }
     Out += Size;
     Bytes -= Size;

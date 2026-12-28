@@ -1,0 +1,61 @@
+--- a/ram-devices.h
++++ b/ram-devices.h
+@@ -6,8 +6,12 @@
+ #include "rails.h"
+ #include "sd-reader.h"
++#define FIXTURE_TOUCH_ARMED(stroke) \
++    g_file_test((stroke) ? "touch-return" : "touch-scroll", G_FILE_TEST_IS_REGULAR)
++#include "touch-controller.h"
+
+ typedef struct {
+     FixturePower power;
+     FixtureSd sd;
++    FixtureTouch touch;
+     unsigned reads, writes, pads, clocks;
+     bool wdt_off, plane_changed, bad_pinmux;
+@@ -23,4 +27,24 @@
+     m->power.ldo[15] = 0x25;
+     m->sd.image = fat;
++    fixture_touch_init(&m->touch);
++    const char *tp = getenv("CPH2205_TOUCH_MODEL");
++    if (tp) {
++        if (!strcmp(tp, "wrong-id")) {
++            m->touch.bad_id = true;
++        } else if (!strcmp(tp, "busy")) {
++            m->touch.ctr[0x24/4] = 1;
++        } else if (!strcmp(tp, "nack")) {
++            m->touch.nack = true;
++        } else if (!strcmp(tp, "timeout")) {
++            m->touch.timeout = true;
++        } else if (!strcmp(tp, "mux")) {
++            m->touch.locked = true;
++        } else if (!strcmp(tp, "gesture")) {
++            m->touch.gesture = true;
++        } else {
++            error_report("Unknown touch fixture mode");
++            exit(2);
++        }
++    }
+ }
+
+@@ -148,4 +172,10 @@
+         m->reads++;
+     }
++    if (addr >= 0x11007000 && addr < 0x11008000) {
++        return fixture_touch_bus(&m->touch, wr, addr - 0x11007000, n, v);
++    }
++    if (fixture_touch_board(&m->touch, wr, addr, n, v)) {
++        return true;
++    }
+     if (addr >= 0x11016000 && addr < 0x11016100) {
+         return fixture_i2c(&m->power, wr, addr - 0x11016000, n, v);
+--- a/oppo-ram.inc
++++ b/oppo-ram.inc
+@@ -13,4 +13,7 @@
+     const FixtureSd *s = &m->sd;
+
++    fprintf(stderr, "RX-FT3518 %u %u %u %u %u %u\n", m->touch.started,
++            m->touch.ids, m->touch.scans, m->touch.motion, m->touch.strokes,
++            m->touch.gate);
+     fprintf(stderr, "RX-BLEND %u %u %u %u\n", m->gop_alt, m->pitch_reads,
+             m->blend_write, m->constant);

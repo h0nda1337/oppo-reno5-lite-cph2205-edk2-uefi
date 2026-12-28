@@ -123,6 +123,12 @@ int main(void)
   UINT64 base = p.Cpu[2].RedistributorBase;
   p.Cpu[2].RedistributorBase = p.Cpu[5].RedistributorBase; p.Cpu[5].RedistributorBase = base;
   accepted(&p, 0x90000000, "shuffled.bin", 0);
+#ifdef OPPO_WINDOWS_TOUCH_LAB
+  p = example();
+  p.TouchReady = TRUE;
+  accepted(&p, 0x90000000, "ready.bin", 0);
+  save_file("touch-ready.aml", destination + 16 + layout.DsdtOffset, 332 + 128);
+#endif
   puts("ACPI host: bounded writes, every short buffer, invalid/overlapping profiles, boot ordering and 64-bit pointers passed");
   return 0;
 }

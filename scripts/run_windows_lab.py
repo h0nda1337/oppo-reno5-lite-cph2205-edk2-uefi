@@ -30,6 +30,11 @@ CASES = ('ok', 'one-bit', 'alt', 'no-hs', 'rx-guard', 'rx-sample', 'rx-data', 'r
          *MEDIA_FAILURES)
 
 
+# Stage, observed chip ID, number of attempted indexed transactions.
+TOUCH_FAULTS = {'wrong-id': (8, '5453', 2), 'busy': (3, '0000', 0), 'mux': (1, '0000', 0),
+                'nack': (6, '0000', 1), 'timeout': (6, '0000', 1)}
+
+
 def command(*args, timeout=90):
     subprocess.run(args, check=True, stdout=subprocess.DEVNULL, timeout=timeout)
 
@@ -136,7 +141,26 @@ def synthetic(work, paired=False):
     return manifest['packed_pages'] + new['update_pages']
 
 
-def damaged_media(program, work, case, paired=False):
+def touch_tree(work):
+    """Use the checked clock fixture and an additional, synthetic touch node."""
+    stream.rate_tree(work)
+    machine = stream.machine
+    with (work / 'handoff.dts').open('a') as f:
+        f.write((machine.build.TEMPLATE.parent / 'touch-48.dts.inc').read_text())
+    command('dtc', '-q', '-S', str(machine.fixture.FDT_BYTES), '-I', 'dts', '-O', 'dtb',
+            work / 'handoff.dts', '-o', work / 'board-lk.dtb')
+    data = (work / 'board-lk.dtb').read_bytes()
+    require(machine.virt.digest(data) == 'b60442265fd9c88baa280abfce4ddfa43cf4aa5a294c58613a9c0edff6786382'
+            and len(data) == machine.fixture.FDT_BYTES and
+            machine.types.check_layout(data)['fdt_rounded_kib'] == 236, 'Invalid touch lab tree')
+
+
+def touch_directory(image, first_lba=2048):
+    require(first_lba in (2048, 8192), 'Unexpected partition start')
+    command('mren', '-i', str(image) + '@@' + str(first_lba * 512), '::/EFI/OPPO/W11LAB47', '::/EFI/OPPO/W11LAB48')
+
+
+def damaged_media(program, work, case, paired=False, touch=False):
     """Use a fresh card for each failure. Keep a plausible second boot path present."""
     with tempfile.TemporaryDirectory(dir=work) as name:
         here = Path(name)
@@ -172,14 +196,16 @@ def damaged_media(program, work, case, paired=False):
         base = pieces if damaged == 'pieces' else work / 'pieces'
         update = pieces if damaged == 'update' else work / 'update'
         image = card(here, base, update if paired else None)
+        if touch:
+            touch_directory(image)
         part = str(image) + '@@1048576'
         command('mmd', '-i', part, '::/EFI/BOOT', '::/sources')
         command('mcopy', '-i', part, work / 'boot.efi', '::/EFI/BOOT/BOOTAA64.EFI')
         command('mcopy', '-i', part, work / 'pieces/PART00.BIN', '::/sources/boot.wim')
-        return stream.boot(program, here, 'ok', desktop=True, paired=paired)
+        return stream.boot(program, here, 'ok', desktop=True, paired=paired, touch='ok' if touch else None)
 
 
-def read_report(log):
+def read_report(log, touch=False):
     """Check the optional delayed-card report without relaxing the standard parser."""
     rows = log.splitlines()
     delay = None
@@ -189,7 +215,10 @@ def read_report(log):
                                          and str(int(x)) == x for x in values), 'Malformed SD timing')
         delay = dict(zip(('initial_dma', 'reads', 'long_waits', 'delay_us', 'empty_polls'),
                          map(int, values), strict=True))
-    report, used = stream.read_metrics('\n'.join(rows), dict(pe.OPAQUE_COLUMNS, CARD='sectors used'))
+    columns = dict(pe.OPAQUE_COLUMNS, CARD='sectors used')
+    if touch:
+        columns['FT3518'] = 'started ids scans motion strokes gate'
+    report, used = stream.read_metrics('\n'.join(rows), columns)
     if delay is not None:
         count = delay['reads']
         # Every eight reads use 180, 220, ... 460 us. One read in 4096 has an extra pause.
@@ -203,8 +232,8 @@ def read_report(log):
     return report, used
 
 
-def check(rows, reason, log, case, pages, paired=False):
-    report, used = read_report(log)
+def check(rows, reason, log, case, pages, paired=False, touch=False):
+    report, used = read_report(log, touch)
     # The synthetic EFI payload never performs the post-UEFI reader handoff.
     require('DELAY' not in report or not any(report['DELAY'].values()),
             'Delayed reads were attributed to the firmware')
@@ -220,11 +249,25 @@ def check(rows, reason, log, case, pages, paired=False):
             'Unexpected transfer length or stop')
     require(dma['starts'] == dma['stops'] == dma['restored'] + pending and
             dma['active'] == dma['programmed'] == pending, 'Unexpected DMA history')
-    label, other = ('W47 ', 'W46 ') if paired else ('W46 ', 'W47 ')
+    label = 'W48 ' if touch else 'W47 ' if paired else 'W46 '
+    other = tuple(x for x in ('W46 ', 'W47 ', 'W48 ') if x != label)
     require(not any(line.startswith(other) for line in rows), 'Another boot profile was used')
     actual = [line for line in rows if line.startswith(label)]
+    if touch:
+        stats = report['FT3518']
+        probe = [line for line in actual if line.startswith('W48 FT3518 ')]
+        actual = [line for line in actual if line not in probe]
+        # Only the successful handoff keeps I2C0 live. A stopped SD boot
+        # must put back pins and clock even when the chip was identified.
+        kept = case == 'ok'
+        state, idx, reads = TOUCH_FAULTS.get(case, (9, '5452', 2))
+        expected = f'W48 FT3518 STAGE {state} ID {idx} ACTIVE {int(kept)} RESTORED {int(not kept)}'
+        require(probe and all(row == expected for row in probe), f'Unexpected probe {probe}')
+        require(stats['started'] == reads and not stats['scans'] and not stats['motion'] and
+                not stats['strokes'] and stats['ids'] == (0 if state < 8 else 2) and
+                stats['gate'] == (2048 if case != 'ok' else 0), f'Unexpected I2C0 history {stats}')
     messages = ['W46 ' + line[len(label):] for line in actual]
-    if case == 'ok':
+    if case == 'ok' or case in TOUCH_FAULTS:
         require(dma['sample'] == 1 and dma['starts'] > 33 and report['MSDC']['crc'] == 0 and
                 dma['blocks'] > 32772 and len(messages) == 8 and
                 messages[0] == pe.SETUP.replace('PE43', 'W46') and messages[1].startswith('W46 GPT KIBPS ') and
@@ -270,7 +313,10 @@ def run(program, native, cases, jobs):
     report = require_native_lab(native.read_bytes())
     require(report['sd_windows_lab'] and report['sd_winpe_opaque_lab'], 'Expected the desktop firmware')
     paired = report['sd_windows_port_lab']
+    touch = report['sd_windows_touch_lab']
     available = CASES + PAIR_FAILURES if paired else CASES
+    if touch:
+        available += tuple(TOUCH_FAULTS)
     if cases is None:
         cases = available
     require(cases and set(cases) <= set(available) and len(cases) == len(set(cases)), 'Unexpected test list')
@@ -278,16 +324,20 @@ def run(program, native, cases, jobs):
         work = Path(tmp)
         (work / 'native.fd').write_bytes(native.read_bytes())
         stream.machine.build.verified(work / 'native.fd', report['fd_sha256'])
-        stream.rate_tree(work)
+        (touch_tree if touch else stream.rate_tree)(work)
         stream.machine.tables.build_entry(work)
         pages = synthetic(work, paired)
+        if touch:
+            touch_directory(work / 'linux.fat')
 
         def one(case):
             if case in MEDIA_FAILURES + PAIR_FAILURES:
-                rows, reason, log = damaged_media(program, work, case, paired)
+                rows, reason, log = damaged_media(program, work, case, paired, touch)
             else:
-                rows, reason, log = stream.boot(program, work, case, desktop=True, paired=paired)
-            return check(rows, reason, log, case, pages, paired)
+                sd_case = 'ok' if case in TOUCH_FAULTS else case
+                mode = case if case in TOUCH_FAULTS else 'ok' if touch else None
+                rows, reason, log = stream.boot(program, work, sd_case, desktop=True, paired=paired, touch=mode)
+            return check(rows, reason, log, case, pages, paired, touch)
 
         with ThreadPoolExecutor(max_workers=jobs) as pool:
             results = list(pool.map(one, cases))
@@ -298,7 +348,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('program', type=Path)
     parser.add_argument('native', type=Path)
-    parser.add_argument('--cases', nargs='+', choices=CASES + PAIR_FAILURES)
+    parser.add_argument('--cases', nargs='+', choices=CASES + PAIR_FAILURES + tuple(TOUCH_FAULTS))
     parser.add_argument('--jobs', type=int, choices=range(1, 5), default=1)
     args = parser.parse_args()
     print(json.dumps(run(args.program.resolve(), args.native, args.cases, args.jobs), indent=2))
