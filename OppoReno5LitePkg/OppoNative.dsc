@@ -47,6 +47,7 @@
   DEFINE OPPO_SD_DMA_LAB = FALSE
   DEFINE OPPO_WINPE_LAB = FALSE
   DEFINE OPPO_WINPE_OPAQUE = FALSE
+  DEFINE OPPO_WINDOWS_LAB = FALSE
   DEFINE OPPO_ACPI_PROFILE_LAB = FALSE
   DEFINE OPPO_ACPI_INSTALL_LAB = FALSE
   DEFINE OPPO_CPU_PROFILE_LAB = FALSE
@@ -85,6 +86,9 @@
 !endif
 !if $(OPPO_SPM_PROBE) == TRUE && $(OPPO_ISOLATION_PROBE) != TRUE
   !error SPM sampling requires the isolated LK observation path
+!endif
+!if $(OPPO_WINDOWS_LAB) == TRUE && $(OPPO_WINPE_OPAQUE) != TRUE
+  !error The desktop disk requires the complete opaque Windows profile
 !endif
 !if $(OPPO_WINPE_LAB) == TRUE
   !if $(OPPO_SD_BOOT_LAB) != TRUE || $(OPPO_SD_ACPI_BOOT_LAB) != TRUE || $(OPPO_SD_READ_LAB) != TRUE || $(OPPO_SD_POWER_LAB) != TRUE || $(OPPO_SD_FAST_READ_LAB) != TRUE || $(OPPO_SD_DMA_LAB) != TRUE
@@ -346,6 +350,10 @@
 !endif
 !endif
   OppoReno5LitePkg/Drivers/OppoBdsDxe/OppoBdsDxe.inf {
+!if $(OPPO_WINDOWS_LAB) == TRUE
+    <BuildOptions>
+      GCC:*_*_*_CC_FLAGS = -DOPPO_WINDOWS_LAB
+!endif
     <LibraryClasses>
       DebugLib|OppoReno5LitePkg/Library/OppoDebugLib/OppoDebugLib.inf
   }

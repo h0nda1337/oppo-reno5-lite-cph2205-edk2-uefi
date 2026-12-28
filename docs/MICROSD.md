@@ -3,8 +3,10 @@
 El lector propio de MSDC1 ya abrió aplicaciones EFI desde la microSD en el OPPO.
 Con [BURST y DMA a 48 MHz](#burst-con-recepción-dma-a-48-mhz) alcanzó el
 99,90 % de la velocidad sostenida de ColorOS y superó la referencia en el
-prefijo y en 4 KiB aleatorios. Con esa medición se cierra por ahora la
-comparación y se retoma [WinPE desde la tarjeta](#winpe-arm64-con-grain-y-dma-43).
+prefijo y en 4 KiB aleatorios. Tras [WinPE en el OPPO](#winpe-arm64-con-mezcla-constante-45),
+el [intento 46](WINDOWS11.md#resultado-en-el-cph2205) cargó el gestor de Windows 11
+desde archivos independientes en la misma tarjeta. Windows se detuvo con
+`INACCESSIBLE BOOT DEVICE`.
 [Secuencia, modos y plan de benchmarks](ROADMAP.md#fase-2-optimización-de-msdc1)
 
 El plan de optimización parte de las implementaciones de PIO, `ReadBlocks` y el perfil de pads revisado.

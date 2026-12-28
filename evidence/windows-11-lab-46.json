@@ -1,0 +1,176 @@
+{
+  "schema_version": 1,
+  "attempt": 46,
+  "scope": "Boot the applied Windows 11 ARM64 client via a separate read-only EFI disk on the existing FAT32 microSD. Keep the WinPE 42 files unchanged.",
+  "native_fd_sha256": "4eefe976a34408a5c854a4923cff73c7bebdb4db2ba0648c8aa7e0285cee0be8",
+  "media": {
+    "edition": "Professional",
+    "installation_type": "Client",
+    "architecture": "ARM64",
+    "language": "es-MX",
+    "release": "24H2",
+    "build": "26100.4349",
+    "mini_nt": false,
+    "boot_manager": "\\EFI\\Microsoft\\Boot\\bootmgfw.efi",
+    "loader": "\\Windows\\system32\\winload.efi",
+    "device": "NTFS",
+    "osdevice": "NTFS",
+    "onecpu": true,
+    "nocrashautoreboot": true,
+    "winpe_ramdisk": false,
+    "pc_signature_check": [
+      "bootmgfw.efi",
+      "winload.efi",
+      "ntoskrnl.exe",
+      "explorer.exe"
+    ],
+    "reviewed_sd_infs": [
+      "sdbus.inf",
+      "sdstor.inf"
+    ],
+    "explicit_msdc_reference_in_reviewed_sd_infs": false
+  },
+  "efi_disk": {
+    "directory": "EFI/OPPO/W11LAB46",
+    "file_count": 14,
+    "part_count": 13,
+    "index_bytes": 8650816,
+    "logical_bytes": 70866960384,
+    "stored_bytes": 13367574592,
+    "page_bytes": 65536,
+    "stored_pages": 203841,
+    "cache_pages": 128,
+    "esp_start_lba": 2048,
+    "msr_start_lba": 526336,
+    "windows_start_lba": 559104,
+    "read_only": true,
+    "closed_at_exit_boot_services": true,
+    "windows_storage_driver_for_this_mapping": false
+  },
+  "pc": {
+    "synthetic": {
+      "packed_pages": 267,
+      "c_requests": 939,
+      "sanitizers": [
+        "address",
+        "undefined"
+      ],
+      "qemu": "10.0.13",
+      "efi_loader_ok": true,
+      "stopped_before_image": [
+        "one-bit",
+        "alt",
+        "no-hs",
+        "rx-guard",
+        "rx-sample",
+        "rx-data",
+        "rx-crc",
+        "rx-stop",
+        "missing-part",
+        "missing-index",
+        "bad-prefix",
+        "bad-index",
+        "bad-page"
+      ],
+      "winpe44_regression": [
+        "ok",
+        "rx-sample"
+      ]
+    },
+    "cph2205_model": {
+      "initial_observation": "Boot animation stopped. A kernel stack sample showed a wait during secondary CPU startup.",
+      "onecpu_changed_esp_pages": 6,
+      "onecpu_cpu_models": [
+        "cortex-a55",
+        "cortex-a76"
+      ],
+      "onecpu_screen_pixels_equal": true,
+      "onecpu_stop_text": "INACCESSIBLE BOOT DEVICE",
+      "onecpu_stop_code_for_text": "0x0000007B",
+      "onecpu_efi_kib": 4220592,
+      "onecpu_efi_free_kib": 4186044,
+      "onecpu_prefix_fnv64": "D866FC5E01551FA3",
+      "onecpu_dma_start_done_guard": [
+        1353,
+        1353,
+        1353
+      ],
+      "onecpu_unique_card_sectors": 211220
+    },
+    "generic_nvme_control": {
+      "machine": "virt",
+      "firmware": "AAVMF",
+      "private_write_overlay": true,
+      "boot_esp_same_as_onecpu": true,
+      "observed_screen": "Preparando",
+      "setupapi": "stornvme.inf configured and started",
+      "setupact": "specialize",
+      "setup_error_entry": "ApphelpChpeModSettingsFromQueryResult",
+      "stopped_by_host": true,
+      "desktop_observed": false
+    },
+    "full_copy_checked": {
+      "c_requests": 204513,
+      "cache_misses": 204402,
+      "packed_pages_compared": 203841,
+      "retained_copy_manifest_verified": true
+    },
+    "python_tests": 537
+  },
+  "microSD": {
+    "existing_files_sha256_verified_before_and_after_copy": 89,
+    "new_files_sha256_checked_on_card": 14,
+    "verified_new_bytes": 13367574592,
+    "format_performed": false,
+    "winpe_wim_replaced": false,
+    "free_bytes_after_copy": 13915160576,
+    "after_restore": {
+      "original_files_sha256_rechecked": 89,
+      "new_file_names_and_sizes_rechecked": 14,
+      "index_sha256_rechecked": true,
+      "retained": true,
+      "free_bytes": 13915160576
+    }
+  },
+  "physical": {
+    "board": "CPH2205",
+    "evidence": "Two photographs of the firmware and the final Windows screen, plus USB session receipts.",
+    "grain": "PASS",
+    "efi_kib": 4220592,
+    "efi_low_kib": 1486584,
+    "efi_high_kib": 2734008,
+    "efi_free_kib": 4186028,
+    "gop_opaque_stable": true,
+    "sd_clock_hz": 48000000,
+    "sd_width": 4,
+    "pilot": 1,
+    "setup": "SUCCESS",
+    "prefix_bytes": 16777216,
+    "prefix_kib_per_s": 21866,
+    "prefix_fnv64": "D866FC5E01551FA3",
+    "prefix_dma_start_done_guard": [
+      33,
+      33,
+      33
+    ],
+    "read_gate": "SUCCESS",
+    "fault_cmd": 0,
+    "fault_int": 0,
+    "file_map": "SUCCESS",
+    "gpt_ntfs_read_only_pages": 203841,
+    "esp": "SUCCESS",
+    "convert_pages_warning": true,
+    "load_image": "SUCCESS",
+    "windows_stop_text": "INACCESSIBLE BOOT DEVICE",
+    "stop_code_for_text": "0x0000007B",
+    "initial_setup_observed": false,
+    "desktop_observed": false,
+    "manual_reboot": true,
+    "recovery_flash_target_only": true,
+    "stock_restore_acknowledged": true,
+    "stock_partition_readback": false,
+    "android_boot_verified": "F.72",
+    "battery_percent_at_launch": 100,
+    "battery_percent_after_restore": 100
+  }
+}

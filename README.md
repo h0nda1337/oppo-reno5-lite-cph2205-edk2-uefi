@@ -1,7 +1,14 @@
 # OPPO Reno5 Lite — EDK2 UEFI
 
 Port experimental de EDK2 para **OPPO Reno5 Lite CPH2205 / OP4F43L1**, proyecto
-20295, MediaTek MT6779 (Helio P95). **WinPE ARM64 arrancó desde la microSD
+20295, MediaTek MT6779 (Helio P95). En el [intento 46](docs/WINDOWS11.md#resultado-en-el-cph2205),
+**Windows 11 Pro ARM64 llegó a la parada `INACCESSIBLE BOOT DEVICE`**
+en el teléfono y en dos simulaciones del CPH2205. EDK2 leyó desde
+microSD los archivos del disco GPT y cargó el gestor de Microsoft.
+Queda por mantener ese volumen disponible cuando Windows toma el control.
+El OPPO volvió a ColorOS F.72 tras restaurar el recovery original.
+
+**WinPE ARM64 arrancó desde la microSD
 y mostró la consola y el panel en el OPPO**. En el
 [intento 45](docs/MICROSD.md#winpe-arm64-con-mezcla-constante-45), Windows
 y UEFI coincidieron en **4 220 592 KiB** de RAM física (4,025 GiB).

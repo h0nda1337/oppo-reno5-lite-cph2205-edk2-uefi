@@ -24,7 +24,8 @@ COLUMNS = dict(stream.machine.media.COLUMNS, STREAM='batches stops checks larges
                RATE='queries latches peak mux high_batches', DMA=stream.rx.COLUMNS)
 
 
-def fixture(work):
+def compile_loader(work, name):
+    require(name in ('pe-loader.c', 'windows-loader.c'), 'Unknown test application')
     headers = Path(os.environ.get('EDK2_HEADERS', ROOT / 'third_party/edk2')) / 'MdePkg/Include'
     obj = work / 'pe-loader.obj'
     boot = work / 'boot.efi'
@@ -33,9 +34,14 @@ def fixture(work):
                     '-Wall', '-Wextra', '-Werror', '-DOPPO_SD_STREAM_LAB', '-DOPPO_SD_RATE_LAB',
                     '-DOPPO_SD_PACE_LAB', '-DOPPO_SD_BURST_LAB', '-DOPPO_SD_DMA_LAB',
                     '-I', headers, '-I', headers / 'AArch64', '-I', ROOT / 'OppoReno5LitePkg/Include',
-                    '-c', ROOT / 'scripts/qemu-hardware/pe-loader.c', '-o', obj], check=True)
+                    '-c', ROOT / 'scripts/qemu-hardware' / name, '-o', obj], check=True)
     subprocess.run(['lld-link', '/machine:arm64', '/entry:FixtureMain', '/subsystem:efi_application',
                     '/nodefaultlib', '/timestamp:0', f'/out:{boot}', obj], check=True)
+    return boot
+
+
+def fixture(work):
+    boot = compile_loader(work, 'pe-loader.c')
     data = b'MSWIM\0\0\0' + bytes(range(256)) * 65536
     data = data[:16 << 20]
     value = 14695981039346656037
@@ -176,7 +182,8 @@ def check(rows, reason, log, case, expected, *, opaque=False):
 def run(program, native, cases=None, jobs=1):
     firmware = native.read_bytes()
     report = require_native_lab(firmware)
-    require(report['sd_winpe_lab'] and report['display_handoff'] and report['sd_acpi_boot_lab'] and
+    require(report['sd_winpe_lab'] and not report['sd_windows_lab'] and
+            report['display_handoff'] and report['sd_acpi_boot_lab'] and
             report['os_lk_ram_lab'] and not report['sd_stream_read_only_lab'], 'Expected a PE43 lab')
     opaque = report['sd_winpe_opaque_lab']
     allowed = CASES + GOP_CASES if opaque else CASES

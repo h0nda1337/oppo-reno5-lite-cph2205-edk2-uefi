@@ -68,7 +68,7 @@ def skip_blobs(source):
 
 
 def stage(source, model=TEMPLATE, *, phone_intids=False, spm=False, stream=False, rate=False,
-          pace=False, burst=False, dma=False, winpe=False, opaque=False):
+          pace=False, burst=False, dma=False, winpe=False, opaque=False, windows=False):
     board = source / 'hw/arm/virt.c'
     devices = source / 'configs/devices/aarch64-softmmu/default.mak'
     verified(board, VIRT)
@@ -83,6 +83,8 @@ def stage(source, model=TEMPLATE, *, phone_intids=False, spm=False, stream=False
         if src.is_symlink() or not src.is_file() or dst.is_symlink() or dst.exists():
             raise ValueError(f'Unexpected model path: {name}')
         shutil.copyfile(src, dst)
+    if windows:
+        opaque = True
     if opaque:
         winpe = True
     if winpe:
@@ -105,6 +107,8 @@ def stage(source, model=TEMPLATE, *, phone_intids=False, spm=False, stream=False
         stage_winpe(board.parent, model)
     if opaque:
         stage_opaque(board.parent, model)
+    if windows:
+        stage_windows(board.parent, model)
 
 
 def stage_stream(out, model=TEMPLATE):
@@ -206,9 +210,22 @@ def stage_opaque(out, model=TEMPLATE):
     verified(top, '14af1c2538f008806b0c1b3a8dc6b0a07acc44256f5af2835c0bafae1053a3c4')
 
 
+def stage_windows(out, model=TEMPLATE):
+    """Map a full CPH2205-sized synthetic SD without preloading it into RAM."""
+    inc, sd = (out / name for name in ('oppo-ram.inc', 'sd-reader.h'))
+    patch = model / 'sd-windows.patch'
+    verified(inc, 'da8f879821b89519554ff8bee7ccd44b099a4b384c5df45e9f814afe51e06dd8')
+    verified(sd, '7c634fd545310da9939578de1f7ec813df119f10c7973b2980ea147b2e55f816')
+    verified(patch, 'b3088d6e14f2fdb884b83c3a178dbf10c61c9079aa4a192a78790e33e7ddc465')
+    subprocess.run(['patch', '-p1', '--batch', '--forward', '--fuzz=0'],
+                   input=patch.read_bytes(), cwd=out, check=True, stdout=subprocess.PIPE)
+    verified(inc, 'daea5fde6e72f63d2a4c982719b49ff7192cabe8f70d883e3c87f31259a4521b')
+    verified(sd, '0e35af88147a3b44982701691ff74093a572b10e612b798cf52b04e90aa6690f')
+
+
 def build(archive, out, jobs, *, phone_intids=False, spm=False, stream=False, rate=False,
-          pace=False, burst=False, dma=False, winpe=False, opaque=False):
-    sd = (stream, rate, pace, burst, dma, winpe, opaque)
+          pace=False, burst=False, dma=False, winpe=False, opaque=False, windows=False):
+    sd = (stream, rate, pace, burst, dma, winpe, opaque, windows)
     if sum(sd) > 1 or (any(sd) and (spm or phone_intids)):
         raise ValueError('Use a separate MSDC1 fixture')
     if phone_intids and spm:
@@ -224,7 +241,7 @@ def build(archive, out, jobs, *, phone_intids=False, spm=False, stream=False, ra
     target = out / 'build'
     target.mkdir()
     stage(source, phone_intids=phone_intids, spm=spm, stream=stream, rate=rate, pace=pace, burst=burst, dma=dma,
-          winpe=winpe, opaque=opaque)
+          winpe=winpe, opaque=opaque, windows=windows)
     subprocess.run([source / 'configure', *OPTIONS], cwd=target, check=True)
     subprocess.run(['ninja', '-j', str(jobs), 'qemu-system-aarch64'], cwd=target, check=True)
     program = target / 'qemu-system-aarch64'
@@ -243,6 +260,7 @@ if __name__ == '__main__':
     variants.add_argument('--stream', action='store_true', help='Model read-only multiblock SD with a 384 MiB FAT image')
     variants.add_argument('--rate', action='store_true', help='Add the default-speed MSDC1 clock and query fixture')
     variants.add_argument('--winpe', action='store_true', help='Exercise the guarded ARM64 SD loader')
+    variants.add_argument('--windows', action='store_true', help='Map the 60456960-sector Windows test SD')
     variants.add_argument('--winpe-opaque', action='store_true', help='Model the guarded WinPE GOP handoff')
     variants.add_argument('--dma', action='store_true', help='Check guarded DMA reception on synthetic media')
     variants.add_argument('--burst', action='store_true', help='Exercise long High Speed reads and FIFO tails')
@@ -250,4 +268,4 @@ if __name__ == '__main__':
     args = parser.parse_args()
     build(args.archive.absolute(), args.out.absolute(), args.j, phone_intids=args.phone_intids,
           spm=args.spm, stream=args.stream, rate=args.rate, pace=args.pace, burst=args.burst, dma=args.dma,
-          winpe=args.winpe, opaque=args.winpe_opaque)
+          winpe=args.winpe, opaque=args.winpe_opaque, windows=args.windows)

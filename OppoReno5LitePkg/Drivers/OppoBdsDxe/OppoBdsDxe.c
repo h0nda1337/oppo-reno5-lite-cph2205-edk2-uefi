@@ -131,6 +131,10 @@ BOOLEAN OppoAuditIdentity (EFI_SYSTEM_TABLE *St, CONST OPPO_AUDIT_STATE *State)
 STATIC BOOLEAN LabIdentityValid (VOID)
 {
 #ifdef OPPO_WINPE_LAB
+#ifdef OPPO_WINDOWS_LAB
+  STATIC CONST volatile CHAR8 WindowsDiskIdentity[] = "OPPO_BDS_WINDOWS_DISK_V1";
+  if (WindowsDiskIdentity[0] != 'O') return FALSE;
+#endif
   STATIC CONST volatile CHAR8 WinPeIdentity[] = "OPPO_BDS_WINPE_GRAIN_RX_V1";
   if (WinPeIdentity[0] != 'O' || FeaturePcdGet (PcdNativeLinuxRamLab) ||
       !FeaturePcdGet (PcdNativeSdReadLab) || !FeaturePcdGet (PcdNativeSdBootLab) ||
@@ -514,7 +518,11 @@ STATIC VOID EFIAPI Entry (EFI_BDS_ARCH_PROTOCOL *This)
 #ifdef OPPO_WINPE_LAB
   // No successful transfer of control. Leave a short photo window even
   // when the console, ACPI, memory or card gate stopped the boot early.
+#ifdef OPPO_WINDOWS_LAB
+  DEBUG ((DEBUG_ERROR, "W46 BOOT STOPPED RESET IN 60 SECONDS\n"));
+#else
   DEBUG ((DEBUG_ERROR, "PE43 BOOT STOPPED RESET IN 60 SECONDS\n"));
+#endif
   for (UINTN Sec = 0; Sec < 60; ++Sec) { CheckDeadline (); gBS->Stall (1000000); }
   Timeout (NULL, NULL);
   for (;;) CheckDeadline ();

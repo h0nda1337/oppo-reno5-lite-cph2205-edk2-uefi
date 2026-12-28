@@ -1,6 +1,15 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-// Private to the WinPE boot path in SdRead.c. Keep BOOTAA64 on the same
-// read-only filesystem. All subsequent firmware reads retain this profile.
+// The two Windows profiles share the same read-only SD gate, but open
+// different files. All subsequent firmware reads retain this profile.
+#ifdef OPPO_WINDOWS_LAB
+#define OPPO_W_TAG    "W46"
+#define OPPO_W_KIND   "GPT"
+#define OPPO_W_PREFIX L"\\EFI\\OPPO\\W11LAB46\\PART00.BIN"
+#else
+#define OPPO_W_TAG    "PE43"
+#define OPPO_W_KIND   "WIM"
+#define OPPO_W_PREFIX L"\\sources\\boot.wim"
+#endif
 STATIC BOOLEAN WinPeRxHealthy (CONST OPPO_SD_STATUS *Sd)
 {
   CONST OPPO_SD_COUNTS *N = &Sd->Counts;
@@ -50,7 +59,13 @@ STATIC EFI_STATUS WinPeCheckWim (EFI_FILE_PROTOCOL *File, OPPO_SD_STATUS *Sd, UI
   UINTN Bytes = SIZE_4KB;
   EFI_STATUS Status = File->Read (File, &Bytes, Header);
   if (Status != EFI_SUCCESS) return Status;
+#ifdef OPPO_WINDOWS_LAB
+  if (Bytes != SIZE_4KB || Header[450] != 0xee || Header[510] != 0x55 ||
+      Header[511] != 0xaa || CompareMem (Header + 512, "EFI PART", 8))
+    return EFI_COMPROMISED_DATA;
+#else
   if (Bytes != SIZE_4KB || CompareMem (Header, "MSWIM\0\0\0", 8)) return EFI_COMPROMISED_DATA;
+#endif
   Status = Sd->SelectStream (TRUE);
   if (Status == EFI_SUCCESS) Status = Sd->SelectRate ();
   // Compare the complete prefix with an independent default-speed PIO
@@ -60,7 +75,7 @@ STATIC EFI_STATUS WinPeCheckWim (EFI_FILE_PROTOCOL *File, OPPO_SD_STATUS *Sd, UI
   if (Status == EFI_SUCCESS) Status = WinPePrefix (File, Sd, Buffer, FALSE, &Reference, &Ticks);
   if (Status == EFI_SUCCESS) Status = Sd->SelectHigh ();
   if (Status == EFI_SUCCESS) Status = Sd->SelectBurst ();
-  DEBUG ((DEBUG_INFO, "PE43 SD HZ %u WIDTH %u HIGH %u PILOT %u SETUP %r\n",
+  DEBUG ((DEBUG_INFO, OPPO_W_TAG " SD HZ %u WIDTH %u HIGH %u PILOT %u SETUP %r\n",
           Sd->ClockHz, Sd->BusWidth, (UINT32)Sd->Rate.HighVerified, (UINT32)Sd->Counts.RxVerified, Status));
   if (Status != EFI_SUCCESS) return Status;
   if (!WinPeRxHealthy (Sd) || Sd->Counts.RxStarted != 1 || Sd->Counts.RxBlocks != 4)
@@ -70,12 +85,12 @@ STATIC EFI_STATUS WinPeCheckWim (EFI_FILE_PROTOCOL *File, OPPO_SD_STATUS *Sd, UI
   Status = WinPePrefix (File, Sd, Buffer, TRUE, &Hash, &Ticks);
   if (Status != EFI_SUCCESS) return Status;
   if (Hash != Reference) {
-    DEBUG ((DEBUG_ERROR, "PE43 WIM MISMATCH PIO %016Lx DMA %016Lx\n", Reference, Hash));
+    DEBUG ((DEBUG_ERROR, OPPO_W_TAG " " OPPO_W_KIND " MISMATCH PIO %016Lx DMA %016Lx\n", Reference, Hash));
     return EFI_COMPROMISED_DATA;
   }
   if (!Ticks || Sd->Counts.RxStarted <= 1 || Sd->Counts.RxBlocks <= 4)
     return EFI_DEVICE_ERROR;
-  DEBUG ((DEBUG_INFO, "PE43 WIM KIBPS %Lu FNV %016Lx DMA %u DONE %u GUARD %u\n",
+  DEBUG ((DEBUG_INFO, OPPO_W_TAG " " OPPO_W_KIND " KIBPS %Lu FNV %016Lx DMA %u DONE %u GUARD %u\n",
           (16384ULL * Hz) / Ticks, Hash, Sd->Counts.RxStarted, Sd->Counts.RxDone, Sd->Counts.RxGuards));
   return EFI_SUCCESS;
 }
@@ -87,7 +102,7 @@ STATIC EFI_STATUS OppoSdWinPe (EFI_FILE_PROTOCOL *Root, OPPO_SD_STATUS *Sd)
       Sd->Streaming || !Sd->SelectStream || !Sd->SelectRate || !Sd->SelectHigh || !Sd->SelectBurst)
     return EFI_UNSUPPORTED;
   EFI_FILE_PROTOCOL *File = NULL;
-  EFI_STATUS Status = Root->Open (Root, &File, L"\\sources\\boot.wim", EFI_FILE_MODE_READ, 0);
+  EFI_STATUS Status = Root->Open (Root, &File, OPPO_W_PREFIX, EFI_FILE_MODE_READ, 0);
   if (Status != EFI_SUCCESS) return Status;
   UINT8 *Buffer = AllocatePool (SIZE_1MB + SIZE_4KB);
   Status = Buffer ? WinPeCheckWim (File, Sd, Buffer) : EFI_OUT_OF_RESOURCES;

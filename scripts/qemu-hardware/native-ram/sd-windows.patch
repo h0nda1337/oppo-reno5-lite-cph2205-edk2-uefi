@@ -1,0 +1,72 @@
+--- a/oppo-ram.inc
++++ b/oppo-ram.inc
+@@ -36,12 +36,10 @@
+             (s->rx_base || s->rx_len || s->rx_ctrl) != 0);
+-    static const char hex[] = "0123456789abcdef";
+-    char *bitmap = g_malloc(sizeof(s->covered) * 2 + 1);
+-    for (unsigned i = 0; i < sizeof(s->covered); i++) {
+-        bitmap[2 * i] = hex[s->covered[i] >> 4];
+-        bitmap[2 * i + 1] = hex[s->covered[i] & 15];
++    unsigned long long touched = 0;
++    for (size_t i = 0; i < sizeof(s->covered); i++) {
++        touched += __builtin_popcount(s->covered[i]);
+     }
+-    bitmap[2 * sizeof(s->covered)] = 0;
+-    fprintf(stderr, "RX-VOLUME %s\n", bitmap);
+-    g_free(bitmap);
+-    g_free((void *)s->image);
++    fprintf(stderr, "RX-CARD %u %llu\n", SD_BLOCKS, touched);
++    if (s->image) {
++        munmap((void *)s->image, SD_IMAGE_BYTES);
++    }
+ }
+@@ -85 +82,0 @@
+-    size_t done = 0;
+@@ -99,10 +96,7 @@
+     }
+-    data = g_malloc(SD_IMAGE_BYTES);
+-    while (done < SD_IMAGE_BYTES) {
+-        ssize_t count = read(fd, data + done, SD_IMAGE_BYTES - done);
+-        if (count <= 0) {
+-            error_report("Incomplete synthetic volume");
+-            exit(2);
+-        }
+-        done += count;
++    /* Never copy a card-sized image into the guest or host heap. */
++    data = mmap(NULL, SD_IMAGE_BYTES, PROT_READ, MAP_PRIVATE, fd, 0);
++    if (data == MAP_FAILED) {
++        error_report("Could not map the regular image");
++        exit(2);
+     }
+--- a/sd-reader.h
++++ b/sd-reader.h
+@@ -14,4 +14,5 @@
+ #endif
+-#define SD_IMAGE_BYTES ((SD_STREAM_FIXTURE ? 384u : 64u) << 20)
+-#define SD_BLOCKS (1u << 24)
++/* Dedicated full-size, read-only CPH2205 storage fixture. */
++#define SD_BLOCKS 60456960u
++#define SD_IMAGE_BYTES ((uint64_t)SD_BLOCKS * 512)
+ #define SD_RCA 0x12340000u
+@@ -65,3 +66,3 @@
+     }
+-    const uint8_t *src = s->image + s->sector * 512;
++    const uint8_t *src = s->image + (uint64_t)s->sector * 512;
+     cpu_physical_memory_write(base, src, bytes);
+@@ -118,3 +119,10 @@
+         }
+-        if (s->cfg != 0x18b || *v != 0x183 || s->pending || s->last != 13 ||
++        /* After the pilot the FAT32 BPB can be a single CMD17. It
++         * has no CMD12/13 pair. Require a completed, acknowledged
++         * 512-byte PIO transfer and a fully restored DMA engine. */
++        bool single = s->starts && s->restored == s->starts && s->last == 17 &&
++                      s->offset == 512 && s->length == 512 && !s->irq &&
++                      !s->rx_ctrl && !s->rx_len && !s->rx_base;
++        if (s->cfg != 0x18b || *v != 0x183 || s->pending ||
++            (s->last != 13 && !single) ||
+             s->starts != s->halted || s->rx_active ||
+@@ -329,3 +337,3 @@
+         if (sector < SD_IMAGE_BYTES / 512) {
+-            const uint8_t *p = s->image + sector * 512 + s->offset % 512;
++            const uint8_t *p = s->image + (uint64_t)sector * 512 + s->offset % 512;
+             v = p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;

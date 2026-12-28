@@ -669,7 +669,11 @@ CONST CHAR8 *OppoReleaseRamHigh (EFI_SYSTEM_TABLE *St, UINT64 *ConventionalBytes
   if (OppoCountOsMemory ((CONST VOID *)mStorage, mBytes, mStride,
                          EFI_MEMORY_DESCRIPTOR_VERSION, &Os) != EFI_SUCCESS)
     return "WinPE EFI totals";
+#ifdef OPPO_WINDOWS_LAB
+  DEBUG ((DEBUG_INFO, "W46 EFI KIB %Lu LOW %Lu HIGH %Lu FREE %Lu\n",
+#else
   DEBUG ((DEBUG_INFO, "PE43 EFI KIB %Lu LOW %Lu HIGH %Lu FREE %Lu\n",
+#endif
     (Os.LowBytes + Os.HighBytes) / 1024, Os.LowBytes / 1024,
     Os.HighBytes / 1024, Os.ConventionalBytes / 1024));
 #endif

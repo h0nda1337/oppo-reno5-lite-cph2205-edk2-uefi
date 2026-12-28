@@ -5,6 +5,7 @@ import unittest
 from uuid import UUID
 
 from inspect_native_firmware import (WINPE_SEC, WINPE_BDS, WINPE_DRIVER, WINPE_PATH, WINPE_WIM, WINPE_OPAQUE,
+                                     WINDOWS_BDS, WINDOWS_PATHS,
                                     SD_RX_SEC, SD_RX_DRIVER, SD_RX_BDS,
                                     DISPLAY_HANDOFF, SD_BURST_DRIVER_V2, SD_BURST_BDS, SD_BURST_DRIVER, SD_BURST_TEST,
                                      SD_PACE_BDS, SD_PACE_DRIVER, SD_SEEK_FAT,
@@ -163,6 +164,14 @@ class NativeFirmwareTests(unittest.TestCase):
         self.assertFalse(report['sd_winpe_opaque_lab'])
         opaque = base | dict(ram_sec=base['ram_sec'] + WINPE_OPAQUE)
         self.assertTrue(require_native_lab(linux_tail_fixture(slot=True, **opaque))['sd_winpe_opaque_lab'])
+        loader = b''.join((*parts['lab_marker'][:-2], WINDOWS_BDS, *WINDOWS_PATHS))
+        desktop = opaque | dict(lab_marker=loader)
+        self.assertTrue(require_native_lab(linux_tail_fixture(slot=True, **desktop))['sd_windows_lab'])
+        for invalid in (base | dict(lab_marker=loader), opaque | dict(sd_marker=base['sd_marker'] + WINDOWS_BDS),
+                        *(desktop | dict(lab_marker=loader + extra) for extra in (WINPE_PATH, WINPE_WIM, WINDOWS_BDS)),
+                        *(desktop | dict(lab_marker=loader.replace(x, b'')) for x in (WINDOWS_BDS, *WINDOWS_PATHS))):
+            with self.assertRaises(ValueError):
+                require_native_lab(linux_tail_fixture(slot=True, **invalid))
         for key in parts:
             invalid = (opaque if key == 'ram_sec' else base).copy()
             invalid[key] += WINPE_OPAQUE

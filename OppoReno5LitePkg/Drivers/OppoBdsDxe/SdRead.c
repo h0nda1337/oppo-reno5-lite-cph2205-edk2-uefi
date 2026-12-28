@@ -99,11 +99,16 @@ STATIC VOID SnapshotMemory (OPPO_BOOT_FLOW *Flow)
 
 #ifdef OPPO_WINPE_LAB
 #include "SdWinPe.h"
+#ifdef OPPO_WINDOWS_LAB
+#include "SdWindows.h"
+#endif
 #endif
 
 STATIC CONST CHAR16 *BootFileName (VOID)
 {
-#ifdef OPPO_WINPE_LAB
+#ifdef OPPO_WINDOWS_LAB
+  return L"\\EFI\\Microsoft\\Boot\\bootmgfw.efi";
+#elif defined (OPPO_WINPE_LAB)
   return L"\\EFI\\BOOT\\BOOTAA64.EFI";
 #else
   if (FeaturePcdGet (PcdNativeLinuxTailLab)) return OPPO_LINUX_TAIL_PATH;
@@ -170,14 +175,18 @@ STATIC VOID BootFromSd (EFI_HANDLE Parent, EFI_HANDLE Medium)
   EFI_LOADED_IMAGE_PROTOCOL *WinPe = NULL;
   Status = gBS->HandleProtocol (Child, &gEfiLoadedImageProtocolGuid, (VOID **)&WinPe);
   if (Status != EFI_SUCCESS || !WinPe || WinPe->DeviceHandle != Medium) {
-    DEBUG ((DEBUG_ERROR, "PE43 WRONG LOADER DEVICE\n"));
+    DEBUG ((DEBUG_ERROR, OPPO_W_TAG " WRONG LOADER DEVICE\n"));
     gBS->UnloadImage (Child);
     return;
   }
   OPPO_SD_STATUS *Sd = NULL;
   Status = gBS->LocateProtocol (&gOppoSdStatusProtocolGuid, NULL, (VOID **)&Sd);
+#ifdef OPPO_WINDOWS_LAB
+  if (mDesktop.Disk.Fault || mDesktop.Disk.Closed || Medium != mDesktop.Esp)
+    Status = EFI_DEVICE_ERROR;
+#endif
   if (Status != EFI_SUCCESS || !Sd || !WinPeRxHealthy (Sd)) {
-    DEBUG ((DEBUG_ERROR, "PE43 LOST SD PROFILE DURING LOADIMAGE\n"));
+    DEBUG ((DEBUG_ERROR, OPPO_W_TAG " LOST SD PROFILE DURING LOADIMAGE\n"));
     gBS->UnloadImage (Child);
     return;
   }
@@ -215,7 +224,11 @@ STATIC VOID BootFromSd (EFI_HANDLE Parent, EFI_HANDLE Medium)
       return;
     }
 #ifdef OPPO_WINPE_LAB
+#ifdef OPPO_WINDOWS_LAB
+    DEBUG ((DEBUG_INFO, "W46 START WINDOWS 11 ARM64 IN 12 SECONDS\n"));
+#else
     DEBUG ((DEBUG_INFO, "PE43 START BOOTAA64 IN 12 SECONDS\n"));
+#endif
     for (UINTN Sec = 0; Sec < 12; ++Sec) gBS->Stall (1000000);
 #else
     DEBUG ((DEBUG_INFO, "LINUX HIGH RELEASED %Lu KiB AFTER LOADIMAGE\n", OPPO_HIGH_GAP_SIZE / 1024));
@@ -353,6 +366,20 @@ VOID OppoSdReadLab (EFI_HANDLE Parent)
     Status = gBS->HandleProtocol (Handles[I], &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Fs);
     if (!EFI_ERROR (Status)) Status = Fs->OpenVolume (Fs, &Root);
     if (EFI_ERROR (Status)) { DEBUG ((DEBUG_INFO, "SD OpenVolume: %r\n", Status)); continue; }
+    EFI_HANDLE Target = Handles[I];
+#ifdef OPPO_WINDOWS_LAB
+    Status = OppoSdWinPe (Root, Sd);
+    DEBUG ((DEBUG_INFO, "W46 READ GATE=%r CMD %u INT %08x\n",
+            Status, Sd->Counts.FailedCommand, Sd->Counts.FailedInterrupt));
+    if (Status == EFI_SUCCESS) Status = WindowsAttach (Handles[I], Root, &Target);
+    Root->Close (Root);
+    Root = NULL;
+    if (Status == EFI_SUCCESS)
+      Status = gBS->HandleProtocol (Target, &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Fs);
+    if (Status == EFI_SUCCESS) Status = Fs->OpenVolume (Fs, &Root);
+    DEBUG ((DEBUG_INFO, "W46 VIRTUAL ESP %r\n", Status));
+    if (Status != EFI_SUCCESS || !Root) break;
+#endif
     Status = Root->Open (Root, &File, (CHAR16 *)BootFileName (), EFI_FILE_MODE_READ, 0);
     DEBUG ((DEBUG_INFO, "SD open %s: %r\n", BootFileName (), Status));
     if (!EFI_ERROR (Status)) {
@@ -373,6 +400,7 @@ VOID OppoSdReadLab (EFI_HANDLE Parent)
       if (Header != NULL) FreePool (Header);
       File->Close (File);
     }
+#ifndef OPPO_WINDOWS_LAB
     if (Verified && FeaturePcdGet (PcdNativeSdFastReadLab) && !FeaturePcdGet (PcdNativeLinuxRamLab)) {
 #ifdef OPPO_WINPE_LAB
       Status = OppoSdWinPe (Root, Sd);
@@ -392,9 +420,10 @@ VOID OppoSdReadLab (EFI_HANDLE Parent)
       if (EFI_ERROR (Status)) Verified = FALSE;
 #endif
     }
+#endif
     Root->Close (Root);
     if (Verified && FeaturePcdGet (PcdNativeSdBootLab)) {
-      BootFromSd (Parent, Handles[I]);
+      BootFromSd (Parent, Target);
       break; // At most one boot attempt, from this driver's SD device only.
     }
   }

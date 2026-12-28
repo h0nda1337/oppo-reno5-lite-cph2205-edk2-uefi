@@ -11,6 +11,9 @@
   SdStream.c
   SdBurst.h
   SdWinPe.h
+  SdWindows.h
+  WindowsDisk.h
+  WindowsDisk.c
   AcpiProbe.c
   CpuProbe.c
   CpuStart.c
@@ -56,6 +59,7 @@
   gEfiHiiStringProtocolGuid
   gEfiSimpleFileSystemProtocolGuid
   gEfiDevicePathProtocolGuid
+  gEfiBlockIoProtocolGuid
   gOppoSdStatusProtocolGuid
 [Guids]
   gOppoRamSweepPlanGuid

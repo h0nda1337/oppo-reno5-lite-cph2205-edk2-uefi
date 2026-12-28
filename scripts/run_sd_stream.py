@@ -112,7 +112,9 @@ def disk(work):
         subprocess.run(cmd, cwd=work, check=True, stdout=subprocess.PIPE, timeout=70)
 
 
-def boot(program, work, case, burst=False, *, winpe=False):
+def boot(program, work, case, burst=False, *, winpe=False, desktop=False):
+    require(not (winpe and desktop), 'Select only one Windows fixture')
+    label = 'W46' if desktop else 'PE43'
     env = machine.environment('ok')
     if case != 'ok':
         env['RAM_LAB_FAULT'] = case
@@ -141,7 +143,8 @@ def boot(program, work, case, burst=False, *, winpe=False):
                     deadline = time.monotonic() + (235 if burst else 110)
                     while time.monotonic() < deadline:
                         rows = machine.log_text(machine.capture(stream, here), glyphs)
-                        if winpe and any(r.startswith(('PE43 START BOOTAA64 ', 'PE43 BOOT STOPPED ')) for r in rows):
+                        if (winpe or desktop) and any(r.startswith((label + ' START ', label + ' BOOT STOPPED '))
+                                                       for r in rows):
                             break
                         if (any(end in rows for end in (END, RATE_END, PACE_END, BURST_END)) or
                                 any('BDS IRQ=' in r for r in rows)):
@@ -149,7 +152,7 @@ def boot(program, work, case, burst=False, *, winpe=False):
                         time.sleep(1.5 if burst else .45)
                     # The disposable loader resets only after ExitBootServices.
                     # A return to BDS takes at least another 60s and must fail.
-                    exiting = winpe and any(r.startswith('PE43 START BOOTAA64 ') for r in rows)
+                    exiting = (winpe or desktop) and any(r.startswith(label + ' START ') for r in rows)
                     reason = machine.await_reset(stream, sock, 45 if exiting else 235 if burst else 105)
                 require(guest.wait(timeout=30) == 0, 'Guest failed')
             except Exception:
@@ -400,6 +403,9 @@ def read_metrics(log, columns):
         require(tag.startswith('RX-') and name in columns and name not in report and
                 all(re.fullmatch(r'0|[1-9]\d{0,9}', x) for x in values), 'Unknown QEMU event')
         report[name] = dict(zip(columns[name].split(), map(int, values), strict=True))
+    if 'CARD' in columns:
+        require(coverage is None, 'Two different types of coverage')
+        coverage = report.get('CARD', {}).get('used')
     require(report.keys() == columns.keys() and coverage is not None, 'Incomplete report')
     return report, coverage
 

@@ -1,6 +1,6 @@
 # Roadmap del OPPO Reno5 Lite CPH2205
 
-**Prioridad del 27 de diciembre de 2026.** Continuar con [WinPE ARM64 desde microSD](#winpe-y-windows-arm64) tras el [intento 45](MICROSD.md#winpe-arm64-con-mezcla-constante-45). La optimización de MSDC1 queda en pausa tras [BURST con DMA](MICROSD.md#burst-con-recepción-dma-a-48-mhz). Conservar cuatro bits a 13 MHz como referencia. La fase 1 sigue abierta. La RAM sigue en pausa tras [GRAIN en el teléfono](HARDWARE_VALIDATION.md#grain-en-el-cph2205), con 4 199 936 KiB gestionados por Linux y 1 546 160 KiB pendientes para igualar la referencia de ColorOS.
+**Prioridad tras el [intento 46](WINDOWS11.md).** Comprobar que Windows pueda leer un archivo conocido de la microSD después de salir de los servicios de arranque de UEFI. Mantener [WinPE](#winpe-y-windows-arm64) para aislar la lectura del disco de sistema. La optimización de MSDC1 queda en pausa tras [BURST con DMA](MICROSD.md#burst-con-recepción-dma-a-48-mhz). Conservar cuatro bits a 13 MHz como referencia. La fase 1 sigue abierta. La RAM sigue en pausa tras [GRAIN en el teléfono](HARDWARE_VALIDATION.md#grain-en-el-cph2205), con 4 199 936 KiB gestionados por Linux y 1 546 160 KiB pendientes para igualar la referencia de ColorOS.
 
 ## Fase 1 · Consolidación de UEFI
 
@@ -113,7 +113,7 @@ Agrupar pruebas físicas compatibles. Cuando haga falta el teléfono, preguntar 
 
 ## WinPE y Windows ARM64
 
-Retomar primero WinPE con consola, entrada, comando verificable y arranque repetible. Después, Windows 11 ARM64 hasta escritorio utilizable y nuevo arranque. Evaluar los medios en función del soporte físico validado, empezando por la microSD ya probada. Tras `ExitBootServices()`, Windows requiere sus propios controladores de almacenamiento, USB, entrada y otros dispositivos, además de ACPI y los servicios runtime aplicables. La aceleración PowerVR y la integración con el menú Fastbootd conservan sus antecedentes. Antes de trabajar en ese menú se avisará al propietario.
+El [46](WINDOWS11.md#resultado-en-el-cph2205) llegó a `INACCESSIBLE BOOT DEVICE` en el CPH2205 y en QEMU. El siguiente candidato debe completar el montaje del volumen y llegar a la configuración inicial de Windows 11 en el modelo del OPPO mediante una ruta de almacenamiento viable en la placa. Para cerrar esta fase siguen pendientes la entrada física, un volumen persistente y un arranque repetible hasta el escritorio. Tras `ExitBootServices()`, Windows requiere sus propios controladores de almacenamiento, USB, entrada y otros dispositivos, además de ACPI y los servicios runtime aplicables. La aceleración PowerVR y la integración con el menú Fastbootd conservan sus antecedentes. Antes de trabajar en ese menú se avisará al propietario.
 
 El [45](MICROSD.md#winpe-arm64-con-mezcla-constante-45) mantuvo el WIM del 44.
 Al [activar la mezcla constante](DISPLAY_HANDOFF.md#mezcla-constante-del-plano-de-winpe-45)
@@ -311,8 +311,9 @@ validación independiente; su funcionamiento no se presumirá por compartir SoC.
 - [ ] Validar un entorno WinPE utilizable desde microSD, con entrada básica
   y un comando comprobado.
 - [ ] Repetir y documentar el arranque correcto de WinPE desde la tarjeta.
-- [ ] Después de WinPE, validar Windows 11 ARM64 desde microSD hasta el escritorio
-  con entrada básica y comprobar un nuevo arranque.
+- [ ] Leer un archivo conocido en la microSD desde Windows tras salir de UEFI.
+- [ ] Validar Windows 11 ARM64 desde microSD hasta el escritorio con entrada
+  básica y comprobar un nuevo arranque.
 
 Véase [MICROSD.md](MICROSD.md). No se ha iniciado la integración de Fastbootd.
 

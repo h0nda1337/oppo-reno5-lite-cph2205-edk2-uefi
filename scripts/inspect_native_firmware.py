@@ -44,7 +44,11 @@ WINPE_SEC = b'OPPO_SEC_WINPE_GRAIN_RX_V1\0'
 WINPE_BDS = b'OPPO_BDS_WINPE_GRAIN_RX_V1\0'
 WINPE_DRIVER = b'OPPO_MSDC_WINPE_EXIT_V1\0'
 WINPE_OPAQUE = b'OPPO_SEC_WINPE_OPAQUE_V1\0'
-WINPE_MARKERS = (WINPE_SEC, WINPE_BDS, WINPE_DRIVER, WINPE_OPAQUE)
+WINDOWS_BDS = b'OPPO_BDS_WINDOWS_DISK_V1\0'
+WINDOWS_PATHS = tuple(p.encode('utf-16le') for p in (
+    '\\EFI\\Microsoft\\Boot\\bootmgfw.efi\0', '\\EFI\\OPPO\\W11LAB46\\INDEX.BIN\0',
+    '\\EFI\\OPPO\\W11LAB46\\PART00.BIN\0'))
+WINPE_MARKERS = (WINPE_SEC, WINPE_BDS, WINPE_DRIVER, WINPE_OPAQUE, WINDOWS_BDS, *WINDOWS_PATHS)
 WINPE_PATH = '\\EFI\\BOOT\\BOOTAA64.EFI\0'.encode('utf-16le')
 WINPE_WIM = '\\sources\\boot.wim\0'.encode('utf-16le')
 RX_MARKERS = (SD_RX_SEC, SD_RX_DRIVER, SD_RX_BDS)
@@ -337,11 +341,16 @@ def _require_winpe(raw, report, sec, bds):
     ):
         if any(raw.count(m) != 1 or m not in image for m in markers):
             raise ValueError('Incomplete or misplaced WinPE boot profile')
-    if (WINPE_PATH not in bds or WINPE_WIM not in bds or
-            any(m in raw for m in (SD_STREAM_BDS, SD_RATE_BDS, SD_PACE_BDS, SD_RX_BDS,
+    if report['sd_windows_lab']:
+        if (not report['sd_winpe_opaque_lab'] or WINPE_PATH in bds or WINPE_WIM in bds or
+                any(raw.count(m) != 1 or m not in bds for m in (WINDOWS_BDS, *WINDOWS_PATHS))):
+            raise ValueError('Expected only the read-only desktop disk on the opaque profile')
+    elif WINPE_PATH not in bds or WINPE_WIM not in bds or any(m in raw for m in WINDOWS_PATHS):
+        raise ValueError('Expected the WinPE BOOTAA64 and WIM paths')
+    if (any(m in raw for m in (SD_STREAM_BDS, SD_RATE_BDS, SD_PACE_BDS, SD_RX_BDS,
                                    *BURST_MARKERS, LINUX_RAM_BDS_MARKER,
                                    'LINUX.EFI\0'.encode('utf-16le'), 'initrd='.encode('utf-16le')))):
-        raise ValueError('WinPE requires BOOTAA64 and WIM without standalone benchmarks or Linux payload')
+        raise ValueError('Windows profile mixed with a benchmark or Linux payload')
 
 
 def require_native_lab(raw):
@@ -401,6 +410,7 @@ def require_native_lab(raw):
     if opaque > 1 or opaque != sec_payload.count(WINPE_OPAQUE):
         raise ValueError('Expected a single constant blend marker in WinPE SEC')
     report['sd_winpe_opaque_lab'] = bool(opaque)
+    report['sd_windows_lab'] = WINDOWS_BDS in raw
     if winpe:
         _require_winpe(raw, report, sec_payload, payload)
         # These flags identify isolated no-OS variants in the manifest.
