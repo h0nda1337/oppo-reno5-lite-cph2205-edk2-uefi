@@ -3,16 +3,29 @@
 Port experimental de EDK2 para **OPPO Reno5 Lite CPH2205 / OP4F43L1**, proyecto
 20295, MediaTek MT6779 (Helio P95).
 
-**Windows 11 Pro ARM64 llegó a «Un momento…» y se detuvo con
-`CRITICAL_PROCESS_DIED`** durante la [prueba 48 en el OPPO](docs/WINDOWS11-TOUCH.md#resultado-en-el-cph2205).
-El código no identifica el proceso ni el hilo que terminó. El táctil
-quedó sin comprobar. Fastboot confirmó la restauración del recovery original y
-se verificaron el arranque de ColorOS F.72 y los 109 archivos de la
-microSD.
+**Windows 11 Pro ARM64 arrancó desde la microSD y mostró el escritorio
+en el OPPO Reno5 Lite.** En la prueba 49 del 29 de diciembre de 2026
+aparecieron el fondo, los iconos y la marca «Modo de prueba». La barra
+de tareas y el asistente de configuración no se vieron durante la prueba.
 
+<p align="center">
+  <a href="docs/images/native-windows11-desktop-lab-49.jpg">
+    <img src="docs/images/native-windows11-desktop-lab-49.jpg" width="440" alt="Escritorio de Windows 11 Pro en el OPPO. La franja inferior muestra SD OK y TÁCTIL NO DETECTADO.">
+  </a>
+</p>
+
+La franja registró **1 322 MiB leídos** y 73 473 solicitudes de disco.
+Los cambios de Windows ocupaban 371 MiB de los 1 024 MiB reservados en RAM.
+El táctil quedó desactivado. El registro `FT3518 S03 ID 0000 OFF` sitúa
+la parada en la comprobación del bus I²C, antes de leer el identificador
+del panel. Al terminar, Fastboot confirmó la restauración del recovery
+original y el teléfono volvió a ColorOS F.72.
+
+En la [prueba 48 en el OPPO](docs/WINDOWS11-TOUCH.md#resultado-en-el-cph2205),
+Windows se detuvo con `CRITICAL_PROCESS_DIED` tras mostrar «Un momento…».
 En [dos arranques del 48 en la máquina virtual](docs/WINDOWS11-TOUCH.md#resultado-en-el-modelo-del-cph2205)
-Windows mostró el selector de país. El controlador de un dedo recibió los
-gestos del FT3518 simulado y desplazó la lista en ambos sentidos.
+el controlador de un dedo recibió los gestos del FT3518 simulado y
+desplazó la lista de países en ambos sentidos.
 
 En el [47](docs/WINDOWS11-PORT.md#resultado-en-el-cph2205), el OPPO
 seguía en «Un momento…» más de dos horas después. El
@@ -280,7 +293,7 @@ Véase
 | Primer plan de memoria propio | HOBs, cambio de pila y MMU/cachés alcanzados por la prueba corta; mapa de RAM completo pendiente |
 | Arranque temporal con `fastboot boot` | Transferencia completada; fallo de LK y retorno a Android; sin ejecución de RAM demostrada |
 | Opción adicional en el menú de Fastbootd | Diseño propuesto; sin implementar |
-| microSD y cargador ARM64 | FAT, carga EFI y WinPE desde la tarjeta física. Lectura a cuatro bits, 48 MHz y DMA en UEFI. Windows 11 llegó a «Un momento…» con el lector propio. Falta medir la lectura de la tarjeta desde una aplicación de Windows |
+| microSD y cargador ARM64 | FAT, carga EFI y WinPE desde la tarjeta física. Lectura a cuatro bits, 48 MHz y DMA en UEFI. Windows 11 mostró el escritorio con el lector propio. Falta medir la lectura de la tarjeta desde una aplicación de Windows |
 | WinPE ARM64 | Panel y franja de consola visibles. 4 220 592 KiB físicos, `WPEINIT=0` y versión automática 10.0.26100.1. Falta entrada real |
 | Logo original y BGRT | Extractor y biblioteca comprobados en PC; presentación del logo en UEFI y Windows pendiente |
 

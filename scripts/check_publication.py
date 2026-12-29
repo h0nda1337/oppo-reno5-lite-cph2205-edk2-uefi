@@ -133,6 +133,8 @@ REVIEWED_IMAGES = {
         (150896, 'dfd330b00a84163af8ae701f4a0d022e41f2ca1b094849bc21355ed19f47c521'),
     'docs/images/native-winpe-wpeinit-redirect-lab-42-stage4.jpg':
         (719901, '1d135647de5dd53352c02b31212b455ee4d8ecb3b3633909330d1f388e24f1e8'),
+    'docs/images/native-windows11-desktop-lab-49.jpg':
+        (2369584, '76f5e939dcd9b7550b6101287ce60326304c13c2bc042fe71257b6cb24cf545c'),
 }
 PRIVATE = [
     re.compile(rb'-----BEGIN (?:RSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY-----'),
