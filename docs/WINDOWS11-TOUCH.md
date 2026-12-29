@@ -16,11 +16,55 @@ el disco de 66 GiB del [46](WINDOWS11.md), con una actualización
 independiente y ficheros de control. El repositorio excluye esos ficheros,
 los paquetes firmados, las claves y las capturas de memoria.
 
+## Resultado en el CPH2205
+
+**En el OPPO, Windows 11 mostró «Un momento…» y después se detuvo
+con `CRITICAL_PROCESS_DIED`.** El propietario avisó de la pantalla de
+espera unos 15 minutos después del reinicio y de la pantalla azul hacia
+el minuto 31. Son los tiempos de los avisos. Se desconoce el momento
+exacto de cada cambio. El propietario transcribió el código de parada.
+
+El [error 0xEF](https://learn.microsoft.com/en-us/windows-hardware/drivers/debugger/bug-check-0xef--critical-process-died)
+indica que terminó un proceso o hilo crítico de Windows. El código por sí
+solo no identifica al proceso ni la causa. No se recuperaron eventos ni
+un volcado de Windows de este arranque. Los cambios del disco de prueba
+estaban en RAM. Los eventos del asistente obtenidos en la máquina virtual
+pertenecen a otras ejecuciones.
+
+No se conservó la línea de la sonda de UEFI `W48 FT3518`. Se desconoce si
+el firmware identificó el panel en este arranque. Tampoco se confirmó la
+aparición del selector de país ni se pudo probar un gesto en él.
+
+### Regreso a ColorOS
+
+Se conservaron los 105 archivos anteriores al añadir cuatro en
+`EFI/OPPO/W11LAB48`. La prueba usó la base del 46 y la actualización del
+48. Se mantuvo aparte la carpeta del 47.
+
+Tras el regreso a Android, Fastboot confirmó la escritura del recovery
+original. Se verificó otro arranque de ColorOS F.72 por ADB. No se releyó
+directamente la partición de recovery. La única partición escrita por
+Fastboot fue `recovery`. La comprobación de la microSD tras la restauración
+confirmó por SHA-256 los 89 archivos originales, los 14 del 46, los dos
+del 47 y los cuatro del 48. En total, se verificaron 109 archivos.
+
+### Qué medir en otra prueba
+
+Para investigar el 0xEF conviene registrar qué proceso o hilo terminó y
+el último error de Windows antes de la parada. La línea `W48 FT3518`
+serviría para verificar la detección del panel en UEFI. Son dos mediciones
+independientes.
+
+En la VM se puede comparar la misma instalación con la entrada activada
+y desactivada, manteniendo el lector y sus tiempos de respuesta. Si el
+fallo se reproduce, esa comparación ayudaría a evaluar la influencia de
+la entrada. La respuesta táctil del OPPO requiere un gesto en el teléfono.
+
 ## Resultado en el modelo del CPH2205
 
 **Con el candidato 48, Windows 11 Pro ARM64 llegó al selector de país
 en dos arranques independientes.** En ambos, el controlador de un dedo
-permitió desplazar la lista en los dos sentidos. Falta la prueba en el OPPO.
+permitió desplazar la lista hacia arriba y hacia abajo.
 
 Las dos ejecuciones usaron el mismo firmware y los mismos archivos de
 Windows 11 24H2, compilación 26100.4349 en español de México. Cada una
@@ -92,10 +136,10 @@ las pruebas de WinPE, los ensayos previos y los dos arranques del cliente.
 
 ## Qué falta comprobar en el teléfono
 
-La línea `W48 FT3518 STAGE 9 ID 5452 ACTIVE 1` indicaría que el firmware
-identificó el panel y habilitó su descripción ACPI. Con `ACTIVE 0` el
-dispositivo queda oculto. El identificador por sí solo no acredita que
-el controlador reciba contactos. La comprobación física requiere ver
+En la VM, la línea `W48 FT3518 STAGE 9 ID 5452 ACTIVE 1` confirmó que
+el firmware identificó el panel simulado y habilitó su descripción ACPI.
+Con `ACTIVE 0` el dispositivo queda oculto. El identificador por sí solo no
+acredita que el controlador reciba contactos. La prueba física requiere ver
 la lista de países en Windows y que un deslizamiento en el centro de
 esa lista cambie las filas sin activar «Sí». Quedan pendientes esa
 respuesta y la estabilidad de las lecturas del FT3518 en el teléfono.

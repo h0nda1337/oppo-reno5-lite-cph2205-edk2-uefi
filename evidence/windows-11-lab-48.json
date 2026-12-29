@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "candidate": 48,
-  "scope": "PC simulation only. Early Windows setup on the CPH2205 model.",
-  "booted_on_phone": false,
-  "physical_trial": "pending",
+  "scope": "Windows 11 ARM64 in the CPH2205 model and one physical attempt. Booted means the owner observed the Windows wait screen.",
+  "booted_on_phone": true,
+  "physical_trial": "stopped_at_critical_process_died",
   "reference_attempt": 47,
   "physical_reference": "The owner reported an overnight wait before region selection on 47. No physical guest event logs were collected.",
   "native_fd_sha256": "293a5cc45fa99fd37f95c61c6b7342e0bc9455f7336e34f61593a8d2599d11ff",
@@ -432,10 +432,63 @@
     ],
     "observer_note": "Read-only SD media. Each trial starts fresh. No volatile changes from the prior run are reused. The observer terminates the VM with the country list still open. Program settings and guest logs are checked offline."
   },
+  "device_observation": {
+    "date_utc": "2026-12-28",
+    "concluded_utc": "2026-12-29",
+    "evidence": "Owner descriptions and host receipts. Offsets describe when the owner reported a screen, not when it first appeared.",
+    "milestones_s_from_fastboot_reboot": {
+      "wait_screen_report": 879,
+      "blue_screen_report": 1876,
+      "stop_code_report": 1908
+    },
+    "wait_screen": "Un momento…",
+    "stop_code": "CRITICAL_PROCESS_DIED",
+    "bug_check_hex": "0x000000EF",
+    "process_or_thread_identified": false,
+    "windows_crash_dump_recovered": false,
+    "windows_guest_logs_recovered": false,
+    "region_selection_confirmed": false,
+    "desktop_confirmed": false,
+    "ft3518_probe_result": null,
+    "ft3518_probe_photo_available": false,
+    "touch_tested": false,
+    "cause": "undetermined",
+    "phone": {
+      "recovery_flash_target_only": true,
+      "stock_restore_acknowledged": true,
+      "stock_partition_readback": false,
+      "android_boot_verified": "F.72",
+      "battery_percent_at_launch": 100.0,
+      "battery_percent_after_restore": 100.0
+    },
+    "microSD": {
+      "existing_files_sha256_verified_before_and_after_copy": 105,
+      "parent_46_files": 14,
+      "retained_47_files": 2,
+      "active_sources": [
+        "W11LAB46",
+        "W11LAB48"
+      ],
+      "new_files_sha256_checked_on_card": 4,
+      "verified_new_bytes": 1113083840,
+      "format_performed": false,
+      "winpe_wim_replaced": false,
+      "free_bytes_after_copy": 11978997760,
+      "after_restore": {
+        "original_files_sha256_rechecked": 89,
+        "parent_46_sha256_rechecked": 14,
+        "update_47_sha256_rechecked": 2,
+        "update_48_sha256_rechecked": 4,
+        "retained": true,
+        "free_bytes": 11978997760
+      }
+    }
+  },
   "limitations": [
-    "No physical trial of 48. VM processor and card delays are models.",
-    "No guarantee of reaching OOBE on the device. The optional module load can fail intermittently.",
-    "The FT3518 model holds a report stable between FIFO reads. The phone may behave differently.",
-    "Windows 11 received scrolls only. Tap verification used WinPE. No user setup or account data."
+    "The physical trial stopped before a verified region selection. No ETW trace, Windows event log or dump from the phone was available.",
+    "The 0xEF stop code does not identify the process or explain the failure.",
+    "The owner did not capture the FT3518 identification line. The VM keeps reports stable across FIFO reads. The phone may behave differently.",
+    "The VM processor and card delays are models. Some earlier VM tests failed to load an optional module.",
+    "Only the VM demonstrated Windows 11 list movement. Tap verification used WinPE."
   ]
 }

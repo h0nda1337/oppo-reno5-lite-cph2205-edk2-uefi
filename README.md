@@ -3,23 +3,23 @@
 Port experimental de EDK2 para **OPPO Reno5 Lite CPH2205 / OP4F43L1**, proyecto
 20295, MediaTek MT6779 (Helio P95).
 
-**Windows 11 Pro ARM64 mostró «Un momento…» en el OPPO** durante la
-[prueba 47 con microSD](docs/WINDOWS11-PORT.md#resultado-en-el-cph2205).
-El propietario seguía viendo esa pantalla más de dos horas después.
-Se restauró el recovery original y se verificaron ColorOS F.72 y los
-105 archivos de la tarjeta.
+**Windows 11 Pro ARM64 llegó a «Un momento…» y se detuvo con
+`CRITICAL_PROCESS_DIED`** durante la [prueba 48 en el OPPO](docs/WINDOWS11-TOUCH.md#resultado-en-el-cph2205).
+El código no identifica el proceso ni el hilo que terminó. El táctil
+quedó sin comprobar. Fastboot confirmó la restauración del recovery original y
+se verificaron el arranque de ColorOS F.72 y los 109 archivos de la
+microSD.
 
-En el [ensayo 48](docs/WINDOWS11-TOUCH.md) **Windows 11 llegó al
-selector de país en dos arranques de la máquina virtual**, uno de ellos
-con una microSD simulada más lenta. El controlador de un dedo recibió
-los gestos del FT3518 simulado y desplazó la lista en ambos sentidos.
-El arranque y el táctil del 48 siguen pendientes en el OPPO.
+En [dos arranques del 48 en la máquina virtual](docs/WINDOWS11-TOUCH.md#resultado-en-el-modelo-del-cph2205)
+Windows mostró el selector de país. El controlador de un dedo recibió los
+gestos del FT3518 simulado y desplazó la lista en ambos sentidos.
 
-El [46](docs/WINDOWS11.md#resultado-en-el-cph2205) se había detenido en
-`INACCESSIBLE BOOT DEVICE`. El 47 añade un controlador de Windows para
-leer la microSD tras salir de UEFI. **En el modelo del CPH2205** una
-prueba llegó a la elección de país. Otra quedó en la pantalla de espera.
-Las escrituras del ensayo viven en RAM hasta el reinicio.
+En el [47](docs/WINDOWS11-PORT.md#resultado-en-el-cph2205), el OPPO
+seguía en «Un momento…» más de dos horas después. El
+[46](docs/WINDOWS11.md#resultado-en-el-cph2205) se había detenido en
+`INACCESSIBLE BOOT DEVICE`. Desde el 47, Windows usa un lector propio
+para la microSD tras salir de UEFI. Los cambios de Windows se guardan en
+RAM y se pierden al reiniciar.
 
 **WinPE ARM64 arrancó desde la microSD
 y mostró la consola y el panel en el OPPO**. En el
@@ -29,8 +29,8 @@ El [ajuste de opacidad](docs/DISPLAY_HANDOFF.md#mezcla-constante-del-plano-de-wi
 hizo visible el texto con el mismo WIM del 44.
 
 UEFI leyó los primeros 16 MiB del WIM a **21 841 KiB/s** con DMA a 48 MHz.
-WinPE mostró solo `X:`, cero teclados y un procesador. Falta comprobar la
-entrada física, el acceso al medio desde Windows y el uso de los demás
+WinPE mostró solo `X:`, cero teclados y un procesador. En WinPE quedan
+pendientes la entrada física, el acceso a la microSD y el uso de los demás
 núcleos. Siguen en pausa la ampliación de RAM y la optimización del lector.
 [Roadmap y criterios de aceptación](docs/ROADMAP.md)
 
@@ -280,7 +280,7 @@ Véase
 | Primer plan de memoria propio | HOBs, cambio de pila y MMU/cachés alcanzados por la prueba corta; mapa de RAM completo pendiente |
 | Arranque temporal con `fastboot boot` | Transferencia completada; fallo de LK y retorno a Android; sin ejecución de RAM demostrada |
 | Opción adicional en el menú de Fastbootd | Diseño propuesto; sin implementar |
-| microSD y cargador ARM64 | FAT, carga EFI y WinPE desde la tarjeta física. Lectura a cuatro bits, 48 MHz y DMA en UEFI. Pendiente el acceso desde Windows con su propio controlador |
+| microSD y cargador ARM64 | FAT, carga EFI y WinPE desde la tarjeta física. Lectura a cuatro bits, 48 MHz y DMA en UEFI. Windows 11 llegó a «Un momento…» con el lector propio. Falta medir la lectura de la tarjeta desde una aplicación de Windows |
 | WinPE ARM64 | Panel y franja de consola visibles. 4 220 592 KiB físicos, `WPEINIT=0` y versión automática 10.0.26100.1. Falta entrada real |
 | Logo original y BGRT | Extractor y biblioteca comprobados en PC; presentación del logo en UEFI y Windows pendiente |
 

@@ -113,7 +113,14 @@ Agrupar pruebas físicas compatibles. Cuando haga falta el teléfono, preguntar 
 
 ## WinPE y Windows ARM64
 
-El [46](WINDOWS11.md#resultado-en-el-cph2205) llegó a `INACCESSIBLE BOOT DEVICE` en el CPH2205 y en QEMU. El [47](WINDOWS11-PORT.md#resultado-en-el-cph2205) presentó el volumen al kernel con un miniport propio. El propietario vio «Un momento…» en el teléfono y comunicó la misma pantalla más de dos horas después. En el modelo, una prueba llegó a la lista de países. Se restauró el recovery de F.72 y se comprobaron los 105 archivos de la tarjeta. Para cerrar esta fase siguen pendientes la entrada física, un volumen persistente y un arranque repetible hasta el escritorio. Tras `ExitBootServices()`, Windows requiere sus propios controladores de almacenamiento, USB, entrada y otros dispositivos, además de ACPI y los servicios runtime aplicables. La aceleración PowerVR y la integración con el menú Fastbootd conservan sus antecedentes. Antes de trabajar en ese menú se avisará al propietario.
+El [46](WINDOWS11.md#resultado-en-el-cph2205) llegó a `INACCESSIBLE BOOT DEVICE` en el CPH2205 y en QEMU. El [47](WINDOWS11-PORT.md#resultado-en-el-cph2205) presentó el volumen al kernel con un miniport propio. El propietario vio «Un momento…» en el teléfono y comunicó la misma pantalla más de dos horas después. En el modelo, una prueba llegó a la lista de países. Se restauró el recovery de F.72 y se comprobaron los 105 archivos de la tarjeta.
+
+El [48](WINDOWS11-TOUCH.md#resultado-en-el-cph2205) permitió
+desplazar la lista de países en dos arranques de la VM. En el OPPO
+apareció `CRITICAL_PROCESS_DIED` tras «Un momento…». No se pudo comprobar
+el táctil. Se restauró el recovery original y se verificó ColorOS F.72.
+
+Para cerrar esta fase siguen pendientes la entrada física, un volumen persistente y un arranque repetible hasta el escritorio. Tras `ExitBootServices()`, Windows requiere sus propios controladores de almacenamiento, USB, entrada y otros dispositivos, además de ACPI y los servicios runtime aplicables. La aceleración PowerVR y la integración con el menú Fastbootd conservan sus antecedentes. Antes de trabajar en ese menú se avisará al propietario.
 
 El [45](MICROSD.md#winpe-arm64-con-mezcla-constante-45) mantuvo el WIM del 44.
 Al [activar la mezcla constante](DISPLAY_HANDOFF.md#mezcla-constante-del-plano-de-winpe-45)
@@ -314,8 +321,11 @@ validación independiente; su funcionamiento no se presumirá por compartir SoC.
 - [x] Llegar en frío a la configuración inicial de Windows 11 Pro ARM64
   en el modelo del CPH2205, con la microSD virtual como único medio (47).
 - [x] Superar la parada del 46 y mostrar «Un momento…» en el OPPO (47).
-- [ ] Llegar de forma repetible a la pantalla de país en la VM y comprobarla
-  en el OPPO con entrada táctil.
+- [x] Llegar al selector de país en dos arranques de la VM y desplazar la
+  lista en ambos sentidos con el FT3518 simulado (48).
+- [ ] Investigar el 0xEF del 48 con datos de la ejecución que falla.
+- [ ] Comprobar la detección del FT3518 y el desplazamiento en el selector
+  de país en el OPPO.
 - [ ] Leer un archivo conocido en la microSD física desde Windows tras salir de UEFI.
 - [ ] Validar Windows 11 ARM64 desde microSD hasta el escritorio con entrada
   básica y comprobar un nuevo arranque.

@@ -6,8 +6,10 @@ la placa. EDK2 leyó la tarjeta y cargó el gestor de Microsoft. Al tomar
 el control, el kernel necesitaba volver a encontrar la partición NTFS
 dentro del mismo disco GPT. El 47 implementa esa segunda lectura.
 
-El [ensayo 48](WINDOWS11-TOUCH.md) estudia la espera del asistente y añade
-entrada táctil. Conserva los archivos del 47 en una carpeta independiente.
+El [ensayo 48](WINDOWS11-TOUCH.md#resultado-en-el-cph2205) conservó
+los archivos del 47 en una carpeta independiente. En dos arranques de
+la VM se pudo desplazar la lista de países. El OPPO mostró la espera y
+después `CRITICAL_PROCESS_DIED`. La causa sigue abierta.
 
 El objetivo de la prueba en PC es llegar a una página
 interactiva de la configuración inicial de Windows 11 Pro ARM64 en el

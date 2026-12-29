@@ -8,7 +8,12 @@ el [intento 46](WINDOWS11.md#resultado-en-el-cph2205) cargó el gestor de Window
 desde archivos independientes en la misma tarjeta. Windows se detuvo con
 `INACCESSIBLE BOOT DEVICE`. El [47](WINDOWS11-PORT.md#resultado-en-el-cph2205)
 llegó a «Un momento…» en el teléfono y a la pantalla de país en una
-prueba del modelo del CPH2205. Se conservaron las dos carpetas de Windows.
+prueba del modelo del CPH2205.
+
+Con el [48](WINDOWS11-TOUCH.md#resultado-en-el-cph2205)
+el propietario vio la espera y después `CRITICAL_PROCESS_DIED`.
+El 48 usó la base del 46 y conservó los archivos del 47.
+
 [Secuencia, modos y plan de benchmarks](ROADMAP.md#fase-2-optimización-de-msdc1)
 
 El plan de optimización parte de las implementaciones de PIO, `ReadBlocks` y el perfil de pads revisado.

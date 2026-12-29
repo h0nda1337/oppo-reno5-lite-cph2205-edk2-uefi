@@ -170,8 +170,12 @@ que reconstruye el mismo disco en Windows. En el modelo del CPH2205 una
 prueba llegó a la selección de país. En el [OPPO](WINDOWS11-PORT.md#resultado-en-el-cph2205)
 el propietario vio «Un momento…» y comunicó la misma pantalla más de dos
 horas después. Se restauró F.72 y se comprobaron las huellas de los 105
-archivos de la microSD. Siguen pendientes la selección de país en el
-teléfono, la entrada, el escritorio y la persistencia.
+archivos de la microSD.
+
+El [48](WINDOWS11-TOUCH.md#resultado-en-el-cph2205) se detuvo en el
+OPPO con `CRITICAL_PROCESS_DIED` después de «Un momento…». Siguen
+pendientes la selección de país en el teléfono, la entrada, el escritorio
+y la persistencia.
 
 Microsoft documenta la [descripción ACPI de dispositivos](https://learn.microsoft.com/en-us/windows-hardware/drivers/bringup/device-management-namespace-objects)
 y la [pila de controladores SD](https://learn.microsoft.com/en-us/windows-hardware/drivers/sd/sd-card-driver-stack).
